@@ -1,6 +1,11 @@
 import React from 'react';
-import { View } from 'react-native';
+import { Platform } from 'react-native';
+import CikkaWebAppWeb from './CikkaWebApp.web';
+import CikkaWebAppNative from './CikkaWebApp.native';
 
 export default function CikkaWebApp() {
-  return <View />;
+  if (Platform.OS === 'web') {
+    return <CikkaWebAppWeb />;
+  }
+  return <CikkaWebAppNative />;
 }
