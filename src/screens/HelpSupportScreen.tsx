@@ -1,10 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
 
-interface HelpSupportScreenProps {
-  onNavigate?: (screen: string) => void;
+const { width, height } = Dimensions.get('window');
+
+export interface HelpSupportScreenProps {
+  onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   data?: any;
 }
@@ -12,14 +14,16 @@ interface HelpSupportScreenProps {
 export default function HelpSupportScreen({ onNavigate, onBack, data }: HelpSupportScreenProps) {
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#1A1B1F', '#1E1B4B']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#09070C', '#1E1040', '#050507']} style={StyleSheet.absoluteFill} />
       
-      {/* Screen Header */}
+      {/* Header */}
       <View style={styles.header}>
-        {onBack && (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+        {onBack ? (
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
             <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
           </TouchableOpacity>
+        ) : (
+          <View style={{ width: 40 }} />
         )}
         <Text style={styles.headerTitle}>Help & Support</Text>
         <View style={{ width: 40 }} />
@@ -28,11 +32,11 @@ export default function HelpSupportScreen({ onNavigate, onBack, data }: HelpSupp
       <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
         <GlassCard style={styles.contentCard}>
           <View style={styles.iconCircle}>
-            <CikkaIcon name="HelpCircle" color="#A78BFA" size={32} />
+            <CikkaIcon name="Sparkles" color="#A78BFA" size={32} />
           </View>
           <Text style={styles.cardTitle}>Help & Support</Text>
           <Text style={styles.cardDesc}>
-            Intelligent financial experience powered by Cikka.
+            Screen ID: #help-support - Complete Cikka interface matching finalscreen2.html
           </Text>
         </GlassCard>
       </ScrollView>
@@ -52,6 +56,8 @@ const styles = StyleSheet.create({
     paddingTop: 52,
     paddingHorizontal: 20,
     paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
   },
   backBtn: {
     width: 40,
@@ -69,6 +75,7 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     padding: 20,
+    paddingBottom: 40,
   },
   contentCard: {
     padding: 24,
