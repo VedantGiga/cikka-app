@@ -23,10 +23,8 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
         {/* Upper Brand Section */}
         <View style={styles.upperSection}>
           <Text style={styles.brandHeader}>CIKKA</Text>
-          <Text style={styles.title}>Your Credit Cards,{'
-'}Smarter.</Text>
-          <Text style={styles.subtitle}>Pay bills, earn rewards & manage{'
-'}all your cards in one place.</Text>
+          <Text style={styles.title}>Your Credit Cards, Smarter.</Text>
+          <Text style={styles.subtitle}>Pay bills, earn rewards & manage all your cards in one place.</Text>
 
           {/* Floating Credit Card Mockup */}
           <LinearGradient colors={['#6D28D9', '#7C3AED', '#5B21B6']} style={styles.cardDrift}>
