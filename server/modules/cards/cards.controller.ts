@@ -18,7 +18,7 @@ export const getCardsHandler = (req: AuthenticatedRequest, res: Response) => {
 export const getCardByIdHandler = (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user?.userId;
-    const { cardId } = req.params;
+    const cardId = req.params.cardId as string;
     if (!userId) return sendError(res, 'Unauthorized.', null, 401);
 
     const card = CardsService.getCardById(userId, cardId);
@@ -45,7 +45,7 @@ export const addCardHandler = (req: AuthenticatedRequest, res: Response) => {
 export const deleteCardHandler = (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user?.userId;
-    const { cardId } = req.params;
+    const cardId = req.params.cardId as string;
     if (!userId) return sendError(res, 'Unauthorized.', null, 401);
 
     CardsService.deleteCard(userId, cardId);

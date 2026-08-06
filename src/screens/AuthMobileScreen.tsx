@@ -11,7 +11,7 @@ export interface AuthMobileScreenProps {
 }
 
 export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScreenProps) {
-  const [mobileNumber, setMobileNumber] = useState('98765 43210');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(true);
 
   return (
@@ -25,7 +25,7 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
           <Text style={styles.brandHeader}>CIKKA</Text>
           <Text style={styles.title}>Your Credit Cards, Smarter.</Text>
           <Text style={styles.subtitle}>Pay bills, earn rewards & manage all your cards in one place.</Text>
-
+ 
           {/* Floating Credit Card Mockup */}
           <LinearGradient colors={['#6D28D9', '#7C3AED', '#5B21B6']} style={styles.cardDrift}>
             {/* Top row */}
@@ -79,6 +79,7 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
               onChangeText={setMobileNumber}
               keyboardType="phone-pad"
               maxLength={10}
+              placeholder="Enter mobile number"
               placeholderTextColor="rgba(255,255,255,0.3)"
             />
           </View>
@@ -166,9 +167,9 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     overflow: 'hidden',
   },
-  countryCode: { paddingHorizontal: 16, borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.06)' },
+  countryCode: { height: '100%', justifyContent: 'center', paddingHorizontal: 16, borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.06)' },
   countryCodeText: { color: '#A78BFA', fontWeight: '600', fontSize: 16 },
-  textInput: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '500', paddingHorizontal: 16, letterSpacing: 1 },
+  textInput: { flex: 1, height: '100%', color: '#fff', fontSize: 16, fontWeight: '500', paddingHorizontal: 16, letterSpacing: 1 },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 24 },
   checkbox: {
     width: 20,

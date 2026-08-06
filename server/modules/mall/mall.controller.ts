@@ -16,7 +16,7 @@ export const getProductsHandler = (req: Request, res: Response) => {
 
 export const getProductByIdHandler = (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const product = MallService.getProductById(id);
     return sendSuccess(res, 'Product details retrieved.', { product });
   } catch (error: any) {
