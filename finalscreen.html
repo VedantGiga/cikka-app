@@ -181,19 +181,92 @@
               line-height: 20px;
           }
 
-      </style>
+      
+    /* Responsive Device Frame */
+    .device-frame {
+        width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+        background-color: transparent;
+        border-radius: 0;
+        padding: 0;
+        border: none;
+    }
+    .app-container {
+        border-radius: 0;
+    }
+    .notch {
+        display: none;
+    }
+    body {
+        padding: 0 !important;
+        margin: 0;
+    }
+
+    @media (min-width: 500px) and (min-height: 600px) {
+        body:not(.is-mobile-device) {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px !important;
+            background-color: #050507;
+        }
+        body:not(.is-mobile-device) .device-frame {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            max-width: 393px;
+            height: 852px;
+            max-height: 95vh;
+            background-color: #000;
+            border-radius: 50px;
+            padding: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+        }
+        body:not(.is-mobile-device) .app-container {
+            border-radius: 40px;
+        }
+        body:not(.is-mobile-device) .notch {
+            display: block;
+        }
+    }
+
+    /* Force mobile styles when inside React Native webview */
+    body.is-mobile-device {
+        padding: 0 !important;
+        display: block !important;
+    }
+    body.is-mobile-device .device-frame {
+        width: 100vw !important;
+        height: 100vh !important;
+        max-height: 100vh !important;
+        background-color: transparent !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+    body.is-mobile-device .app-container {
+        border-radius: 0 !important;
+    }
+    body.is-mobile-device .notch {
+        display: none !important;
+    }
+  </style>
 </head>
-<body class="antialiased min-h-screen flex items-center justify-center p-4 sm:p-8 text-white relative overflow-hidden">
+<body class="antialiased min-h-screen text-white relative overflow-hidden">
     <audio id="success-audio" src="musics/Trans Done Audio.mpeg" preload="auto"></audio>
 
 
 
     <!-- DEVICE FRAME -->
-    <div class="relative z-10 w-full max-w-[393px] h-[852px] max-h-[95vh] bg-black rounded-[50px] p-3  border border-white/10 shrink-0 flex flex-col">
-        <div id="app-container" class="relative w-full h-full bg-[#050507] rounded-[40px] overflow-hidden">
+    <div id="device-frame" class="device-frame relative z-10 shrink-0 flex flex-col">
+        <div id="app-container" class="app-container relative w-full h-full bg-[#050507] overflow-hidden">
 
             <!-- Notch -->
-            <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[120px] h-[30px] bg-black rounded-b-3xl" style="z-index:9999;"></div>
+            <div id="notch" class="notch absolute top-0 left-1/2 -translate-x-1/2 w-[120px] h-[30px] bg-black rounded-b-3xl" style="z-index:9999;"></div>
 
             <!-- GLOBAL TOP BAR (Removed per user request) -->
             <div id="global-top-bar" style="display:none !important;" class="hidden"></div>
@@ -6324,7 +6397,19 @@
         })();
 
     </script>
-</body>
+
+    <script>
+      (function() {
+        var isMobile = window.ReactNativeWebView || 
+                       navigator.userAgent.match(/Android/i) || 
+                       navigator.userAgent.match(/iPhone|iPad|iPod/i) ||
+                       window.location.search.indexOf('platform=mobile') !== -1;
+        if (isMobile) {
+          document.body.classList.add('is-mobile-device');
+        }
+      })();
+    </script>
+  </body>
 </html>
 
 
