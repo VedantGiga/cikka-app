@@ -1,0 +1,34 @@
+import { Stack } from 'expo-router';
+
+export default function MainLayout() {
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="wallet" />
+      <Stack.Screen name="add-card" />
+      <Stack.Screen name="schedule-options" />
+      <Stack.Screen name="payment-options" />
+      <Stack.Screen name="upi-processing" />
+      <Stack.Screen name="payment-success" />
+      <Stack.Screen name="payment-processing" />
+      <Stack.Screen name="otp-verification" />
+      <Stack.Screen name="mall-order-placed" />
+      <Stack.Screen name="mall-category" />
+      <Stack.Screen name="mall-product" />
+      <Stack.Screen name="ratings-reviews" />
+      <Stack.Screen name="favorites" />
+      <Stack.Screen name="cart" />
+      <Stack.Screen name="mall-checkout" />
+      <Stack.Screen name="notifications" />
+      <Stack.Screen name="orders" />
+      <Stack.Screen name="saved-cards" />
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="reward-product" />
+      <Stack.Screen name="reward-cart" />
+      <Stack.Screen name="reward-checkout" />
+      <Stack.Screen name="coupon-detail" />
+      <Stack.Screen name="coupon-success" />
+      <Stack.Screen name="help-support" />
+    </Stack>
+  );
+}
