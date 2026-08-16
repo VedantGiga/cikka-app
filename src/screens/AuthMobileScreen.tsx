@@ -101,7 +101,13 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
           {/* Submit Button */}
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => onNavigate?.('auth-otp')}
+            onPress={() => {
+              if (mobileNumber.length !== 10) {
+                alert('Please enter a valid 10-digit mobile number.');
+                return;
+              }
+              onNavigate?.('auth-otp', { phone: mobileNumber });
+            }}
             style={styles.continueBtn}
           >
             <Text style={styles.continueBtnText}>Continue and Get OTP</Text>
