@@ -1,0 +1,72 @@
+<div id="home" style="display:none;position:absolute;inset:0;background: #09070c;overflow:hidden;" class="screen">
+                <div style="position:absolute;inset:0;overflow-y:auto;padding:0 0 148px;scrollbar-width:none;" class="scrollbar-hide">
+
+                    <!-- TOP BAR -->
+                    <div style="padding:48px 20px 16px;background:transparent;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                            <div>
+                                <p id="greeting-text" style="font-size:12px;color:rgba(255,255,255,0.38);margin:0 0 2px;">Good afternoon,</p>
+                                <p style="font-size:22px;font-weight:700;color:#fff;margin:0;letter-spacing:-0.5px;">Sujal</p>
+                            </div>
+                            <div style="display:flex;gap:8px;">
+                                <button onclick="nav('notifications')" style="width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;">
+                                    <iconify-icon icon="solar:bell-linear" style="color:rgba(255,255,255,0.5);font-size:17px;"></iconify-icon>
+                                    <span style="position:absolute;top:8px;right:9px;width:5px;height:5px;background:#7c3aed;border-radius:50%;"></span>
+                                </button>
+                                <button onclick="nav('wallet')" style="width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                                    <iconify-icon icon="solar:wallet-linear" style="color:rgba(255,255,255,0.5);font-size:17px;"></iconify-icon>
+                                </button>
+                                <div onclick="nav('profile')" style="width:38px;height:38px;border-radius:50%;background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.25);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative;">
+                                    <span id="home-avatar-text" style="color:#a78bfa;font-size:11px;font-weight:700;">SP</span>
+                                    <img id="home-avatar-img" style="display:none;width:100%;height:100%;object-fit:cover;position:absolute;inset:0;">
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Cashback + Points pills -->
+                        <div style="display:flex;gap:10px;width:100%;">
+                            <div onclick="nav('wallet')" style="display:flex;align-items:center;gap:7px;background:#131118;border:1px solid rgba(255,255,255,0.07);border-radius:20px;padding:7px 13px;cursor:pointer;">
+                                <iconify-icon icon="solar:wallet-money-bold-duotone" style="color:#34d399;font-size:15px;"></iconify-icon>
+                                <span style="font-size:11px;color:rgba(255,255,255,0.4);">Cashback</span>
+                                <span id="home-cash" style="font-size:12px;font-weight:700;color:#fff;">&#8377;12,450</span>
+                            </div>
+                            <div onclick="openPage('rewards')" style="display:flex;align-items:center;gap:7px;background:#131118;border:1px solid rgba(255,255,255,0.07);border-radius:20px;padding:7px 13px;cursor:pointer;">
+                                <iconify-icon icon="solar:stars-minimalistic-bold-duotone" style="color:#a78bfa;font-size:15px;"></iconify-icon>
+                                <span style="font-size:11px;color:rgba(255,255,255,0.4);">Points</span>
+                                <span id="home-points" style="font-size:12px;font-weight:700;color:#fff;">8,204</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TOTAL DUE HERO -->
+                      <div onclick="openPage('pay')" style="margin:8px 20px 20px;padding:16px 20px 20px;background:#131118;border:1px solid rgba(255,255,255,0.07);border-radius:20px;cursor:pointer;display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden;">
+                          <div style="position:absolute;top:-30px;left:-30px;width:130px;height:130px;background:radial-gradient(circle,rgba(124,58,237,0.1) 0%,transparent 70%);border-radius:50%;"></div>
+                          
+                          <!-- Top Row -->
+                          <div style="display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:2;">
+                              <!-- Left text -->
+                              <div style="flex:1;">
+                                  <div style="display:inline-flex;align-items:center;margin-bottom:8px;">
+                                      <span style="width:6px;height:6px;border-radius:50%;background:#ef4444;box-shadow:0 0 8px #ef4444;margin-right:6px;"></span>
+                                      <span style="font-size:12px;font-weight:800;color:#ef4444;text-shadow:0 0 10px rgba(239,68,68,0.4);text-transform:uppercase;letter-spacing:0.5px;">3 DAYS LEFT</span>
+                                  </div>
+                                  <p style="font-size:10px;font-weight:600;color:rgba(255,255,255,0.32);text-transform:uppercase;letter-spacing:0.9px;margin:0 0 4px;">Total Due</p>
+                                  <p style="font-size:30px;font-weight:800;color:#fff;margin:0;letter-spacing:-1px;line-height:1;">&#8377;33,090</p>
+                              </div>
+                              
+                              <!-- Right Stacked Cards -->
+                              <div style="width:84px;height:60px;position:relative;flex-shrink:0;z-index:2;">
+                                  <div style="position:absolute;top:40px;right:8px;width:68px;height:44px;border-radius:10px;background:#1e1040;transform:rotate(-5deg);opacity:0.3;z-index:-1;"></div>
+                                  <div style="position:absolute;top:0;right:0;width:74px;height:46px;border-radius:10px;background:linear-gradient(135deg,#2d1b69,#4c1d95);transform:rotate(7deg);opacity:0.5;"></div>
+                                  <div style="position:absolute;top:14px;right:4px;width:76px;height:48px;border-radius:11px;background:linear-gradient(135deg,#7c3aed,#5b21b6);overflow:hidden;">
+                                      <div style="position:absolute;top:-8px;right:-8px;width:40px;height:40px;background:rgba(255,255,255,0.08);border-radius:50%;"></div>
+                                      <div style="padding:7px 9px;height:100%;display:flex;flex-direction:column;justify-content:space-between;position:relative;z-index:2;">
+                                          <iconify-icon icon="logos:mastercard" width="18" style="opacity:0.9;align-self:flex-end;"></iconify-icon>
+                                          <p style="font-size:7px;font-weight:600;color:rgba(255,255,255,0.75);letter-spacing:1px;margin:0;">&bull;&bull;&bull;&bull; 4291</p>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                          
+                          <!-- Bottom Row Buttons -->
+                          <div style="display:flex;gap:12px;width:100%;position:relative;z-index:2;" onclick="event.stopPropagation()">
+                              <button onclick="showPaymentOptions()" style="flex:1;height:44px;border-radius:12px;background:#7c3aed;border:none;color:#fff;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"><iconify-icon icon="solar:car

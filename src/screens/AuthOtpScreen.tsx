@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Dimensions } from 'react-native';
+import {
+  StyleSheet, Text, View, TouchableOpacity,
+  TextInput, KeyboardAvoidingView, Platform, ScrollView
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
-
-const { width } = Dimensions.get('window');
 
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -12,183 +12,138 @@ export interface AuthOtpScreenProps {
 }
 
 export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScreenProps) {
-  const [otp, setOtp] = useState(['', '', '', '']);
+  const [otp, setOtp] = useState('');
+  const [focused, setFocused] = useState(false);
   const [timer, setTimer] = useState(30);
-  const inputs = useRef<Array<TextInput | null>>([]);
 
-  // Auto-populate devOtp helper if present
+  // Auto-fill devOtp in dev mode
   useEffect(() => {
-    if (data?.devOtp) {
-      const code = String(data.devOtp);
-      if (code.length === 4) {
-        setOtp(code.split(''));
-      }
-    }
+    if (data?.devOtp) setOtp(String(data.devOtp));
   }, [data]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTimer((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+    if (timer <= 0) return;
+    const t = setInterval(() => setTimer(p => p - 1), 1000);
+    return () => clearInterval(t);
+  }, [timer]);
 
-  const handleChangeText = (text: string, index: number) => {
-    const newOtp = [...otp];
-    newOtp[index] = text.slice(-1);
-    setOtp(newOtp);
-
-    // Auto focus next
-    if (text && index < 3) {
-      inputs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleKeyPress = (e: any, index: number) => {
-    if (e.nativeEvent.key === 'Backspace' && !otp[index] && index > 0) {
-      inputs.current[index - 1]?.focus();
-    }
-  };
+  const phone = data?.phone || '';
+  const maskedPhone = phone.length >= 10
+    ? `+91 ${phone.slice(0,5)} ${phone.slice(5)}`
+    : '+91 ••••• •••••';
 
   const handleVerify = () => {
-    const code = otp.join('');
-    if (code.length !== 4) {
-      alert('Please enter a valid 4-digit OTP.');
+    if (otp.length !== 4) {
+      alert('Please enter the 4-digit OTP.');
       return;
     }
-    // Navigate to PAN screen after OTP verification
-    onNavigate?.('auth-pan', { phone: data?.phone, otp: code });
+    onNavigate?.('auth-pan', { phone, otp });
   };
 
   return (
-    <View style={styles.container}>
-      <LinearGradient colors={['#4C1D95', '#2E1065']} style={StyleSheet.absoluteFill} />
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <LinearGradient
+        colors={['rgba(107,46,210,0.1)', '#050507', '#050507']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0.5, y: 1 }}
+        end={{ x: 0.5, y: 0 }}
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollBody} bounces={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Verification</Text>
-          <View style={{ width: 40 }} />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Back button */}
+        <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.7}>
+          <Text style={styles.backIcon}>‹</Text>
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
+
+        {/* Title */}
+        <Text style={styles.title}>Verify Code</Text>
+        <Text style={styles.subtitle}>OTP sent to {maskedPhone}</Text>
+
+        {/* Single OTP input centered — matches finalscreen.html */}
+        <View style={styles.otpWrap}>
+          <TextInput
+            style={[styles.otpInput, focused && styles.otpInputFocused]}
+            value={otp}
+            onChangeText={v => setOtp(v.replace(/[^0-9]/g, '').slice(0, 4))}
+            keyboardType="number-pad"
+            maxLength={4}
+            placeholder="••••"
+            placeholderTextColor="rgba(255,255,255,0.2)"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+          />
         </View>
 
-        {/* Info */}
-        <View style={styles.infoSection}>
-          <Text style={styles.title}>Confirm your OTP</Text>
-          <Text style={styles.subtitle}>
-            We sent a verification code to {data?.phone || 'your phone'}.
-            {data?.devOtp ? `\n(Dev Auto-fill OTP: ${data.devOtp})` : ''}
-          </Text>
+        {/* Resend */}
+        <View style={styles.resendRow}>
+          <Text style={styles.resendText}>Didn't receive it? </Text>
+          {timer > 0 ? (
+            <Text style={styles.resendTimer}>Resend OTP in {timer}s</Text>
+          ) : (
+            <TouchableOpacity onPress={() => setTimer(30)}>
+              <Text style={styles.resendLink}>Resend OTP</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Bottom Form Sheet */}
-        <LinearGradient colors={['#161026', '#0A0810']} style={styles.bottomSheet}>
-          <View style={styles.dragHandle} />
-
-          <Text style={styles.inputLabel}>ENTER 4-DIGIT CODE</Text>
-          
-          <View style={styles.otpContainer}>
-            {otp.map((digit, idx) => (
-              <TextInput
-                key={idx}
-                ref={(ref) => { inputs.current[idx] = ref; }}
-                style={styles.otpBox}
-                keyboardType="number-pad"
-                maxLength={1}
-                value={digit}
-                onChangeText={(text) => handleChangeText(text, idx)}
-                onKeyPress={(e) => handleKeyPress(e, idx)}
-                placeholder="-"
-                placeholderTextColor="rgba(255,255,255,0.15)"
-              />
-            ))}
-          </View>
-
-          <View style={styles.resendRow}>
-            {timer > 0 ? (
-              <Text style={styles.resendText}>Resend code in {timer}s</Text>
-            ) : (
-              <TouchableOpacity onPress={() => setTimer(30)}>
-                <Text style={styles.resendLink}>Resend Code</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Continue Button */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleVerify}
-            style={styles.continueBtn}
-          >
-            <Text style={styles.continueBtnText}>Verify OTP</Text>
-            <CikkaIcon name="Check" color="#fff" size={18} />
-          </TouchableOpacity>
-        </LinearGradient>
+        {/* Verify button */}
+        <TouchableOpacity
+          style={styles.verifyBtn}
+          activeOpacity={0.85}
+          onPress={handleVerify}
+        >
+          <Text style={styles.verifyBtnText}>Verify &amp; Proceed</Text>
+        </TouchableOpacity>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
-  scrollBody: { flexGrow: 1, justifyContent: 'space-between' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 52,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 52, paddingBottom: 48 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 28 },
+  backIcon: { fontSize: 20, color: 'rgba(255,255,255,0.5)', lineHeight: 20 },
+  backText: { fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  title: {
+    fontSize: 26, fontWeight: '700', color: '#fff',
+    letterSpacing: -0.5, marginBottom: 6,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#fff' },
-  infoSection: { paddingHorizontal: 24, paddingTop: 32, paddingBottom: 28 },
-  title: { fontSize: 28, fontWeight: '800', color: '#fff', letterSpacing: -0.8, marginBottom: 8 },
-  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 18 },
-  bottomSheet: {
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    paddingTop: 16,
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  dragHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)', alignSelf: 'center', marginBottom: 24 },
-  inputLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 16, textAlign: 'center' },
-  otpContainer: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginBottom: 28 },
-  otpBox: {
-    width: 56,
-    height: 64,
-    backgroundColor: '#151515',
+  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 32 },
+  otpWrap: { marginBottom: 28, alignItems: 'center' },
+  otpInput: {
+    width: '100%',
+    maxWidth: 200,
+    height: 56,
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: 'rgba(255,255,255,0.1)',
     borderRadius: 14,
     textAlign: 'center',
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700',
     color: '#fff',
+    letterSpacing: 14,
+    paddingLeft: 14,
   },
-  resendRow: { alignItems: 'center', marginBottom: 28 },
-  resendText: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
-  resendLink: { fontSize: 13, color: '#A78BFA', fontWeight: '600' },
-  continueBtn: {
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: '#6366F1',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
+  otpInputFocused: { borderColor: '#7C3AED' },
+  resendRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 28 },
+  resendText: { fontSize: 12, color: 'rgba(255,255,255,0.3)' },
+  resendTimer: { fontSize: 12, color: 'rgba(255,255,255,0.3)' },
+  resendLink: { fontSize: 12, color: '#A78BFA', fontWeight: '500' },
+  verifyBtn: {
+    width: '100%', height: 52, borderRadius: 14,
+    backgroundColor: '#7C3AED',
+    alignItems: 'center', justifyContent: 'center',
   },
-  continueBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  verifyBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
 });

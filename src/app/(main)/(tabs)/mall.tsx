@@ -10,6 +10,15 @@ export default function MallRoute() {
       case 'cart':
         router.push('/(main)/cart');
         break;
+      case 'favorites':
+        router.push('/(main)/favorites');
+        break;
+      case 'mall-category':
+        router.push({ pathname: '/(main)/mall-category' as any, params: data } as any);
+        break;
+      case 'mall-product':
+        router.push({ pathname: '/(main)/mall-product' as any, params: data } as any);
+        break;
       default:
         break;
     }

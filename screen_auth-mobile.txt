@@ -1,0 +1,79 @@
+<div id="auth-mobile" style="display:none;position:absolute;inset:0;overflow:hidden;background:linear-gradient(135deg, #4c1d95, #2e1065);" class="screen">
+                
+                <!-- Full scrollable wrapper -->
+                <div style="position:absolute;inset:0;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;" class="scrollbar-hide">
+
+                    <!-- ?? UPPER SECTION: full-width card + brand copy ?? -->
+                    <div style="background:transparent;padding:40px 24px 40px;position:relative;overflow:hidden;z-index:1;flex-shrink:0;">
+                        <!-- subtle bg circles -->
+                        <div style="position:absolute;top:-60px;right:-60px;width:220px;height:220px;background:radial-gradient(circle,rgba(124,58,237,0.3) 0%,transparent 70%);border-radius:50%;pointer-events:none;"></div>
+                        <div style="position:absolute;bottom:-40px;left:-40px;width:180px;height:180px;background:radial-gradient(circle,rgba(79,70,229,0.2) 0%,transparent 70%);border-radius:50%;pointer-events:none;"></div>
+
+                        <!-- Brand -->
+                        <div style="margin-bottom:24px;">
+                            <p style="font-size:11px;font-weight:700;color:rgba(167,139,250,0.9);letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Cikka</p>
+                            <h1 style="font-size:28px;font-weight:800;color:#fff;margin:0 0 8px;letter-spacing:-0.8px;line-height:1.1;">Your Credit Cards,<br>Smarter.</h1>
+                            <p style="font-size:13px;color:rgba(255,255,255,0.6);margin:0;line-height:1.5;">Pay bills, earn rewards & manage<br>all your cards in one place.</p>
+                        </div>
+
+                        <!-- Full-width credit card -->
+                        <div class="card-drift" style="width:100%;border-radius:20px;background:linear-gradient(135deg,#6d28d9,#7c3aed,#5b21b6);overflow:hidden;position:relative;padding:20px 22px 18px;box-shadow:0 10px 30px rgba(0,0,0,0.3);">
+                            <div style="position:absolute;top:-30px;right:-30px;width:150px;height:150px;background:rgba(255,255,255,0.07);border-radius:50%;"></div>
+                            <div style="position:absolute;bottom:-40px;left:-20px;width:130px;height:130px;background:rgba(0,0,0,0.12);border-radius:50%;"></div>
+                            <!-- Top row -->
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;position:relative;z-index:2;">
+                                <div style="width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;">
+                                    <div style="width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#4f46e5);"></div>
+                                </div>
+                                <iconify-icon icon="solar:wifi-router-bold" style="color:rgba(255,255,255,0.55);font-size:20px;transform:rotate(90deg);"></iconify-icon>
+                            </div>
+                            <!-- Card number -->
+                            <div style="position:relative;z-index:2;margin-bottom:16px;">
+                                <p style="font-size:11px;color:rgba(255,255,255,0.5);margin:0 0 5px;letter-spacing:0.5px;text-transform:uppercase;">Credit Card Number</p>
+                                <p style="font-size:18px;font-weight:700;color:#fff;letter-spacing:3px;margin:0;">4321 2134 1167 9876</p>
+                            </div>
+                            <!-- Bottom row -->
+                            <div style="display:flex;justify-content:space-between;align-items:flex-end;position:relative;z-index:2;">
+                                <div>
+                                    <p style="font-size:9px;color:rgba(255,255,255,0.4);margin:0 0 3px;text-transform:uppercase;letter-spacing:0.5px;">Name</p>
+                                    <p style="font-size:13px;font-weight:600;color:#fff;margin:0;">Sujal P</p>
+                                </div>
+                                <div>
+                                    <p style="font-size:9px;color:rgba(255,255,255,0.4);margin:0 0 3px;text-transform:uppercase;letter-spacing:0.5px;">Exp. Date</p>
+                                    <p style="font-size:13px;font-weight:600;color:#fff;margin:0;">08/28</p>
+                                </div>
+                                <iconify-icon icon="logos:mastercard" width="36" style="opacity:0.9;"></iconify-icon>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ?? BOTTOM FORM ?? -->
+                    <div style="background:linear-gradient(180deg, #161026 0%, #0a0810 100%);padding:24px 24px 24px;position:relative;z-index:2;border-radius:32px 32px 0 0;flex:1;flex-shrink:0;min-height:350px;display:flex;flex-direction:column;">
+                        
+                        <!-- Drag Handle (Visual only) -->
+                        <div style="width:36px;height:4px;border-radius:2px;background:rgba(255,255,255,0.1);margin:0 auto 20px;"></div>
+
+                        <h2 style="font-size:24px;font-weight:800;color:#fff;margin:0 0 8px;">Welcome to Cikka</h2>
+                        <p style="font-size:14px;color:rgba(255,255,255,0.5);margin:0 0 24px;">Enter your mobile number to begin</p>
+
+                        <p style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.4);letter-spacing:1px;text-transform:uppercase;margin:0 0 8px;">Mobile Number</p>
+                        <div style="display:flex;background:#151515;border:1px solid rgba(255,255,255,0.06);border-radius:16px;height:56px;align-items:center;overflow:hidden;margin-bottom:20px;">
+                            <div style="padding:0 16px;color:#a78bfa;font-weight:600;font-size:16px;border-right:1px solid rgba(255,255,255,0.06);height:100%;display:flex;align-items:center;">+91</div>
+                            <input id="mobile-input" type="tel" placeholder="Enter mobile number" style="flex:1;background:transparent;border:none;color:#fff;font-size:16px;font-weight:500;padding:0 16px;outline:none;letter-spacing:1px;" maxlength="10">
+                        </div>
+
+                        <label class="custom-checkbox" style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;margin-bottom:auto;">
+                            <input type="checkbox" id="auth-consent-cb" style="display:none;" checked>
+                            <div style="width:20px;height:20px;border-radius:6px;background:rgba(124,58,237,0.8);display:flex;align-items:center;justify-content:center;margin-top:2px;flex-shrink:0;">
+                                <iconify-icon icon="solar:check-bold" style="color:#fff;font-size:14px;"></iconify-icon>
+                            </div>
+                            <p style="font-size:12px;color:rgba(255,255,255,0.5);margin:0;line-height:1.5;">Please allow Cikka to access your credit details from RBI-approved institutions.</p>
+                        </label>
+                        
+                        <div style="margin-top:24px;">
+                            <button onclick="nav('auth-otp')" style="width:100%;height:56px;border-radius:16px;background:#6366f1;border:none;color:#fff;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
+                                Continue and Get OTP <iconify-icon icon="solar:alt-arrow-right-linear" style="font-size:18px;"></iconify-icon>
+                            </button>
+                            
+                            <p style="font-size:11px;color:rgba(255,255,255,0.3);text-align:center;margin:16px 0 0;line-height:1.5;">
+                                By continuing you agree to our <span onclick="

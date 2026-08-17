@@ -1,0 +1,83 @@
+<div id="pay" style="display:none;position:absolute;inset:0;background: #09070c;overflow:hidden;" class="screen">
+                <div style="position:absolute;inset:0;overflow-y:auto;padding:0 0 88px;scrollbar-width:none;" class="scrollbar-hide">
+
+                    <!-- Header -->
+                    <div style="padding:48px 20px 16px;background:transparent;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                            <div>
+                                <p style="font-size:22px;font-weight:700;color:#fff;margin:0 0 2px;letter-spacing:-0.5px;">Cikka Pay</p>
+                                <p style="font-size:12px;color:rgba(255,255,255,0.38);margin:0;">Your Cards (3)</p>
+                            </div>
+                            <button onclick="nav('add-card')" style="display:flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:10px;background:#7C3AED;border:none;color:#ffffff;font-size:13px;font-weight:700;cursor:pointer;transition:all 0.2s;box-shadow:0 4px 12px rgba(124,58,237,0.3);">
+                                <iconify-icon icon="solar:add-circle-bold-duotone" style="font-size:18px;"></iconify-icon> Add
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Total Outstanding Ã¢â‚¬" clean, no fake badge -->
+                    <div style="margin:0 20px 16px;padding:18px 20px;background:linear-gradient(135deg, rgba(30,16,64,0.3) 0%, rgba(15,15,20,0.5) 100%);backdrop-filter:blur(10px);border:1px solid rgba(124,58,237,0.15);border-radius:16px;">
+                        <div style="display:flex;align-items:flex-start;justify-content:space-between;">
+                            <div>
+                                <p style="font-size:10px;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:0.8px;margin:0 0 5px;font-weight:600;">Total Outstanding</p>
+                                <p id="pay-amount" style="font-size:28px;font-weight:800;color:#fff;margin:0;letter-spacing:-0.8px;">&#8377;33,090</p>
+                            </div>
+                            <!-- Earliest due Ã¢â‚¬" clean red dot label, no glowing badge -->
+                            <div style="text-align:right;">
+                                <p style="font-size:10px;color:rgba(255,255,255,0.3);margin:0 0 4px;">Earliest due</p>
+                                <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:2px;">
+                                    <span id="pay-due" style="background:#ef4444;color:#fff;font-size:11px;font-weight:800;padding:4px 8px;border-radius:6px;text-transform:uppercase;">in 3 days</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Horizontal card scroll -->
+                    <div style="padding:0 0 4px;">
+                        <div style="display:flex;overflow-x:auto;gap:14px;padding:0 20px 4px;scrollbar-width:none;" class="scrollbar-hide" id="card-carousel">
+                            <!-- HDFC -->
+                            <!-- HDFC Regalia -->
+                            <div onclick="openCardSheet(this)" data-due="24890" data-days="3" data-bank="HDFC Regalia" class="card-item relative overflow-hidden shrink-0 flex flex-col justify-between p-4" style="width:260px;height:180px;border-radius:20px;background:linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%);border:1px solid rgba(255,255,255,0.1);box-shadow:inset 0 1px 1px rgba(255,255,255,0.1), 0 12px 24px rgba(0,0,0,0.4);cursor:pointer;">
+                                <!-- Abstract graphic -->
+                                <div class="absolute -top-1/4 -right-1/4 w-[150px] h-[150px] rounded-full border border-amber-500/10 pointer-events-none"></div>
+                                <div class="absolute -top-[10%] -right-[5%] w-[100px] h-[100px] rounded-full border border-amber-500/15 pointer-events-none"></div>
+                                
+                                <!-- Top Row: Bank & Due Tag -->
+                                <div class="relative z-10 flex justify-between items-start">
+                                    <div class="flex flex-col gap-2">
+                                        <span class="text-[10px] font-black text-amber-500/80 tracking-widest uppercase">HDFC BANK</span>
+                                        <!-- EMV Chip -->
+                                        <div class="w-8 h-6 rounded bg-gradient-to-br from-[#fef08a] via-[#f59e0b] to-[#b45309] relative overflow-hidden border border-black/20 shadow-inner">
+                                            <div class="absolute top-[30%] w-full h-[1px] bg-black/20"></div>
+                                            <div class="absolute top-[70%] w-full h-[1px] bg-black/20"></div>
+                                            <div class="absolute left-[30%] w-[1px] h-full bg-black/20"></div>
+                                            <div class="absolute left-[70%] w-[1px] h-full bg-black/20"></div>
+                                        </div>
+                                    </div>
+                                    <div class="bg-rose-500/10 border border-rose-500/20 px-2 py-1 rounded flex items-center gap-1.5 backdrop-blur-md">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_6px_#f43f5e]"></span>
+                                        <span class="text-[9px] font-bold text-rose-400 uppercase tracking-wider">Due in 3 days</span>
+                                    </div>
+                                </div>
+                                
+                                <!-- Bottom Row: Details -->
+                                <div class="relative z-10 flex justify-between items-end mt-4">
+                                    <div>
+                                        <p class="font-mono text-sm text-white/90 tracking-widest mb-2 shadow-sm">**** 4291</p>
+                                        <p class="text-[9px] text-white/50 uppercase tracking-widest mb-0.5">Total Due</p>
+                                        <p class="text-xl font-bold text-white tracking-tight">&#8377;24,890</p>
+                                    </div>
+                                    <div class="flex flex-col items-end gap-2">
+                                        <iconify-icon icon="logos:mastercard" class="text-3xl opacity-90"></iconify-icon>
+                                        <p class="text-[9px] font-bold text-amber-500/90 tracking-widest uppercase">Regalia</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- SBI SimplyCLICK -->
+                            <div onclick="openCardSheet(this)" data-due="8200" data-days="12" data-bank="SBI SimplyCLICK" class="card-item relative overflow-hidden shrink-0 flex flex-col justify-between p-4" style="width:260px;height:180px;border-radius:20px;background:linear-gradient(135deg, #0284c7 0%, #0369a1 100%);border:1px solid rgba(255,255,255,0.2);box-shadow:inset 0 1px 1px rgba(255,255,255,0.2), 0 12px 24px rgba(0,0,0,0.3);cursor:pointer;">
+                                <!-- Abstract light sweep -->
+                                <div class="absolute bottom-0 left-0 w-full h-[60%] bg-gradient-to-t from-sky-400/20 to-transparent pointer-events-none"></div>
+                                
+                                <div class="relative z-10 flex justify-between items-start">
+                                    <div class="flex flex-col gap-2">
+                                        <span class="text-[10px] font-black text-white/90 tracking-widest uppercase

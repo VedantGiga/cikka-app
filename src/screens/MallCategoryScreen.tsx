@@ -1,9 +1,11 @@
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import React, { useState } from 'react';
+import {
+  StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions
+} from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
+import { CikkaIcon } from '@/components/CikkaComponents';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 export interface MallCategoryScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -11,99 +13,188 @@ export interface MallCategoryScreenProps {
   data?: any;
 }
 
+const CATEGORY_PRODUCTS = [
+  {
+    name: 'Summer Floral Dress',
+    brand: 'Zara Official',
+    price: '₹3,990',
+    rating: '4.8',
+    iconName: 'Shirt',
+    bgGradient: ['rgba(139,92,246,0.2)', 'rgba(18,17,24,1)'] as const,
+    sale: false,
+  },
+  {
+    name: 'Oversized Hoodie',
+    brand: 'H&M Basics',
+    price: '₹2,490',
+    rating: '4.8',
+    iconName: 'Shirt',
+    bgGradient: ['rgba(239,68,68,0.2)', 'rgba(18,17,24,1)'] as const,
+    sale: true,
+  },
+  {
+    name: 'Sony WH-1000XM5',
+    brand: 'Sony',
+    price: '₹28,990',
+    rating: '4.9',
+    iconName: 'Headphones',
+    bgGradient: ['rgba(59,130,246,0.2)', 'rgba(18,17,24,1)'] as const,
+    sale: true,
+  },
+  {
+    name: 'Classic Denim Jacket',
+    brand: "Levi's",
+    price: '₹5,490',
+    rating: '4.5',
+    iconName: 'Shirt',
+    bgGradient: ['rgba(59,130,246,0.2)', 'rgba(18,17,24,1)'] as const,
+    sale: false,
+  },
+];
+
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
+  const [activeTab, setActiveTab] = useState('All');
+  const categoryTitle = data?.category || 'Fashion';
+
+  const tabs = ['All', 'New In', 'Clothing', 'Shoes', 'Accessories'];
+
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#09070C', '#1E1040', '#050507']} style={StyleSheet.absoluteFill} />
-      
       {/* Header */}
       <View style={styles.header}>
-        {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
+        <View style={styles.headerLeft}>
+          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
+            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
           </TouchableOpacity>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-        <Text style={styles.headerTitle}>Mall Category</Text>
-        <View style={{ width: 40 }} />
+          <Text style={styles.headerTitle}>{categoryTitle}</Text>
+        </View>
+
+        <View style={styles.headerRight}>
+          <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('favorites')} activeOpacity={0.8}>
+            <CikkaIcon name="Heart" color="#fff" size={17} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.8}>
+            <CikkaIcon name="Filter" color="#fff" size={17} />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-        <GlassCard style={styles.contentCard}>
-          <View style={styles.iconCircle}>
-            <CikkaIcon name="Sparkles" color="#A78BFA" size={32} />
-          </View>
-          <Text style={styles.cardTitle}>Mall Category</Text>
-          <Text style={styles.cardDesc}>
-            Screen ID: #mall-category - Complete Cikka interface matching finalscreen2.html
-          </Text>
-        </GlassCard>
+      {/* Filter Tabs */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabsRow}
+        style={{ flexGrow: 0, marginBottom: 16 }}
+      >
+        {tabs.map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tabChip, activeTab === tab && styles.tabChipActive]}
+            onPress={() => setActiveTab(tab)}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+              {tab}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* Product Grid */}
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.productGrid}>
+          {CATEGORY_PRODUCTS.map((prod, i) => (
+            <TouchableOpacity
+              key={i}
+              style={styles.productCard}
+              onPress={() => onNavigate?.('mall-product', { product: prod })}
+              activeOpacity={0.85}
+            >
+              <LinearGradient colors={prod.bgGradient} style={styles.productHero}>
+                <CikkaIcon name={prod.iconName} color="rgba(255,255,255,0.2)" size={52} />
+                <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
+                  <CikkaIcon name="Heart" color="#fff" size={13} />
+                </TouchableOpacity>
+                {prod.sale && (
+                  <View style={styles.saleBadge}>
+                    <Text style={styles.saleBadgeText}>SALE</Text>
+                  </View>
+                )}
+              </LinearGradient>
+              <View style={styles.productInfo}>
+                <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
+                <Text style={styles.productBrand}>{prod.brand}</Text>
+                <View style={styles.productPriceRow}>
+                  <Text style={styles.productPrice}>{prod.price}</Text>
+                  <Text style={styles.productRating}>★ {prod.rating}</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#050507',
-  },
+  container: { flex: 1, backgroundColor: '#050507' },
+
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 52,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 12,
   },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
-    letterSpacing: -0.3,
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
+
+  headerRight: { flexDirection: 'row', gap: 8 },
+  iconBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  scrollBody: {
-    padding: 20,
-    paddingBottom: 40,
+
+  tabsRow: { paddingHorizontal: 20, gap: 8 },
+  tabChip: {
+    paddingHorizontal: 16, paddingVertical: 7, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
   },
-  contentCard: {
-    padding: 24,
-    borderRadius: 24,
-    alignItems: 'center',
-    textAlign: 'center',
+  tabChipActive: { backgroundColor: '#fff', borderColor: '#fff' },
+  tabText: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: '600' },
+  tabTextActive: { color: '#000', fontWeight: '700' },
+
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
+
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  productCard: {
+    width: (width - 50) / 2,
+    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 16, overflow: 'hidden',
   },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+  productHero: {
+    height: 140, alignItems: 'center', justifyContent: 'center', position: 'relative',
   },
-  cardTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 8,
+  wishlistBtn: {
+    position: 'absolute', top: 8, right: 8,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  cardDesc: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.6)',
-    textAlign: 'center',
-    lineHeight: 18,
+  saleBadge: {
+    position: 'absolute', top: 8, left: 8,
+    backgroundColor: '#EF4444', borderRadius: 5,
+    paddingHorizontal: 6, paddingVertical: 2,
   },
+  saleBadgeText: { color: '#fff', fontSize: 8, fontWeight: '700' },
+  productInfo: { padding: 10 },
+  productName: { fontSize: 12, fontWeight: '600', color: '#fff', marginBottom: 2 },
+  productBrand: { fontSize: 10, color: 'rgba(255,255,255,0.35)', marginBottom: 6 },
+  productPriceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  productPrice: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  productRating: { fontSize: 10, color: '#FBBF24', fontWeight: '600' },
 });

@@ -1,0 +1,93 @@
+<div id="mall-checkout" style="display:none;position:absolute;inset:0;background:#0a0a0a;flex-direction:column;" class="screen">
+                <!-- Header -->
+                <div style="display:flex; align-items:center; gap:12px; padding:46px 15px 15px; flex-shrink:0;">
+                    <button onclick="navBack()" style="width:33px;height:33px;border-radius:50%;background:#1e1e1e;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+                        <iconify-icon icon="solar:arrow-left-linear" style="font-size:15px;"></iconify-icon>
+                    </button>
+                    <span style="font-size:18px;font-weight:700;color:#fff;">Checkout</span>
+                </div>
+                
+                <div class="scrollbar-hide" style="flex:1;overflow-y:auto;padding:0 14px;display:flex;flex-direction:column;gap:16px;">
+                    <!-- Delivery Address -->
+                    <div style="background:#161616;border-radius:16px;padding:12px 14px;border:1px solid #222;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <p style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin:0;">Delivery Address</p>
+                            <button onclick="document.getElementById('mall-checkout').appendChild(document.getElementById('addr-sheet-overlay')); document.getElementById('mall-checkout').appendChild(document.getElementById('addr-sheet')); openAddressSheet();" style="background:none;border:none;color:#a78bfa;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;"><iconify-icon icon="solar:pen-linear"></iconify-icon> Add/Edit</button>
+                        </div>
+                        <div style="display:flex;align-items:flex-start;gap:12px;">
+                            <iconify-icon icon="solar:map-point-bold-duotone" style="font-size:24px;color:#a78bfa;"></iconify-icon>
+                            <div id="addr-display-checkout">
+                                <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#fff;">Home</p>
+                                <p style="margin:0;font-size:12px;color:#888;line-height:1.4;">123, Sample Street, Mumbai &ndash; 400001</p>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <!-- Payment Method -->
+                    <div style="background:#161616;border-radius:16px;padding:12px 14px;border:1px solid #222;margin-bottom:16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <p style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin:0;">Payment Method</p>
+                            <button onclick="openAddCardSheet('mall-checkout')" style="background:none;border:none;color:#a78bfa;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;">Add new</button>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <div style="width:36px;height:24px;border-radius:4px;background: linear-gradient(135deg,#1a1a2e,#16213e);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;">
+                                <iconify-icon icon="logos:visa" style="font-size:16px;"></iconify-icon>
+                            </div>
+                            <div style="flex:1;">
+                                <p id="checkout-bank-name" style="margin:0 0 2px;font-size:14px;font-weight:700;color:#fff;">HDFC Regalia</p>
+                                <p id="checkout-card-num" style="margin:0;font-size:12px;color:#888;font-family:monospace;">**** 4291</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bill Details -->
+                    <div style="background:#161616;border-radius:16px;padding:12px 14px;">
+                        <p style="font-size:12px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin:0 0 16px;">Bill Details</p>
+                        
+                        <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-size:13px;color:#ccc;">
+                            <span style="display:flex;align-items:center;gap:6px;"><iconify-icon icon="solar:bag-linear"></iconify-icon> Item Total</span>
+                            <span style="font-weight:600;color:#fff;">₹33,489</span>
+                        </div>
+                        
+                        <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-size:13px;color:#ccc;">
+                            <span style="display:flex;align-items:center;gap:6px;"><iconify-icon icon="solar:scooter-linear"></iconify-icon> Delivery Fee</span>
+                            <span id="checkout-delivery-fee" style="color:#4ade80;font-weight:600;">Free</span>
+                        </div>
+                        
+                        <div style="display:flex;justify-content:space-between;margin-bottom:16px;font-size:13px;color:#ccc;">
+                            <span style="display:flex;align-items:center;gap:6px;"><iconify-icon icon="solar:tag-linear"></iconify-icon> Discount</span>
+                            <span style="color:#4ade80;font-weight:600;">—</span>
+                        </div>
+
+                        <div style="border-top:1px dashed #333;margin:0 0 12px;"></div>
+                        
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="font-size:15px;font-weight:800;color:#fff;">Grand Total</span>
+                            <span id="checkout-grand-total" style="font-size:18px;font-weight:800;color:#fff;">₹33,489</span>
+                        </div>
+                    </div>
+                    <div style="height:20px;"></div>
+                </div>
+
+                <!-- Sticky Pay Button -->
+                <div style="flex-shrink:0;padding:12px 14px;background:#111;border-top:1px solid #222;position:relative;z-index:20;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                        <div>
+                            <p style="margin:0 0 2px;font-size:11px;color:#888;">Total Savings</p>
+                            <p style="margin:0;font-size:13px;font-weight:700;color:#4ade80;">₹500.00</p>
+                        </div>
+                        <div style="text-align:right;">
+                            <p style="margin:0 0 2px;font-size:11px;color:#888;">To Pay</p>
+                            <p style="margin:0;font-size:18px;font-weight:800;color:#fff;">₹32,989</p>
+                        </div>
+                    </div>
+                    <button onclick="mallCheckoutPay()" style="width:100%;height:52px;border-radius:14px;background: linear-gradient(135deg, #7C3AED, #4F46E5);border:none;color:#fff;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
+                        Pay Securely <iconify-icon icon="solar:lock-keyhole-bold" style="font-size:18px;"></iconify-icon>
+                    </button>
+                </div>
+            </div>
+            <div id="notifications" class="screen flex flex-col p-6 pt-12" style="display:none; background: radial-gradient(circle at 50% -20%, rgba(124,58,237,0.15), transparent 40%), #050507;">
+                <div class="flex items-center justify-between mb-5">
+                    <div class="flex items-center gap-3">
+           

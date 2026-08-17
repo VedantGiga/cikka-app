@@ -1,9 +1,8 @@
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, View, Image, Animated, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 export interface SplashScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -11,35 +10,67 @@ export interface SplashScreenProps {
   data?: any;
 }
 
-export default function SplashScreen({ onNavigate, onBack, data }: SplashScreenProps) {
+export default function SplashScreen({ onNavigate }: SplashScreenProps) {
+  const logoScale = React.useRef(new Animated.Value(0.85)).current;
+  const textOpacity = React.useRef(new Animated.Value(0)).current;
+  const textTranslateY = React.useRef(new Animated.Value(8)).current;
+
+  useEffect(() => {
+    // Animations
+    Animated.parallel([
+      Animated.timing(logoScale, {
+        toValue: 1,
+        duration: 1200,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.delay(400),
+        Animated.parallel([
+          Animated.timing(textOpacity, {
+            toValue: 1,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(textTranslateY, {
+            toValue: 0,
+            duration: 800,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+    ]).start();
+
+    // Auto-navigate to onboarding after 2.5s
+    const timer = setTimeout(() => {
+      onNavigate?.('onboarding');
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#09070C', '#1E1040', '#050507']} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={['#000000', '#130B24', '#000000']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0.5, y: 0.2 }}
+        end={{ x: 0.5, y: 0.9 }}
+      />
       
-      {/* Header */}
-      <View style={styles.header}>
-        {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-        <Text style={styles.headerTitle}>Splash Screen</Text>
-        <View style={{ width: 40 }} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-        <GlassCard style={styles.contentCard}>
-          <View style={styles.iconCircle}>
-            <CikkaIcon name="Sparkles" color="#A78BFA" size={32} />
-          </View>
-          <Text style={styles.cardTitle}>Splash Screen</Text>
-          <Text style={styles.cardDesc}>
-            Screen ID: #splash - Complete Cikka interface matching finalscreen2.html
-          </Text>
-        </GlassCard>
-      </ScrollView>
+      <Animated.View style={[styles.content, { transform: [{ scale: logoScale }] }]}>
+        <View style={styles.logoWrapper}>
+          <Image
+            source={require('../../Cikka Logo (Non-png).png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        
+        <Animated.View style={{ opacity: textOpacity, transform: [{ translateY: textTranslateY }] }}>
+          <Text style={styles.brandText}>CIKKA</Text>
+          <Text style={styles.tagline}>INTELLIGENT FINANCE</Text>
+        </Animated.View>
+      </Animated.View>
     </View>
   );
 }
@@ -47,63 +78,39 @@ export default function SplashScreen({ onNavigate, onBack, data }: SplashScreenP
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#050507',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 52,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: {
-    fontSize: 18,
+  content: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoWrapper: {
+    width: 140,
+    height: 140,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  logo: {
+    width: '100%',
+    height: '100%',
+  },
+  brandText: {
+    fontSize: 28,
     fontWeight: '700',
     color: '#fff',
-    letterSpacing: -0.3,
-  },
-  scrollBody: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  contentCard: {
-    padding: 24,
-    borderRadius: 24,
-    alignItems: 'center',
+    letterSpacing: 8,
     textAlign: 'center',
+    marginVertical: 4,
   },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  cardTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 8,
-  },
-  cardDesc: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.6)',
+  tagline: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.4)',
+    letterSpacing: 4,
     textAlign: 'center',
-    lineHeight: 18,
+    marginTop: 4,
   },
 });

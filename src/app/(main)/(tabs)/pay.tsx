@@ -10,8 +10,8 @@ export default function PayRoute() {
       case 'add-card':
         router.push('/(main)/add-card');
         break;
-      case 'payment-options':
-        router.push('/(main)/payment-options');
+      case 'payment-success':
+        router.push({ pathname: '/(main)/payment-success' as any, params: data } as any);
         break;
       default:
         break;

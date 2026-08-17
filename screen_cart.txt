@@ -1,0 +1,86 @@
+<div id="cart" style="display:none;position:absolute;inset:0;background:#0a0a0a;flex-direction:column;" class="screen">
+                <!-- Header -->
+                <div style="display:flex; align-items:center; gap:12px; padding:46px 15px 15px; flex-shrink:0;">
+                    <button onclick="navBack()" style="width:33px;height:33px;border-radius:50%;background:#1e1e1e;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+                        <iconify-icon icon="solar:arrow-left-linear" style="font-size:15px;"></iconify-icon>
+                    </button>
+                    <span style="font-size:18px;font-weight:700;color:#fff;">Checkout</span>
+                </div>
+
+                <!-- Scroll area -->
+                <div class="scrollbar-hide" style="flex:1;overflow-y:auto;padding:0 14px;display:flex;flex-direction:column;gap:16px;">
+                    
+                    <!-- Delivery Info -->
+                    <div style="background:#1c1c1c;border-radius:16px;padding:14px;border:1px solid #2a2a2a;display:flex;align-items:center;gap:14px;">
+                        <div style="width:42px;height:42px;border-radius:12px;background:rgba(124,58,237,0.15);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                            <iconify-icon icon="solar:clock-circle-bold-duotone" style="font-size:22px;color:#a78bfa;"></iconify-icon>
+                        </div>
+                        <div style="flex:1;">
+                            <p style="margin:0 0 2px;font-size:15px;font-weight:800;color:#fff;">Delivery in 4-5 Days</p>
+                            <p style="margin:0;font-size:12px;color:#888;">Delivery at Home</p>
+                        </div>
+                        <button onclick="openDeliverySheet()" style="background:none;border:none;color:#a78bfa;font-size:12px;font-weight:700;cursor:pointer;padding:0;">Change</button>
+                    </div>
+
+                    <!-- Items -->
+                    <div style="background:#161616;border-radius:16px;padding:14px;">
+                        <p style="font-size:12px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Items (2)</p>
+                        
+                        <!-- Card 1 -->
+                        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+                            <div style="width:64px;height:64px;border-radius:12px;overflow:hidden;background:#f5f5f5;flex-shrink:0;">
+                                <img src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&q=80" style="width:100%;height:100%;object-fit:cover;">
+                            </div>
+                            <div style="flex:1;min-width:0;">
+                                <p style="margin:0 0 2px;font-size:13px;font-weight:700;color:#fff;">Sony Headphones</p>
+                                <p style="margin:0 0 4px;font-size:11px;color:#666;">Black • Wireless</p>
+                                <p style="margin:0;font-size:13px;font-weight:700;color:#fff;">₹24,990</p>
+                            </div>
+                            <div style="display:flex;align-items:center;background:#2a2a2a;border-radius:8px;overflow:hidden;flex-shrink:0;height:28px;">
+                                <button onclick="cartQty(this,-1)" style="width:28px;height:28px;background:none;border:none;color:#ccc;font-size:16px;cursor:pointer;">âˆ’</button>
+                                <span class="cart-qty" style="font-size:13px;font-weight:600;color:#fff;width:20px;text-align:center;">1</span>
+                                <button onclick="cartQty(this,1)" style="width:28px;height:28px;background:none;border:none;color:#ccc;font-size:16px;cursor:pointer;">+</button>
+                            </div>
+                        </div>
+
+                        <!-- Card 2 -->
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <div style="width:64px;height:64px;border-radius:12px;overflow:hidden;background:#f5f5f5;flex-shrink:0;">
+                                <img src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&q=80" style="width:100%;height:100%;object-fit:cover;">
+                            </div>
+                            <div style="flex:1;min-width:0;">
+                                <p style="margin:0 0 2px;font-size:13px;font-weight:700;color:#fff;">Nike Air Max</p>
+                                <p style="margin:0 0 4px;font-size:11px;color:#666;">Size 9 • White</p>
+                                <p style="margin:0;font-size:13px;font-weight:700;color:#fff;">₹8,499</p>
+                            </div>
+                            <div style="display:flex;align-items:center;background:#2a2a2a;border-radius:8px;overflow:hidden;flex-shrink:0;height:28px;">
+                                <button onclick="cartQty(this,-1)" style="width:28px;height:28px;background:none;border:none;color:#ccc;font-size:16px;cursor:pointer;">âˆ’</button>
+                                <span class="cart-qty" style="font-size:13px;font-weight:600;color:#fff;width:20px;text-align:center;">1</span>
+                                <button onclick="cartQty(this,1)" style="width:28px;height:28px;background:none;border:none;color:#ccc;font-size:16px;cursor:pointer;">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Offers & Cashback -->
+                    <div style="background:#161616;border-radius:16px;padding:14px;">
+                        <p style="font-size:12px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Offers & Savings</p>
+                        
+                        <div style="background: linear-gradient(135deg, rgba(34,197,94,0.25), rgba(34,197,94,0.1));border-radius:12px;display:flex;align-items:center;padding:12px;gap:12px;margin-bottom:10px;">
+                            <div style="width:36px;height:36px;border-radius:10px;background:rgba(34,197,94,0.15);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                <iconify-icon icon="solar:wallet-money-bold" style="font-size:20px;color:#4ade80;"></iconify-icon>
+                            </div>
+                            <div style="flex:1;">
+                                <p style="margin:0 0 2px;font-size:13px;font-weight:700;color:#fff;">Redeem Cashback</p>
+                                <p style="margin:0;font-size:11px;color:#4ade80;">Use up to &#8377;200 cashback</p>
+                            </div>
+                            <div id="redeem-toggle" onclick="toggleRedeem()" style="width:44px;height:24px;border-radius:12px;background:#3a3a3a;position:relative;cursor:pointer;transition:background 0.25s;">
+                                <div id="redeem-knob" style="position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#888;transition:transform 0.25s,background 0.25s;"></div>
+                            </div>
+                        </div>
+
+                        <div onclick="openOffersSheet()" style="background:rgba(255,255,255,0.03);border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <iconify-icon icon="solar:tag-bold-duotone" style="color:#a78bfa;font-size:20px;"></iconify-icon>
+                                <span style="font-size:13px;color:#fff;font-weight:600;">Apply Coupon</span>
+                            </div>
+                            <iconify-icon icon="solar:alt-arrow-right-linear" style="color:#666;font-size:16px;"></iconi

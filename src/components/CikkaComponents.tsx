@@ -132,7 +132,7 @@ export const TopHeader = ({
   );
 };
 
-// 4. Bottom Tab Bar
+// 4. Bottom Tab Bar — 4 tabs: Home / Pay / Mall / Store
 export const BottomTabBar = ({
   activeTab,
   onTabPress,
@@ -141,18 +141,14 @@ export const BottomTabBar = ({
   onTabPress: (tab: string) => void;
 }) => {
   const tabs = [
-    { key: 'home', label: 'Home', icon: 'Home' },
-    { key: 'pay', label: 'Pay', icon: 'CreditCard' },
-    { key: 'mall', label: 'Mall', icon: 'ShoppingBag' },
+    { key: 'home',    label: 'Home',  icon: 'Home' },
+    { key: 'pay',     label: 'Pay',   icon: 'CreditCard' },
+    { key: 'mall',    label: 'Mall',  icon: 'ShoppingBag' },
     { key: 'rewards', label: 'Store', icon: 'Gift' },
   ];
 
   return (
     <View style={styles.tabBarContainer}>
-      <LinearGradient
-        colors={['rgba(22, 22, 32, 0.95)', 'rgba(15, 15, 23, 0.98)']}
-        style={StyleSheet.absoluteFill}
-      />
       <View style={styles.tabBarInner}>
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -160,14 +156,14 @@ export const BottomTabBar = ({
             <TouchableOpacity
               key={tab.key}
               onPress={() => onTabPress(tab.key)}
-              activeOpacity={0.8}
+              activeOpacity={0.75}
               style={styles.tabButton}
             >
               <View style={[styles.tabIconWrapper, isActive && styles.tabIconActive]}>
                 <CikkaIcon
                   name={tab.icon}
-                  size={isActive ? 22 : 20}
-                  color={isActive ? '#fff' : '#6B7280'}
+                  size={20}
+                  color={isActive ? '#fff' : 'rgba(255,255,255,0.35)'}
                 />
               </View>
               <Text style={[styles.tabLabel, isActive ? styles.tabLabelActive : styles.tabLabelInactive]}>
@@ -300,8 +296,9 @@ const styles = StyleSheet.create({
   },
   tabBarContainer: {
     height: 72,
+    backgroundColor: '#0C0B12',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
+    borderTopColor: 'rgba(255,255,255,0.06)',
     paddingBottom: 8,
   },
   tabBarInner: {
@@ -325,17 +322,19 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   tabIconActive: {
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: 'rgba(124,58,237,0.12)',
+    borderRadius: 10,
   },
   tabLabel: {
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '600',
     letterSpacing: 0.2,
+    marginTop: 2,
   },
   tabLabelActive: {
-    color: '#fff',
+    color: '#A78BFA',
   },
   tabLabelInactive: {
-    color: '#6B7280',
+    color: 'rgba(255,255,255,0.3)',
   },
 });

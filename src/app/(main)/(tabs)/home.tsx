@@ -11,7 +11,7 @@ export default function HomeRoute() {
         router.push('/(main)/notifications');
         break;
       case 'profile':
-        router.push('/(main)/profile');
+        router.push('/(main)/(tabs)/profile');
         break;
       case 'wallet':
         router.push('/(main)/wallet');
@@ -26,10 +26,13 @@ export default function HomeRoute() {
         router.push('/(main)/(tabs)/rewards');
         break;
       case 'payment-options':
-        router.push('/(main)/payment-options');
+        router.push({ pathname: '/(main)/payment-options' as any, params: data } as any);
         break;
       case 'schedule-options':
         router.push('/(main)/schedule-options');
+        break;
+      case 'add-card':
+        router.push('/(main)/add-card');
         break;
       default:
         break;
