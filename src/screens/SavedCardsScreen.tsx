@@ -64,7 +64,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0A0A0A' },
+  container: { flex: 1, backgroundColor: '#09070C' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

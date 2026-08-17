@@ -1,9 +1,12 @@
+import { CikkaIcon } from '@/components/CikkaComponents';
 import React from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Image
+  Image,
+  ScrollView,
+  StyleSheet, Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
-import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -110,7 +113,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => {}}
+            onPress={() => { }}
             activeOpacity={0.7}
           >
             <CikkaIcon name="FileText" color="rgba(255,255,255,0.6)" size={20} />

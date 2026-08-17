@@ -1,8 +1,8 @@
-import React from 'react';
 import { useRouter } from 'expo-router';
+import React from 'react';
 import PayScreen from '../../../screens/PayScreen';
 
-export default function PayRoute() {
+export default function PayRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {

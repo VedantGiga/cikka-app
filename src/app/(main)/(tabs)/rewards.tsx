@@ -1,8 +1,8 @@
-import React from 'react';
 import { useRouter } from 'expo-router';
+import React from 'react';
 import RewardsScreen from '../../../screens/RewardsScreen';
 
-export default function RewardsRoute() {
+export default function RewardsRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {

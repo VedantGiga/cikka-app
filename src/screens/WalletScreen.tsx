@@ -265,7 +265,7 @@ export default function WalletScreen({ onNavigate, onBack }: WalletScreenProps) 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
+  container: { flex: 1, backgroundColor: '#09070C' },
   bgGlow: {
     position: 'absolute', top: -60, right: -60,
     width: 220, height: 220, borderRadius: 110,

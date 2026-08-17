@@ -1,8 +1,8 @@
-import React from 'react';
 import { useRouter } from 'expo-router';
+import React from 'react';
 import HomeScreen from '../../../screens/HomeScreen';
 
-export default function HomeRoute() {
+export default function HomeRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {
@@ -11,19 +11,23 @@ export default function HomeRoute() {
         router.push('/(main)/notifications');
         break;
       case 'profile':
-        router.push('/(main)/(tabs)/profile');
+        if (onSelectTab) onSelectTab('profile');
+        else router.push('/(main)/profile');
         break;
       case 'wallet':
         router.push('/(main)/wallet');
         break;
       case 'pay':
-        router.push('/(main)/(tabs)/pay');
+        if (onSelectTab) onSelectTab('pay');
+        else router.push('/(main)/(tabs)/pay');
         break;
       case 'mall':
-        router.push('/(main)/(tabs)/mall');
+        if (onSelectTab) onSelectTab('mall');
+        else router.push('/(main)/(tabs)/mall');
         break;
       case 'rewards':
-        router.push('/(main)/(tabs)/rewards');
+        if (onSelectTab) onSelectTab('rewards');
+        else router.push('/(main)/(tabs)/rewards');
         break;
       case 'payment-options':
         router.push({ pathname: '/(main)/payment-options' as any, params: data } as any);

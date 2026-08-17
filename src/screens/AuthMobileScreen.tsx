@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity,
-  KeyboardAvoidingView, TextInput, Platform, ScrollView
-} from 'react-native';
+import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated, Easing,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform, ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
 export interface AuthMobileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -14,16 +20,72 @@ export interface AuthMobileScreenProps {
 export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScreenProps) {
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(true);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  // Floating animation for the credit card
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  // Keyboard slide animation for the form sheet
+  const keyboardSlideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // 3D Credit card floating animation
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -14,
+          duration: 2000,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 2000,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    // Keyboard slide listeners
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const targetOffset = Platform.OS === 'ios' 
+        ? -e.endCoordinates.height + 40
+        : -e.endCoordinates.height + 60;
+      
+      Animated.timing(keyboardSlideAnim, {
+        toValue: targetOffset,
+        duration: e.duration || 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      Animated.timing(keyboardSlideAnim, {
+        toValue: 0,
+        duration: e.duration || 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [floatAnim, keyboardSlideAnim]);
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <LinearGradient colors={['#4C1D95', '#2E1065']} style={StyleSheet.absoluteFill} />
-      {/* Decorative blobs */}
-      <View style={styles.blobTopRight} pointerEvents="none" />
-      <View style={styles.blobBottomLeft} pointerEvents="none" />
+      <LinearGradient colors={['#5121A1', '#451A89', '#3D1C85']} style={StyleSheet.absoluteFill} />
 
       <ScrollView
         style={{ flex: 1 }}
@@ -35,135 +97,145 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
         {/* ── UPPER SECTION ── */}
         <View style={styles.upperSection}>
           {/* Brand */}
-          <Text style={styles.brandLabel}>Cikka</Text>
+          <Text style={styles.brandLabel}>CIKKA</Text>
           <Text style={styles.title}>{'Your Credit Cards,\nSmarter.'}</Text>
           <Text style={styles.subtitle}>{'Pay bills, earn rewards & manage\nall your cards in one place.'}</Text>
 
-          {/* Full-width credit card mockup */}
-          <LinearGradient
-            colors={['#6D28D9', '#7C3AED', '#5B21B6']}
-            style={styles.card}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+          {/* Full-width floating credit card mockup */}
+          <Animated.View
+            style={[
+              styles.cardWrapper,
+              { transform: [{ translateY: floatAnim }] },
+            ]}
           >
-            <View style={styles.cardCircleTop} />
-            <View style={styles.cardCircleBottom} />
+            <LinearGradient
+              colors={['#8B5CF6', '#6D28D9', '#4C1D95']}
+              style={styles.card}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+            >
+              {/* Top row: logo + wifi */}
+              <View style={styles.cardTopRow}>
+                <View style={styles.cardLogoOuter}>
+                  <View style={styles.cardLogoInner} />
+                </View>
+                <CikkaIcon name="Wifi" color="rgba(255,255,255,0.75)" size={22} />
+              </View>
 
-            {/* Top row: logo + wifi */}
-            <View style={styles.cardTopRow}>
-              <View style={styles.cardLogoOuter}>
-                <View style={styles.cardLogoInner} />
+              {/* Card number */}
+              <View style={styles.cardNumWrap}>
+                <Text style={styles.cardNumLabel}>CREDIT CARD NUMBER</Text>
+                <Text style={styles.cardNum}>4321  2134  1167  9876</Text>
               </View>
-              <CikkaIcon name="Wifi" color="rgba(255,255,255,0.55)" size={20} />
-            </View>
 
-            {/* Card number */}
-            <View style={styles.cardNumWrap}>
-              <Text style={styles.cardNumLabel}>CREDIT CARD NUMBER</Text>
-              <Text style={styles.cardNum}>4321 2134 1167 9876</Text>
-            </View>
-
-            {/* Bottom row */}
-            <View style={styles.cardBottomRow}>
-              <View>
-                <Text style={styles.cardMeta}>NAME</Text>
-                <Text style={styles.cardMetaVal}>Sujal P</Text>
+              {/* Bottom row */}
+              <View style={styles.cardBottomRow}>
+                <View>
+                  <Text style={styles.cardMeta}>CARD HOLDER</Text>
+                  <Text style={styles.cardMetaVal}>SUJAL P</Text>
+                </View>
+                <View>
+                  <Text style={styles.cardMeta}>EXP. DATE</Text>
+                  <Text style={styles.cardMetaVal}>08/28</Text>
+                </View>
+                {/* Mastercard logo */}
+                <View style={styles.mcWrap}>
+                  <View style={[styles.mcCircle, { backgroundColor: '#EB001B', left: 0 }]} />
+                  <View style={[styles.mcCircle, { backgroundColor: '#F79E1B', left: 16 }]} />
+                </View>
               </View>
-              <View>
-                <Text style={styles.cardMeta}>EXP. DATE</Text>
-                <Text style={styles.cardMetaVal}>08/28</Text>
-              </View>
-              {/* Mastercard logo */}
-              <View style={styles.mcWrap}>
-                <View style={[styles.mcCircle, { backgroundColor: '#EB001B', left: 0 }]} />
-                <View style={[styles.mcCircle, { backgroundColor: '#F79E1B', left: 16 }]} />
-              </View>
-            </View>
-          </LinearGradient>
+            </LinearGradient>
+          </Animated.View>
         </View>
 
-        {/* ── BOTTOM FORM SHEET ── */}
-        <LinearGradient colors={['#161026', '#0A0810']} style={styles.sheet}>
-          <View style={styles.dragHandle} />
+        {/* ── BOTTOM FORM SHEET (Animated Slide Upward with Keyboard) ── */}
+        <Animated.View
+          style={[
+            styles.animatedSheetWrap,
+            { transform: [{ translateY: keyboardSlideAnim }] },
+          ]}
+        >
+          <LinearGradient colors={['#161026', '#0A0810']} style={styles.sheet}>
+            <View style={styles.dragHandle} />
 
-          <Text style={styles.sheetTitle}>Welcome to Cikka</Text>
-          <Text style={styles.sheetSub}>Enter your mobile number to begin</Text>
+            <Text style={styles.sheetTitle}>Welcome to Cikka</Text>
+            <Text style={styles.sheetSub}>Enter your mobile number to begin</Text>
 
-          <Text style={styles.inputLabel}>MOBILE NUMBER</Text>
-          <View style={styles.inputRow}>
-            <View style={styles.countryCode}>
-              <Text style={styles.countryCodeText}>+91</Text>
+            <Text style={styles.inputLabel}>MOBILE NUMBER</Text>
+            <View style={styles.inputRow}>
+              <View style={styles.countryCode}>
+                <Text style={styles.countryCodeText}>+91</Text>
+              </View>
+              <TextInput
+                style={styles.textInput}
+                value={mobileNumber}
+                onChangeText={setMobileNumber}
+                keyboardType="phone-pad"
+                maxLength={10}
+                placeholder="Enter mobile number"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+              />
             </View>
-            <TextInput
-              style={styles.textInput}
-              value={mobileNumber}
-              onChangeText={setMobileNumber}
-              keyboardType="phone-pad"
-              maxLength={10}
-              placeholder="Enter mobile number"
-              placeholderTextColor="rgba(255,255,255,0.3)"
-            />
-          </View>
 
-          {/* Consent */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setConsentChecked(!consentChecked)}
-            style={styles.consentRow}
-          >
-            <View style={[styles.checkbox, consentChecked && styles.checkboxChecked]}>
-              {consentChecked && <CikkaIcon name="Check" color="#fff" size={13} />}
-            </View>
-            <Text style={styles.consentText}>
-              Please allow Cikka to access your credit details from RBI-approved institutions.
-            </Text>
-          </TouchableOpacity>
-
-          {/* CTA */}
-          <View style={styles.ctaWrap}>
+            {/* Consent */}
             <TouchableOpacity
-              activeOpacity={0.85}
-              style={styles.continueBtn}
-              onPress={() => {
-                if (mobileNumber.length !== 10) {
-                  alert('Please enter a valid 10-digit mobile number.');
-                  return;
-                }
-                onNavigate?.('auth-otp', { phone: mobileNumber });
-              }}
+              activeOpacity={0.8}
+              onPress={() => setConsentChecked(!consentChecked)}
+              style={styles.consentRow}
             >
-              <Text style={styles.continueBtnText}>Continue and Get OTP</Text>
-              <Text style={styles.arrowIcon}>›</Text>
+              <View style={[styles.checkbox, consentChecked && styles.checkboxChecked]}>
+                {consentChecked && <CikkaIcon name="Check" color="#fff" size={13} />}
+              </View>
+              <Text style={styles.consentText}>
+                Please allow Cikka to access your credit details from RBI-approved institutions.
+              </Text>
             </TouchableOpacity>
 
-            <Text style={styles.footerText}>
-              By continuing you agree to our{' '}
-              <Text style={styles.footerLink}>Terms &amp; Privacy Policy</Text>
-            </Text>
-          </View>
-        </LinearGradient>
+            {/* CTA */}
+            <View style={styles.ctaWrap}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.continueBtn}
+                onPress={() => {
+                  if (mobileNumber.length !== 10) {
+                    setToastMsg('Please enter a valid 10-digit mobile number.');
+                    setToastVisible(true);
+                    return;
+                  }
+                  onNavigate?.('auth-otp', { phone: mobileNumber });
+                }}
+              >
+                <Text style={styles.continueBtnText}>Continue and Get OTP</Text>
+                <Text style={styles.arrowIcon}>›</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.footerText}>
+                By continuing you agree to our{' '}
+                <Text style={styles.footerLink}>Terms &amp; Privacy Policy</Text>
+              </Text>
+            </View>
+          </LinearGradient>
+        </Animated.View>
       </ScrollView>
+
+      {/* Premium Cikka Toast Alert */}
+      <CikkaToastAlert
+        visible={toastVisible}
+        message={toastMsg}
+        type="error"
+        onDismiss={() => setToastVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#2E1065' },
-  blobTopRight: {
-    position: 'absolute', top: -60, right: -60,
-    width: 220, height: 220, borderRadius: 110,
-    backgroundColor: 'rgba(124,58,237,0.3)',
-  },
-  blobBottomLeft: {
-    position: 'absolute', top: 280, left: -40,
-    width: 180, height: 180, borderRadius: 90,
-    backgroundColor: 'rgba(79,70,229,0.2)',
-  },
-  scroll: { flexGrow: 1, flexDirection: 'column' },
+  container: { flex: 1, backgroundColor: '#5121A1' },
+  scroll: { flexGrow: 1, flexDirection: 'column', paddingBottom: 20 },
 
   /* Upper */
   upperSection: {
-    paddingHorizontal: 24, paddingTop: 48, paddingBottom: 32, flexShrink: 0,
+    paddingHorizontal: 24, paddingTop: 48, paddingBottom: 28, flexShrink: 0,
   },
   brandLabel: {
     fontSize: 11, fontWeight: '700',
@@ -174,42 +246,45 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8, lineHeight: 33, marginBottom: 8,
   },
   subtitle: {
-    fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 20, marginBottom: 24,
+    fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 20, marginBottom: 20,
   },
 
-  /* Card */
+  /* Floating Card Wrapper & Card */
+  cardWrapper: {
+    marginVertical: 8,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.55,
+    shadowRadius: 28,
+    elevation: 15,
+  },
   card: {
-    borderRadius: 20, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 18,
-    overflow: 'hidden', elevation: 8,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3, shadowRadius: 15,
-  },
-  cardCircleTop: {
-    position: 'absolute', top: -30, right: -30,
-    width: 150, height: 150, borderRadius: 75,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-  },
-  cardCircleBottom: {
-    position: 'absolute', bottom: -40, left: -20,
-    width: 130, height: 130, borderRadius: 65,
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 24,
+    paddingHorizontal: 26,
+    paddingTop: 24,
+    paddingBottom: 22,
+    minHeight: 205,
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
   },
   cardTopRow: {
     flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 20,
+    alignItems: 'center', marginBottom: 22,
   },
   cardLogoOuter: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.95)',
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4,
   },
-  cardLogoInner: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#7C3AED' },
-  cardNumWrap: { marginBottom: 16 },
+  cardLogoInner: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#7C3AED' },
+  cardNumWrap: { marginBottom: 18 },
   cardNumLabel: {
-    fontSize: 11, color: 'rgba(255,255,255,0.5)',
-    letterSpacing: 0.5, marginBottom: 5, textTransform: 'uppercase',
+    fontSize: 11, color: 'rgba(255,255,255,0.55)',
+    letterSpacing: 0.8, marginBottom: 6, textTransform: 'uppercase', fontWeight: '600',
   },
-  cardNum: { fontSize: 18, fontWeight: '700', color: '#fff', letterSpacing: 3 },
+  cardNum: { fontSize: 20, fontWeight: '800', color: '#fff', letterSpacing: 3.5 },
   cardBottomRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end',
   },
@@ -221,56 +296,61 @@ const styles = StyleSheet.create({
   mcWrap: { width: 40, height: 24, position: 'relative' },
   mcCircle: { width: 24, height: 24, borderRadius: 12, position: 'absolute' },
 
-  /* Sheet */
+  /* Sheet & Animated Wrapper */
+  animatedSheetWrap: {
+    flex: 1,
+    marginBottom: -350,
+  },
   sheet: {
-    flex: 1, minHeight: 360,
+    flex: 1, minHeight: 500,
     borderTopLeftRadius: 32, borderTopRightRadius: 32,
-    paddingHorizontal: 24, paddingTop: 16, paddingBottom: 32,
+    paddingHorizontal: 26, paddingTop: 20, paddingBottom: 380,
   },
   dragHandle: {
-    width: 36, height: 4, borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    alignSelf: 'center', marginBottom: 20,
+    width: 40, height: 4, borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignSelf: 'center', marginBottom: 22,
   },
-  sheetTitle: { fontSize: 24, fontWeight: '800', color: '#fff', marginBottom: 8 },
-  sheetSub: { fontSize: 14, color: 'rgba(255,255,255,0.5)', marginBottom: 24 },
+  sheetTitle: { fontSize: 26, fontWeight: '800', color: '#fff', marginBottom: 10 },
+  sheetSub: { fontSize: 15, color: 'rgba(255,255,255,0.5)', marginBottom: 28 },
   inputLabel: {
-    fontSize: 11, fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 8,
+    fontSize: 12, fontWeight: '700',
+    color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 10,
   },
   inputRow: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#151515',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 16, height: 56, marginBottom: 20, overflow: 'hidden',
+    borderRadius: 18, height: 60, marginBottom: 24, overflow: 'hidden',
   },
   countryCode: {
-    height: '100%', justifyContent: 'center', paddingHorizontal: 16,
+    height: '100%', justifyContent: 'center', paddingHorizontal: 18,
     borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.06)',
   },
-  countryCodeText: { color: '#A78BFA', fontWeight: '600', fontSize: 16 },
+  countryCodeText: { color: '#A78BFA', fontWeight: '600', fontSize: 17 },
   textInput: {
     flex: 1, height: '100%', color: '#fff',
-    fontSize: 16, fontWeight: '500', paddingHorizontal: 16, letterSpacing: 1,
+    fontSize: 17, fontWeight: '500', paddingHorizontal: 18, letterSpacing: 1,
   },
   consentRow: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 'auto' as any,
+    flexDirection: 'row', alignItems: 'flex-start', gap: 14, marginBottom: 28,
   },
   checkbox: {
-    width: 20, height: 20, borderRadius: 6,
+    width: 22, height: 22, borderRadius: 7,
     backgroundColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center', justifyContent: 'center', marginTop: 2,
   },
   checkboxChecked: { backgroundColor: 'rgba(124,58,237,0.8)' },
-  consentText: { flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 18 },
-  ctaWrap: { marginTop: 24 },
+  consentText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 20 },
+  ctaWrap: { marginTop: 20 },
   continueBtn: {
-    width: '100%', height: 56, borderRadius: 16, backgroundColor: '#6366F1',
+    width: '100%', height: 60, borderRadius: 18, backgroundColor: '#6366F1',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, marginBottom: 16,
+    gap: 10, marginBottom: 18,
+    shadowColor: '#6366F1', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  continueBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  arrowIcon: { fontSize: 22, color: '#fff', lineHeight: 22 },
-  footerText: { fontSize: 11, color: 'rgba(255,255,255,0.3)', textAlign: 'center' },
+  continueBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  arrowIcon: { fontSize: 24, color: '#fff', lineHeight: 24 },
+  footerText: { fontSize: 12, color: 'rgba(255,255,255,0.35)', textAlign: 'center' },
   footerLink: { color: 'rgba(255,255,255,0.8)', textDecorationLine: 'underline' },
 });

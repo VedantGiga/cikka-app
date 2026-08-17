@@ -1,10 +1,20 @@
-import React, { useState, useRef } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Modal, Animated, TextInput,
-  KeyboardAvoidingView, Platform, TouchableWithoutFeedback
-} from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import {
+  Animated,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
+} from 'react-native';
 
 export interface HomeScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -26,12 +36,25 @@ function formatDate(d: Date) {
 }
 
 export default function HomeScreen({ onNavigate }: HomeScreenProps) {
+  const router = useRouter();
+
   // Schedule modal state
   const [scheduleVisible, setScheduleVisible] = useState(false);
   const [scheduleAmount, setScheduleAmount] = useState('33090');
   const [scheduleDate, setScheduleDate] = useState(formatDate(new Date(Date.now() + 3 * 86400000)));
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
   const sheetAnim = useRef(new Animated.Value(400)).current;
+
+  const handleProfilePress = () => {
+    if (onNavigate) {
+      onNavigate('profile');
+    }
+    try {
+      router.push('/(main)/profile' as any);
+    } catch (err) {
+      // Ignored if already navigated
+    }
+  };
 
   const openSchedule = () => {
     setScheduleSuccess(false);
@@ -59,33 +82,37 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       >
         {/* ── TOP BAR ── */}
         <View style={styles.topBar}>
-          <View style={styles.topLeft}>
+          <TouchableOpacity style={styles.topLeft} onPress={handleProfilePress} activeOpacity={0.7}>
             <Text style={styles.greeting}>{getGreeting()}</Text>
             <Text style={styles.userName}>Sujal</Text>
-          </View>
+          </TouchableOpacity>
           <View style={styles.topRight}>
-            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('notifications')}>
-              <CikkaIcon name="Bell" color="rgba(255,255,255,0.5)" size={17} />
+            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('notifications')} activeOpacity={0.8}>
+              <CikkaIcon name="Bell" color="rgba(255,255,255,0.6)" size={19} />
               <View style={styles.notifDot} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('wallet')}>
-              <CikkaIcon name="Wallet" color="rgba(255,255,255,0.5)" size={17} />
+            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('wallet')} activeOpacity={0.8}>
+              <CikkaIcon name="Wallet" color="rgba(255,255,255,0.6)" size={19} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.avatarBtn} onPress={() => onNavigate?.('profile')}>
-              <Text style={styles.avatarText}>SP</Text>
+            <TouchableOpacity style={styles.avatarBtn} onPress={handleProfilePress} activeOpacity={0.7}>
+              <Image
+                source={{ uri: 'https://ui-avatars.com/api/?name=Sujal+P&background=7C3AED&color=fff&bold=true' }}
+                style={styles.avatarImg}
+              />
             </TouchableOpacity>
           </View>
         </View>
 
         {/* ── CASHBACK + POINTS PILLS ── */}
         <View style={styles.pillsRow}>
-          <TouchableOpacity style={styles.pill} onPress={() => onNavigate?.('wallet')}>
-            <CikkaIcon name="DollarSign" color="#34D399" size={14} />
+          <TouchableOpacity style={styles.pill} activeOpacity={0.8} onPress={() => onNavigate?.('wallet')}>
+            <CikkaIcon name="Wallet" color="#34D399" size={16} />
             <Text style={styles.pillLabel}>Cashback</Text>
             <Text style={styles.pillValue}>₹12,450</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.pill} onPress={() => onNavigate?.('rewards')}>
-            <CikkaIcon name="Star" color="#A78BFA" size={14} />
+
+          <TouchableOpacity style={styles.pill} activeOpacity={0.8} onPress={() => onNavigate?.('rewards')}>
+            <CikkaIcon name="Sparkles" color="#A78BFA" size={16} />
             <Text style={styles.pillLabel}>Points</Text>
             <Text style={styles.pillValue}>8,204</Text>
           </TouchableOpacity>
@@ -93,7 +120,12 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
         {/* ── TOTAL DUE HERO CARD ── */}
         <View style={styles.dueCard}>
-          <View style={styles.dueCardBlob} />
+          <LinearGradient
+            colors={['rgba(124, 58, 237, 0.06)', '#131118']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={styles.dueTopRow}>
             <View style={styles.dueLeft}>
               <View style={styles.dueUrgencyRow}>
@@ -141,46 +173,79 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
         <View style={styles.exploreSection}>
           <Text style={styles.exploreSectionLabel}>EXPLORE</Text>
           <View style={styles.exploreList}>
+            {/* Cikka Pay */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('pay')}>
-              <View style={styles.exploreBlob} />
+              <LinearGradient
+                colors={['rgba(91, 33, 182, 0.28)', '#131118']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               <View style={styles.exploreLeft}>
-                <View style={[styles.exploreIcon, { backgroundColor: '#5B21B6' }]}>
-                  <CikkaIcon name="CreditCard" color="#fff" size={22} />
-                </View>
+                <LinearGradient
+                  colors={['#5B21B6', '#7C3AED']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.exploreIcon}
+                >
+                  <CikkaIcon name="CreditCard" color="#fff" size={24} />
+                </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Cikka Pay</Text>
                   <Text style={styles.exploreSub}>Pay bills & earn rewards</Text>
                 </View>
               </View>
-              <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.18)" size={16} />
+              <CikkaIcon name="MoveRight" color="rgba(255,255,255,0.55)" size={20} style={styles.exploreArrow} />
             </TouchableOpacity>
 
+            {/* Cikka Mall */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('mall')}>
-              <View style={[styles.exploreBlob, { backgroundColor: 'rgba(180,40,120,0.08)' }]} />
+              <LinearGradient
+                colors={['rgba(157, 23, 77, 0.25)', '#131118']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               <View style={styles.exploreLeft}>
-                <View style={[styles.exploreIcon, { backgroundColor: '#9D174D' }]}>
-                  <CikkaIcon name="ShoppingBag" color="#fff" size={22} />
-                </View>
+                <LinearGradient
+                  colors={['#9D174D', '#EC4899']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.exploreIcon}
+                >
+                  <CikkaIcon name="ShoppingBag" color="#fff" size={24} />
+                </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Cikka Mall</Text>
                   <Text style={styles.exploreSub}>Exclusive deals for you</Text>
                 </View>
               </View>
-              <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.18)" size={16} />
+              <CikkaIcon name="MoveRight" color="rgba(255,255,255,0.55)" size={20} style={styles.exploreArrow} />
             </TouchableOpacity>
 
+            {/* Rewards Store */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('rewards')}>
-              <View style={[styles.exploreBlob, { backgroundColor: 'rgba(180,120,10,0.07)' }]} />
+              <LinearGradient
+                colors={['rgba(146, 64, 14, 0.25)', '#131118']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               <View style={styles.exploreLeft}>
-                <View style={[styles.exploreIcon, { backgroundColor: '#92400E' }]}>
-                  <CikkaIcon name="Gift" color="#fff" size={22} />
-                </View>
+                <LinearGradient
+                  colors={['#92400E', '#D97706']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.exploreIcon}
+                >
+                  <CikkaIcon name="Gift" color="#fff" size={24} />
+                </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Rewards Store</Text>
                   <Text style={styles.exploreSub}>Redeem your CI points</Text>
                 </View>
               </View>
-              <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.18)" size={16} />
+              <CikkaIcon name="MoveRight" color="rgba(255,255,255,0.55)" size={20} style={styles.exploreArrow} />
             </TouchableOpacity>
           </View>
         </View>
@@ -253,7 +318,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
                 <CikkaIcon name="Calendar" color="#A78BFA" size={26} />
               </View>
               <Text style={styles.centeredTitle}>Auto Pay Set</Text>
-              
+
               <View style={styles.centeredInfoBox}>
                 <Text style={styles.centeredLabel}>
                   SCHEDULED FOR <Text style={{ color: '#fff', fontWeight: '700' }}>AUG 20, 2026</Text>
@@ -275,191 +340,210 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09070C' },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 148 },
+  container: { flex: 1, backgroundColor: '#140E26' },
+  scroll: { flex: 1, backgroundColor: '#140E26' },
+  scrollContent: { paddingBottom: 90 },
 
   /* Top bar */
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 48, paddingBottom: 0, marginBottom: 16,
+    paddingHorizontal: 20, paddingTop: 50, paddingBottom: 0, marginBottom: 18,
   },
   topLeft: {},
-  greeting: { fontSize: 12, color: 'rgba(255,255,255,0.38)', marginBottom: 2 },
-  userName: { fontSize: 22, fontWeight: '700', color: '#fff', letterSpacing: -0.5 },
-  topRight: { flexDirection: 'row', gap: 8 },
+  greeting: { fontSize: 13.5, color: 'rgba(255,255,255,0.48)', marginBottom: 2 },
+  userName: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
+  topRight: { flexDirection: 'row', gap: 9 },
   iconBtn: {
-    width: 38, height: 38, borderRadius: 19,
+    width: 42, height: 42, borderRadius: 21,
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center', justifyContent: 'center',
   },
   notifDot: {
-    position: 'absolute', top: 8, right: 9,
-    width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#7C3AED',
+    position: 'absolute', top: 9, right: 10,
+    width: 6, height: 6, borderRadius: 3, backgroundColor: '#7C3AED',
   },
   avatarBtn: {
-    width: 38, height: 38, borderRadius: 19,
+    width: 42, height: 42, borderRadius: 21,
     backgroundColor: 'rgba(124,58,237,0.15)',
-    borderWidth: 1, borderColor: 'rgba(124,58,237,0.25)',
+    borderWidth: 1.5, borderColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
   },
-  avatarText: { color: '#A78BFA', fontSize: 11, fontWeight: '700' },
+  avatarImg: { width: '100%', height: '100%' },
+  avatarText: { color: '#A78BFA', fontSize: 13, fontWeight: '800' },
 
   /* Pills */
-  pillsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginBottom: 12 },
+  pillsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginBottom: 20 },
   pill: {
-    flexDirection: 'row', alignItems: 'center', gap: 7,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: '#120B1E', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 20, paddingVertical: 11, paddingHorizontal: 14,
   },
-  pillLabel: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
-  pillValue: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  pillLabel: { fontSize: 12.5, color: 'rgba(255, 255, 255, 0.85)', fontWeight: '600' },
+  pillValue: { fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' },
 
   /* Due card */
   dueCard: {
-    marginHorizontal: 20, marginBottom: 20,
-    padding: 16, paddingBottom: 18,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 20, overflow: 'hidden', gap: 16,
-  },
-  dueCardBlob: {
-    position: 'absolute', top: -30, left: -30, width: 130, height: 130, borderRadius: 65,
-    backgroundColor: 'rgba(124,58,237,0.1)',
+    marginHorizontal: 20, marginBottom: 24,
+    padding: 22, paddingBottom: 22,
+    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 24, overflow: 'hidden', gap: 22,
   },
   dueTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 2 },
   dueLeft: { flex: 1 },
-  dueUrgencyRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  dueRedDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#EF4444', marginRight: 6 },
-  dueUrgencyText: { fontSize: 12, fontWeight: '800', color: '#EF4444', textTransform: 'uppercase', letterSpacing: 0.5 },
+  dueUrgencyRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  dueRedDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#EF4444', marginRight: 7 },
+  dueUrgencyText: { fontSize: 13, fontWeight: '800', color: '#EF4444', textTransform: 'uppercase', letterSpacing: 0.6 },
   dueTotalLabel: {
-    fontSize: 10, fontWeight: '600', color: 'rgba(255,255,255,0.32)',
-    textTransform: 'uppercase', letterSpacing: 0.9, marginBottom: 4,
+    fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.38)',
+    textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6,
   },
-  dueTotalAmount: { fontSize: 30, fontWeight: '800', color: '#fff', letterSpacing: -1, lineHeight: 32 },
+  dueTotalAmount: { fontSize: 36, fontWeight: '800', color: '#fff', letterSpacing: -1, lineHeight: 40 },
 
   /* Stacked cards */
-  stackedCards: { width: 84, height: 60, position: 'relative', flexShrink: 0 },
-  stackCard: { position: 'absolute', borderRadius: 10 },
-  stackCard3: { top: 16, right: 8, width: 68, height: 44, backgroundColor: '#1E1040', opacity: 0.3, transform: [{ rotate: '-5deg' }] },
-  stackCard2: { top: 8, right: 0, width: 74, height: 46, backgroundColor: '#2D1B69', opacity: 0.5, transform: [{ rotate: '7deg' }] },
-  stackCard1: { top: 0, right: 4, width: 76, height: 48, backgroundColor: '#7C3AED', overflow: 'hidden' },
-  stackCardGlow: { position: 'absolute', top: -8, right: -8, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
-  stackCardInner: { flex: 1, padding: 7, justifyContent: 'flex-end' },
-  stackCardNum: { fontSize: 7, fontWeight: '600', color: 'rgba(255,255,255,0.75)', letterSpacing: 1 },
+  stackedCards: { width: 96, height: 68, position: 'relative', flexShrink: 0 },
+  stackCard: { position: 'absolute', borderRadius: 12 },
+  stackCard3: { top: 18, right: 8, width: 78, height: 50, backgroundColor: '#1E1040', opacity: 0.3, transform: [{ rotate: '-5deg' }] },
+  stackCard2: { top: 9, right: 0, width: 84, height: 52, backgroundColor: '#2D1B69', opacity: 0.5, transform: [{ rotate: '7deg' }] },
+  stackCard1: { top: 0, right: 4, width: 86, height: 54, backgroundColor: '#7C3AED', overflow: 'hidden' },
+  stackCardGlow: { position: 'absolute', top: -10, right: -10, width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.08)' },
+  stackCardInner: { flex: 1, padding: 8, justifyContent: 'flex-end' },
+  stackCardNum: { fontSize: 8, fontWeight: '600', color: 'rgba(255,255,255,0.85)', letterSpacing: 1 },
 
   /* Action row */
   dueActionRow: { flexDirection: 'row', gap: 12, zIndex: 2 },
   payNowBtn: {
-    flex: 1, height: 46, borderRadius: 12, backgroundColor: '#7C3AED',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    flex: 1, height: 50, borderRadius: 14, backgroundColor: '#7C3AED',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  payNowText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  payNowText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   scheduleBtn: {
-    flex: 1, height: 46, borderRadius: 12,
+    flex: 1, height: 50, borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center', justifyContent: 'center',
   },
-  scheduleBtnText: { color: 'rgba(255,255,255,0.8)', fontSize: 15, fontWeight: '600' },
+  scheduleBtnText: { color: 'rgba(255,255,255,0.85)', fontSize: 16, fontWeight: '600' },
 
   /* Explore */
   exploreSection: { paddingHorizontal: 20 },
-  exploreSectionLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.28)', letterSpacing: 0.8, marginBottom: 12 },
-  exploreList: { gap: 10 },
+  exploreSectionLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.32)', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 14 },
+  exploreList: { gap: 12 },
   exploreRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 14, paddingHorizontal: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 18, overflow: 'hidden',
+    paddingVertical: 18, paddingHorizontal: 18,
+    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 22, overflow: 'hidden', position: 'relative', minHeight: 84,
   },
-  exploreBlob: { position: 'absolute', right: -10, top: -10, width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(124,58,237,0.08)' },
-  exploreLeft: { flexDirection: 'row', alignItems: 'center', gap: 14, zIndex: 1 },
-  exploreIcon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  exploreTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  exploreSub: { fontSize: 12, color: 'rgba(255,255,255,0.35)' },
+  exploreLeft: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 1 },
+  exploreIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  exploreTitle: { fontSize: 16.5, fontWeight: '700', color: '#fff', marginBottom: 3 },
+  exploreSub: { fontSize: 12.5, color: 'rgba(255,255,255,0.45)' },
+  exploreArrow: { position: 'relative', zIndex: 1 },
 
   /* Add card pinned */
-  addCardPinned: { position: 'absolute', bottom: 72, left: 0, right: 0, paddingHorizontal: 20, paddingVertical: 10 },
-  addCardBtn: {
-    width: '100%', height: 52, borderRadius: 14, backgroundColor: '#7C3AED',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  addCardPinned: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12,
+    backgroundColor: 'rgba(9, 7, 12, 0.95)',
   },
-  addCardBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  addCardBtn: {
+    width: '100%', height: 56, borderRadius: 16, backgroundColor: '#7C3AED',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4, shadowRadius: 14, elevation: 8,
+  },
+  addCardBtnText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
 
   /* ── Schedule Modal ── */
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(4, 3, 12, 0.88)',
+    // @ts-ignore
+    backdropFilter: 'blur(36px) saturate(200%) brightness(0.5)',
+  },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#1A1825',
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    paddingHorizontal: 24, paddingBottom: 40, paddingTop: 12,
+    backgroundColor: 'rgba(20, 15, 34, 0.98)',
+    borderTopLeftRadius: 30, borderTopRightRadius: 30,
+    borderTopWidth: 1.5, borderTopColor: 'rgba(167, 139, 250, 0.45)',
+    paddingHorizontal: 24, paddingBottom: 44, paddingTop: 16,
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.5, shadowRadius: 40, elevation: 25,
   },
-  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 20 },
+  sheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: 'rgba(167, 139, 250, 0.3)', alignSelf: 'center', marginBottom: 20 },
   sheetHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, marginBottom: 24 },
   sheetIconWrap: {
-    width: 46, height: 46, borderRadius: 14,
-    backgroundColor: 'rgba(124,58,237,0.15)',
-    borderWidth: 1, borderColor: 'rgba(124,58,237,0.3)',
+    width: 48, height: 48, borderRadius: 16,
+    backgroundColor: 'rgba(124, 58, 237, 0.2)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.4)',
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 10,
   },
-  sheetTitle: { fontSize: 18, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  sheetSub: { fontSize: 13, color: 'rgba(255,255,255,0.45)' },
+  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#fff', marginBottom: 4, letterSpacing: -0.3 },
+  sheetSub: { fontSize: 13, color: 'rgba(255, 255, 255, 0.55)' },
   sheetFieldLabel: {
-    fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.4)',
-    textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8,
+    fontSize: 11, fontWeight: '700', color: 'rgba(167, 139, 250, 0.8)',
+    textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8,
   },
   sheetInput: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12, paddingHorizontal: 16, height: 52, marginBottom: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.25)',
+    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 20,
   },
-  sheetInputPrefix: { fontSize: 18, color: 'rgba(255,255,255,0.5)', marginRight: 8 },
-  sheetInputText: { flex: 1, fontSize: 18, color: '#fff', fontWeight: '600' },
+  sheetInputPrefix: { fontSize: 18, color: '#A78BFA', fontWeight: '700', marginRight: 8 },
+  sheetInputText: { flex: 1, fontSize: 18, color: '#fff', fontWeight: '700' },
   sheetDateRow: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12, paddingHorizontal: 16, height: 52, marginBottom: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.25)',
+    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 28,
   },
-  sheetDateInput: { flex: 1, fontSize: 16, color: '#fff' },
+  sheetDateInput: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '600' },
   sheetCTA: {
-    height: 52, borderRadius: 14, backgroundColor: '#7C3AED',
+    height: 54, borderRadius: 16, backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45, shadowRadius: 15, elevation: 8,
   },
-  sheetCTAText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  sheetCTAText: { fontSize: 16, fontWeight: '800', color: '#fff', letterSpacing: 0.2 },
 
-  /* ── Centered Card Modal (Screenshot 1) ── */
+  /* ── Centered Card Modal ── */
   centeredModalContainer: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
     paddingHorizontal: 28, zIndex: 100,
   },
   centeredCard: {
     width: '100%', maxWidth: 330,
-    backgroundColor: '#191724',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24, padding: 24, alignItems: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5, shadowRadius: 20, elevation: 10,
+    backgroundColor: 'rgba(26, 20, 42, 0.97)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.4)',
+    borderRadius: 28, padding: 24, alignItems: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 15 },
+    shadowOpacity: 0.45, shadowRadius: 35, elevation: 25,
   },
   centeredIconWrap: {
-    width: 60, height: 60, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    width: 64, height: 64, borderRadius: 20,
+    backgroundColor: 'rgba(124, 58, 237, 0.2)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.4)',
     alignItems: 'center', justifyContent: 'center', marginBottom: 16,
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35, shadowRadius: 12,
   },
   centeredTitle: {
     fontSize: 22, fontWeight: '800', color: '#fff',
     letterSpacing: -0.3, marginBottom: 20,
   },
   centeredInfoBox: {
-    width: '100%', backgroundColor: '#100E19',
-    borderRadius: 16, paddingVertical: 18, paddingHorizontal: 16,
+    width: '100%', backgroundColor: 'rgba(10, 8, 20, 0.7)',
+    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.2)',
+    borderRadius: 18, paddingVertical: 18, paddingHorizontal: 16,
     alignItems: 'center', marginBottom: 24,
   },
   centeredLabel: {
-    fontSize: 10, color: 'rgba(255,255,255,0.45)',
+    fontSize: 10, color: 'rgba(167, 139, 250, 0.7)',
     textTransform: 'uppercase', letterSpacing: 1.2, fontWeight: '700', marginBottom: 8,
   },
   centeredAmount: {
@@ -469,8 +553,10 @@ const styles = StyleSheet.create({
   centeredDoneBtn: {
     width: '100%', height: 50, borderRadius: 14,
     backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#fff', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25, shadowRadius: 10,
   },
   centeredDoneBtnText: {
-    fontSize: 15, fontWeight: '700', color: '#09070C',
+    fontSize: 15, fontWeight: '800', color: '#09070C',
   },
 });

@@ -8,8 +8,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 const { width } = Dimensions.get('window');
-const CARD_W = 270;
-const CARD_H = 170;
+const CARD_W = 310;
+const CARD_H = 190;
 
 /* ── Mock Data ── */
 const CARDS = [
@@ -100,7 +100,7 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         {/* ── Header ── */}
         <View style={styles.header}>
@@ -108,9 +108,9 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
             <Text style={styles.headerTitle}>Cikka Pay</Text>
             <Text style={styles.headerSub}>Your Cards ({CARDS.length})</Text>
           </View>
-          <TouchableOpacity style={styles.addBtn} onPress={() => onNavigate?.('add-card')}>
-            <CikkaIcon name="Plus" color="#fff" size={15} />
-            <Text style={styles.addBtnText}>Add</Text>
+          <TouchableOpacity style={styles.addBtn} onPress={() => onNavigate?.('add-card')} activeOpacity={0.85}>
+            <CikkaIcon name="PlusCircle" color="#fff" size={18} />
+            <Text style={styles.addBtnText}>Add New Card</Text>
           </TouchableOpacity>
         </View>
 
@@ -310,7 +310,8 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09070C' },
+  container: { flex: 1, backgroundColor: '#140E26' },
+  scroll: { flex: 1, backgroundColor: '#140E26' },
   scrollContent: { paddingBottom: 88 },
 
   /* Header */
@@ -321,19 +322,21 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 24, fontWeight: '700', color: '#fff', letterSpacing: -0.5, marginBottom: 2 },
   headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.38)' },
   addBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    height: 36, paddingHorizontal: 16, borderRadius: 10, backgroundColor: '#7C3AED',
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    height: 44, paddingHorizontal: 18, borderRadius: 14, backgroundColor: '#7C3AED',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35, shadowRadius: 10, elevation: 6,
   },
-  addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  addBtnText: { color: '#fff', fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
 
   /* Outstanding */
   outstandingCard: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     marginHorizontal: 20, marginBottom: 18, padding: 18,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', borderRadius: 16,
+    backgroundColor: '#0D0B15', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 16,
   },
   outstandingLabel: {
-    fontSize: 10, color: 'rgba(255,255,255,0.35)',
+    fontSize: 10, color: 'rgba(255,255,255,0.45)',
     textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6, fontWeight: '600',
   },
   outstandingAmount: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.8 },
@@ -345,67 +348,67 @@ const styles = StyleSheet.create({
   /* Carousel */
   carousel: { paddingHorizontal: 20, gap: 14, paddingBottom: 4 },
   creditCard: {
-    width: CARD_W, height: CARD_H, borderRadius: 20, padding: 16, overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'space-between',
+    width: CARD_W, height: CARD_H, borderRadius: 20, padding: 18, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', justifyContent: 'space-between',
   },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardBankLabel: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.85)', letterSpacing: 2, textTransform: 'uppercase' },
-  duePill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  duePillRed: { backgroundColor: 'rgba(244,63,94,0.15)', borderWidth: 1, borderColor: 'rgba(244,63,94,0.3)' },
-  duePillAmber: { backgroundColor: 'rgba(251,191,36,0.15)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.3)' },
-  dueDot: { width: 5, height: 5, borderRadius: 3 },
-  duePillText: { fontSize: 9, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
-  chip: { width: 36, height: 26, borderRadius: 5, backgroundColor: '#F59E0B', overflow: 'hidden', position: 'relative' },
+  cardBankLabel: { fontSize: 11, fontWeight: '900', color: 'rgba(255,255,255,0.9)', letterSpacing: 2, textTransform: 'uppercase' },
+  duePill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 },
+  duePillRed: { backgroundColor: 'rgba(244,63,94,0.2)', borderWidth: 1, borderColor: 'rgba(244,63,94,0.4)' },
+  duePillAmber: { backgroundColor: 'rgba(251,191,36,0.2)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.4)' },
+  dueDot: { width: 6, height: 6, borderRadius: 3 },
+  duePillText: { fontSize: 9.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
+  chip: { width: 40, height: 28, borderRadius: 6, backgroundColor: '#F59E0B', overflow: 'hidden', position: 'relative' },
   chipH: { position: 'absolute', top: '30%', width: '100%', height: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
   chipV: { position: 'absolute', left: '35%', height: '100%', width: 1, backgroundColor: 'rgba(0,0,0,0.25)' },
-  cardNumber: { fontFamily: 'monospace', fontSize: 15, color: 'rgba(255,255,255,0.9)', letterSpacing: 4 },
+  cardNumber: { fontFamily: 'monospace', fontSize: 16, color: 'rgba(255,255,255,0.95)', letterSpacing: 4 },
   cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  cardDueLabel: { fontSize: 9, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: 2, marginBottom: 3 },
-  cardDueAmount: { fontSize: 20, fontWeight: '700', color: '#fff' },
+  cardDueLabel: { fontSize: 9.5, color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: 2, marginBottom: 3 },
+  cardDueAmount: { fontSize: 22, fontWeight: '800', color: '#fff' },
   cardNetworkBlock: { alignItems: 'flex-end', gap: 4 },
   mcWrap: { flexDirection: 'row', alignItems: 'center' },
-  mcCircle: { width: 24, height: 24, borderRadius: 12 },
+  mcCircle: { width: 26, height: 26, borderRadius: 13 },
   mcCircleRight: { marginLeft: -10, opacity: 0.85 },
-  visaText: { fontSize: 18, fontWeight: '900', color: '#fff', fontStyle: 'italic' },
-  cardNetworkLabel: { fontSize: 8, fontWeight: '800', color: 'rgba(255,255,255,0.7)', letterSpacing: 2, textTransform: 'uppercase' },
+  visaText: { fontSize: 20, fontWeight: '900', color: '#fff', fontStyle: 'italic' },
+  cardNetworkLabel: { fontSize: 9, fontWeight: '800', color: 'rgba(255,255,255,0.75)', letterSpacing: 2, textTransform: 'uppercase' },
   addCardTile: {
-    width: 140, height: CARD_H, borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1.5, borderColor: 'rgba(124,58,237,0.3)',
+    width: 165, height: CARD_H, borderRadius: 20,
+    backgroundColor: 'rgba(124,58,237,0.08)',
+    borderWidth: 1.5, borderColor: 'rgba(167,139,250,0.5)',
     borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 10,
   },
-  addCardTileText: { fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
-  tapHint: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.2)', fontStyle: 'italic', marginVertical: 10 },
+  addCardTileText: { fontSize: 14, fontWeight: '700', color: '#A78BFA', textAlign: 'center' },
+  tapHint: { textAlign: 'center', fontSize: 13, fontWeight: '600', color: 'rgba(255, 255, 255, 0.75)', letterSpacing: 0.2, marginVertical: 14 },
 
   /* Upcoming */
   upcomingBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    marginHorizontal: 20, marginBottom: 24, padding: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', borderRadius: 16,
+    marginHorizontal: 20, marginBottom: 24, padding: 16,
+    backgroundColor: '#120B1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 18,
   },
   upcomingIcon: {
     width: 44, height: 44, borderRadius: 12,
-    backgroundColor: 'rgba(124,58,237,0.12)', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(124,58,237,0.15)', alignItems: 'center', justifyContent: 'center',
   },
   upcomingTitle: { fontSize: 14, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  upcomingSub: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
+  upcomingSub: { fontSize: 12, color: 'rgba(255,255,255,0.6)' },
   upcomingPayBtn: {
-    height: 36, paddingHorizontal: 18, borderRadius: 10,
+    height: 38, paddingHorizontal: 18, borderRadius: 12,
     backgroundColor: '#7C3AED', alignItems: 'center', justifyContent: 'center',
   },
-  upcomingPayBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  upcomingPayBtnText: { color: '#fff', fontSize: 13, fontWeight: '800' },
 
   /* Transactions */
   txSection: { paddingHorizontal: 20 },
   txSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   txSectionTitle: { fontSize: 17, fontWeight: '700', color: '#fff' },
   txSeeMore: { fontSize: 13, color: '#A78BFA', fontWeight: '600' },
-  txDateLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
+  txDateLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   txList: { gap: 10 },
   txRow: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 14, padding: 14,
+    backgroundColor: '#120B1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 16, padding: 16,
   },
   txIcon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   txTitle: { fontSize: 14, fontWeight: '600', color: '#fff', marginBottom: 2 },

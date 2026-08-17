@@ -14,7 +14,13 @@ export interface OtpVerificationScreenProps {
 export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpVerificationScreenProps) {
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#09070C', '#1E1040', '#050507']} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
+        locations={[0, 0.82, 1.0]}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+      />
       
       {/* Header */}
       <View style={styles.header}>

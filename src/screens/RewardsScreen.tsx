@@ -171,11 +171,11 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09070C' },
-  scroll: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#140E26' },
+  scroll: { flex: 1, backgroundColor: '#140E26' },
   scrollContent: { paddingBottom: 88 },
 
-  stickyHeader: { backgroundColor: '#09070C', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 12 },
+  stickyHeader: { backgroundColor: '#140E26', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 12 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   headerTitle: { fontSize: 22, fontWeight: '700', color: '#fff', letterSpacing: -0.5 },
   cartBtn: {

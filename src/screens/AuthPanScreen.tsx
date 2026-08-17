@@ -1,10 +1,10 @@
+import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
   TextInput, KeyboardAvoidingView, Platform, ScrollView
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface AuthPanScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -15,15 +15,19 @@ export interface AuthPanScreenProps {
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
   const [pan, setPan] = useState('');
   const [focused, setFocused] = useState(false);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
 
   const handleVerify = () => {
     if (!pan || pan.length !== 10) {
-      alert('Please enter a valid 10-character PAN number.');
+      setToastMsg('Please enter a valid 10-character PAN number.');
+      setToastVisible(true);
       return;
     }
     const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
     if (!panRegex.test(pan)) {
-      alert('Invalid PAN format. Example: ABCDE1234F');
+      setToastMsg('Invalid PAN format. Example: ABCDE1234F');
+      setToastVisible(true);
       return;
     }
     onNavigate?.('auth-verify', { ...data, pan });
@@ -35,10 +39,11 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <LinearGradient
-        colors={['rgba(107,46,210,0.1)', '#050507', '#050507']}
+        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
+        locations={[0, 0.82, 1.0]}
         style={StyleSheet.absoluteFill}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
       />
 
       <ScrollView
@@ -74,7 +79,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
 
         {/* Security badge */}
         <View style={styles.securityBadge}>
-          <CikkaIcon name="Shield" color="#A78BFA" size={24} />
+          <CikkaIcon name="Shield" color="#A78BFA" size={28} />
           <Text style={styles.securityText}>
             256-bit encryption active. Your data is routed directly to verified bureau networks.
           </Text>
@@ -89,42 +94,52 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
           <Text style={styles.verifyBtnText}>Verify Identity</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Premium Cikka Toast Alert */}
+      <CikkaToastAlert
+        visible={toastVisible}
+        message={toastMsg}
+        type="error"
+        onDismiss={() => setToastVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
-  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 52, paddingBottom: 48 },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 28 },
-  backIcon: { fontSize: 20, color: 'rgba(255,255,255,0.5)', lineHeight: 20 },
-  backText: { fontSize: 13, color: 'rgba(255,255,255,0.5)' },
-  title: { fontSize: 26, fontWeight: '700', color: '#fff', letterSpacing: -0.5, marginBottom: 6 },
-  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 32 },
+  scroll: { flexGrow: 1, paddingHorizontal: 26, paddingTop: 56, paddingBottom: 48 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 30 },
+  backIcon: { fontSize: 24, color: 'rgba(255,255,255,0.6)', lineHeight: 24 },
+  backText: { fontSize: 15, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
+  title: { fontSize: 30, fontWeight: '800', color: '#fff', letterSpacing: -0.8, marginBottom: 8 },
+  subtitle: { fontSize: 15, color: 'rgba(255,255,255,0.5)', marginBottom: 36 },
   label: {
-    fontSize: 11, fontWeight: '500', color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8,
+    fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
+    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10,
   },
   panInput: {
-    width: '100%', height: 52,
+    width: '100%', height: 60,
     backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 14, paddingHorizontal: 16,
-    fontSize: 15, color: '#fff', letterSpacing: 2, marginBottom: 8,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 18, paddingHorizontal: 20,
+    fontSize: 18, fontWeight: '700', color: '#fff', letterSpacing: 3, marginBottom: 10,
   },
-  panInputFocused: { borderColor: '#7C3AED' },
-  hint: { fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 16 },
+  panInputFocused: { borderColor: '#A78BFA', backgroundColor: 'rgba(167,139,250,0.06)' },
+  hint: { fontSize: 13, color: 'rgba(255,255,255,0.4)', lineHeight: 18, marginBottom: 24 },
   securityBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: 'rgba(124,58,237,0.05)',
-    borderWidth: 1, borderColor: 'rgba(124,58,237,0.15)',
-    borderRadius: 12, padding: 12, marginBottom: 32,
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: 'rgba(124,58,237,0.08)',
+    borderWidth: 1, borderColor: 'rgba(124,58,237,0.2)',
+    borderRadius: 16, padding: 16, marginBottom: 36,
   },
-  securityText: { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 16 },
+  securityText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 19 },
   verifyBtn: {
-    width: '100%', height: 52, borderRadius: 14,
+    width: '100%', height: 60, borderRadius: 18,
     backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  verifyBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  verifyBtnText: { fontSize: 17, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
 });

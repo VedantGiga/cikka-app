@@ -1,9 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity,
-  TextInput, KeyboardAvoidingView, Platform, ScrollView
-} from 'react-native';
+import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView, Platform, ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -15,6 +19,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
   const [otp, setOtp] = useState('');
   const [focused, setFocused] = useState(false);
   const [timer, setTimer] = useState(30);
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
 
   // Auto-fill devOtp in dev mode
   useEffect(() => {
@@ -29,12 +35,13 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
 
   const phone = data?.phone || '';
   const maskedPhone = phone.length >= 10
-    ? `+91 ${phone.slice(0,5)} ${phone.slice(5)}`
+    ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`
     : '+91 ••••• •••••';
 
   const handleVerify = () => {
     if (otp.length !== 4) {
-      alert('Please enter the 4-digit OTP.');
+      setToastMsg('Please enter the 4-digit OTP.');
+      setToastVisible(true);
       return;
     }
     onNavigate?.('auth-pan', { phone, otp });
@@ -46,10 +53,11 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <LinearGradient
-        colors={['rgba(107,46,210,0.1)', '#050507', '#050507']}
+        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
+        locations={[0, 0.82, 1.0]}
         style={StyleSheet.absoluteFill}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
       />
 
       <ScrollView
@@ -104,46 +112,56 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
           <Text style={styles.verifyBtnText}>Verify &amp; Proceed</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Premium Cikka Toast Alert */}
+      <CikkaToastAlert
+        visible={toastVisible}
+        message={toastMsg}
+        type="error"
+        onDismiss={() => setToastVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
-  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 52, paddingBottom: 48 },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 28 },
-  backIcon: { fontSize: 20, color: 'rgba(255,255,255,0.5)', lineHeight: 20 },
-  backText: { fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  scroll: { flexGrow: 1, paddingHorizontal: 26, paddingTop: 56, paddingBottom: 48 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 30 },
+  backIcon: { fontSize: 24, color: 'rgba(255,255,255,0.6)', lineHeight: 24 },
+  backText: { fontSize: 15, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
   title: {
-    fontSize: 26, fontWeight: '700', color: '#fff',
-    letterSpacing: -0.5, marginBottom: 6,
+    fontSize: 30, fontWeight: '800', color: '#fff',
+    letterSpacing: -0.8, marginBottom: 8,
   },
-  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 32 },
-  otpWrap: { marginBottom: 28, alignItems: 'center' },
+  subtitle: { fontSize: 15, color: 'rgba(255,255,255,0.5)', marginBottom: 36 },
+  otpWrap: { marginBottom: 32, alignItems: 'center' },
   otpInput: {
     width: '100%',
-    maxWidth: 200,
-    height: 56,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    maxWidth: 220,
+    height: 64,
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 14,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 18,
     textAlign: 'center',
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: 32,
+    fontWeight: '800',
     color: '#fff',
-    letterSpacing: 14,
-    paddingLeft: 14,
+    letterSpacing: 16,
+    paddingLeft: 16,
   },
-  otpInputFocused: { borderColor: '#7C3AED' },
-  resendRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 28 },
-  resendText: { fontSize: 12, color: 'rgba(255,255,255,0.3)' },
-  resendTimer: { fontSize: 12, color: 'rgba(255,255,255,0.3)' },
-  resendLink: { fontSize: 12, color: '#A78BFA', fontWeight: '500' },
+  otpInputFocused: { borderColor: '#A78BFA', backgroundColor: 'rgba(167,139,250,0.06)' },
+  resendRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 32 },
+  resendText: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
+  resendTimer: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
+  resendLink: { fontSize: 13, color: '#A78BFA', fontWeight: '700' },
   verifyBtn: {
-    width: '100%', height: 52, borderRadius: 14,
+    width: '100%', height: 60, borderRadius: 18,
     backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  verifyBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  verifyBtnText: { fontSize: 17, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
 });

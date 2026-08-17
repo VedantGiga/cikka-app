@@ -1,4 +1,22 @@
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api';
+import Constants from 'expo-constants';
+
+const getBaseUrl = () => {
+  // First priority: Expo dynamic host IP (for physical devices, Expo Go, and emulators)
+  const hostUri = Constants.expoConfig?.hostUri || Constants.manifest2?.extra?.expoGo?.debuggerHost;
+  if (hostUri) {
+    const hostIp = hostUri.split(':')[0];
+    if (hostIp && hostIp !== 'localhost' && hostIp !== '127.0.0.1') {
+      return `http://${hostIp}:4000/api`;
+    }
+  }
+
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
+  return 'http://localhost:4000/api';
+};
+
+const BASE_URL = getBaseUrl();
 
 let userToken: string | null = null;
 

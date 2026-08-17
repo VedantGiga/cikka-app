@@ -65,10 +65,11 @@ export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenP
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['rgba(107,46,210,0.1)', '#050507', '#050507']}
+        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
+        locations={[0, 0.82, 1.0]}
         style={StyleSheet.absoluteFill}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
       />
 
       <View style={styles.centeredContent}>

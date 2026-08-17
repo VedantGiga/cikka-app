@@ -1,8 +1,8 @@
-import React from 'react';
 import { useRouter } from 'expo-router';
+import React from 'react';
 import MallScreen from '../../../screens/MallScreen';
 
-export default function MallRoute() {
+export default function MallRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {

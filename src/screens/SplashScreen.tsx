@@ -60,15 +60,14 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
       <Animated.View style={[styles.content, { transform: [{ scale: logoScale }] }]}>
         <View style={styles.logoWrapper}>
           <Image
-            source={require('../../Cikka Logo (Non-png).png')}
+            source={require('../../assets/images/image.png')}
             style={styles.logo}
             resizeMode="contain"
           />
         </View>
         
         <Animated.View style={{ opacity: textOpacity, transform: [{ translateY: textTranslateY }] }}>
-          <Text style={styles.brandText}>CIKKA</Text>
-          <Text style={styles.tagline}>INTELLIGENT FINANCE</Text>
+          <Text style={styles.tagline}>YOUR CREDIT CARDS, SMARTER.</Text>
         </Animated.View>
       </Animated.View>
     </View>
@@ -78,7 +77,7 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#050507',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -87,11 +86,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoWrapper: {
-    width: 140,
-    height: 140,
+    width: 180,
+    height: 180,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   logo: {
     width: '100%',
