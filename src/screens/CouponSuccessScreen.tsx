@@ -1,9 +1,11 @@
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
+import { CikkaIcon } from '@/components/CikkaComponents';
+import Reanimated from 'react-native-reanimated';
 
-const { width, height } = Dimensions.get('window');
+const { height } = Dimensions.get('window');
 
 export interface CouponSuccessScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -12,98 +14,422 @@ export interface CouponSuccessScreenProps {
 }
 
 export default function CouponSuccessScreen({ onNavigate, onBack, data }: CouponSuccessScreenProps) {
+  const mrpValue = parseInt(data?.mrpValue || '1000', 10);
+  
+  const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const slideAnim = useRef(new Animated.Value(height)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  const waveAnim = useRef(new Animated.Value(0)).current;
+  const enterAnims = useRef([...Array(5)].map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    // Looping wave pulse animation
+    Animated.loop(
+      Animated.timing(waveAnim, {
+        toValue: 1,
+        duration: 2000,
+        useNativeDriver: true,
+      })
+    ).start();
+
+    // Entrance animations
+    Animated.stagger(100, enterAnims.map(anim => 
+      Animated.timing(anim, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: true,
+      })
+    )).start();
+  }, []);
+
+  const openModal = (type: 'redeem' | 'terms') => {
+    setModalType(type);
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.spring(slideAnim, { toValue: 0, tension: 65, friction: 11, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closeModal = () => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: height, duration: 250, useNativeDriver: true }),
+    ]).start(() => setModalType('none'));
+  };
+
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#09070C', '#1E1040', '#050507']} style={StyleSheet.absoluteFill} />
-      
-      {/* Header */}
-      <View style={styles.header}>
-        {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={20} />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-        <Text style={styles.headerTitle}>Coupon Claimed</Text>
-        <View style={{ width: 40 }} />
-      </View>
+      <LinearGradient colors={['#1D1236', '#0E0918', '#08050E']} style={StyleSheet.absoluteFill} />
 
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-        <GlassCard style={styles.contentCard}>
-          <View style={styles.iconCircle}>
-            <CikkaIcon name="Sparkles" color="#A78BFA" size={32} />
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        
+        {/* TOP CLOSE BUTTON */}
+        <View style={styles.topBar}>
+          <View style={{ flex: 1 }} />
+          <TouchableOpacity style={styles.closeBtn} onPress={onBack} activeOpacity={0.7}>
+            <CikkaIcon name="X" size={14} color="#A1A1AA" />
+          </TouchableOpacity>
+        </View>
+
+        {/* SUCCESS ICON HEADER WITH CONTINUOUS PULSING CIRCULAR WAVE */}
+        <Animated.View style={[styles.successHeader, {
+          opacity: enterAnims[0],
+          transform: [{ translateY: enterAnims[0].interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }]
+        }]}>
+          <View style={styles.iconWaveWrapper}>
+            <Animated.View style={[styles.successIconWaveOuter3, {
+              transform: [{
+                scale: waveAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] })
+              }],
+              opacity: waveAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.3, 0.7, 0.1] })
+            }]} />
+
+            <Animated.View style={[styles.successIconWaveOuter2, {
+              transform: [{
+                scale: waveAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.15] })
+              }],
+              opacity: waveAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 0.9, 0.3] })
+            }]} />
+
+            <Animated.View style={[styles.successIconWaveOuter1, {
+              transform: [{
+                scale: waveAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] })
+              }],
+              opacity: waveAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.7, 1, 0.5] })
+            }]} />
+
+            <View style={styles.successIconInner}>
+              <CikkaIcon name="Check" size={24} color="#fff" />
+            </View>
           </View>
-          <Text style={styles.cardTitle}>Coupon Claimed</Text>
-          <Text style={styles.cardDesc}>
-            Screen ID: #coupon-success - Complete Cikka interface matching finalscreen2.html
-          </Text>
-        </GlassCard>
+          
+          <Text style={styles.successSubTitle}>CARD SUCCESSFULLY GENERATED</Text>
+          <Text style={styles.successTitle}>Your card is ready to use</Text>
+          <Text style={styles.successDate}>25 August 2026 at 2:07 am</Text>
+        </Animated.View>
+
+        {/* OUTER CARD CONTAINER */}
+        <Reanimated.View sharedTransitionTag="couponCard" style={styles.outerCardContainer}>
+          
+          {/* INNER GIFT CARD */}
+          <LinearGradient
+            colors={['#1A132E', '#0F0A1B']}
+            start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+            style={styles.innerGiftCard}
+          >
+            <View style={styles.iconCircle}>
+              <CikkaIcon name="Watch" size={28} color="#10B981" />
+            </View>
+            <Text style={styles.giftCardText}>GIFT CARD WORTH</Text>
+            <Text style={styles.priceText}>₹{mrpValue.toLocaleString()}</Text>
+          </LinearGradient>
+          
+          {/* CARD NO. & PIN BOX */}
+          <View style={styles.detailsBox}>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Card no.</Text>
+              <View style={styles.detailValRow}>
+                <Text style={styles.detailValText}>9000000332304506</Text>
+                <CikkaIcon name="Copy" size={14} color="#8E8A9F" />
+              </View>
+            </View>
+            
+            <View style={styles.detailDivider} />
+            
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>PIN</Text>
+              <View style={styles.detailValRow}>
+                <Text style={styles.detailValText}>110891</Text>
+                <CikkaIcon name="Copy" size={14} color="#8E8A9F" />
+              </View>
+            </View>
+          </View>
+
+          {/* SHARE BUTTON */}
+          <TouchableOpacity style={styles.shareBtnWrap} activeOpacity={0.7}>
+            <CikkaIcon name="Share2" size={16} color="#fff" />
+            <Text style={styles.shareBtnText}>Share</Text>
+          </TouchableOpacity>
+
+        </Reanimated.View>
+
+        {/* INFO BOXES */}
+        <Animated.View style={[styles.infoRow, {
+          opacity: enterAnims[2],
+          transform: [{ translateY: enterAnims[2].interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }]
+        }]}>
+          <View style={styles.infoBox}>
+            <CikkaIcon name="Smartphone" size={20} color="#8B5CF6" />
+            <Text style={styles.infoLabel}>REDEEM</Text>
+            <Text style={styles.infoValue}>Online</Text>
+          </View>
+          <View style={styles.infoBox}>
+            <CikkaIcon name="Calendar" size={20} color="#8B5CF6" />
+            <Text style={styles.infoLabel}>EXPIRY</Text>
+            <Text style={styles.infoValue}>1 year</Text>
+          </View>
+          <View style={styles.infoBox}>
+            <CikkaIcon name="RefreshCw" size={20} color="#8B5CF6" />
+            <Text style={styles.infoLabel}>USAGE</Text>
+            <Text style={styles.infoValue}>Multiple times</Text>
+          </View>
+        </Animated.View>
+
+        {/* BOTTOM LINKS */}
+        <Animated.View style={[styles.linksContainer, {
+          opacity: enterAnims[3],
+          transform: [{ translateY: enterAnims[3].interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }]
+        }]}>
+          <TouchableOpacity style={styles.linkRow} onPress={() => openModal('redeem')} activeOpacity={0.7}>
+            <View style={styles.linkIconWrap}>
+              <CikkaIcon name="HelpCircle" size={16} color="#A78BFA" />
+            </View>
+            <Text style={styles.linkText}>How to redeem</Text>
+            <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
+          </TouchableOpacity>
+          
+          <View style={styles.linkDivider} />
+          
+          <TouchableOpacity style={styles.linkRow} onPress={() => openModal('terms')} activeOpacity={0.7}>
+            <View style={styles.linkIconWrap}>
+              <CikkaIcon name="FileText" size={16} color="#A78BFA" />
+            </View>
+            <Text style={styles.linkText}>Terms & conditions</Text>
+            <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
+          </TouchableOpacity>
+          
+          <View style={styles.linkDivider} />
+          
+          <TouchableOpacity style={styles.linkRow} onPress={() => onNavigate?.('help-support')} activeOpacity={0.7}>
+            <View style={styles.linkIconWrap}>
+              <CikkaIcon name="MessageSquare" size={16} color="#A78BFA" />
+            </View>
+            <Text style={styles.linkText}>Contact support</Text>
+            <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
+          </TouchableOpacity>
+          
+          <View style={styles.linkDivider} />
+        </Animated.View>
+        
       </ScrollView>
+
+      {/* BLURRED MODALS */}
+      <Modal visible={modalType !== 'none'} transparent animationType="none">
+        <View style={styles.modalOverlay}>
+          {/* Animated blurred background */}
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim, backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+            <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
+            <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={closeModal} />
+          </Animated.View>
+          
+          <Animated.View style={[{ transform: [{ translateY: slideAnim }] }]}>
+            {modalType === 'redeem' && (
+              <LinearGradient
+                colors={['#201738', '#110C1E']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.bottomSheet}
+              >
+                <View style={styles.sheetHeader}>
+                  <Text style={styles.sheetTitle}>How to redeem</Text>
+                  <TouchableOpacity style={styles.modalCloseBtn} onPress={closeModal}>
+                    <CikkaIcon name="X" size={16} color="#A1A1AA" />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.stepRow}>
+                  <Text style={styles.stepNum}>1</Text>
+                  <Text style={styles.stepText}>
+                    Go to the brand's android/iOS app or website. Enter the mobile number and proceed with OTP verification.
+                  </Text>
+                </View>
+                <View style={styles.stepRow}>
+                  <Text style={styles.stepNum}>2</Text>
+                  <Text style={styles.stepText}>
+                    Select the product and add it to the cart. Select proceed to pay.
+                  </Text>
+                </View>
+                <View style={styles.stepRow}>
+                  <Text style={styles.stepNum}>3</Text>
+                  <Text style={styles.stepText}>
+                    All vouchers linked to your mobile number will be visible. You can click on redeem button to redeem the gift card. After the redemption the gift card amount will be added to the brand's wallet.
+                  </Text>
+                </View>
+              </LinearGradient>
+            )}
+
+            {modalType === 'terms' && (
+              <LinearGradient
+                colors={['#201738', '#110C1E']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.bottomSheet}
+              >
+                <View style={styles.sheetHeader}>
+                  <Text style={styles.sheetTitle}>Terms & conditions</Text>
+                  <TouchableOpacity style={styles.modalCloseBtn} onPress={closeModal}>
+                    <CikkaIcon name="X" size={16} color="#A1A1AA" />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>Comes with 1-year validity and is only redeemable on the brand's iOS/android app.</Text>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>Multiple gift cards cannot be clubbed in one order and the user needs to add the Gift Card to their User Account.</Text>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>The Gift Card can be redeemed multiple times until the value of the Gift Card is exhausted.</Text>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>If the value of the service exceeds the value of the Gift Card, the difference must be paid by the user through other available payment modes.</Text>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>Issued by Pinelabs</Text>
+                </View>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bullet}>•</Text>
+                  <Text style={styles.bulletText}>Gift cards, once purchased, cannot be cancelled or refunded.</Text>
+                </View>
+              </LinearGradient>
+            )}
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#050507',
+  container: { flex: 1, backgroundColor: '#08050E' },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 50, paddingBottom: 60 },
+  
+  topBar: { flexDirection: 'row', marginBottom: 8 },
+  closeBtn: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 52,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+
+  successHeader: { alignItems: 'center', marginBottom: 28 },
+
+  // CONTINUOUS PULSING CIRCULAR WAVE RINGS
+  iconWaveWrapper: {
+    width: 104, height: 104, alignItems: 'center', justifyContent: 'center',
+    marginBottom: 20, position: 'relative',
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  successIconWaveOuter3: {
+    position: 'absolute',
+    width: 104, height: 104, borderRadius: 52,
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+    borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.2)',
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
-    letterSpacing: -0.3,
+  successIconWaveOuter2: {
+    position: 'absolute',
+    width: 84, height: 84, borderRadius: 42,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.3)',
   },
-  scrollBody: {
-    padding: 20,
-    paddingBottom: 40,
+  successIconWaveOuter1: {
+    position: 'absolute',
+    width: 66, height: 66, borderRadius: 33,
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.4)',
   },
-  contentCard: {
-    padding: 24,
+  successIconInner: {
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: '#10B981',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#10B981', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.8, shadowRadius: 16,
+  },
+
+  successSubTitle: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.5)', letterSpacing: 0.8, marginBottom: 8 },
+  successTitle: { fontSize: 24, fontWeight: '800', color: '#fff', marginBottom: 6 },
+  successDate: { fontSize: 13, color: 'rgba(255,255,255,0.45)', fontWeight: '500' },
+
+  // EXACT CARD STRUCTURE MATCHING SCREENSHOT
+  outerCardContainer: {
+    backgroundColor: '#120D20',
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 24,
+    padding: 16,
+    marginBottom: 20,
+  },
+  innerGiftCard: {
+    borderRadius: 18,
+    borderWidth: 1, borderColor: 'rgba(139, 92, 246, 0.15)',
+    paddingVertical: 26, paddingHorizontal: 16,
     alignItems: 'center',
-    textAlign: 'center',
+    marginBottom: 14,
   },
   iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 54, height: 54, borderRadius: 27,
+    backgroundColor: 'rgba(124, 58, 237, 0.12)',
+    borderWidth: 1, borderColor: 'rgba(124, 58, 237, 0.25)',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 14,
+  },
+  giftCardText: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.5)', letterSpacing: 1.2, marginBottom: 6 },
+  priceText: { fontSize: 36, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
+  
+  detailsBox: {
+    backgroundColor: '#19132A',
+    borderRadius: 16,
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)',
+    paddingHorizontal: 16, paddingVertical: 8,
+    marginBottom: 14,
+  },
+  detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
+  detailLabel: { fontSize: 14, color: '#8E8A9F', fontWeight: '500' },
+  detailValRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailValText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  detailDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.04)' },
+
+  shareBtnWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 4 },
+  shareBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+
+  // INFO ROW & LINKS
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  infoBox: {
+    width: '31%', backgroundColor: '#120D20',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 16, paddingVertical: 18, alignItems: 'center',
+  },
+  infoLabel: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.45)', marginTop: 12, marginBottom: 4, letterSpacing: 0.5 },
+  infoValue: { fontSize: 13, fontWeight: '700', color: '#fff', textAlign: 'center' },
+
+  linksContainer: {
+    backgroundColor: 'transparent',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  linkRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  linkIconWrap: {
+    width: 32, height: 32, borderRadius: 16,
     backgroundColor: 'rgba(124, 58, 237, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+    alignItems: 'center', justifyContent: 'center', marginRight: 14,
   },
-  cardTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 8,
+  linkText: { flex: 1, fontSize: 15, fontWeight: '700', color: '#fff' },
+  linkDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
+
+  // MODAL STYLES
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalBg: { ...StyleSheet.absoluteFillObject },
+  
+  bottomSheet: {
+    backgroundColor: '#161124', borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    paddingHorizontal: 24, paddingTop: 24, paddingBottom: 48,
   },
-  cardDesc: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.6)',
-    textAlign: 'center',
-    lineHeight: 18,
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  modalCloseBtn: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: '#2A2534',
+    alignItems: 'center', justifyContent: 'center',
   },
+  stepRow: { flexDirection: 'row', marginBottom: 18, paddingRight: 10 },
+  stepNum: { fontSize: 15, fontWeight: '800', color: 'rgba(255,255,255,0.4)', width: 24, lineHeight: 22 },
+  stepText: { flex: 1, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 22, fontWeight: '500' },
+  bulletRow: { flexDirection: 'row', marginBottom: 16, paddingRight: 10 },
+  bullet: { fontSize: 16, color: 'rgba(255,255,255,0.4)', width: 20, lineHeight: 22 },
+  bulletText: { flex: 1, fontSize: 14, color: 'rgba(255,255,255,0.85)', lineHeight: 22, fontWeight: '500' },
 });

@@ -1,12 +1,16 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions
+  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, TextInput
 } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 const { height } = Dimensions.get('window');
+
+const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
+const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
 
 export interface RewardProductScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -30,6 +34,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   }
 
   const [mrpValue, setMrpValue] = useState(parseInt(item.mrp?.replace(/[^0-9]/g, '') || '1000', 10));
+  const [customAmount, setCustomAmount] = useState('');
 
   const oldPts = `${(Math.floor((mrpValue / 1000) * 7000)).toLocaleString()} CI Pts`;
   const calculatedPts = Math.floor((mrpValue / 1000) * 6250);
@@ -37,6 +42,19 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms' | 'confirm' | 'edit-value'>('none');
   const slideAnim = useRef(new Animated.Value(height)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Stagger entrance animations
+  const enterAnims = useRef([...Array(5)].map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    Animated.stagger(100, enterAnims.map(anim => 
+      Animated.timing(anim, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: true,
+      })
+    )).start();
+  }, []);
 
   const openModal = (type: 'redeem' | 'terms' | 'confirm' | 'edit-value') => {
     setModalType(type);
@@ -65,38 +83,56 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* MAIN CARD */}
-        <LinearGradient
-          colors={['#1c162f', '#120f18']}
-          start={{x: 0, y: 0}} end={{x: 0, y: 1}}
-          style={styles.mainCard}
-        >
-          <View style={styles.iconCircle}>
-            <CikkaIcon name={item.icon || 'Watch'} size={32} color="#10B981" />
-          </View>
-          <Text style={styles.giftCardText}>GIFT CARD WORTH</Text>
-          <TouchableOpacity style={styles.priceRow} onPress={() => openModal('edit-value')} activeOpacity={0.7}>
-            <Text style={styles.priceText}>₹{mrpValue.toLocaleString()}</Text>
-            <CikkaIcon name="Edit2" size={16} color="#9CA3AF" style={{marginTop: 6}} />
-          </TouchableOpacity>
-        </LinearGradient>
+        <Reanimated.View sharedTransitionTag="couponCard">
+          <AnimatedLinearGradient
+            colors={['#1c162f', '#120f18']}
+            start={{x: 0, y: 0}} end={{x: 0, y: 1}}
+            style={[styles.mainCard, {
+              opacity: enterAnims[0],
+              transform: [{ translateY: enterAnims[0].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
+            }]}
+          >
+            <View style={styles.iconCircle}>
+              <CikkaIcon name={item.icon || 'Watch'} size={32} color="#10B981" />
+            </View>
+            <Text style={styles.giftCardText}>GIFT CARD WORTH</Text>
+            <TouchableOpacity style={styles.priceRow} onPress={() => openModal('edit-value')} activeOpacity={0.7}>
+              <Text style={styles.priceText}>₹{mrpValue.toLocaleString()}</Text>
+              <CikkaIcon name="Edit2" size={16} color="#9CA3AF" style={{marginTop: 6}} />
+            </TouchableOpacity>
+          </AnimatedLinearGradient>
+        </Reanimated.View>
 
         {/* POINTS INFO */}
-        <View style={styles.ptsContainer}>
+        <Animated.View style={[styles.ptsContainer, {
+          opacity: enterAnims[1],
+          transform: [{ translateY: enterAnims[1].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
+        }]}>
           <View style={styles.ptsRow}>
             <Text style={styles.oldPtsText}>{oldPts}</Text>
             <Text style={styles.newPtsText}>{calculatedPts.toLocaleString()} CI Pts</Text>
           </View>
           <Text style={styles.offerText}>SPECIALLY OFFERED FOR YOU!</Text>
-        </View>
+        </Animated.View>
 
         {/* REDEEM BUTTON */}
-        <TouchableOpacity style={styles.redeemBtn} onPress={() => openModal('confirm')} activeOpacity={0.85}>
+        <AnimatedTouchableOpacity 
+          style={[styles.redeemBtn, {
+            opacity: enterAnims[2],
+            transform: [{ translateY: enterAnims[2].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
+          }]} 
+          onPress={() => openModal('confirm')} 
+          activeOpacity={0.85}
+        >
           <Text style={styles.redeemBtnText}>Redeem with CI Points</Text>
           <CikkaIcon name="ArrowRight" size={18} color="#fff" />
-        </TouchableOpacity>
+        </AnimatedTouchableOpacity>
 
         {/* INFO BOXES */}
-        <View style={styles.infoRow}>
+        <Animated.View style={[styles.infoRow, {
+          opacity: enterAnims[3],
+          transform: [{ translateY: enterAnims[3].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
+        }]}>
           <View style={styles.infoBox}>
             <CikkaIcon name="Smartphone" size={20} color="#8B5CF6" />
             <Text style={styles.infoLabel}>REDEEM</Text>
@@ -112,10 +148,13 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             <Text style={styles.infoLabel}>USAGE</Text>
             <Text style={styles.infoValue}>Multiple times</Text>
           </View>
-        </View>
+        </Animated.View>
 
         {/* BOTTOM LINKS */}
-        <View style={styles.linksContainer}>
+        <Animated.View style={[styles.linksContainer, {
+          opacity: enterAnims[4],
+          transform: [{ translateY: enterAnims[4].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
+        }]}>
           <TouchableOpacity style={styles.linkRow} onPress={() => openModal('redeem')} activeOpacity={0.7}>
             <View style={styles.linkIconWrap}>
               <CikkaIcon name="HelpCircle" size={16} color="#A78BFA" />
@@ -131,7 +170,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             <Text style={styles.linkText}>Terms & conditions</Text>
             <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       </ScrollView>
 
       {/* MODALS */}
@@ -147,7 +186,11 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           <Animated.View style={[{ transform: [{ translateY: slideAnim }] }, modalType === 'confirm' && { alignItems: 'center' }]}>
             
             {modalType === 'edit-value' && (
-              <View style={styles.bottomSheet}>
+              <LinearGradient
+                colors={['#201738', '#110C1E']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.bottomSheet}
+              >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Select Coupon Value</Text>
                   <TouchableOpacity style={styles.closeBtn} onPress={closeModal}>
@@ -160,7 +203,11 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                     <TouchableOpacity 
                       key={val} 
                       style={styles.valueGridItem} 
-                      onPress={() => { setMrpValue(val); closeModal(); }}
+                      onPress={() => {
+                        setMrpValue(val);
+                        closeModal();
+                      }}
+                      activeOpacity={0.7}
                     >
                       <Text style={styles.valueGridItemText}>₹{val.toLocaleString()}</Text>
                     </TouchableOpacity>
@@ -172,16 +219,38 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                 <View style={styles.customAmountRow}>
                   <View style={styles.customAmountInputWrap}>
                     <Text style={styles.currencySymbol}>₹</Text>
-                    <Text style={styles.customAmountPlaceholder}>Enter Coupon Code</Text>
+                    <TextInput 
+                      style={styles.customAmountInput} 
+                      placeholder="Enter Coupon Code" 
+                      placeholderTextColor="rgba(255,255,255,0.4)" 
+                      keyboardType="numeric"
+                      value={customAmount}
+                      onChangeText={setCustomAmount}
+                    />
                   </View>
-                  <TouchableOpacity style={styles.applyBtn} onPress={closeModal}>
+                  <TouchableOpacity 
+                    style={styles.applyBtn} 
+                    onPress={() => {
+                      const val = parseInt(customAmount.replace(/[^0-9]/g, ''), 10);
+                      if (!isNaN(val) && val > 0) {
+                        setMrpValue(val);
+                        setCustomAmount('');
+                      }
+                      closeModal();
+                    }}
+                  >
                     <Text style={styles.applyBtnText}>Apply</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
+              </LinearGradient>
             )}
+
             {modalType === 'redeem' && (
-              <View style={styles.bottomSheet}>
+              <LinearGradient
+                colors={['#201738', '#110C1E']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.bottomSheet}
+              >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>How to redeem</Text>
                   <TouchableOpacity style={styles.closeBtn} onPress={closeModal}>
@@ -190,21 +259,31 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                 </View>
                 <View style={styles.stepRow}>
                   <Text style={styles.stepNum}>1</Text>
-                  <Text style={styles.stepText}>Go to the brand's android/iOS app or website. Enter the mobile number and proceed with OTP verification.</Text>
+                  <Text style={styles.stepText}>
+                    Go to the brand's android/iOS app or website. Enter the mobile number and proceed with OTP verification.
+                  </Text>
                 </View>
                 <View style={styles.stepRow}>
                   <Text style={styles.stepNum}>2</Text>
-                  <Text style={styles.stepText}>Select the product and add it to the cart. Select proceed to pay.</Text>
+                  <Text style={styles.stepText}>
+                    Select the product and add it to the cart. Select proceed to pay.
+                  </Text>
                 </View>
                 <View style={styles.stepRow}>
                   <Text style={styles.stepNum}>3</Text>
-                  <Text style={styles.stepText}>All vouchers linked to your mobile number will be visible. You can click on redeem button to redeem the gift card. After the redemption the gift card amount will be added to the brand's wallet.</Text>
+                  <Text style={styles.stepText}>
+                    All vouchers linked to your mobile number will be visible. You can click on redeem button to redeem the gift card. After the redemption the gift card amount will be added to the brand's wallet.
+                  </Text>
                 </View>
-              </View>
+              </LinearGradient>
             )}
 
             {modalType === 'terms' && (
-              <View style={styles.bottomSheet}>
+              <LinearGradient
+                colors={['#201738', '#110C1E']}
+                start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+                style={styles.bottomSheet}
+              >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Terms & conditions</Text>
                   <TouchableOpacity style={styles.closeBtn} onPress={closeModal}>
@@ -235,7 +314,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                   <Text style={styles.bullet}>•</Text>
                   <Text style={styles.stepText}>Gift cards, once purchased, cannot be cancelled or refunded.</Text>
                 </View>
-              </View>
+              </LinearGradient>
             )}
 
             {modalType === 'confirm' && (
@@ -257,7 +336,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                 <TouchableOpacity style={styles.redeemNowBtn} onPress={() => {
                    closeModal();
                    setTimeout(() => {
-                     onNavigate?.('payment-success'); // Demo success screen
+                     onNavigate?.('coupon-success', { mrpValue });
                    }, 300);
                 }} activeOpacity={0.85}>
                   <Text style={styles.redeemBtnText}>Redeem Now</Text>
@@ -343,13 +422,13 @@ const styles = StyleSheet.create({
   modalBg: { ...StyleSheet.absoluteFillObject },
   
   bottomSheet: {
-    backgroundColor: '#131118', borderTopLeftRadius: 32, borderTopRightRadius: 32,
-    paddingHorizontal: 24, paddingTop: 24, paddingBottom: 48,
+    backgroundColor: '#120E18', borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    paddingHorizontal: 24, paddingTop: 32, paddingBottom: 48,
   },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
-  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: '#fff' },
   closeBtn: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 28, height: 28, borderRadius: 14, backgroundColor: '#2A2534',
     alignItems: 'center', justifyContent: 'center',
   },
   
@@ -360,27 +439,27 @@ const styles = StyleSheet.create({
   bulletRow: { flexDirection: 'row', marginBottom: 16, paddingRight: 10 },
   bullet: { fontSize: 16, color: 'rgba(255,255,255,0.5)', width: 20 },
 
-  valueGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 24 },
+  valueGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 28 },
   valueGridItem: {
-    width: '47.5%', backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12, paddingVertical: 18, alignItems: 'center',
+    width: '48%', backgroundColor: '#1C1725',
+    borderWidth: 1, borderColor: '#272033',
+    borderRadius: 16, paddingVertical: 16, alignItems: 'center',
   },
-  valueGridItemText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  valueGridItemText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 
-  customAmountLabel: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.4)', marginBottom: 12 },
+  customAmountLabel: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.4)', marginBottom: 12, letterSpacing: 0.5 },
   customAmountRow: { flexDirection: 'row', gap: 12 },
   customAmountInputWrap: {
-    flex: 1, backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12, flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 16, height: 52,
+    flex: 1, backgroundColor: '#1C1725',
+    borderWidth: 1, borderColor: '#272033',
+    borderRadius: 14, flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, height: 54,
   },
   currencySymbol: { fontSize: 16, fontWeight: '700', color: 'rgba(255,255,255,0.4)', marginRight: 8 },
-  customAmountPlaceholder: { fontSize: 15, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
+  customAmountInput: { flex: 1, fontSize: 15, color: '#fff', fontWeight: '600' },
   applyBtn: {
-    backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12,
-    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, height: 52,
+    backgroundColor: '#35303D', borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, height: 54,
   },
   applyBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 
