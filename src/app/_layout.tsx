@@ -47,7 +47,7 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#140E26' } }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c' } }}>
         <Stack.Screen name="index" />
       </Stack>
     </AuthProvider>

@@ -45,6 +45,12 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
   const sheetAnim = useRef(new Animated.Value(400)).current;
 
+  // Pay Sheet state
+  const [paySheetVisible, setPaySheetVisible] = useState(false);
+  const [amountMode, setAmountMode] = useState<'total' | 'min' | 'custom'>('total');
+  const [selectedUpi, setSelectedUpi] = useState('gpay');
+  const paySheetAnim = useRef(new Animated.Value(600)).current;
+
   const handleProfilePress = () => {
     if (onNavigate) {
       onNavigate('profile');
@@ -71,6 +77,27 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
   const handleSetAutoPay = () => {
     setScheduleSuccess(true);
+  };
+
+  const openPaySheet = () => {
+    setAmountMode('total');
+    setSelectedUpi('gpay');
+    setPaySheetVisible(true);
+    Animated.spring(paySheetAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }).start();
+  };
+
+  const closePaySheet = () => {
+    Animated.timing(paySheetAnim, { toValue: 600, duration: 280, useNativeDriver: true }).start(() => setPaySheetVisible(false));
+  };
+
+  const handleTapToSecurePay = () => {
+    closePaySheet();
+    setTimeout(() => {
+      onNavigate?.('payment-processing', {
+        amount: amountMode === 'total' ? '₹33,090' : amountMode === 'min' ? '₹1,245' : 'Custom',
+        bank: 'HDFC Regalia',
+      });
+    }, 350);
   };
 
   return (
@@ -154,7 +181,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
             <TouchableOpacity
               style={styles.payNowBtn}
               activeOpacity={0.85}
-              onPress={() => onNavigate?.('payment-options', { amount: '₹24,890', bank: 'HDFC Regalia' })}
+              onPress={openPaySheet}
             >
               <CikkaIcon name="Zap" color="#fff" size={16} />
               <Text style={styles.payNowText}>Pay Now</Text>
@@ -335,13 +362,94 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           </View>
         )}
       </Modal>
+
+      {/* ── PAYMENT BOTTOM SHEET ── */}
+      <Modal visible={paySheetVisible} transparent animationType="none" onRequestClose={closePaySheet}>
+        <TouchableWithoutFeedback onPress={closePaySheet}>
+          <View style={styles.overlay} />
+        </TouchableWithoutFeedback>
+
+        <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
+          <View style={styles.sheetHandleBottom} />
+
+          <Text style={styles.sheetSectionLabel}>PAYMENT AMOUNT</Text>
+          <View style={styles.amountToggleRow}>
+            <TouchableOpacity
+              style={[styles.amountToggle, amountMode === 'total' && styles.amountToggleActive]}
+              onPress={() => setAmountMode('total')}
+            >
+              <Text style={[styles.amountToggleLabel, amountMode === 'total' && styles.amountToggleLabelActive]}>
+                Total Due
+              </Text>
+              <Text style={[styles.amountToggleValue, amountMode === 'total' && styles.amountToggleValueActive]}>
+                ₹33,090
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.amountToggle, amountMode === 'min' && styles.amountToggleActive]}
+              onPress={() => setAmountMode('min')}
+            >
+              <Text style={[styles.amountToggleLabel, amountMode === 'min' && styles.amountToggleLabelActive]}>
+                Min Due
+              </Text>
+              <Text style={[styles.amountToggleValue, amountMode === 'min' && styles.amountToggleValueActive]}>
+                ₹1,245
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.amountToggle, amountMode === 'custom' && styles.amountToggleActive]}
+              onPress={() => setAmountMode('custom')}
+            >
+              <Text style={[styles.amountToggleLabel, amountMode === 'custom' && styles.amountToggleLabelActive]}>
+                Custom
+              </Text>
+              <Text style={[styles.amountToggleValue, amountMode === 'custom' && styles.amountToggleValueActive]}>
+                Enter
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.sheetUpiHeader}>
+            <Text style={styles.sheetSectionLabel}>SELECT UPI APP</Text>
+            <CikkaIcon name="ShieldCheck" color="#22C55E" size={18} />
+          </View>
+          <View style={styles.upiList}>
+            {[
+              { id: 'gpay', label: 'Google Pay', icon: '💳', color: '#4285F4' },
+              { id: 'phonepe', label: 'PhonePe', icon: '💜', color: '#5F259F' },
+              { id: 'paytm', label: 'Paytm', icon: '🔵', color: '#00B9F1' },
+            ].map((app) => (
+              <TouchableOpacity
+                key={app.id}
+                style={[styles.upiRow, selectedUpi === app.id && styles.upiRowActive]}
+                onPress={() => setSelectedUpi(app.id)}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.upiIcon, { backgroundColor: app.color + '22' }]} >
+                  <Text style={styles.upiEmoji}>{app.icon}</Text>
+                </View>
+                <Text style={styles.upiLabel}>{app.label}</Text>
+                <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
+                  {selectedUpi === app.id && <View style={styles.radioInner} />}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TouchableOpacity style={styles.tapPayBtn} onPress={handleTapToSecurePay} activeOpacity={0.85}>
+            <CikkaIcon name="Lock" color="#09070C" size={18} />
+            <Text style={styles.tapPayBtnText}>Tap to Secure Pay</Text>
+          </TouchableOpacity>
+          <Text style={styles.tapPayFooter}>🔒 Secure UPI Payments via Trusted Apps</Text>
+        </Animated.View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#140E26' },
-  scroll: { flex: 1, backgroundColor: '#140E26' },
+  container: { flex: 1, backgroundColor: '#09070c' },
+  scroll: { flex: 1, backgroundColor: '#09070c' },
   scrollContent: { paddingBottom: 90 },
 
   /* Top bar */
@@ -559,4 +667,44 @@ const styles = StyleSheet.create({
   centeredDoneBtnText: {
     fontSize: 15, fontWeight: '800', color: '#09070C',
   },
+
+  /* Payment Sheet Styles */
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheetBottom: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: '#1A1825', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingHorizontal: 20, paddingBottom: 36, paddingTop: 12,
+  },
+  sheetHandleBottom: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 24 },
+  sheetSectionLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.4)', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
+  amountToggleRow: { flexDirection: 'row', gap: 10, marginBottom: 28 },
+  amountToggle: {
+    flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 12,
+    backgroundColor: '#131118', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)', alignItems: 'center',
+  },
+  amountToggleActive: { borderColor: '#7C3AED', backgroundColor: '#7C3AED' },
+  amountToggleLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 4 },
+  amountToggleLabelActive: { color: '#fff' },
+  amountToggleValue: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  amountToggleValueActive: { color: '#fff' },
+  sheetUpiHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
+  upiList: { gap: 10, marginBottom: 24 },
+  upiRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 14, padding: 14,
+  },
+  upiRowActive: { borderColor: 'rgba(124,58,237,0.4)', backgroundColor: 'rgba(124,58,237,0.05)' },
+  upiIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  upiEmoji: { fontSize: 22 },
+  upiLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#fff' },
+  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  radioOuterActive: { borderColor: '#7C3AED' },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#7C3AED' },
+  tapPayBtn: {
+    height: 56, borderRadius: 14, backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10,
+  },
+  tapPayBtnText: { fontSize: 17, fontWeight: '700', color: '#09070C' },
+  tapPayFooter: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.3)' },
 });

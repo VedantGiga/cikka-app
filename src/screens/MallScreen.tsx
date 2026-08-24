@@ -488,13 +488,13 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#140E26' },
-  scroll: { flex: 1, backgroundColor: '#140E26' },
+  container: { flex: 1, backgroundColor: '#09070c' },
+  scroll: { flex: 1, backgroundColor: '#09070c' },
   scrollContent: { paddingBottom: 88 },
 
   /* Sticky Header */
   stickyHeader: {
-    backgroundColor: '#140E26',
+    backgroundColor: '#09070c',
     paddingHorizontal: 20, paddingTop: 48, paddingBottom: 16,
     zIndex: 50,
   },

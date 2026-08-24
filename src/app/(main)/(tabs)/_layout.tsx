@@ -64,10 +64,10 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#140E26',
+    backgroundColor: '#09070c',
   },
   screenContainer: {
     flex: 1,
-    backgroundColor: '#140E26',
+    backgroundColor: '#09070c',
   },
 });

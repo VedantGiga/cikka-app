@@ -29,8 +29,8 @@ export default function HomeRoute({ onSelectTab }: { onSelectTab?: (tab: string)
         if (onSelectTab) onSelectTab('rewards');
         else router.push('/(main)/(tabs)/rewards');
         break;
-      case 'payment-options':
-        router.push({ pathname: '/(main)/payment-options' as any, params: data } as any);
+      case 'payment-processing':
+        router.push({ pathname: '/(main)/payment-processing' as any, params: data } as any);
         break;
       case 'schedule-options':
         router.push('/(main)/schedule-options');

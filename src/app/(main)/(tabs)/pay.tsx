@@ -10,6 +10,9 @@ export default function PayRoute({ onSelectTab }: { onSelectTab?: (tab: string) 
       case 'add-card':
         router.push('/(main)/add-card');
         break;
+      case 'payment-processing':
+        router.push({ pathname: '/(main)/payment-processing' as any, params: data } as any);
+        break;
       case 'payment-success':
         router.push({ pathname: '/(main)/payment-success' as any, params: data } as any);
         break;

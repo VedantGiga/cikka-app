@@ -84,7 +84,7 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
   const handleTapToSecurePay = () => {
     closePaySheet();
     setTimeout(() => {
-      onNavigate?.('payment-success', {
+      onNavigate?.('payment-processing', {
         amount: amountMode === 'total' ? selectedCard?.dueFormatted : amountMode === 'min' ? selectedCard?.minDueFormatted : 'Custom',
         bank: selectedCard ? selectedCard.bankLabel : '',
       });
@@ -310,8 +310,8 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#140E26' },
-  scroll: { flex: 1, backgroundColor: '#140E26' },
+  container: { flex: 1, backgroundColor: '#09070c' },
+  scroll: { flex: 1, backgroundColor: '#09070c' },
   scrollContent: { paddingBottom: 88 },
 
   /* Header */

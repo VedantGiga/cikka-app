@@ -131,7 +131,7 @@ export const TopHeader = ({
 
 
 
-// 4. Bottom Tab Bar — 4 tabs: Home / Pay / Mall / Rewards
+// 4. Bottom Tab Bar — 4 tabs: Home / Pay / Mall / Store
 export const BottomTabBar = ({
   activeTab,
   onTabPress,
@@ -143,36 +143,11 @@ export const BottomTabBar = ({
     { key: 'home', label: 'Home', icon: 'Home' },
     { key: 'pay', label: 'Pay', icon: 'CreditCard' },
     { key: 'mall', label: 'Mall', icon: 'ShoppingBag' },
-    { key: 'rewards', label: 'Rewards', icon: 'Gift' },
+    { key: 'rewards', label: 'Store', icon: 'Gift' },
   ];
-
-  const activeIndex = Math.max(0, tabs.findIndex((t) => t.key === activeTab));
-  const tabWidth = width / 4;
-  const indicatorWidth = 32;
-  const indicatorOffset = (tabWidth - indicatorWidth) / 2;
-
-  const indicatorAnim = useRef(new Animated.Value(activeIndex * tabWidth + indicatorOffset)).current;
-
-  useEffect(() => {
-    const toValue = activeIndex * tabWidth + indicatorOffset;
-    Animated.spring(indicatorAnim, {
-      toValue,
-      useNativeDriver: true,
-      friction: 8,
-      tension: 80,
-    }).start();
-  }, [activeIndex, tabWidth, indicatorOffset]);
 
   return (
     <View style={styles.tabBarContainer}>
-      {/* Smooth Sliding Top Indicator Line */}
-      <Animated.View
-        style={[
-          styles.tabSlidingIndicator,
-          { transform: [{ translateX: indicatorAnim }] },
-        ]}
-      />
-
       <View style={styles.tabBarInner}>
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -186,8 +161,8 @@ export const BottomTabBar = ({
               <View style={styles.tabIconWrapper}>
                 <CikkaIcon
                   name={tab.icon}
-                  size={21}
-                  color={isActive ? '#A78BFA' : 'rgba(255, 255, 255, 0.7)'}
+                  size={22}
+                  color={isActive ? '#ffffff' : '#6b7280'}
                 />
               </View>
               <Text
@@ -418,68 +393,46 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   tabBarContainer: {
-    height: 76,
-    backgroundColor: '#0A0812',
+    height: 72,
+    backgroundColor: 'rgba(8, 6, 18, 0.96)',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
-    paddingBottom: Platform.OS === 'ios' ? 16 : 6,
-    position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    elevation: 16,
-  },
-  tabSlidingIndicator: {
+    borderTopColor: 'rgba(124, 58, 237, 0.18)',
+    paddingBottom: Platform.OS === 'ios' ? 16 : 8,
     position: 'absolute',
-    top: 0,
+    bottom: 0,
     left: 0,
-    width: 32,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: '#A78BFA',
-    shadowColor: '#A78BFA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
-    elevation: 8,
-    zIndex: 10,
+    right: 0,
+    zIndex: 50,
   },
   tabBarInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    flex: 1,
-    paddingHorizontal: 0,
+    height: '100%',
+    width: '100%',
   },
   tabButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    flexDirection: 'column',
+    gap: 4,
     flex: 1,
+    height: '100%',
+    padding: 0,
   },
   tabIconWrapper: {
-    width: 44,
-    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 3,
   },
   tabLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-    marginTop: 2,
+    fontSize: 10,
+    fontWeight: '500',
   },
   tabLabelActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    textShadowColor: 'rgba(167, 139, 250, 0.5)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
+    color: '#ffffff',
   },
   tabLabelInactive: {
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#6b7280',
   },
   toastContainer: {
     position: 'absolute',
