@@ -150,7 +150,12 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
             
             <View style={styles.recommendedGrid}>
               {RECOMMENDED.map((p) => (
-                <TouchableOpacity key={p.id} style={styles.recCard} activeOpacity={0.85}>
+                <TouchableOpacity 
+                  key={p.id} 
+                  style={styles.recCard} 
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
+                >
                   <View style={styles.recIconArea}>
                     <CikkaIcon name={p.icon as any} size={48} color="rgba(255,255,255,0.15)" />
                   </View>
@@ -189,7 +194,12 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
             <Text style={styles.sectionLabel}>🔥 HOT PICKS</Text>
             <View style={styles.productGrid}>
               {HOT_PICKS.map((p) => (
-                <TouchableOpacity key={p.id} style={styles.productCard} activeOpacity={0.85}>
+                <TouchableOpacity 
+                  key={p.id} 
+                  style={styles.productCard} 
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
+                >
                   <View style={styles.productTopArea}>
                     {p.badge ? (
                       <View style={[styles.badge, { backgroundColor: p.badgeColor }]}>

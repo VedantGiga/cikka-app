@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, TextInput
+  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, TextInput, ActivityIndicator
 } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
@@ -35,6 +35,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
   const [mrpValue, setMrpValue] = useState(parseInt(item.mrp?.replace(/[^0-9]/g, '') || '1000', 10));
   const [customAmount, setCustomAmount] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const oldPts = `${(Math.floor((mrpValue / 1000) * 7000)).toLocaleString()} CI Pts`;
   const calculatedPts = Math.floor((mrpValue / 1000) * 6250);
@@ -70,6 +71,105 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       Animated.timing(slideAnim, { toValue: height, duration: 250, useNativeDriver: true })
     ]).start(() => setModalType('none'));
   };
+
+  if (item?.isRealProduct) {
+    return (
+      <View style={styles.container}>
+        {/* REAL PRODUCT HEADER OVERLAY */}
+        <View style={styles.realHeader}>
+          <TouchableOpacity style={styles.realBackBtn} onPress={onBack} activeOpacity={0.7}>
+            <CikkaIcon name="ArrowLeft" size={18} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.headerCartBtnWrap} 
+            onPress={() => onNavigate?.('reward-cart')}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={['#7C3AED', '#4F46E5']}
+              start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+              style={styles.headerCartBtnGradient}
+            >
+              <CikkaIcon name="ShoppingBag" size={14} color="#fff" />
+              <Text style={styles.headerCartBtnText}>Add to C-Cart</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.realScrollContent} showsVerticalScrollIndicator={false}>
+          {/* HERO BANNER AREA */}
+          <View style={styles.bannerContainer}>
+            <CikkaIcon name={item.icon || 'Gamepad2'} size={88} color="rgba(255,255,255,0.22)" />
+            <LinearGradient 
+              colors={['transparent', 'rgba(8,5,14,0.4)', '#08050E']} 
+              locations={[0, 0.6, 1]}
+              style={StyleSheet.absoluteFill} 
+            />
+          </View>
+
+          {/* CONTENT SECTION */}
+          <View style={styles.realContentBody}>
+            {/* BRAND & TITLE */}
+            <Text style={styles.brandText}>{item.cat || 'ROCKSTAR GAMES'}</Text>
+            <Text style={styles.realTitleText}>{item.title || 'Grand Theft Auto VI'}</Text>
+
+            {/* POINTS & BADGE ROW */}
+            <View style={styles.ptsBadgeRow}>
+              <View style={styles.ptsRowInner}>
+                <CikkaIcon name="Sparkles" color="#8B5CF6" size={18} />
+                <Text style={styles.realPtsValue}>{item.pts || '15,000'} pts</Text>
+              </View>
+              <View style={styles.freeRedemptionBadge}>
+                <Text style={styles.freeRedemptionText}>FREE Redemption</Text>
+              </View>
+            </View>
+
+            {/* DESCRIPTION */}
+            <Text style={styles.realDescText}>
+              Redeem this product using your CI Points. No payment required – it's completely free for you.
+            </Text>
+
+            {/* YOUR BALANCE CARD */}
+            <View style={styles.balanceCard}>
+              <View style={styles.sparkleIconBox}>
+                <CikkaIcon name="Sparkles" size={20} color="#A78BFA" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.balanceTitle}>Your Balance: 8,204 pts</Text>
+                <Text style={styles.balanceSub}>After redemption: -6,796 pts</Text>
+              </View>
+            </View>
+
+            {/* DELIVERY INFO CARD */}
+            <View style={styles.deliveryCard}>
+              <Text style={styles.deliveryTitle}>Delivery Info</Text>
+              <Text style={styles.deliverySub}>
+                Delivered within 5–7 business days. Free shipping on all reward redemptions.
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+
+        {/* BOTTOM FIXED ACTION BUTTON */}
+        <View style={styles.bottomFixedContainer}>
+          <TouchableOpacity 
+            style={styles.goToCartBtnWrap} 
+            onPress={() => onNavigate?.('reward-cart')}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={['#7C3AED', '#4F46E5']}
+              start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+              style={styles.goToCartBtnGradient}
+            >
+              <CikkaIcon name="ShoppingBag" size={18} color="#fff" />
+              <Text style={styles.goToCartText}>Go to C-Cart</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -117,15 +217,21 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
         {/* REDEEM BUTTON */}
         <AnimatedTouchableOpacity 
-          style={[styles.redeemBtn, {
+          style={[styles.mainRedeemBtnWrap, {
             opacity: enterAnims[2],
             transform: [{ translateY: enterAnims[2].interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }]
           }]} 
           onPress={() => openModal('confirm')} 
           activeOpacity={0.85}
         >
-          <Text style={styles.redeemBtnText}>Redeem with CI Points</Text>
-          <CikkaIcon name="ArrowRight" size={18} color="#fff" />
+          <LinearGradient
+            colors={['#7C3AED', '#4F46E5']}
+            start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+            style={styles.mainRedeemBtnGradient}
+          >
+            <Text style={styles.mainRedeemText}>Redeem with CI Points</Text>
+            <CikkaIcon name="ArrowRight" size={18} color="#fff" />
+          </LinearGradient>
         </AnimatedTouchableOpacity>
 
         {/* INFO BOXES */}
@@ -333,14 +439,38 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                   <Text style={styles.confirmBody}>You are exchanging your CI points for this premium reward.</Text>
                 </View>
                 
-                <TouchableOpacity style={styles.redeemNowBtn} onPress={() => {
-                   closeModal();
-                   setTimeout(() => {
-                     onNavigate?.('coupon-success', { mrpValue });
-                   }, 300);
-                }} activeOpacity={0.85}>
-                  <Text style={styles.redeemBtnText}>Redeem Now</Text>
-                  <CikkaIcon name="ArrowRight" size={16} color="#fff" />
+                <TouchableOpacity 
+                  style={styles.redeemNowBtnWrap} 
+                  onPress={() => {
+                     if (isProcessing) return;
+                     setIsProcessing(true);
+                     setTimeout(() => {
+                       setIsProcessing(false);
+                       closeModal();
+                       setTimeout(() => {
+                         onNavigate?.('coupon-success', { mrpValue });
+                       }, 200);
+                     }, 1000);
+                  }} 
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={['#7C3AED', '#4F46E5']}
+                    start={{x: 0, y: 0}} end={{x: 1, y: 0}}
+                    style={styles.redeemNowBtnGradient}
+                  >
+                    {isProcessing ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <Text style={styles.redeemNowText}>Processing...</Text>
+                      </View>
+                    ) : (
+                      <>
+                        <Text style={styles.redeemNowText}>Redeem Now</Text>
+                        <CikkaIcon name="ArrowRight" size={18} color="#fff" />
+                      </>
+                    )}
+                  </LinearGradient>
                 </TouchableOpacity>
               </LinearGradient>
             )}
@@ -393,12 +523,16 @@ const styles = StyleSheet.create({
   newPtsText: { fontSize: 26, fontWeight: '800', color: '#fff' },
   offerText: { fontSize: 11, fontWeight: '800', color: '#D97706', letterSpacing: 0.5 },
 
-  redeemBtn: {
-    backgroundColor: '#7C3AED', borderRadius: 16, height: 56,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    marginBottom: 32,
+  mainRedeemBtnWrap: {
+    width: '100%', borderRadius: 16, overflow: 'hidden', marginBottom: 24,
   },
-  redeemBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  mainRedeemBtnGradient: {
+    height: 56, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    borderRadius: 16,
+  },
+  mainRedeemText: {
+    color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center', includeFontPadding: false,
+  },
 
   infoRow: { flexDirection: 'row', gap: 12, marginBottom: 32 },
   infoBox: {
@@ -464,24 +598,100 @@ const styles = StyleSheet.create({
   applyBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 
   confirmSheet: {
-    margin: 24, borderRadius: 32, padding: 32,
-    alignItems: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+    margin: 20, borderRadius: 32, paddingVertical: 36, paddingHorizontal: 24,
+    alignItems: 'center', width: '90%',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
   },
-  confirmPtsTitle: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 8 },
+  confirmPtsTitle: { fontSize: 32, fontWeight: '800', color: '#fff', marginBottom: 6 },
   confirmSub: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 24 },
   confirmCard: {
-    backgroundColor: '#131118', borderRadius: 20, padding: 24,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
-    alignItems: 'center', width: '100%', marginBottom: 32,
+    backgroundColor: '#130E20', borderRadius: 20, paddingVertical: 28, paddingHorizontal: 20,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', width: '100%', marginBottom: 28,
   },
   shieldWrap: {
     width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(139,92,246,0.15)',
     alignItems: 'center', justifyContent: 'center', marginBottom: 16,
   },
   confirmBody: { fontSize: 14, color: 'rgba(255,255,255,0.7)', textAlign: 'center', lineHeight: 22 },
-  redeemNowBtn: {
-    backgroundColor: '#7C3AED', borderRadius: 16, height: 56, width: '100%',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-  }
+
+  redeemNowBtnWrap: {
+    width: '100%', borderRadius: 16, overflow: 'hidden',
+  },
+  redeemNowBtnGradient: {
+    height: 56, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderRadius: 16,
+  },
+  redeemNowText: {
+    color: '#FFFFFF', fontSize: 16, fontWeight: '700', textAlign: 'center', includeFontPadding: false,
+  },
+
+  // REAL PRODUCT STYLES MATCHING SCREENSHOT EXACTLY
+  realHeader: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingTop: 54, paddingHorizontal: 20, paddingBottom: 16, zIndex: 20,
+  },
+  realBackBtn: {
+    width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  headerCartBtnWrap: { borderRadius: 20, overflow: 'hidden' },
+  headerCartBtnGradient: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 20,
+  },
+  headerCartBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+
+  realScrollContent: { paddingBottom: 120 },
+  bannerContainer: {
+    height: 320, backgroundColor: '#1A1820', width: '100%',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    position: 'relative',
+  },
+  realContentBody: { paddingHorizontal: 20 },
+  brandText: { fontSize: 11, fontWeight: '800', color: '#8B5CF6', letterSpacing: 1.2, marginBottom: 6 },
+  realTitleText: { fontSize: 26, fontWeight: '800', color: '#fff', marginBottom: 14 },
+  ptsBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  ptsRowInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  realPtsValue: { fontSize: 22, fontWeight: '800', color: '#8B5CF6' },
+  freeRedemptionBadge: {
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    borderWidth: 1, borderColor: 'rgba(124, 58, 237, 0.25)',
+    borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4,
+  },
+  freeRedemptionText: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.5)' },
+  realDescText: { fontSize: 14, color: 'rgba(255,255,255,0.6)', lineHeight: 22, marginBottom: 24 },
+  
+  balanceCard: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#130E20', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 20, padding: 20, marginBottom: 16,
+  },
+  sparkleIconBox: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    alignItems: 'center', justifyContent: 'center', marginRight: 14,
+  },
+  balanceTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 4 },
+  balanceSub: { fontSize: 13, fontWeight: '600', color: '#A78BFA' },
+  
+  deliveryCard: {
+    backgroundColor: '#130E20', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 20, padding: 20, marginBottom: 20,
+  },
+  deliveryTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 6 },
+  deliverySub: { fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 20 },
+
+  bottomFixedContainer: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: '#08050E', paddingHorizontal: 20, paddingVertical: 16,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+  },
+  goToCartBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
+  goToCartBtnGradient: {
+    height: 56, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    borderRadius: 16,
+  },
+  goToCartText: { color: '#fff', fontSize: 16, fontWeight: '700', includeFontPadding: false },
 });

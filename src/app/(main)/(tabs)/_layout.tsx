@@ -8,28 +8,38 @@ import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
 
+let globalLastActiveTab = 'rewards';
+
 export default function TabsLayout() {
   const pathname = usePathname();
   const router = useRouter();
 
   const getTabFromPath = (path: string) => {
-    if (path.includes('/pay')) return 'pay';
-    if (path.includes('/mall')) return 'mall';
-    if (path.includes('/rewards')) return 'rewards';
-    if (path.includes('/profile')) return 'profile';
-    return 'home';
+    if (path.includes('pay') || path.includes('upi')) return 'pay';
+    if (path.includes('mall')) return 'mall';
+    if (path.includes('rewards') || path.includes('reward') || path.includes('coupon')) return 'rewards';
+    if (path.includes('profile')) return 'profile';
+    if (path.includes('home')) return 'home';
+    return null;
   };
 
-  const [activeTab, setActiveTab] = useState(getTabFromPath(pathname));
+  const [activeTab, setActiveTab] = useState(() => {
+    const fromPath = getTabFromPath(pathname);
+    return fromPath || globalLastActiveTab || 'rewards';
+  });
 
   useEffect(() => {
     const currentTab = getTabFromPath(pathname);
-    if (currentTab !== activeTab) {
-      setActiveTab(currentTab);
+    if (currentTab) {
+      globalLastActiveTab = currentTab;
+      if (currentTab !== activeTab) {
+        setActiveTab(currentTab);
+      }
     }
   }, [pathname]);
 
   const handleTabPress = (tabName: string) => {
+    globalLastActiveTab = tabName;
     setActiveTab(tabName);
   };
 

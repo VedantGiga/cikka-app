@@ -15,7 +15,13 @@ export default function RewardProductScreenRoute() {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
         }
       }}
-      onBack={() => router.back()}
+      onBack={() => {
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(main)/(tabs)/rewards' as any);
+        }
+      }}
       data={params}
     />
   );
