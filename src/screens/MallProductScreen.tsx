@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Dimensions
+  ScrollView, Dimensions, Image, TextInput, StatusBar
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -17,37 +17,53 @@ export interface MallProductScreenProps {
 export default function MallProductScreen({ onNavigate, onBack, data }: MallProductScreenProps) {
   const [isFav, setIsFav] = useState(false);
 
-  const product = data?.product || {
-    name: 'Sony WH-1000XM5',
-    brand: 'Electronics',
-    price: '₹28,990',
-    rating: '4.9',
-    iconName: 'Headphones',
-  };
+  let product: any = null;
+  try {
+    product = typeof data?.product === 'string' ? JSON.parse(data.product) : data?.product;
+  } catch (e) {}
+
+  if (!product || !product.name) {
+    product = {
+      name: 'Sony WH-1000XM5',
+      brand: 'Electronics',
+      price: '₹28,990',
+      rating: '4.9',
+      image: 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=800&q=80',
+    };
+  }
+
+  const heroImage = product.image || 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=800&q=80';
+
+  const SIMILAR_PRODUCTS = [
+    { name: 'Classic Jacket', price: '₹2,499', img: 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=500&q=80' },
+    { name: 'Silk Blouse', price: '₹1,899', img: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=500&q=80' },
+  ];
+
+  const TRENDING_PRODUCTS = [
+    { name: 'Summer Dress', price: '₹1,999', img: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=500&q=80' },
+    { name: 'Casual Tee', price: '₹899', img: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=500&q=80' },
+  ];
 
   return (
     <View style={styles.container}>
+      <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* ── HERO IMAGE HEADER ── */}
         <View style={styles.heroWrap}>
-          <LinearGradient
-            colors={['rgba(124,58,237,0.3)', '#13111C']}
-            style={StyleSheet.absoluteFill}
+          <Image 
+            source={{ uri: heroImage }} 
+            style={styles.heroImg} 
+            resizeMode="cover" 
           />
-          <CikkaIcon name={product.iconName || 'ShoppingBag'} color="rgba(255,255,255,0.2)" size={96} />
-
-          {/* Bottom fade into dark */}
           <LinearGradient
             colors={['transparent', '#050507']}
             style={styles.heroBottomFade}
           />
-
-          {/* Top buttons */}
+          
           <View style={styles.topButtonsRow}>
             <TouchableOpacity style={styles.glassBtn} onPress={onBack} activeOpacity={0.8}>
               <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
             </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.glassBtn}
               onPress={() => setIsFav(!isFav)}
@@ -55,6 +71,12 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             >
               <CikkaIcon name="Heart" color={isFav ? '#F43F5E' : '#fff'} size={18} />
             </TouchableOpacity>
+          </View>
+          
+          <View style={styles.paginationDots}>
+             <View style={styles.dotActive} />
+             <View style={styles.dotInactive} />
+             <View style={styles.dotInactive} />
           </View>
         </View>
 
@@ -65,7 +87,6 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             <Text style={styles.prodPrice}>{product.price}</Text>
           </View>
 
-          {/* Ratings & Brand */}
           <View style={styles.ratingRow}>
             <View style={styles.starsRow}>
               <CikkaIcon name="Star" color="#FBBF24" size={14} />
@@ -74,40 +95,36 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               <CikkaIcon name="Star" color="#FBBF24" size={14} />
               <CikkaIcon name="Star" color="#FBBF24" size={14} />
             </View>
-            <Text style={styles.ratingText}>{product.rating} (128 Reviews)</Text>
+            <Text style={styles.ratingText}>(201 Reviews)</Text>
           </View>
 
-          {/* Description */}
           <Text style={styles.descText}>
             Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.
           </Text>
 
-          {/* Trust Badges Row */}
           <View style={styles.trustRow}>
             <View style={styles.trustBadge}>
-              <CikkaIcon name="CheckCircle" color="#4ADE80" size={22} />
-              <Text style={styles.trustTitle}>Verified Seller</Text>
-              <Text style={styles.trustSub}>{product.brand || 'Brand Official'}</Text>
+              <CikkaIcon name="CheckCircle" color="#4ADE80" size={20} />
+              <Text style={styles.trustTitle}>VERIFIED SELLER</Text>
+              <Text style={styles.trustSub}>Electronics</Text>
             </View>
-
             <View style={styles.trustBadge}>
-              <CikkaIcon name="Package" color="#A78BFA" size={22} />
-              <Text style={styles.trustTitle}>7 Days Return</Text>
+              <CikkaIcon name="Package" color="#A78BFA" size={20} />
+              <Text style={styles.trustTitle}>7 DAYS RETURN</Text>
               <Text style={styles.trustSub}>Easy pickup</Text>
             </View>
-
             <View style={styles.trustBadge}>
-              <CikkaIcon name="Shield" color="#FBBF24" size={22} />
-              <Text style={styles.trustTitle}>100% Original</Text>
+              <CikkaIcon name="Shield" color="#FBBF24" size={20} />
+              <Text style={styles.trustTitle}>100% ORIGINAL</Text>
               <Text style={styles.trustSub}>Quality checked</Text>
             </View>
           </View>
 
-          {/* Ratings Breakdown */}
+          {/* RATINGS & REVIEWS (Summary) */}
           <Text style={styles.sectionTitle}>RATINGS & REVIEWS</Text>
           <View style={styles.reviewsCard}>
             <View style={styles.reviewsLeft}>
-              <Text style={styles.ratingBig}>{product.rating || '4.8'}</Text>
+              <Text style={styles.ratingBig}>4.9</Text>
               <View style={{ flexDirection: 'row', gap: 2, marginVertical: 4 }}>
                 <CikkaIcon name="Star" color="#FBBF24" size={12} />
                 <CikkaIcon name="Star" color="#FBBF24" size={12} />
@@ -119,37 +136,165 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             </View>
 
             <View style={styles.reviewsRight}>
-              <View style={styles.barRow}>
-                <Text style={styles.barStarNum}>5</Text>
-                <View style={styles.barBg}>
-                  <View style={[styles.barFill, { width: '80%' }]} />
+              {[ {num: '5', w: '80%'}, {num: '4', w: '20%'}, {num: '3', w: '5%'} ].map((b, i) => (
+                <View key={i} style={styles.barRow}>
+                  <Text style={styles.barStarNum}>{b.num}</Text>
+                  <View style={styles.barBg}>
+                    <View style={[styles.barFill, { width: b.w as any }]} />
+                  </View>
                 </View>
-              </View>
-              <View style={styles.barRow}>
-                <Text style={styles.barStarNum}>4</Text>
-                <View style={styles.barBg}>
-                  <View style={[styles.barFill, { width: '15%' }]} />
-                </View>
-              </View>
-              <View style={styles.barRow}>
-                <Text style={styles.barStarNum}>3</Text>
-                <View style={styles.barBg}>
-                  <View style={[styles.barFill, { width: '5%' }]} />
-                </View>
-              </View>
+              ))}
             </View>
           </View>
+
+          {/* INDIVIDUAL REVIEWS */}
+          <Text style={[styles.sectionTitle, { marginTop: 24 }]}>RATINGS & REVIEWS</Text>
+          <View style={styles.reviewsListCard}>
+            <View style={styles.reviewHeaderMain}>
+              <Text style={styles.ratingBigList}>4.8</Text>
+              <View>
+                <View style={{ flexDirection: 'row', gap: 2, marginBottom: 2 }}>
+                  <CikkaIcon name="Star" color="#FBBF24" size={14} />
+                  <CikkaIcon name="Star" color="#FBBF24" size={14} />
+                  <CikkaIcon name="Star" color="#FBBF24" size={14} />
+                  <CikkaIcon name="Star" color="#FBBF24" size={14} />
+                  <CikkaIcon name="Star" color="#FBBF24" size={14} />
+                </View>
+                <Text style={styles.ratingsCount}>128 Ratings</Text>
+              </View>
+            </View>
+
+            <View style={styles.reviewDivider} />
+
+            <View style={styles.reviewItem}>
+              <View style={styles.reviewHeader}>
+                <View style={[styles.avatar, { backgroundColor: '#6D28D9' }]}><Text style={styles.avatarText}>A</Text></View>
+                <Text style={styles.reviewerName}>Aarav K.</Text>
+                <View style={{ flex: 1 }} />
+                <View style={styles.starsRowSmall}>
+                  {[1,2,3,4,5].map(i => <CikkaIcon key={i} name="Star" color="#FBBF24" size={12} />)}
+                </View>
+              </View>
+              <Text style={styles.reviewText}>Absolutely love the quality! Fits perfectly and the material feels very premium.</Text>
+              <View style={styles.reviewHelpful}>
+                <Text style={styles.helpfulText}>Helpful?</Text>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsUp" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>Yes</Text></View>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsDown" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>No</Text></View>
+              </View>
+            </View>
+            
+            <View style={styles.reviewDividerLight} />
+
+            <View style={styles.reviewItem}>
+              <View style={styles.reviewHeader}>
+                <View style={[styles.avatar, { backgroundColor: '#2563EB' }]}><Text style={styles.avatarText}>S</Text></View>
+                <Text style={styles.reviewerName}>Sneha P.</Text>
+                <View style={{ flex: 1 }} />
+                <View style={styles.starsRowSmall}>
+                  {[1,2,3,4].map(i => <CikkaIcon key={i} name="Star" color="#FBBF24" size={12} />)}
+                </View>
+              </View>
+              <Text style={styles.reviewText}>Great purchase for the price. Delivery was slightly delayed but worth the wait.</Text>
+              <View style={styles.reviewHelpful}>
+                <Text style={styles.helpfulText}>Helpful?</Text>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsUp" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>Yes</Text></View>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsDown" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>No</Text></View>
+              </View>
+            </View>
+
+            <View style={styles.reviewDividerLight} />
+
+            <View style={styles.reviewItem}>
+              <View style={styles.reviewHeader}>
+                <View style={[styles.avatar, { backgroundColor: '#059669' }]}><Text style={styles.avatarText}>R</Text></View>
+                <Text style={styles.reviewerName}>Rahul M.</Text>
+                <View style={{ flex: 1 }} />
+                <View style={styles.starsRowSmall}>
+                  {[1,2,3,4,5].map(i => <CikkaIcon key={i} name="Star" color="#FBBF24" size={12} />)}
+                </View>
+              </View>
+              <Text style={styles.reviewText}>Highly recommended! True to size and matches the photos exactly.</Text>
+              <View style={styles.reviewHelpful}>
+                <Text style={styles.helpfulText}>Helpful?</Text>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsUp" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>Yes</Text></View>
+                <View style={styles.helpfulAction}><CikkaIcon name="ThumbsDown" size={12} color="rgba(255,255,255,0.4)" /><Text style={styles.helpfulText}>No</Text></View>
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.readAllBtn}>
+              <Text style={styles.readAllText}>Read All Reviews</Text>
+              <CikkaIcon name="ChevronRight" size={14} color="#A78BFA" />
+            </TouchableOpacity>
+          </View>
+
+          {/* SIMILAR PRODUCTS */}
+          <Text style={[styles.sectionTitle, { marginTop: 32 }]}>SIMILAR PRODUCTS</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {SIMILAR_PRODUCTS.map((prod, i) => (
+              <View key={i} style={styles.productCard}>
+                <View style={styles.productImgWrap}>
+                  <Image source={{ uri: prod.img }} style={styles.productImg} />
+                  <View style={styles.productWishlist}>
+                    <CikkaIcon name="Heart" size={14} color="#fff" />
+                  </View>
+                </View>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productCardName}>{prod.name}</Text>
+                  <Text style={styles.productCardPrice}>{prod.price}</Text>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* TRENDING */}
+          <Text style={[styles.sectionTitle, { marginTop: 32 }]}>TRENDING</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {TRENDING_PRODUCTS.map((prod, i) => (
+              <View key={i} style={styles.productCard}>
+                <View style={styles.productImgWrap}>
+                  <Image source={{ uri: prod.img }} style={styles.productImg} />
+                  <View style={styles.productWishlist}>
+                    <CikkaIcon name="Heart" size={14} color="#fff" />
+                  </View>
+                </View>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productCardName}>{prod.name}</Text>
+                  <Text style={styles.productCardPrice}>{prod.price}</Text>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* Location & Cikka Pay */}
+          <View style={styles.locationInputBox}>
+            <CikkaIcon name="MapPin" size={18} color="rgba(255,255,255,0.4)" />
+            <TextInput placeholder="Search..." placeholderTextColor="rgba(255,255,255,0.3)" style={styles.locInput} />
+            <Text style={styles.locCheckTxt}>Check</Text>
+          </View>
+
+          <View style={styles.cikkaPayBanner}>
+            <View style={styles.cikkaPayIconWrap}>
+               <CikkaIcon name="CreditCard" size={20} color="#fff" />
+            </View>
+            <View>
+              <Text style={styles.cikkaPayTitle}>Pay via Cikka Pay</Text>
+              <Text style={styles.cikkaPaySub}>Earn 500 Rewards Points</Text>
+            </View>
+          </View>
+
         </View>
       </ScrollView>
 
       {/* ── BOTTOM CTA BAR ── */}
       <View style={styles.bottomBar}>
+        <TouchableOpacity style={styles.shareBtn}>
+          <CikkaIcon name="Share2" size={22} color="rgba(255,255,255,0.7)" />
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.addToCartBtn}
           onPress={() => onNavigate?.('cart')}
           activeOpacity={0.85}
         >
-          <CikkaIcon name="ShoppingBag" color="#fff" size={18} />
           <Text style={styles.addToCartText}>Add to Cart</Text>
         </TouchableOpacity>
       </View>
@@ -159,14 +304,15 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
-  scrollContent: { paddingBottom: 100 },
+  scrollContent: { paddingBottom: 140 },
 
   /* Hero */
   heroWrap: {
-    height: 320, alignItems: 'center', justifyContent: 'center', position: 'relative',
+    height: 440, position: 'relative',
   },
+  heroImg: { width: '100%', height: '100%' },
   heroBottomFade: {
-    position: 'absolute', bottom: 0, left: 0, right: 0, height: 60,
+    position: 'absolute', bottom: 0, left: 0, right: 0, height: 140,
   },
   topButtonsRow: {
     position: 'absolute', top: 48, left: 20, right: 20,
@@ -174,14 +320,20 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
   glassBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(20,20,28,0.6)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center', justifyContent: 'center',
   },
+  paginationDots: {
+    position: 'absolute', bottom: 20, left: 0, right: 0,
+    flexDirection: 'row', justifyContent: 'center', gap: 6,
+  },
+  dotActive: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.7)' },
+  dotInactive: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)' },
 
   /* Details */
-  detailsBody: { paddingHorizontal: 20, paddingTop: 10 },
+  detailsBody: { paddingHorizontal: 20, paddingTop: 4 },
   titlePriceRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
     marginBottom: 8, gap: 12,
@@ -191,50 +343,120 @@ const styles = StyleSheet.create({
 
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
   starsRow: { flexDirection: 'row', gap: 2 },
-  ratingText: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
+  ratingText: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontWeight: '500' },
 
-  descText: { fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 20, marginBottom: 20 },
+  descText: { fontSize: 14, color: 'rgba(255,255,255,0.6)', lineHeight: 22, marginBottom: 28 },
 
   /* Trust Badges */
-  trustRow: { flexDirection: 'row', gap: 8, marginBottom: 24 },
+  trustRow: { flexDirection: 'row', gap: 10, marginBottom: 32 },
   trustBadge: {
     flex: 1, backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 14, padding: 12, alignItems: 'center', gap: 4,
+    borderRadius: 14, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center', gap: 6,
   },
-  trustTitle: { fontSize: 10, fontWeight: '700', color: '#fff', textTransform: 'uppercase', textAlign: 'center' },
-  trustSub: { fontSize: 10, color: 'rgba(255,255,255,0.4)', textAlign: 'center' },
+  trustTitle: { fontSize: 10, fontWeight: '800', color: '#fff', textTransform: 'uppercase', textAlign: 'center', letterSpacing: 0.5 },
+  trustSub: { fontSize: 10, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
 
-  /* Reviews */
+  /* Reviews Summary */
   sectionTitle: {
-    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 12,
+    fontSize: 13, fontWeight: '800', color: '#fff',
+    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 16,
   },
   reviewsCard: {
-    flexDirection: 'row', gap: 20, alignItems: 'center',
+    flexDirection: 'row', gap: 24, alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18, padding: 16,
+    borderRadius: 20, padding: 20,
   },
   reviewsLeft: { alignItems: 'center', flexShrink: 0 },
-  ratingBig: { fontSize: 36, fontWeight: '900', color: '#fff', lineHeight: 38 },
-  ratingsCount: { fontSize: 10, color: 'rgba(255,255,255,0.4)' },
+  ratingBig: { fontSize: 42, fontWeight: '900', color: '#fff', lineHeight: 46 },
+  ratingsCount: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
 
-  reviewsRight: { flex: 1, gap: 8 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barStarNum: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.6)', width: 10 },
-  barBg: { flex: 1, height: 6, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 3, overflow: 'hidden' },
+  reviewsRight: { flex: 1, gap: 10 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  barStarNum: { fontSize: 12, fontWeight: '800', color: '#fff', width: 10 },
+  barBg: { flex: 1, height: 6, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: '#FBBF24', borderRadius: 3 },
+
+  /* Reviews List */
+  reviewsListCard: {
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 20, padding: 20,
+  },
+  reviewHeaderMain: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  ratingBigList: { fontSize: 36, fontWeight: '900', color: '#fff', lineHeight: 40 },
+  reviewDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.06)', marginVertical: 20 },
+  reviewDividerLight: { height: 1, backgroundColor: 'rgba(255,255,255,0.04)', marginVertical: 20 },
+  
+  reviewItem: { },
+  reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  reviewerName: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  starsRowSmall: { flexDirection: 'row', gap: 2 },
+  reviewText: { fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 20, marginBottom: 12 },
+  reviewHelpful: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  helpfulText: { fontSize: 12, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
+  helpfulAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+
+  readAllBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, paddingVertical: 14, marginTop: 20,
+  },
+  readAllText: { fontSize: 13, fontWeight: '700', color: '#A78BFA' },
+
+  /* Product Cards */
+  productCard: {
+    width: 150, borderRadius: 16, overflow: 'hidden',
+    backgroundColor: '#110F15', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+  },
+  productImgWrap: { height: 150, position: 'relative' },
+  productImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  productWishlist: {
+    position: 'absolute', top: 10, right: 10, width: 28, height: 28, borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center',
+  },
+  productInfo: { padding: 12 },
+  productCardName: { fontSize: 12, fontWeight: '700', color: '#fff', marginBottom: 4 },
+  productCardPrice: { fontSize: 12, fontWeight: '800', color: '#A78BFA' },
+
+  /* Location */
+  locationInputBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#110F15', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 16, paddingHorizontal: 16, height: 56, marginTop: 32, marginBottom: 16,
+  },
+  locInput: { flex: 1, fontSize: 14, color: '#fff', fontWeight: '500' },
+  locCheckTxt: { fontSize: 14, fontWeight: '800', color: '#A78BFA' },
+
+  /* Cikka Pay Banner */
+  cikkaPayBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: '#4C1D95', borderRadius: 16, padding: 16, marginBottom: 20,
+  },
+  cikkaPayIconWrap: {
+    width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  cikkaPayTitle: { fontSize: 14, fontWeight: '800', color: '#fff', marginBottom: 2 },
+  cikkaPaySub: { fontSize: 11, color: 'rgba(255,255,255,0.7)', fontWeight: '500' },
 
   /* Bottom Bar */
   bottomBar: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: '#050507', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
     paddingHorizontal: 20, paddingVertical: 14, paddingBottom: 24,
+    flexDirection: 'row', gap: 12,
+  },
+  shareBtn: {
+    width: 56, height: 56, borderRadius: 16,
+    backgroundColor: '#110F15', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center', justifyContent: 'center',
   },
   addToCartBtn: {
-    height: 52, borderRadius: 16, backgroundColor: '#7C3AED',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    flex: 1, height: 56, borderRadius: 16, backgroundColor: '#6D28D9',
+    alignItems: 'center', justifyContent: 'center',
   },
   addToCartText: { fontSize: 16, fontWeight: '700', color: '#fff' },
 });

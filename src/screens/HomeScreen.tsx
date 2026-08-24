@@ -301,7 +301,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
               <View style={styles.sheetHeaderRow}>
                 <View style={styles.sheetIconWrap}>
-                  <CikkaIcon name="Calendar" color="#A78BFA" size={22} />
+                  <CikkaIcon name="Calendar" color="#C4B5FD" size={20} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.sheetTitle}>Schedule Auto Pay</Text>
@@ -450,7 +450,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#09070c' },
   scroll: { flex: 1, backgroundColor: '#09070c' },
-  scrollContent: { paddingBottom: 90 },
+  scrollContent: { paddingBottom: 170 },
 
   /* Top bar */
   topBar: {
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
 
   /* Add card pinned */
   addCardPinned: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
+    position: 'absolute', bottom: 85, left: 0, right: 0,
     paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12,
     backgroundColor: 'rgba(9, 7, 12, 0.95)',
   },
@@ -567,57 +567,47 @@ const styles = StyleSheet.create({
   /* ── Schedule Modal ── */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(4, 3, 12, 0.88)',
-    // @ts-ignore
-    backdropFilter: 'blur(36px) saturate(200%) brightness(0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
   },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: 'rgba(20, 15, 34, 0.98)',
-    borderTopLeftRadius: 30, borderTopRightRadius: 30,
-    borderTopWidth: 1.5, borderTopColor: 'rgba(167, 139, 250, 0.45)',
-    paddingHorizontal: 24, paddingBottom: 44, paddingTop: 16,
-    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: -12 },
-    shadowOpacity: 0.5, shadowRadius: 40, elevation: 25,
+    backgroundColor: '#1E1B29',
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 44 : 24, paddingTop: 16,
   },
-  sheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: 'rgba(167, 139, 250, 0.3)', alignSelf: 'center', marginBottom: 20 },
-  sheetHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, marginBottom: 24 },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 20 },
+  sheetHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 28 },
   sheetIconWrap: {
-    width: 48, height: 48, borderRadius: 16,
-    backgroundColor: 'rgba(124, 58, 237, 0.2)',
-    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.4)',
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: '#352D4D',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 10,
   },
-  sheetTitle: { fontSize: 20, fontWeight: '800', color: '#fff', marginBottom: 4, letterSpacing: -0.3 },
-  sheetSub: { fontSize: 13, color: 'rgba(255, 255, 255, 0.55)' },
+  sheetTitle: { fontSize: 19, fontWeight: '800', color: '#fff', marginBottom: 4, letterSpacing: -0.3 },
+  sheetSub: { fontSize: 13, color: 'rgba(255, 255, 255, 0.6)' },
   sheetFieldLabel: {
-    fontSize: 11, fontWeight: '700', color: 'rgba(167, 139, 250, 0.8)',
-    textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8,
+    fontSize: 10, fontWeight: '700', color: 'rgba(255, 255, 255, 0.45)',
+    textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8,
   },
   sheetInput: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.25)',
-    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 20,
+    backgroundColor: '#262233',
+    borderWidth: 1, borderColor: '#3A344A',
+    borderRadius: 12, paddingHorizontal: 16, height: 54, marginBottom: 20,
   },
-  sheetInputPrefix: { fontSize: 18, color: '#A78BFA', fontWeight: '700', marginRight: 8 },
-  sheetInputText: { flex: 1, fontSize: 18, color: '#fff', fontWeight: '700' },
+  sheetInputPrefix: { fontSize: 16, color: 'rgba(255,255,255,0.5)', fontWeight: '600', marginRight: 10 },
+  sheetInputText: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '700' },
   sheetDateRow: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.25)',
-    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 28,
+    backgroundColor: '#262233',
+    borderWidth: 1, borderColor: '#3A344A',
+    borderRadius: 12, paddingHorizontal: 16, height: 54, marginBottom: 32,
   },
-  sheetDateInput: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '600' },
+  sheetDateInput: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '700' },
   sheetCTA: {
-    height: 54, borderRadius: 16, backgroundColor: '#7C3AED',
+    height: 54, borderRadius: 14, backgroundColor: '#8B5CF6',
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45, shadowRadius: 15, elevation: 8,
   },
-  sheetCTAText: { fontSize: 16, fontWeight: '800', color: '#fff', letterSpacing: 0.2 },
+  sheetCTAText: { fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.2 },
 
   /* ── Centered Card Modal ── */
   centeredModalContainer: {

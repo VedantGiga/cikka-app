@@ -13,6 +13,12 @@ export default function RewardsRoute({ onSelectTab }: { onSelectTab?: (tab: stri
           params: data ? { brand: data.brand, value: data.value, pts: data.pts } : {},
         });
         break;
+      case 'reward-product':
+        router.push({
+          pathname: '/(main)/reward-product',
+          params: data?.item ? { item: JSON.stringify(data.item) } : {},
+        });
+        break;
       default:
         break;
     }

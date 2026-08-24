@@ -23,7 +23,13 @@ export default function MainLayout() {
       <Stack.Screen name="orders" />
       <Stack.Screen name="saved-cards" />
       <Stack.Screen name="profile" />
-      <Stack.Screen name="reward-product" />
+      <Stack.Screen 
+        name="reward-product" 
+        options={{ 
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }} 
+      />
       <Stack.Screen name="reward-cart" />
       <Stack.Screen name="reward-checkout" />
       <Stack.Screen name="coupon-detail" />

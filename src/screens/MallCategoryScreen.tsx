@@ -20,36 +20,60 @@ const CATEGORY_PRODUCTS = [
     price: '₹3,990',
     rating: '4.8',
     iconName: 'Shirt',
-    bgGradient: ['rgba(139,92,246,0.2)', 'rgba(18,17,24,1)'] as const,
+    bgGradient: ['rgba(139,92,246,0.18)', '#15131A'] as const,
     sale: false,
+    image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
   },
   {
     name: 'Oversized Hoodie',
     brand: 'H&M Basics',
     price: '₹2,490',
-    rating: '4.8',
-    iconName: 'Shirt',
-    bgGradient: ['rgba(239,68,68,0.2)', 'rgba(18,17,24,1)'] as const,
+    oldPrice: '₹3,999',
+    iconName: '',
+    bgGradient: ['rgba(239,68,68,0.15)', '#15131A'] as const,
     sale: true,
+    image: 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=800&q=80',
   },
   {
-    name: 'Sony WH-1000XM5',
-    brand: 'Sony',
-    price: '₹28,990',
-    rating: '4.9',
-    iconName: 'Headphones',
-    bgGradient: ['rgba(59,130,246,0.2)', 'rgba(18,17,24,1)'] as const,
-    sale: true,
+    name: 'Silk Blouse',
+    brand: 'Premium Co.',
+    price: '₹7,290',
+    rating: '4.7',
+    iconName: 'Activity',
+    bgGradient: ['rgba(217,70,239,0.12)', '#15131A'] as const,
+    sale: false,
+    image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
   },
   {
     name: 'Classic Denim Jacket',
     brand: "Levi's",
     price: '₹5,490',
     rating: '4.5',
-    iconName: 'Shirt',
-    bgGradient: ['rgba(59,130,246,0.2)', 'rgba(18,17,24,1)'] as const,
+    iconName: '',
+    bgGradient: ['rgba(59,130,246,0.15)', '#15131A'] as const,
     sale: false,
+    image: 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
   },
+  {
+    name: 'Green T-Shirt',
+    brand: 'Nike',
+    price: '₹1,990',
+    rating: '4.6',
+    iconName: 'Shirt',
+    bgGradient: ['rgba(16,185,129,0.12)', '#15131A'] as const,
+    sale: false,
+    image: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&q=80',
+  },
+  {
+    name: 'Sports Wear',
+    brand: 'Puma',
+    price: '₹2,990',
+    oldPrice: '₹4,500',
+    iconName: 'User',
+    bgGradient: ['rgba(245,158,11,0.15)', '#15131A'] as const,
+    sale: true,
+    image: 'https://images.unsplash.com/photo-1518894781321-630e638d0742?w=800&q=80',
+  }
 ];
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
@@ -126,13 +150,38 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
                 <Text style={styles.productBrand}>{prod.brand}</Text>
                 <View style={styles.productPriceRow}>
                   <Text style={styles.productPrice}>{prod.price}</Text>
-                  <Text style={styles.productRating}>★ {prod.rating}</Text>
+                  {prod.oldPrice ? (
+                    <Text style={styles.productOldPrice}>{prod.oldPrice}</Text>
+                  ) : (
+                    <Text style={styles.productRating}>★ {prod.rating}</Text>
+                  )}
                 </View>
               </View>
             </TouchableOpacity>
           ))}
         </View>
       </ScrollView>
+
+      {/* Custom Bottom Bar */}
+      <View style={styles.bottomBar}>
+        <TouchableOpacity style={styles.bottomTab} onPress={onBack}>
+          <CikkaIcon name="ArrowLeft" size={20} color="rgba(255,255,255,0.6)" />
+          <Text style={styles.bottomTabText}>Back</Text>
+        </TouchableOpacity>
+        <View style={styles.divider} />
+        <TouchableOpacity style={styles.bottomTab} onPress={() => onNavigate?.('cart')}>
+          <CikkaIcon name="ShoppingBag" size={20} color="rgba(255,255,255,0.6)" />
+          <Text style={styles.bottomTabText}>Cart</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.bottomTab}>
+          <CikkaIcon name="Store" size={20} color="#fff" />
+          <Text style={[styles.bottomTabText, { color: '#fff' }]}>Mall</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.bottomTab} onPress={() => onNavigate?.('rewards')}>
+          <CikkaIcon name="Gift" size={20} color="rgba(255,255,255,0.6)" />
+          <Text style={styles.bottomTabText}>Rewards</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -168,33 +217,46 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: '600' },
   tabTextActive: { color: '#000', fontWeight: '700' },
 
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 100 },
 
   productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   productCard: {
     width: (width - 50) / 2,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 16, overflow: 'hidden',
+    backgroundColor: '#15131A', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 16, overflow: 'hidden', marginBottom: 6,
   },
   productHero: {
-    height: 140, alignItems: 'center', justifyContent: 'center', position: 'relative',
+    height: 155, alignItems: 'center', justifyContent: 'center', position: 'relative',
   },
   wishlistBtn: {
-    position: 'absolute', top: 8, right: 8,
+    position: 'absolute', top: 12, right: 12,
     width: 28, height: 28, borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.3)',
     alignItems: 'center', justifyContent: 'center',
   },
   saleBadge: {
-    position: 'absolute', top: 8, left: 8,
-    backgroundColor: '#EF4444', borderRadius: 5,
-    paddingHorizontal: 6, paddingVertical: 2,
+    position: 'absolute', top: 12, left: 12,
+    backgroundColor: '#EF4444', borderRadius: 4,
+    paddingHorizontal: 6, paddingVertical: 3,
   },
-  saleBadgeText: { color: '#fff', fontSize: 8, fontWeight: '700' },
-  productInfo: { padding: 10 },
-  productName: { fontSize: 12, fontWeight: '600', color: '#fff', marginBottom: 2 },
-  productBrand: { fontSize: 10, color: 'rgba(255,255,255,0.35)', marginBottom: 6 },
+  saleBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  productInfo: { padding: 12 },
+  productName: { fontSize: 13, fontWeight: '700', color: '#fff', marginBottom: 3 },
+  productBrand: { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 8 },
   productPriceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  productPrice: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  productRating: { fontSize: 10, color: '#FBBF24', fontWeight: '600' },
+  productPrice: { fontSize: 14, fontWeight: '800', color: '#fff' },
+  productOldPrice: { fontSize: 11, color: 'rgba(255,255,255,0.3)', textDecorationLine: 'line-through', fontWeight: '500' },
+  productRating: { fontSize: 11, color: '#FBBF24', fontWeight: '700' },
+
+  /* Bottom Bar */
+  bottomBar: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    height: 72, backgroundColor: 'rgba(8, 6, 18, 0.96)',
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingBottom: 8,
+  },
+  bottomTab: { alignItems: 'center', justifyContent: 'center', gap: 4, flex: 1 },
+  bottomTabText: { fontSize: 10, fontWeight: '500', color: 'rgba(255,255,255,0.6)' },
+  divider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.1)' },
 });
