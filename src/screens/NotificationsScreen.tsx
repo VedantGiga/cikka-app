@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface NotificationsScreenProps {
@@ -15,37 +16,48 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   return (
     <View style={styles.container}>
+      {/* Subtle Ambient Top Glow Gradient */}
+      <LinearGradient
+        colors={['#1A102E', '#0E091B', '#07060A']}
+        locations={[0, 0.18, 0.45]}
+        style={StyleSheet.absoluteFill}
+      />
+
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-          <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
+            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Notifications</Text>
+        </View>
         <TouchableOpacity activeOpacity={0.7}>
           <Text style={styles.markAllRead}>Mark all read</Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ── Toggles ── */}
-        <View style={styles.toggleRow}>
-          <Text style={styles.toggleLabel}>Payment Alerts</Text>
-          <Switch
-            value={paymentAlerts}
-            onValueChange={setPaymentAlerts}
-            trackColor={{ false: 'rgba(255,255,255,0.15)', true: '#7C3AED' }}
-            thumbColor="#fff"
-          />
-        </View>
+        {/* ── Toggles (Tightly Spaced) ── */}
+        <View style={styles.toggleContainer}>
+          <View style={styles.toggleRow}>
+            <Text style={styles.toggleLabel}>Payment Alerts</Text>
+            <Switch
+              value={paymentAlerts}
+              onValueChange={setPaymentAlerts}
+              trackColor={{ false: '#262033', true: '#8B5CF6' }}
+              thumbColor="#fff"
+            />
+          </View>
 
-        <View style={styles.toggleRow}>
-          <Text style={styles.toggleLabel}>Offer Updates</Text>
-          <Switch
-            value={offerUpdates}
-            onValueChange={setOfferUpdates}
-            trackColor={{ false: 'rgba(255,255,255,0.15)', true: '#7C3AED' }}
-            thumbColor="#fff"
-          />
+          <View style={styles.toggleRow}>
+            <Text style={styles.toggleLabel}>Offer Updates</Text>
+            <Switch
+              value={offerUpdates}
+              onValueChange={setOfferUpdates}
+              trackColor={{ false: '#262033', true: '#8B5CF6' }}
+              thumbColor="#fff"
+            />
+          </View>
         </View>
 
         {/* ── TODAY ── */}
@@ -54,7 +66,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
         {/* Card 1: Bill Due */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(239,68,68,0.15)' }]}>
+            <View style={[styles.iconBadge, { backgroundColor: 'rgba(99, 29, 39, 0.45)' }]}>
               <CikkaIcon name="Bell" color="#F87171" size={18} />
             </View>
             <View style={{ flex: 1 }}>
@@ -79,7 +91,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
         {/* Card 2: Order Delivered */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
+            <View style={[styles.iconBadge, { backgroundColor: 'rgba(15, 50, 35, 0.5)' }]}>
               <CikkaIcon name="CheckCircle" color="#22C55E" size={18} />
             </View>
             <View style={{ flex: 1 }}>
@@ -100,7 +112,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
         {/* Card 3: Reward Earned */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(245,158,11,0.15)' }]}>
+            <View style={[styles.iconBadge, { backgroundColor: 'rgba(75, 50, 15, 0.5)' }]}>
               <CikkaIcon name="Gift" color="#F59E0B" size={18} />
             </View>
             <View style={{ flex: 1 }}>
@@ -120,11 +132,14 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
+  container: { flex: 1, backgroundColor: '#07060A' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 20,
+    paddingHorizontal: 20, paddingTop: 56, paddingBottom: 16,
+  },
+  headerLeft: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
   },
   backBtn: {
     width: 40, height: 40, borderRadius: 20,
@@ -133,40 +148,41 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff', letterSpacing: -0.3 },
-  markAllRead: { fontSize: 13, color: '#A78BFA', fontWeight: '600' },
+  markAllRead: { fontSize: 13, color: '#8B5CF6', fontWeight: '600' },
 
   scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
 
+  toggleContainer: { marginTop: 0, marginBottom: 8 },
   toggleRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 10, marginBottom: 4,
+    paddingVertical: 1, height: 38,
   },
   toggleLabel: { fontSize: 16, fontWeight: '700', color: '#fff' },
 
   sectionHeader: {
-    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.3)',
-    letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 20, marginBottom: 12,
+    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.35)',
+    letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 22, marginBottom: 12,
   },
 
   card: {
-    backgroundColor: '#13111A',
+    backgroundColor: '#121019',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18, padding: 16, marginBottom: 12,
+    borderRadius: 20, padding: 18, marginBottom: 14,
   },
   cardHeader: { flexDirection: 'row', gap: 14 },
   iconBadge: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 44, height: 44, borderRadius: 22,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  timeText: { fontSize: 12, color: 'rgba(255,255,255,0.3)' },
-  cardDesc: { fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 19, marginBottom: 8 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  timeText: { fontSize: 12, color: 'rgba(255,255,255,0.35)' },
+  cardDesc: { fontSize: 13.5, color: 'rgba(255,255,255,0.5)', lineHeight: 20, marginTop: 2, marginBottom: 4 },
 
   payNowBtn: {
     backgroundColor: '#fff',
-    borderRadius: 10, paddingHorizontal: 20, paddingVertical: 8,
-    alignSelf: 'flex-start', marginTop: 6,
+    borderRadius: 12, paddingHorizontal: 22, paddingVertical: 9,
+    alignSelf: 'flex-start', marginTop: 10,
   },
-  payNowText: { fontSize: 13, fontWeight: '700', color: '#000' },
+  payNowText: { fontSize: 14, fontWeight: '800', color: '#000' },
 });
