@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity
+  StyleSheet, Text, View, TouchableOpacity, Animated
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -11,41 +11,93 @@ export interface MallOrderPlacedScreenProps {
   data?: any;
 }
 
-export default function MallOrderPlacedScreen({ onNavigate, data }: MallOrderPlacedScreenProps) {
-  const orderId = 'CK-' + Date.now().toString().slice(-6);
+export default function MallOrderPlacedScreen({ onNavigate, onBack }: MallOrderPlacedScreenProps) {
+  const orderId = 'CIR' + Math.floor(100050 + Math.random() * 899900);
+
+  // Ripple Wave Animations
+  const waveAnim1 = useRef(new Animated.Value(0)).current;
+  const waveAnim2 = useRef(new Animated.Value(0)).current;
+  const waveAnim3 = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const createWaveLoop = (anim: Animated.Value, delay: number) => {
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(anim, {
+            toValue: 1,
+            duration: 2200,
+            useNativeDriver: true,
+          }),
+          Animated.timing(anim, {
+            toValue: 0,
+            duration: 0,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+    };
+
+    const animation = Animated.parallel([
+      createWaveLoop(waveAnim1, 0),
+      createWaveLoop(waveAnim2, 700),
+      createWaveLoop(waveAnim3, 1400),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, []);
 
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        {/* Box Icon Glow */}
-        <View style={styles.iconWrap}>
-          <LinearGradient colors={['#22C55E', '#15803D']} style={styles.iconCircle}>
-            <CikkaIcon name="Package" color="#fff" size={36} />
-          </LinearGradient>
+        
+        {/* CONTINUOUS RIPPLE WAVE ICON */}
+        <View style={styles.rippleContainer}>
+          {/* Wave 3 */}
+          <Animated.View style={[styles.waveCircle, {
+            transform: [{ scale: waveAnim3.interpolate({ inputRange: [0, 1], outputRange: [1, 2.5] }) }],
+            opacity: waveAnim3.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.3, 0.15, 0] })
+          }]} />
+          {/* Wave 2 */}
+          <Animated.View style={[styles.waveCircle, {
+            transform: [{ scale: waveAnim2.interpolate({ inputRange: [0, 1], outputRange: [1, 2.0] }) }],
+            opacity: waveAnim2.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.4, 0.2, 0] })
+          }]} />
+          {/* Wave 1 */}
+          <Animated.View style={[styles.waveCircle, {
+            transform: [{ scale: waveAnim1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
+            opacity: waveAnim1.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.5, 0.25, 0] })
+          }]} />
+
+          {/* CENTER GREEN BADGE */}
+          <View style={styles.centerGreenBadge}>
+            <CikkaIcon name="Package" color="#fff" size={32} />
+          </View>
         </View>
 
+        {/* TITLES */}
         <Text style={styles.title}>Order Placed!</Text>
         <Text style={styles.orderId}>Order ID: #{orderId}</Text>
-        <Text style={styles.etaText}>Arriving by Fri, 24 Nov</Text>
+        <Text style={styles.etaText}>Arriving by Mon, 31 Aug</Text>
 
-        {/* Tracking Card */}
+        {/* LARGER TRACKING CARD MATCHING SCREENSHOT */}
         <View style={styles.trackingCard}>
           {/* Step 1: Confirmed */}
           <View style={styles.stepRow}>
             <View style={styles.stepIndicator}>
-              <View style={[styles.stepDot, { backgroundColor: '#22C55E' }]} />
+              <View style={[styles.stepDot, { backgroundColor: '#10B981' }]} />
               <View style={styles.stepLine} />
             </View>
             <View style={styles.stepMeta}>
               <Text style={styles.stepTitleActive}>Order Confirmed</Text>
-              <Text style={styles.stepSubActive}>Today, 10:30 AM</Text>
+              <Text style={styles.stepSubActive}>Today, 08:54 am</Text>
             </View>
           </View>
 
           {/* Step 2: Shipped */}
           <View style={styles.stepRow}>
             <View style={styles.stepIndicator}>
-              <View style={[styles.stepDot, { backgroundColor: '#333' }]} />
+              <View style={[styles.stepDot, { backgroundColor: 'rgba(255,255,255,0.18)' }]} />
               <View style={styles.stepLine} />
             </View>
             <View style={styles.stepMeta}>
@@ -57,7 +109,7 @@ export default function MallOrderPlacedScreen({ onNavigate, data }: MallOrderPla
           {/* Step 3: Out for Delivery */}
           <View style={styles.stepRow}>
             <View style={styles.stepIndicator}>
-              <View style={[styles.stepDot, { backgroundColor: '#333' }]} />
+              <View style={[styles.stepDot, { backgroundColor: 'rgba(255,255,255,0.18)' }]} />
             </View>
             <View style={styles.stepMeta}>
               <Text style={styles.stepTitleInactive}>Out for Delivery</Text>
@@ -66,19 +118,19 @@ export default function MallOrderPlacedScreen({ onNavigate, data }: MallOrderPla
           </View>
         </View>
 
-        {/* Claim Rewards Button */}
+        {/* ACTION BUTTON MATCHING SCREENSHOT */}
         <TouchableOpacity
-          style={styles.claimBtnWrap}
-          onPress={() => onNavigate?.('mall')}
+          style={styles.actionBtnWrap}
+          onPress={() => onNavigate ? onNavigate('rewards') : onBack?.()}
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={['#F97316', '#F59E0B']}
-            style={styles.claimBtn}
+            colors={['#7C3AED', '#4F46E5']}
+            style={styles.actionBtnGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
           >
-            <Text style={styles.claimBtnText}>Claim Rewards</Text>
+            <Text style={styles.actionBtnText}>Awesome, thanks!</Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -87,43 +139,50 @@ export default function MallOrderPlacedScreen({ onNavigate, data }: MallOrderPla
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
+  container: { flex: 1, backgroundColor: '#050309' },
   content: {
     flex: 1, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 24, paddingBottom: 40,
+    paddingHorizontal: 24, paddingBottom: 34, paddingTop: 40,
   },
 
-  iconWrap: { marginBottom: 24, alignItems: 'center', justifyContent: 'center' },
-  iconCircle: {
-    width: 84, height: 84, borderRadius: 42,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#22C55E', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5, shadowRadius: 16, elevation: 8,
+  rippleContainer: {
+    width: 120, height: 120, alignItems: 'center', justifyContent: 'center',
+    marginBottom: 24, position: 'relative',
+  },
+  waveCircle: {
+    position: 'absolute', width: 90, height: 90, borderRadius: 45,
+    backgroundColor: '#10B981',
+  },
+  centerGreenBadge: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center',
+    elevation: 10, shadowColor: '#10B981', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4, shadowRadius: 12, zIndex: 10,
   },
 
-  title: { fontSize: 24, fontWeight: '800', color: '#fff', marginBottom: 6 },
-  orderId: { fontSize: 13, color: '#888', marginBottom: 10 },
-  etaText: { fontSize: 14, fontWeight: '700', color: '#fff', marginBottom: 28 },
+  title: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 6, textAlign: 'center' },
+  orderId: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.45)', marginBottom: 6, textAlign: 'center' },
+  etaText: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 32, textAlign: 'center' },
 
   trackingCard: {
-    width: '100%', backgroundColor: '#161616',
-    borderRadius: 18, padding: 20, marginBottom: 32,
-    borderWidth: 1, borderColor: '#222',
+    width: '100%', backgroundColor: '#121016',
+    borderRadius: 24, padding: 24, marginBottom: 32,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
   },
-  stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
-  stepIndicator: { alignItems: 'center', width: 12 },
-  stepDot: { width: 11, height: 11, borderRadius: 6, marginTop: 3 },
-  stepLine: { width: 2, height: 36, backgroundColor: '#2A2A2A', marginVertical: 4 },
+  stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  stepIndicator: { alignItems: 'center', width: 14 },
+  stepDot: { width: 14, height: 14, borderRadius: 7, marginTop: 3 },
+  stepLine: { width: 2, height: 44, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 4 },
   stepMeta: { flex: 1 },
-  stepTitleActive: { fontSize: 14, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  stepSubActive: { fontSize: 11, color: '#666' },
-  stepTitleInactive: { fontSize: 14, fontWeight: '700', color: '#555', marginBottom: 2 },
-  stepSubInactive: { fontSize: 11, color: '#444' },
+  stepTitleActive: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 3 },
+  stepSubActive: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
+  stepTitleInactive: { fontSize: 16, fontWeight: '700', color: 'rgba(255,255,255,0.35)', marginBottom: 3 },
+  stepSubInactive: { fontSize: 13, color: 'rgba(255,255,255,0.2)' },
 
-  claimBtnWrap: { width: '100%' },
-  claimBtn: {
-    height: 52, borderRadius: 14,
-    alignItems: 'center', justifyContent: 'center',
+  actionBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
+  actionBtnGradient: {
+    height: 56, width: '100%', alignItems: 'center', justifyContent: 'center',
+    borderRadius: 16,
   },
-  claimBtnText: { fontSize: 16, fontWeight: '800', color: '#000', letterSpacing: 0.2 },
+  actionBtnText: { fontSize: 16, fontWeight: '700', color: '#fff', includeFontPadding: false },
 });

@@ -15,6 +15,7 @@ import {
   TouchableWithoutFeedback,
   View
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 
 export interface HomeScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -43,11 +44,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
   const [scheduleAmount, setScheduleAmount] = useState('33090');
   const [scheduleDate, setScheduleDate] = useState(formatDate(new Date(Date.now() + 3 * 86400000)));
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const sheetAnim = useRef(new Animated.Value(400)).current;
 
   // Pay Sheet state
   const [paySheetVisible, setPaySheetVisible] = useState(false);
   const [amountMode, setAmountMode] = useState<'total' | 'min' | 'custom'>('total');
+  const [customAmount, setCustomAmount] = useState('');
   const [selectedUpi, setSelectedUpi] = useState('gpay');
   const paySheetAnim = useRef(new Animated.Value(600)).current;
 
@@ -287,14 +290,19 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       </View>
 
       {/* ── SCHEDULE BOTTOM SHEET & CENTERED MODAL ── */}
-      <Modal visible={scheduleVisible} transparent animationType="fade" onRequestClose={closeSchedule}>
-        <TouchableWithoutFeedback onPress={closeSchedule}>
-          <View style={styles.modalOverlay} />
-        </TouchableWithoutFeedback>
+      <Modal visible={scheduleVisible} transparent animationType="fade" statusBarTranslucent onRequestClose={closeSchedule}>
+        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeSchedule} />
 
         {!scheduleSuccess ? (
           /* ── Form sheet ── */
           <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
+            <LinearGradient
+              colors={['#231C33', '#161222', '#0A0713']}
+              locations={[0, 0.45, 1]}
+              start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
               {/* Handle bar */}
               <View style={styles.sheetHandle} />
@@ -322,15 +330,135 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
               </View>
 
               <Text style={styles.sheetFieldLabel}>PAYMENT DATE</Text>
-              <View style={styles.sheetDateRow}>
+              <TouchableOpacity
+                style={styles.sheetDateRow}
+                onPress={() => setShowDatePicker(!showDatePicker)}
+                activeOpacity={0.85}
+              >
                 <TextInput
                   style={styles.sheetDateInput}
                   value={scheduleDate}
                   onChangeText={setScheduleDate}
                   placeholderTextColor="rgba(255,255,255,0.4)"
+                  editable={true}
                 />
-                <CikkaIcon name="Calendar" color="rgba(255,255,255,0.4)" size={18} />
-              </View>
+                <CikkaIcon name="Calendar" color="#8B5CF6" size={20} />
+              </TouchableOpacity>
+
+              {showDatePicker && (
+                <View style={styles.calCardContainer}>
+                  {/* Calendar Header */}
+                  <View style={styles.calHeaderRow}>
+                    <TouchableOpacity style={styles.calMonthBtn} activeOpacity={0.7}>
+                      <Text style={styles.calMonthText}>August, 2026</Text>
+                      <CikkaIcon name="ChevronDown" size={14} color="#fff" />
+                    </TouchableOpacity>
+                    <View style={styles.calArrowGroup}>
+                      <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
+                        <CikkaIcon name="ArrowUp" size={16} color="#fff" />
+                      </TouchableOpacity>
+                      <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
+                        <CikkaIcon name="ArrowDown" size={16} color="#fff" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Days of week header */}
+                  <View style={styles.calDaysHeader}>
+                    {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((day, idx) => (
+                      <Text key={idx} style={styles.calDayHeadText}>{day}</Text>
+                    ))}
+                  </View>
+
+                  {/* Month Grid matching August 2026 screenshot */}
+                  <View style={styles.calGrid}>
+                    {[
+                      [
+                        { d: 27, cur: false }, { d: 28, cur: false }, { d: 29, cur: false },
+                        { d: 30, cur: false }, { d: 31, cur: false }, { d: 1, cur: true }, { d: 2, cur: true }
+                      ],
+                      [
+                        { d: 3, cur: true }, { d: 4, cur: true }, { d: 5, cur: true },
+                        { d: 6, cur: true }, { d: 7, cur: true }, { d: 8, cur: true }, { d: 9, cur: true }
+                      ],
+                      [
+                        { d: 10, cur: true }, { d: 11, cur: true }, { d: 12, cur: true },
+                        { d: 13, cur: true }, { d: 14, cur: true }, { d: 15, cur: true }, { d: 16, cur: true }
+                      ],
+                      [
+                        { d: 17, cur: true }, { d: 18, cur: true }, { d: 19, cur: true },
+                        { d: 20, cur: true }, { d: 21, cur: true }, { d: 22, cur: true }, { d: 23, cur: true }
+                      ],
+                      [
+                        { d: 24, cur: true }, { d: 25, cur: true, isToday: true }, { d: 26, cur: true },
+                        { d: 27, cur: true }, { d: 28, cur: true, isSelected: true }, { d: 29, cur: true }, { d: 30, cur: true }
+                      ],
+                      [
+                        { d: 31, cur: true }, { d: 1, cur: false }, { d: 2, cur: false },
+                        { d: 3, cur: false }, { d: 4, cur: false }, { d: 5, cur: false }, { d: 6, cur: false }
+                      ],
+                    ].map((week, wIdx) => (
+                      <View key={wIdx} style={styles.calWeekRow}>
+                        {week.map((item, dIdx) => {
+                          const dd = String(item.d).padStart(2, '0');
+                          const formattedDate = `${dd}-08-2026`;
+                          const isSelected = item.cur && scheduleDate === formattedDate;
+                          const isToday = item.isToday;
+                          return (
+                            <TouchableOpacity
+                              key={dIdx}
+                              style={[
+                                styles.calCell,
+                                isToday && !isSelected && styles.calCellToday,
+                                isSelected && styles.calCellSelected,
+                              ]}
+                              onPress={() => {
+                                if (item.cur) {
+                                  setScheduleDate(formattedDate);
+                                  setShowDatePicker(false);
+                                }
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <Text
+                                style={[
+                                  styles.calCellText,
+                                  !item.cur && styles.calCellDimText,
+                                  isSelected && styles.calCellSelectedText,
+                                ]}
+                              >
+                                {item.d}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+
+                  {/* Footer links */}
+                  <View style={styles.calFooterRow}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setScheduleDate('');
+                        setShowDatePicker(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.calFooterLink}>Clear</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setScheduleDate('25-08-2026');
+                        setShowDatePicker(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.calFooterLink}>Today</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               <TouchableOpacity style={styles.sheetCTA} onPress={handleSetAutoPay} activeOpacity={0.85}>
                 <Text style={styles.sheetCTAText}>Set Auto Pay</Text>
@@ -364,12 +492,17 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       </Modal>
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
-      <Modal visible={paySheetVisible} transparent animationType="none" onRequestClose={closePaySheet}>
-        <TouchableWithoutFeedback onPress={closePaySheet}>
-          <View style={styles.overlay} />
-        </TouchableWithoutFeedback>
+      <Modal visible={paySheetVisible} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
+        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
+          <LinearGradient
+            colors={['#231C33', '#161222', '#0A0713']}
+            locations={[0, 0.45, 1]}
+            start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={styles.sheetHandleBottom} />
 
           <Text style={styles.sheetSectionLabel}>PAYMENT AMOUNT</Text>
@@ -409,15 +542,30 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
             </TouchableOpacity>
           </View>
 
+          {amountMode === 'custom' && (
+            <View style={styles.customAmountBox}>
+              <Text style={styles.customAmountPrefix}>₹</Text>
+              <TextInput
+                style={styles.customAmountInput}
+                value={customAmount}
+                onChangeText={setCustomAmount}
+                placeholder="Amount"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                keyboardType="number-pad"
+                autoFocus
+              />
+            </View>
+          )}
+
           <View style={styles.sheetUpiHeader}>
             <Text style={styles.sheetSectionLabel}>SELECT UPI APP</Text>
             <CikkaIcon name="ShieldCheck" color="#22C55E" size={18} />
           </View>
           <View style={styles.upiList}>
             {[
-              { id: 'gpay', label: 'Google Pay', icon: '💳', color: '#4285F4' },
-              { id: 'phonepe', label: 'PhonePe', icon: '💜', color: '#5F259F' },
-              { id: 'paytm', label: 'Paytm', icon: '🔵', color: '#00B9F1' },
+              { id: 'gpay', label: 'Google Pay', type: 'gpay' },
+              { id: 'phonepe', label: 'PhonePe', type: 'phonepe' },
+              { id: 'paytm', label: 'Paytm', type: 'paytm' },
             ].map((app) => (
               <TouchableOpacity
                 key={app.id}
@@ -425,9 +573,21 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
                 onPress={() => setSelectedUpi(app.id)}
                 activeOpacity={0.8}
               >
-                <View style={[styles.upiIcon, { backgroundColor: app.color + '22' }]} >
-                  <Text style={styles.upiEmoji}>{app.icon}</Text>
-                </View>
+                {app.type === 'gpay' && (
+                  <View style={styles.upiLogoBlackCircle}>
+                    <Text style={styles.gpayLogoText}>GPay</Text>
+                  </View>
+                )}
+                {app.type === 'phonepe' && (
+                  <View style={styles.upiLogoPurpleCircle}>
+                    <Text style={styles.phonePeLogoText}>पे</Text>
+                  </View>
+                )}
+                {app.type === 'paytm' && (
+                  <View style={styles.upiLogoCyanCircle}>
+                    <Text style={styles.paytmLogoText}>Paytm</Text>
+                  </View>
+                )}
                 <Text style={styles.upiLabel}>{app.label}</Text>
                 <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
                   {selectedUpi === app.id && <View style={styles.radioInner} />}
@@ -565,18 +725,17 @@ const styles = StyleSheet.create({
   addCardBtnText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
 
   /* ── Schedule Modal ── */
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-  },
+  modalOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
   sheet: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#1E1B29',
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 44 : 24, paddingTop: 16,
+    position: 'absolute', bottom: 16, left: 16, right: 16,
+    borderRadius: 34, overflow: 'hidden', minHeight: 450,
+    paddingHorizontal: 22, paddingBottom: 32, paddingTop: 20,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.6, shadowRadius: 24, elevation: 24,
   },
-  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 20 },
-  sheetHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 28 },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
+  sheetHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 24 },
   sheetIconWrap: {
     width: 44, height: 44, borderRadius: 22,
     backgroundColor: '#352D4D',
@@ -590,24 +749,130 @@ const styles = StyleSheet.create({
   },
   sheetInput: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#262233',
-    borderWidth: 1, borderColor: '#3A344A',
-    borderRadius: 12, paddingHorizontal: 16, height: 54, marginBottom: 20,
+    backgroundColor: '#110D1A',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 18,
   },
   sheetInputPrefix: { fontSize: 16, color: 'rgba(255,255,255,0.5)', fontWeight: '600', marginRight: 10 },
   sheetInputText: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '700' },
   sheetDateRow: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#262233',
-    borderWidth: 1, borderColor: '#3A344A',
-    borderRadius: 12, paddingHorizontal: 16, height: 54, marginBottom: 32,
+    backgroundColor: '#110D1A',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14, paddingHorizontal: 16, height: 52, marginBottom: 20,
   },
   sheetDateInput: { flex: 1, fontSize: 16, color: '#fff', fontWeight: '700' },
+
+  calCardContainer: {
+    position: 'absolute',
+    bottom: 96,
+    left: 22,
+    width: 240,
+    backgroundColor: '#2A2A2A',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#444444',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.7,
+    shadowRadius: 20,
+    elevation: 30,
+    zIndex: 9999,
+  },
+  calHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  calMonthBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  calMonthText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  calArrowGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  calArrowBtn: {
+    padding: 2,
+  },
+
+  calDaysHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  calDayHeadText: {
+    width: 26,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+
+  calGrid: {
+    gap: 5,
+    marginBottom: 10,
+  },
+  calWeekRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  calCell: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 4,
+  },
+  calCellToday: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  calCellSelected: {
+    backgroundColor: '#60A5FA',
+    borderRadius: 4,
+  },
+  calCellText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  calCellDimText: {
+    color: 'rgba(255, 255, 255, 0.35)',
+  },
+  calCellSelectedText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+
+  calFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  calFooterLink: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#60A5FA',
+  },
+
   sheetCTA: {
-    height: 54, borderRadius: 14, backgroundColor: '#8B5CF6',
+    height: 54, borderRadius: 16, backgroundColor: '#8B5CF6',
     alignItems: 'center', justifyContent: 'center',
   },
-  sheetCTAText: { fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.2 },
+  sheetCTAText: { fontSize: 16, fontWeight: '800', color: '#fff', letterSpacing: 0.2 },
 
   /* ── Centered Card Modal ── */
   centeredModalContainer: {
@@ -659,42 +924,72 @@ const styles = StyleSheet.create({
   },
 
   /* Payment Sheet Styles */
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
   sheetBottom: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#1A1825', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 20, paddingBottom: 36, paddingTop: 12,
+    position: 'absolute', bottom: 16, left: 16, right: 16,
+    borderRadius: 34, overflow: 'hidden',
+    paddingHorizontal: 20, paddingBottom: 24, paddingTop: 14,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.6, shadowRadius: 24, elevation: 24,
   },
-  sheetHandleBottom: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 24 },
-  sheetSectionLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.4)', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
+  sheetHandleBottom: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 24 },
+  sheetSectionLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.45)', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
   amountToggleRow: { flexDirection: 'row', gap: 10, marginBottom: 28 },
   amountToggle: {
-    flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 12,
-    backgroundColor: '#131118', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)', alignItems: 'center',
+    flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 14,
+    backgroundColor: '#110D1A', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)', alignItems: 'center',
   },
-  amountToggleActive: { borderColor: '#7C3AED', backgroundColor: '#7C3AED' },
+  amountToggleActive: { borderColor: '#8B5CF6', backgroundColor: '#23163E' },
   amountToggleLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 4 },
-  amountToggleLabelActive: { color: '#fff' },
+  amountToggleLabelActive: { color: '#fff', fontWeight: '700' },
   amountToggleValue: { fontSize: 13, fontWeight: '700', color: '#fff' },
   amountToggleValueActive: { color: '#fff' },
+
+  customAmountBox: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#110D1A',
+    borderWidth: 1.5, borderColor: '#8B5CF6',
+    borderRadius: 16, paddingHorizontal: 16,
+    height: 52, marginBottom: 20, marginTop: -12,
+  },
+  customAmountPrefix: { fontSize: 16, fontWeight: '700', color: 'rgba(255,255,255,0.6)', marginRight: 8 },
+  customAmountInput: { flex: 1, fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   sheetUpiHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
   upiList: { gap: 10, marginBottom: 24 },
   upiRow: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 14, padding: 14,
+    backgroundColor: '#110D1A', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 16, padding: 14,
   },
-  upiRowActive: { borderColor: 'rgba(124,58,237,0.4)', backgroundColor: 'rgba(124,58,237,0.05)' },
-  upiIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  upiEmoji: { fontSize: 22 },
-  upiLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#fff' },
+  upiRowActive: { borderColor: '#8B5CF6', backgroundColor: '#1E1531' },
+  upiLabel: { flex: 1, fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+
+  upiLogoBlackCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#000000',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+  },
+  gpayLogoText: { color: '#fff', fontWeight: '900', fontSize: 11, letterSpacing: -0.3 },
+
+  upiLogoPurpleCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#5F259F',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  phonePeLogoText: { color: '#fff', fontWeight: '900', fontSize: 16 },
+
+  upiLogoCyanCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#00B9F1',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  paytmLogoText: { color: '#fff', fontWeight: '900', fontSize: 11, letterSpacing: -0.3 },
+
   radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  radioOuterActive: { borderColor: '#7C3AED' },
-  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#7C3AED' },
+  radioOuterActive: { borderColor: '#8B5CF6' },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#8B5CF6' },
   tapPayBtn: {
-    height: 56, borderRadius: 14, backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10,
+    height: 56, borderRadius: 16, backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 12,
   },
-  tapPayBtnText: { fontSize: 17, fontWeight: '700', color: '#09070C' },
-  tapPayFooter: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.3)' },
+  tapPayBtnText: { fontSize: 16, fontWeight: '800', color: '#09070C' },
+  tapPayFooter: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
 });

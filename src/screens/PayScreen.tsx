@@ -4,6 +4,7 @@ import {
   ScrollView, Dimensions, Modal, Animated,
   TouchableWithoutFeedback
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
@@ -66,6 +67,7 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
   const [paySheet, setPaySheet] = useState(false);
   const [selectedCard, setSelectedCard] = useState<typeof CARDS[0] | null>(null);
   const [amountMode, setAmountMode] = useState<'total' | 'min' | 'custom'>('total');
+  const [customAmount, setCustomAmount] = useState('');
   const [selectedUpi, setSelectedUpi] = useState('gpay');
   const sheetAnim = useRef(new Animated.Value(600)).current;
 
@@ -227,12 +229,17 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
       </ScrollView>
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
-      <Modal visible={paySheet} transparent animationType="none" onRequestClose={closePaySheet}>
-        <TouchableWithoutFeedback onPress={closePaySheet}>
-          <View style={styles.overlay} />
-        </TouchableWithoutFeedback>
+      <Modal visible={paySheet} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
+        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
+          <LinearGradient
+            colors={['#231C33', '#161222', '#0A0713']}
+            locations={[0, 0.45, 1]}
+            start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={styles.sheetHandle} />
 
           {/* Amount selector */}
@@ -273,22 +280,53 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
             </TouchableOpacity>
           </View>
 
+          {amountMode === 'custom' && (
+            <View style={styles.customAmountBox}>
+              <Text style={styles.customAmountPrefix}>₹</Text>
+              <TextInput
+                style={styles.customAmountInput}
+                value={customAmount}
+                onChangeText={setCustomAmount}
+                placeholder="Amount"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                keyboardType="number-pad"
+                autoFocus
+              />
+            </View>
+          )}
+
           {/* UPI app selector */}
           <View style={styles.sheetUpiHeader}>
             <Text style={styles.sheetSectionLabel}>SELECT UPI APP</Text>
             <CikkaIcon name="ShieldCheck" color="#22C55E" size={18} />
           </View>
           <View style={styles.upiList}>
-            {UPI_APPS.map((app) => (
+            {[
+              { id: 'gpay', label: 'Google Pay', type: 'gpay' },
+              { id: 'phonepe', label: 'PhonePe', type: 'phonepe' },
+              { id: 'paytm', label: 'Paytm', type: 'paytm' },
+            ].map((app) => (
               <TouchableOpacity
                 key={app.id}
                 style={[styles.upiRow, selectedUpi === app.id && styles.upiRowActive]}
                 onPress={() => setSelectedUpi(app.id)}
                 activeOpacity={0.8}
               >
-                <View style={[styles.upiIcon, { backgroundColor: app.color + '22' }]}>
-                  <Text style={styles.upiEmoji}>{app.icon}</Text>
-                </View>
+                {app.type === 'gpay' && (
+                  <View style={styles.upiLogoBlackCircle}>
+                    <Text style={styles.gpayLogoText}>GPay</Text>
+                  </View>
+                )}
+                {app.type === 'phonepe' && (
+                  <View style={styles.upiLogoPurpleCircle}>
+                    <Text style={styles.phonePeLogoText}>पे</Text>
+                  </View>
+                )}
+                {app.type === 'paytm' && (
+                  <View style={styles.upiLogoCyanCircle}>
+                    <Text style={styles.paytmLogoText}>Paytm</Text>
+                  </View>
+                )}
                 <Text style={styles.upiLabel}>{app.label}</Text>
                 <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
                   {selectedUpi === app.id && <View style={styles.radioInner} />}
@@ -416,45 +454,74 @@ const styles = StyleSheet.create({
   txAmount: { fontSize: 15, fontWeight: '700' },
 
   /* Payment Sheet */
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
   sheet: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#1A1825', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 20, paddingBottom: 36, paddingTop: 12,
+    position: 'absolute', bottom: 16, left: 16, right: 16,
+    borderRadius: 28, overflow: 'hidden',
+    paddingHorizontal: 20, paddingBottom: 24, paddingTop: 14,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.6, shadowRadius: 24, elevation: 24,
   },
-  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.15)', alignSelf: 'center', marginBottom: 24 },
-  sheetSectionLabel: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.4)', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 24 },
+  sheetSectionLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.45)', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 12 },
   sheetUpiHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
 
   amountToggleRow: { flexDirection: 'row', gap: 10, marginBottom: 28 },
   amountToggle: {
-    flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 12,
-    backgroundColor: '#131118', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)', alignItems: 'center',
+    flex: 1, paddingVertical: 12, paddingHorizontal: 8, borderRadius: 14,
+    backgroundColor: '#110D1A', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.07)', alignItems: 'center',
   },
-  amountToggleActive: { borderColor: '#7C3AED', backgroundColor: '#7C3AED' },
+  amountToggleActive: { borderColor: '#8B5CF6', backgroundColor: '#23163E' },
   amountToggleLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 4 },
-  amountToggleLabelActive: { color: '#fff' },
+  amountToggleLabelActive: { color: '#fff', fontWeight: '700' },
   amountToggleValue: { fontSize: 13, fontWeight: '700', color: '#fff' },
   amountToggleValueActive: { color: '#fff' },
+
+  customAmountBox: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#110D1A',
+    borderWidth: 1.5, borderColor: '#8B5CF6',
+    borderRadius: 16, paddingHorizontal: 16,
+    height: 52, marginBottom: 20, marginTop: -12,
+  },
+  customAmountPrefix: { fontSize: 16, fontWeight: '700', color: 'rgba(255,255,255,0.6)', marginRight: 8 },
+  customAmountInput: { flex: 1, fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
 
   upiList: { gap: 10, marginBottom: 24 },
   upiRow: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 14, padding: 14,
+    backgroundColor: '#110D1A', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 16, padding: 14,
   },
-  upiRowActive: { borderColor: 'rgba(124,58,237,0.4)', backgroundColor: 'rgba(124,58,237,0.05)' },
-  upiIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  upiEmoji: { fontSize: 22 },
-  upiLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: '#fff' },
-  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  radioOuterActive: { borderColor: '#7C3AED' },
-  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#7C3AED' },
+  upiRowActive: { borderColor: '#8B5CF6', backgroundColor: '#1E1531' },
+  upiLabel: { flex: 1, fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
 
-  tapPayBtn: {
-    height: 56, borderRadius: 14, backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 10,
+  upiLogoBlackCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#000000',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
   },
-  tapPayBtnText: { fontSize: 17, fontWeight: '700', color: '#09070C' },
-  tapPayFooter: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.3)' },
+  gpayLogoText: { color: '#fff', fontWeight: '900', fontSize: 11, letterSpacing: -0.3 },
+
+  upiLogoPurpleCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#5F259F',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  phonePeLogoText: { color: '#fff', fontWeight: '900', fontSize: 16 },
+
+  upiLogoCyanCircle: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: '#00B9F1',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  paytmLogoText: { color: '#fff', fontWeight: '900', fontSize: 11, letterSpacing: -0.3 },
+
+  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  radioOuterActive: { borderColor: '#8B5CF6' },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#8B5CF6' },
+  tapPayBtn: {
+    height: 56, borderRadius: 16, backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 12,
+  },
+  tapPayBtnText: { fontSize: 16, fontWeight: '800', color: '#09070C' },
+  tapPayFooter: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
 });

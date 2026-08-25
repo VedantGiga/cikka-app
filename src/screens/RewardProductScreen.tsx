@@ -77,12 +77,12 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       <View style={styles.container}>
         {/* REAL PRODUCT HEADER OVERLAY */}
         <View style={styles.realHeader}>
-          <TouchableOpacity style={styles.realBackBtn} onPress={onBack} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.realBackBtn} onPress={() => onNavigate ? onNavigate('rewards') : onBack?.()} activeOpacity={0.7}>
             <CikkaIcon name="ArrowLeft" size={18} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.headerCartBtnWrap} 
-            onPress={() => onNavigate?.('reward-cart')}
+            onPress={() => onNavigate?.('reward-cart', { item: typeof item === 'object' ? JSON.stringify(item) : item })}
             activeOpacity={0.85}
           >
             <LinearGradient
@@ -99,10 +99,10 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         <ScrollView contentContainerStyle={styles.realScrollContent} showsVerticalScrollIndicator={false}>
           {/* HERO BANNER AREA */}
           <View style={styles.bannerContainer}>
-            <CikkaIcon name={item.icon || 'Gamepad2'} size={88} color="rgba(255,255,255,0.22)" />
+            <CikkaIcon name={item.icon || 'Gamepad2'} size={96} color="rgba(255,255,255,0.22)" />
             <LinearGradient 
-              colors={['transparent', 'rgba(8,5,14,0.4)', '#08050E']} 
-              locations={[0, 0.6, 1]}
+              colors={['transparent', 'rgba(5,3,10,0.2)', 'rgba(5,3,10,0.75)', '#05030A']} 
+              locations={[0, 0.45, 0.8, 1]}
               style={StyleSheet.absoluteFill} 
             />
           </View>
@@ -130,7 +130,11 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             </Text>
 
             {/* YOUR BALANCE CARD */}
-            <View style={styles.balanceCard}>
+            <LinearGradient
+              colors={['#1E1433', '#120B20']}
+              start={{x: 0, y: 0}} end={{x: 1, y: 1}}
+              style={styles.balanceCard}
+            >
               <View style={styles.sparkleIconBox}>
                 <CikkaIcon name="Sparkles" size={20} color="#A78BFA" />
               </View>
@@ -138,7 +142,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                 <Text style={styles.balanceTitle}>Your Balance: 8,204 pts</Text>
                 <Text style={styles.balanceSub}>After redemption: -6,796 pts</Text>
               </View>
-            </View>
+            </LinearGradient>
 
             {/* DELIVERY INFO CARD */}
             <View style={styles.deliveryCard}>
@@ -154,7 +158,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         <View style={styles.bottomFixedContainer}>
           <TouchableOpacity 
             style={styles.goToCartBtnWrap} 
-            onPress={() => onNavigate?.('reward-cart')}
+            onPress={() => onNavigate?.('reward-cart', { item: typeof item === 'object' ? JSON.stringify(item) : item })}
             activeOpacity={0.85}
           >
             <LinearGradient
@@ -175,7 +179,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
     <View style={styles.container}>
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => onNavigate ? onNavigate('rewards') : onBack?.()}>
           <CikkaIcon name="ChevronLeft" size={24} color="#fff" />
           <Text style={styles.headerTitle}>{item.title}</Text>
         </TouchableOpacity>
@@ -645,8 +649,8 @@ const styles = StyleSheet.create({
 
   realScrollContent: { paddingBottom: 120 },
   bannerContainer: {
-    height: 320, backgroundColor: '#1A1820', width: '100%',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    height: 420, backgroundColor: '#18171C', width: '100%',
+    alignItems: 'center', justifyContent: 'center', paddingBottom: 60, marginBottom: 16,
     position: 'relative',
   },
   realContentBody: { paddingHorizontal: 20 },
@@ -665,19 +669,19 @@ const styles = StyleSheet.create({
   
   balanceCard: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#130E20', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1, borderColor: 'rgba(139, 92, 246, 0.25)',
     borderRadius: 20, padding: 20, marginBottom: 16,
   },
   sparkleIconBox: {
     width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
     alignItems: 'center', justifyContent: 'center', marginRight: 14,
   },
   balanceTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 4 },
   balanceSub: { fontSize: 13, fontWeight: '600', color: '#A78BFA' },
   
   deliveryCard: {
-    backgroundColor: '#130E20', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#111015', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)',
     borderRadius: 20, padding: 20, marginBottom: 20,
   },
   deliveryTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 6 },
@@ -685,8 +689,8 @@ const styles = StyleSheet.create({
 
   bottomFixedContainer: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#08050E', paddingHorizontal: 20, paddingVertical: 16,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#05030A', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 34,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)',
   },
   goToCartBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
   goToCartBtnGradient: {

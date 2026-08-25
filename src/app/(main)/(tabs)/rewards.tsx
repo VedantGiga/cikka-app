@@ -19,7 +19,15 @@ export default function RewardsRoute({ onSelectTab }: { onSelectTab?: (tab: stri
           params: data?.item ? { item: JSON.stringify(data.item) } : {},
         });
         break;
+      case 'reward-cart':
+        router.push('/(main)/reward-cart');
+        break;
       default:
+        if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
+          onSelectTab?.(screen);
+        } else {
+          router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
+        }
         break;
     }
   };

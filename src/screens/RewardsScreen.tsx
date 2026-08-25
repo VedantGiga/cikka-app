@@ -176,8 +176,9 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
 
             <View style={styles.sponsoredWrap}>
               <LinearGradient 
-                colors={['rgba(88,28,135,0.8)', '#16131D']} 
-                start={{ x: 1, y: 0.5 }} end={{ x: 0, y: 0.5 }} 
+                colors={['#08050E', '#08050E', '#160B2C', '#32165F', '#451D7F']} 
+                locations={[0, 0.35, 0.6, 0.85, 1]}
+                start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} 
                 style={styles.sponsoredCard}
               >
                 <View style={styles.sponsoredBadge}>
@@ -186,7 +187,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
                 <Text style={styles.sponsoredTitle}>Double Points!</Text>
                 <Text style={styles.sponsoredSub}>Claim extra rewards today.</Text>
                 <View style={styles.giftIconWrap}>
-                   <CikkaIcon name="Gift" size={28} color="#A78BFA" />
+                   <CikkaIcon name="Gift" size={26} color="#A78BFA" />
                 </View>
               </LinearGradient>
             </View>
@@ -383,7 +384,8 @@ const styles = StyleSheet.create({
   sponsoredWrap: { paddingHorizontal: 20 },
   sponsoredCard: {
     borderRadius: 24, padding: 20, 
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 0,
+    overflow: 'hidden',
   },
   sponsoredBadge: {
     alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.1)',
@@ -393,7 +395,7 @@ const styles = StyleSheet.create({
   sponsoredTitle: { fontSize: 22, fontWeight: '900', color: '#fff', marginBottom: 6 },
   sponsoredSub: { fontSize: 14, color: 'rgba(255,255,255,0.7)', marginBottom: 16 },
   giftIconWrap: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.06)',
+    width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center', justifyContent: 'center',
   },
 
