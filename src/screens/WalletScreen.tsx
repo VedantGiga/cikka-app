@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
   ScrollView, Modal, Animated, TextInput,
@@ -6,23 +6,73 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface WalletScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  data?: any;
 }
 
 type Tab = 'cashback' | 'points';
 
-export default function WalletScreen({ onNavigate, onBack }: WalletScreenProps) {
-  const [tab, setTab] = useState<Tab>('points'); // Default to CI Points matching screenshot
+let lastSelectedWalletTab: Tab = 'points';
+
+export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
+  const [tab, setTabState] = useState<Tab>(data?.initialTab || lastSelectedWalletTab);
+
+  useEffect(() => {
+    if (data?.initialTab) {
+      setTabState(data.initialTab as Tab);
+      lastSelectedWalletTab = data.initialTab as Tab;
+      return;
+    }
+    AsyncStorage.getItem('@cikka_last_wallet_tab')
+      .then((saved) => {
+        if (saved === 'cashback' || saved === 'points') {
+          lastSelectedWalletTab = saved as Tab;
+          setTabState(saved as Tab);
+        }
+      })
+      .catch(() => {});
+  }, [data?.initialTab]);
+
+  const setTab = (newTab: Tab) => {
+    lastSelectedWalletTab = newTab;
+    setTabState(newTab);
+    AsyncStorage.setItem('@cikka_last_wallet_tab', newTab).catch(() => {});
+  };
 
   // Withdraw bottom sheet state
   const [withdrawMode, setWithdrawMode] = useState<'cashback' | 'points'>('points');
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('0');
   const sheetAnim = useRef(new Animated.Value(500)).current;
+
+  // Success Modal state & staggered entrance animations
+  const [successVisible, setSuccessVisible] = useState(false);
+  const [confirmedAmount, setConfirmedAmount] = useState('1,000');
+  const [confirmedMode, setConfirmedMode] = useState<'cashback' | 'points'>('cashback');
+
+  const checkPopAnim = useRef(new Animated.Value(0)).current;
+  const titleSlideAnim = useRef(new Animated.Value(0)).current;
+  const descSlideAnim = useRef(new Animated.Value(0)).current;
+  const buttonPopAnim = useRef(new Animated.Value(0)).current;
+
+  const triggerSuccessSequence = () => {
+    checkPopAnim.setValue(0);
+    titleSlideAnim.setValue(0);
+    descSlideAnim.setValue(0);
+    buttonPopAnim.setValue(0);
+
+    Animated.stagger(100, [
+      Animated.spring(checkPopAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 6 }),
+      Animated.timing(titleSlideAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
+      Animated.timing(descSlideAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
+      Animated.spring(buttonPopAnim, { toValue: 1, useNativeDriver: true, tension: 85, friction: 8 }),
+    ]).start();
+  };
 
   const openWithdraw = (mode: 'cashback' | 'points' = 'cashback') => {
     setWithdrawMode(mode);
@@ -42,7 +92,19 @@ export default function WalletScreen({ onNavigate, onBack }: WalletScreenProps) 
   };
 
   const handleConfirmWithdraw = () => {
+    const amt = withdrawAmount && withdrawAmount !== '0' ? withdrawAmount : '1,000';
+    setConfirmedAmount(amt);
+    setConfirmedMode(withdrawMode);
+
     closeWithdraw();
+    setTimeout(() => {
+      setSuccessVisible(true);
+      triggerSuccessSequence();
+    }, 220);
+  };
+
+  const closeSuccess = () => {
+    setSuccessVisible(false);
   };
 
   return (
@@ -377,6 +439,109 @@ export default function WalletScreen({ onNavigate, onBack }: WalletScreenProps) 
           </KeyboardAvoidingView>
         </Animated.View>
       </Modal>
+
+      {/* ── TRANSACTION SUCCESS STATE TRANSITION MODAL (1:1 Match to media__1787626689693.png) ── */}
+      <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeSuccess}>
+        <View style={styles.successModalContainer}>
+          {/* Dimmed & Blurred Background Overlay */}
+          <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={styles.successBackdropDim} />
+
+          <View style={styles.successCardContent}>
+            {/* 1. Green Checkmark Spring Scale-Pop Icon */}
+            <Animated.View
+              style={[
+                styles.successCheckBadgeOuter,
+                {
+                  transform: [
+                    {
+                      scale: checkPopAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.3, 1],
+                      }),
+                    },
+                  ],
+                  opacity: checkPopAnim,
+                },
+              ]}
+            >
+              <View style={styles.successCheckBadgeInner}>
+                <CikkaIcon name="Check" color="#FFFFFF" size={20} />
+              </View>
+            </Animated.View>
+
+            {/* 2. Success! Title Staggered Slide-Up */}
+            <Animated.Text
+              style={[
+                styles.successTitleText,
+                {
+                  opacity: titleSlideAnim,
+                  transform: [
+                    {
+                      translateY: titleSlideAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [18, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              Success!
+            </Animated.Text>
+
+            {/* 3. Description Staggered Slide-Up */}
+            <Animated.Text
+              style={[
+                styles.successDescText,
+                {
+                  opacity: descSlideAnim,
+                  transform: [
+                    {
+                      translateY: descSlideAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [18, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              {confirmedMode === 'cashback'
+                ? `Your ₹${confirmedAmount} of Cashback has been\nwithdrawn to your Main Account`
+                : `Your ${confirmedAmount} CI Points have been\nwithdrawn to your Main Account`}
+            </Animated.Text>
+
+            {/* 4. Awesome! Button Staggered Pop */}
+            <Animated.View
+              style={[
+                styles.awesomeBtnWrap,
+                {
+                  opacity: buttonPopAnim,
+                  transform: [
+                    {
+                      translateY: buttonPopAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [22, 0],
+                      }),
+                    },
+                    {
+                      scale: buttonPopAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.85, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <TouchableOpacity style={styles.awesomeBtn} onPress={closeSuccess} activeOpacity={0.85}>
+                <Text style={styles.awesomeBtnText}>Awesome!</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -599,4 +764,48 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   confirmBtnTextGold: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF' },
+
+  /* Transaction Success Modal (1:1 Match to media__1787626689693.png) */
+  successModalContainer: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32,
+  },
+  successBackdropDim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(5, 3, 10, 0.78)',
+  },
+  successCardContent: {
+    alignItems: 'center', justifyContent: 'center', maxWidth: 320, width: '100%',
+  },
+  successCheckBadgeOuter: {
+    width: 68, height: 68, borderRadius: 34,
+    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    borderWidth: 1, borderColor: 'rgba(34, 197, 94, 0.3)',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 24,
+  },
+  successCheckBadgeInner: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: '#22C55E',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#22C55E', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 8, elevation: 6,
+  },
+  successTitleText: {
+    fontSize: 34, fontWeight: '900', color: '#FFFFFF',
+    letterSpacing: -0.5, marginBottom: 12, textAlign: 'center',
+  },
+  successDescText: {
+    fontSize: 15, fontWeight: '500', color: 'rgba(255, 255, 255, 0.65)',
+    textAlign: 'center', lineHeight: 22, marginBottom: 32,
+  },
+  awesomeBtnWrap: {
+    width: '100%', alignItems: 'center',
+  },
+  awesomeBtn: {
+    backgroundColor: '#FFFFFF',
+    height: 54, borderRadius: 27, paddingHorizontal: 48,
+    alignItems: 'center', justifyContent: 'center',
+    minWidth: 200,
+  },
+  awesomeBtnText: {
+    fontSize: 16, fontWeight: '800', color: '#000000', letterSpacing: -0.2,
+  },
 });
