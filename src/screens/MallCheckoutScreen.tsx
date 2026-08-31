@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Modal, Animated, TextInput
+  ScrollView, Modal, Animated, TextInput, Platform
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -238,7 +238,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         statusBarTranslucent
         onRequestClose={closeAddressSheet}
       >
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closeAddressSheet} />
 
         <Animated.View style={[styles.bottomSheet, { transform: [{ translateY: addressSheetAnim }] }]}>
@@ -326,7 +326,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         statusBarTranslucent
         onRequestClose={closeCardSheet}
       >
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closeCardSheet} />
 
         <Animated.View style={[styles.bottomSheet, { transform: [{ translateY: cardSheetAnim }] }]}>
@@ -480,7 +480,14 @@ const styles = StyleSheet.create({
   payBtnText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
   /* ── Modal Bottom Sheets ── */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
   bottomSheet: {
     position: 'absolute', bottom: 16, left: 16, right: 16,

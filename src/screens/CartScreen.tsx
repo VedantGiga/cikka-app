@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Image, Switch, Modal, Animated
+  ScrollView, Image, Switch, Modal, Animated, Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -265,7 +265,7 @@ export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
         statusBarTranslucent
         onRequestClose={closeDeliverySheet}
       >
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closeDeliverySheet} />
 
         <Animated.View style={[styles.deliverySheet, { transform: [{ translateY: deliverySheetAnim }] }]}>
@@ -322,7 +322,7 @@ export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
         statusBarTranslucent
         onRequestClose={closeCouponSheet}
       >
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closeCouponSheet} />
 
         <Animated.View style={[styles.couponSheet, { transform: [{ translateY: couponSheetAnim }] }]}>
@@ -573,7 +573,14 @@ const styles = StyleSheet.create({
   checkoutBtnText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
   /* ── Delivery Options Modal Sheet ── */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
   deliverySheet: {
     position: 'absolute', bottom: 16, left: 16, right: 16,

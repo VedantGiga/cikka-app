@@ -345,7 +345,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       <Modal visible={withdrawVisible} transparent animationType="fade" onRequestClose={closeWithdraw}>
         <TouchableWithoutFeedback onPress={closeWithdraw}>
           <View style={StyleSheet.absoluteFill}>
-            <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
+            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
             <View style={styles.modalOverlay} />
           </View>
         </TouchableWithoutFeedback>
@@ -444,7 +444,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeSuccess}>
         <View style={styles.successModalContainer}>
           {/* Dimmed & Blurred Background Overlay */}
-          <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
           <View style={styles.successBackdropDim} />
 
           <View style={styles.successCardContent}>
@@ -697,7 +697,14 @@ const styles = StyleSheet.create({
   offerSub: { fontSize: 11, color: '#A78BFA', fontWeight: '500' },
 
   /* Modal & Bottom Sheet (1:1 Match to media__1787625616335.png) */
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: '#0F091A',
@@ -771,7 +778,11 @@ const styles = StyleSheet.create({
   },
   successBackdropDim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(5, 3, 10, 0.78)',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
   },
   successCardContent: {
     alignItems: 'center', justifyContent: 'center', maxWidth: 320, width: '100%',

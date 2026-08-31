@@ -1,5 +1,6 @@
 import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Easing,
@@ -39,14 +40,14 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
     Animated.parallel([
       Animated.timing(modalFadeAnim, {
         toValue: 1,
-        duration: 320,
+        duration: 300,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.timing(modalSlideAnim, {
+      Animated.spring(modalSlideAnim, {
         toValue: 0,
-        duration: 380,
-        easing: Easing.out(Easing.bezier(0.16, 1, 0.3, 1)),
+        tension: 65,
+        friction: 11,
         useNativeDriver: true,
       }),
     ]).start();
@@ -513,16 +514,12 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
       {/* Terms & Privacy Modal Overlay */}
       {showTermsModal && (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          {/* Dark Backdrop */}
-          <Animated.View
-            style={[
-              styles.modalBackdrop,
-              { opacity: modalFadeAnim },
-            ]}
-          >
+          {/* Smooth Fading Blurred Backdrop */}
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: modalFadeAnim }]}>
+            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
             <TouchableOpacity
               activeOpacity={1}
-              style={StyleSheet.absoluteFill}
+              style={styles.modalBackdrop}
               onPress={closeTermsModal}
             />
           </Animated.View>
@@ -774,7 +771,11 @@ const styles = StyleSheet.create({
   /* Modal Styles */
   modalBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
   },
   modalSheet: {
     position: 'absolute',

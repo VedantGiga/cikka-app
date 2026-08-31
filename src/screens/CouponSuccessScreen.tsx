@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -218,8 +218,8 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
       <Modal visible={modalType !== 'none'} transparent animationType="none">
         <View style={styles.modalOverlay}>
           {/* Animated blurred background */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim, backgroundColor: 'rgba(0,0,0,0.5)' }]}>
-            <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
+            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
             <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={closeModal} />
           </Animated.View>
           
@@ -414,7 +414,14 @@ const styles = StyleSheet.create({
 
   // MODAL STYLES
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalBg: { ...StyleSheet.absoluteFillObject },
+  modalBg: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   
   bottomSheet: {
     backgroundColor: '#161124', borderTopLeftRadius: 32, borderTopRightRadius: 32,

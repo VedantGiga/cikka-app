@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, TextInput, ActivityIndicator
+  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, TextInput, ActivityIndicator, Platform
 } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
@@ -288,8 +288,8 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         <View style={[styles.modalOverlay, modalType === 'confirm' && { justifyContent: 'center' }]}>
           
           {/* Animated blurred background */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim, backgroundColor: 'rgba(0,0,0,0.5)' }]}>
-            <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
+            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
             <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={closeModal} />
           </Animated.View>
           
@@ -557,7 +557,14 @@ const styles = StyleSheet.create({
   linkDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.05)', marginLeft: 40 },
 
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },
-  modalBg: { ...StyleSheet.absoluteFillObject },
+  modalBg: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   
   bottomSheet: {
     backgroundColor: '#120E18', borderTopLeftRadius: 32, borderTopRightRadius: 32,
