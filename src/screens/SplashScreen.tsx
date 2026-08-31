@@ -51,10 +51,9 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#000000', '#130B24', '#000000']}
+        colors={['#1a0f30', '#050507', '#1a0f30']}
+        locations={[0, 0.5, 1.0]}
         style={StyleSheet.absoluteFill}
-        start={{ x: 0.5, y: 0.2 }}
-        end={{ x: 0.5, y: 0.9 }}
       />
       
       <Animated.View style={[styles.content, { transform: [{ scale: logoScale }] }]}>

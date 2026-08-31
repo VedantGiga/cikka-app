@@ -39,8 +39,8 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <LinearGradient
-        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
-        locations={[0, 0.82, 1.0]}
+        colors={['#050507', '#050507', 'rgba(107, 46, 210, 0.08)']}
+        locations={[0, 0.92, 1.0]}
         style={StyleSheet.absoluteFill}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
@@ -63,7 +63,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         <Text style={styles.subtitle}>Enter your PAN to fetch credit details</Text>
 
         {/* PAN input */}
-        <Text style={styles.label}>PAN NUMBER</Text>
+        <Text style={styles.label}>PAN Number</Text>
         <TextInput
           style={[styles.panInput, focused && styles.panInputFocused]}
           value={pan}
@@ -77,9 +77,9 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         />
         <Text style={styles.hint}>As per RBI guidelines, PAN is mandatory.</Text>
 
-        {/* Security badge */}
+        {/* Security badge matching finalscreen2.html */}
         <View style={styles.securityBadge}>
-          <CikkaIcon name="Shield" color="#A78BFA" size={28} />
+          <CikkaIcon name="ShieldCheck" color="#A78BFA" size={24} />
           <Text style={styles.securityText}>
             256-bit encryption active. Your data is routed directly to verified bureau networks.
           </Text>
@@ -108,38 +108,38 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#050507' },
-  scroll: { flexGrow: 1, paddingHorizontal: 26, paddingTop: 56, paddingBottom: 48 },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 30 },
-  backIcon: { fontSize: 24, color: 'rgba(255,255,255,0.6)', lineHeight: 24 },
-  backText: { fontSize: 15, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
-  title: { fontSize: 30, fontWeight: '800', color: '#fff', letterSpacing: -0.8, marginBottom: 8 },
-  subtitle: { fontSize: 15, color: 'rgba(255,255,255,0.5)', marginBottom: 36 },
+  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 52, paddingBottom: 48 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 28 },
+  backIcon: { fontSize: 24, color: 'rgba(255,255,255,0.5)', lineHeight: 24 },
+  backText: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontWeight: '500' },
+  title: { fontSize: 26, fontWeight: '700', color: '#fff', letterSpacing: -0.5, marginBottom: 6 },
+  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 32 },
   label: {
-    fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 10,
+    fontSize: 11, fontWeight: '500', color: 'rgba(255,255,255,0.4)',
+    letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8,
   },
   panInput: {
-    width: '100%', height: 60,
+    width: '100%', height: 52,
     backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 18, paddingHorizontal: 20,
-    fontSize: 18, fontWeight: '700', color: '#fff', letterSpacing: 3, marginBottom: 10,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 14, paddingHorizontal: 16,
+    fontSize: 15, color: '#fff', letterSpacing: 2, marginBottom: 8,
   },
-  panInputFocused: { borderColor: '#A78BFA', backgroundColor: 'rgba(167,139,250,0.06)' },
-  hint: { fontSize: 13, color: 'rgba(255,255,255,0.4)', lineHeight: 18, marginBottom: 24 },
+  panInputFocused: { borderColor: '#7c3aed' },
+  hint: { fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 16 },
   securityBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: 'rgba(124,58,237,0.08)',
-    borderWidth: 1, borderColor: 'rgba(124,58,237,0.2)',
-    borderRadius: 16, padding: 16, marginBottom: 36,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: 'rgba(124,58,237,0.05)',
+    borderWidth: 1, borderColor: 'rgba(124,58,237,0.15)',
+    borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 32,
   },
-  securityText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.65)', lineHeight: 19 },
+  securityText: { flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 16.5 },
   verifyBtn: {
-    width: '100%', height: 60, borderRadius: 18,
+    width: '100%', height: 52, borderRadius: 14,
     backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
     shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  verifyBtnText: { fontSize: 17, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
+  verifyBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
 });

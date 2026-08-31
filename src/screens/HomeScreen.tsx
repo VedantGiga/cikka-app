@@ -151,11 +151,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
         {/* ── TOTAL DUE HERO CARD ── */}
         <View style={styles.dueCard}>
+          {/* Subtle top-left decorative radial purple glow overlay */}
           <LinearGradient
-            colors={['rgba(124, 58, 237, 0.06)', '#131118']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
+            colors={['rgba(124, 58, 237, 0.12)', 'rgba(124, 58, 237, 0.04)', 'transparent']}
+            locations={[0, 0.4, 0.85]}
+            style={styles.dueCardGlowTopLeft}
+            start={{ x: 0.1, y: 0.1 }}
+            end={{ x: 0.9, y: 0.9 }}
           />
           <View style={styles.dueTopRow}>
             <View style={styles.dueLeft}>
@@ -206,20 +208,22 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           <View style={styles.exploreList}>
             {/* Cikka Pay */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('pay')}>
+              {/* Subtle top-left decorative radial purple glow overlay */}
               <LinearGradient
-                colors={['rgba(91, 33, 182, 0.28)', '#131118']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
+                colors={['rgba(124, 58, 237, 0.08)', 'rgba(124, 58, 237, 0.02)', 'transparent']}
+                locations={[0, 0.4, 0.85]}
+                style={styles.exploreCardGlowTopLeft}
+                start={{ x: 0.1, y: 0.1 }}
+                end={{ x: 0.9, y: 0.9 }}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
-                  colors={['#5B21B6', '#7C3AED']}
+                  colors={['#7c3aed', '#5b21b6']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.exploreIcon}
                 >
-                  <CikkaIcon name="CreditCard" color="#fff" size={24} />
+                  <CikkaIcon name="CreditCard" color="#fff" size={22} />
                 </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Cikka Pay</Text>
@@ -231,20 +235,22 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
             {/* Cikka Mall */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('mall')}>
+              {/* Subtle top-left decorative radial pink glow overlay */}
               <LinearGradient
-                colors={['rgba(157, 23, 77, 0.25)', '#131118']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
+                colors={['rgba(180, 40, 120, 0.08)', 'rgba(180, 40, 120, 0.02)', 'transparent']}
+                locations={[0, 0.4, 0.85]}
+                style={styles.exploreCardGlowTopLeft}
+                start={{ x: 0.1, y: 0.1 }}
+                end={{ x: 0.9, y: 0.9 }}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
-                  colors={['#9D174D', '#EC4899']}
+                  colors={['#ec4899', '#9d174d']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.exploreIcon}
                 >
-                  <CikkaIcon name="ShoppingBag" color="#fff" size={24} />
+                  <CikkaIcon name="ShoppingBag" color="#fff" size={22} />
                 </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Cikka Mall</Text>
@@ -256,20 +262,22 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
             {/* Rewards Store */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('rewards')}>
+              {/* Subtle top-left decorative radial amber glow overlay */}
               <LinearGradient
-                colors={['rgba(146, 64, 14, 0.25)', '#131118']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
+                colors={['rgba(180, 120, 10, 0.07)', 'rgba(180, 120, 10, 0.02)', 'transparent']}
+                locations={[0, 0.4, 0.85]}
+                style={styles.exploreCardGlowTopLeft}
+                start={{ x: 0.1, y: 0.1 }}
+                end={{ x: 0.9, y: 0.9 }}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
-                  colors={['#92400E', '#D97706']}
+                  colors={['#d97706', '#92400e']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.exploreIcon}
                 >
-                  <CikkaIcon name="Gift" color="#fff" size={24} />
+                  <CikkaIcon name="Gift" color="#fff" size={22} />
                 </LinearGradient>
                 <View>
                   <Text style={styles.exploreTitle}>Rewards Store</Text>
@@ -659,6 +667,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
     borderRadius: 24, overflow: 'hidden', gap: 22,
   },
+  dueCardGlowTopLeft: {
+    position: 'absolute',
+    top: -50,
+    left: -50,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+  },
   dueTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 2 },
   dueLeft: { flex: 1 },
   dueUrgencyRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
@@ -702,11 +718,19 @@ const styles = StyleSheet.create({
   exploreRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 18, paddingHorizontal: 18,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 22, overflow: 'hidden', position: 'relative', minHeight: 84,
+    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 18, overflow: 'hidden', position: 'relative', minHeight: 84,
+  },
+  exploreCardGlowTopLeft: {
+    position: 'absolute',
+    top: -45,
+    left: -45,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
   },
   exploreLeft: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 1 },
-  exploreIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  exploreIcon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' },
   exploreTitle: { fontSize: 16.5, fontWeight: '700', color: '#fff', marginBottom: 3 },
   exploreSub: { fontSize: 12.5, color: 'rgba(255,255,255,0.45)' },
   exploreArrow: { position: 'relative', zIndex: 1 },
@@ -720,8 +744,6 @@ const styles = StyleSheet.create({
   addCardBtn: {
     width: '100%', height: 56, borderRadius: 16, backgroundColor: '#7C3AED',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4, shadowRadius: 14, elevation: 8,
   },
   addCardBtnText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
 

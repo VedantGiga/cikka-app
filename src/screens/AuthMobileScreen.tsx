@@ -345,7 +345,12 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <LinearGradient colors={['#5121A1', '#451A89', '#3D1C85']} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={['#4c1d95', '#2e1065']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
 
       <ScrollView
         style={{ flex: 1 }}
@@ -354,8 +359,23 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        {/* ── UPPER SECTION ── */}
         <View style={styles.upperSection}>
+          {/* Subtle background glow circles */}
+          <LinearGradient
+            colors={['rgba(124, 58, 237, 0.18)', 'rgba(124, 58, 237, 0.05)', 'transparent']}
+            locations={[0, 0.4, 0.85]}
+            style={styles.bgGlowTopRight}
+            start={{ x: 0.2, y: 0.2 }}
+            end={{ x: 0.8, y: 0.8 }}
+          />
+          <LinearGradient
+            colors={['rgba(79, 70, 229, 0.12)', 'rgba(79, 70, 229, 0.03)', 'transparent']}
+            locations={[0, 0.4, 0.85]}
+            style={styles.bgGlowBottomLeft}
+            start={{ x: 0.8, y: 0.8 }}
+            end={{ x: 0.2, y: 0.2 }}
+          />
+
           {/* Brand */}
           <Text style={styles.brandLabel}>CIKKA</Text>
           <Text style={styles.title}>{'Your Credit Cards,\nSmarter.'}</Text>
@@ -369,11 +389,15 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
             ]}
           >
             <LinearGradient
-              colors={['#8B5CF6', '#6D28D9', '#4C1D95']}
+              colors={['#6d28d9', '#7c3aed', '#5b21b6']}
               style={styles.card}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             >
+              {/* Background card circles */}
+              <View style={styles.cardCircleTopRight} />
+              <View style={styles.cardCircleBottomLeft} />
+
               {/* Top row: logo + wifi */}
               <View style={styles.cardTopRow}>
                 <View style={styles.cardLogoOuter}>
@@ -587,12 +611,30 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#5121A1' },
+  container: { flex: 1, backgroundColor: '#4c1d95' },
   scroll: { flexGrow: 1, flexDirection: 'column', paddingBottom: 20 },
 
   /* Upper */
   upperSection: {
     paddingHorizontal: 24, paddingTop: 48, paddingBottom: 28, flexShrink: 0,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  bgGlowTopRight: {
+    position: 'absolute',
+    top: -90,
+    right: -90,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+  },
+  bgGlowBottomLeft: {
+    position: 'absolute',
+    bottom: -70,
+    left: -70,
+    width: 250,
+    height: 250,
+    borderRadius: 125,
   },
   brandLabel: {
     fontSize: 11, fontWeight: '700',
@@ -624,6 +666,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.22)',
+    overflow: 'hidden',
+  },
+  cardCircleTopRight: {
+    position: 'absolute',
+    top: -30,
+    right: -30,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+  },
+  cardCircleBottomLeft: {
+    position: 'absolute',
+    bottom: -40,
+    left: -20,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(0,0,0,0.12)',
   },
   cardTopRow: {
     flexDirection: 'row', justifyContent: 'space-between',
@@ -704,7 +765,6 @@ const styles = StyleSheet.create({
     width: '100%', height: 60, borderRadius: 18, backgroundColor: '#6366F1',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 10, marginBottom: 18,
-    shadowColor: '#6366F1', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
   continueBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
   arrowIcon: { fontSize: 24, color: '#fff', lineHeight: 24 },

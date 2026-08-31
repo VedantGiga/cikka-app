@@ -39,8 +39,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     : '+91 ••••• •••••';
 
   const handleVerify = () => {
-    if (otp.length !== 4) {
-      setToastMsg('Please enter the 4-digit OTP.');
+    if (otp.length !== 6) {
+      setToastMsg('Please enter the 6-digit OTP.');
       setToastVisible(true);
       return;
     }
@@ -53,8 +53,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <LinearGradient
-        colors={['#050507', '#050507', 'rgba(124, 58, 237, 0.14)']}
-        locations={[0, 0.82, 1.0]}
+        colors={['#050507', '#050507', 'rgba(107, 46, 210, 0.08)']}
+        locations={[0, 0.92, 1.0]}
         style={StyleSheet.absoluteFill}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
@@ -76,15 +76,15 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
         <Text style={styles.title}>Verify Code</Text>
         <Text style={styles.subtitle}>OTP sent to {maskedPhone}</Text>
 
-        {/* Single OTP input centered — matches finalscreen.html */}
+        {/* Center single 6-digit OTP input matching finalscreen2.html */}
         <View style={styles.otpWrap}>
           <TextInput
             style={[styles.otpInput, focused && styles.otpInputFocused]}
             value={otp}
-            onChangeText={v => setOtp(v.replace(/[^0-9]/g, '').slice(0, 4))}
+            onChangeText={v => setOtp(v.replace(/[^0-9]/g, '').slice(0, 6))}
             keyboardType="number-pad"
-            maxLength={4}
-            placeholder="••••"
+            maxLength={6}
+            placeholder="••••••"
             placeholderTextColor="rgba(255,255,255,0.2)"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -138,30 +138,30 @@ const styles = StyleSheet.create({
   otpWrap: { marginBottom: 32, alignItems: 'center' },
   otpInput: {
     width: '100%',
-    maxWidth: 220,
-    height: 64,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    maxWidth: 280,
+    height: 56,
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 18,
+    borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 14,
     textAlign: 'center',
-    fontSize: 32,
-    fontWeight: '800',
+    fontSize: 28,
+    fontWeight: '700',
     color: '#fff',
-    letterSpacing: 16,
-    paddingLeft: 16,
+    letterSpacing: 10,
+    paddingLeft: 10,
   },
-  otpInputFocused: { borderColor: '#A78BFA', backgroundColor: 'rgba(167,139,250,0.06)' },
+  otpInputFocused: { borderColor: '#7C3AED', backgroundColor: 'rgba(124,58,237,0.08)' },
   resendRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 32 },
   resendText: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
   resendTimer: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
   resendLink: { fontSize: 13, color: '#A78BFA', fontWeight: '700' },
   verifyBtn: {
-    width: '100%', height: 60, borderRadius: 18,
+    width: '100%', height: 52, borderRadius: 14,
     backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
     shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35, shadowRadius: 12, elevation: 8,
   },
-  verifyBtnText: { fontSize: 17, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
+  verifyBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 });
