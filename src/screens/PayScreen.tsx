@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
   ScrollView, Dimensions, Modal, Animated,
-  TextInput
+  TextInput, Platform
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -324,7 +324,7 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
       <Modal visible={paySheet} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
-        <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
@@ -590,7 +590,14 @@ const styles = StyleSheet.create({
   supportSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.3)' },
 
   /* Payment Sheet */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(12px)',
+      WebkitBackdropFilter: 'blur(12px)',
+    } as any) : {}),
+  },
   sheet: {
     position: 'absolute', bottom: 16, left: 16, right: 16,
     borderRadius: 28, overflow: 'hidden',

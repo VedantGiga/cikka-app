@@ -300,7 +300,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
       {/* ── SCHEDULE BOTTOM SHEET & CENTERED MODAL ── */}
       <Modal visible={scheduleVisible} transparent animationType="fade" statusBarTranslucent onRequestClose={closeSchedule}>
-        <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeSchedule} />
 
         {!scheduleSuccess ? (
@@ -502,7 +502,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
       <Modal visible={paySheetVisible} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
@@ -747,8 +747,14 @@ const styles = StyleSheet.create({
   },
   addCardBtnText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
 
-  /* ── Schedule Modal ── */
-  modalOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
+  modalOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
+    } as any) : {}),
+  },
   sheet: {
     position: 'absolute', bottom: 16, left: 16, right: 16,
     borderRadius: 34, overflow: 'hidden', minHeight: 450,
@@ -947,7 +953,14 @@ const styles = StyleSheet.create({
   },
 
   /* Payment Sheet Styles */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    ...(Platform.OS === 'web' ? ({
+      backdropFilter: 'blur(12px)',
+      WebkitBackdropFilter: 'blur(12px)',
+    } as any) : {}),
+  },
   sheetBottom: {
     position: 'absolute', bottom: 16, left: 16, right: 16,
     borderRadius: 34, overflow: 'hidden',
