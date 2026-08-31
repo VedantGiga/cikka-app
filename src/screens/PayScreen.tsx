@@ -324,7 +324,7 @@ export default function PayScreen({ onNavigate }: PayScreenProps) {
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
       <Modal visible={paySheet} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
-        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={25} tint="default" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
@@ -592,10 +592,10 @@ const styles = StyleSheet.create({
   /* Payment Sheet */
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    backgroundColor: 'rgba(0, 0, 0, 0.12)',
     ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(12px)',
-      WebkitBackdropFilter: 'blur(12px)',
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
     } as any) : {}),
   },
   sheet: {

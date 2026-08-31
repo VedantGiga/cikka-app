@@ -208,13 +208,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           <View style={styles.exploreList}>
             {/* Cikka Pay */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('pay')}>
-              {/* Subtle top-left decorative radial purple glow overlay */}
+              {/* Minimal soft fade glow overlay */}
               <LinearGradient
                 colors={['rgba(124, 58, 237, 0.08)', 'rgba(124, 58, 237, 0.02)', 'transparent']}
-                locations={[0, 0.4, 0.85]}
-                style={styles.exploreCardGlowTopLeft}
-                start={{ x: 0.1, y: 0.1 }}
-                end={{ x: 0.9, y: 0.9 }}
+                locations={[0, 0.5, 1]}
+                start={{ x: 0.8, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.exploreCardGlowTopRight}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
@@ -235,13 +235,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
             {/* Cikka Mall */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('mall')}>
-              {/* Subtle top-left decorative radial pink glow overlay */}
+              {/* Minimal soft fade glow overlay */}
               <LinearGradient
-                colors={['rgba(180, 40, 120, 0.08)', 'rgba(180, 40, 120, 0.02)', 'transparent']}
-                locations={[0, 0.4, 0.85]}
-                style={styles.exploreCardGlowTopLeft}
-                start={{ x: 0.1, y: 0.1 }}
-                end={{ x: 0.9, y: 0.9 }}
+                colors={['rgba(236, 72, 153, 0.08)', 'rgba(236, 72, 153, 0.02)', 'transparent']}
+                locations={[0, 0.5, 1]}
+                start={{ x: 0.8, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.exploreCardGlowTopRight}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
@@ -262,13 +262,13 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
             {/* Rewards Store */}
             <TouchableOpacity style={styles.exploreRow} activeOpacity={0.8} onPress={() => onNavigate?.('rewards')}>
-              {/* Subtle top-left decorative radial amber glow overlay */}
+              {/* Minimal soft fade glow overlay */}
               <LinearGradient
-                colors={['rgba(180, 120, 10, 0.07)', 'rgba(180, 120, 10, 0.02)', 'transparent']}
-                locations={[0, 0.4, 0.85]}
-                style={styles.exploreCardGlowTopLeft}
-                start={{ x: 0.1, y: 0.1 }}
-                end={{ x: 0.9, y: 0.9 }}
+                colors={['rgba(245, 158, 11, 0.07)', 'rgba(245, 158, 11, 0.02)', 'transparent']}
+                locations={[0, 0.5, 1]}
+                start={{ x: 0.8, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.exploreCardGlowTopRight}
               />
               <View style={styles.exploreLeft}>
                 <LinearGradient
@@ -300,7 +300,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
       {/* ── SCHEDULE BOTTOM SHEET & CENTERED MODAL ── */}
       <Modal visible={scheduleVisible} transparent animationType="fade" statusBarTranslucent onRequestClose={closeSchedule}>
-        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={25} tint="default" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeSchedule} />
 
         {!scheduleSuccess ? (
@@ -502,7 +502,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
       {/* ── PAYMENT BOTTOM SHEET ── */}
       <Modal visible={paySheetVisible} transparent animationType="none" statusBarTranslucent onRequestClose={closePaySheet}>
-        <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={25} tint="default" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
         <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
@@ -721,13 +721,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
     borderRadius: 18, overflow: 'hidden', position: 'relative', minHeight: 84,
   },
-  exploreCardGlowTopLeft: {
+  exploreCardGlowTopRight: {
     position: 'absolute',
-    top: -45,
-    left: -45,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    top: -10,
+    right: -10,
+    bottom: -10,
+    width: 80,
+    borderRadius: 40,
   },
   exploreLeft: { flexDirection: 'row', alignItems: 'center', gap: 16, zIndex: 1 },
   exploreIcon: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' },
@@ -955,10 +955,10 @@ const styles = StyleSheet.create({
   /* Payment Sheet Styles */
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    backgroundColor: 'rgba(0, 0, 0, 0.12)',
     ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(12px)',
-      WebkitBackdropFilter: 'blur(12px)',
+      backdropFilter: 'blur(8px)',
+      WebkitBackdropFilter: 'blur(8px)',
     } as any) : {}),
   },
   sheetBottom: {
