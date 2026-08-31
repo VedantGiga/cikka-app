@@ -3,7 +3,7 @@ import {
   ScrollView,
   StyleSheet, Text,
   TouchableOpacity,
-  View, Animated
+  View, Animated, Easing
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -15,18 +15,20 @@ export interface ProfileScreenProps {
 
 export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(14)).current;
+  const slideAnim = useRef(new Animated.Value(24)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 220,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.timing(slideAnim, {
+      Animated.spring(slideAnim, {
         toValue: 0,
-        duration: 220,
+        tension: 55,
+        friction: 9,
         useNativeDriver: true,
       }),
     ]).start();

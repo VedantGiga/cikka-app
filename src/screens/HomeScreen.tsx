@@ -57,11 +57,12 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
   const handleProfilePress = () => {
     if (onNavigate) {
       onNavigate('profile');
-    }
-    try {
-      router.push('/(main)/profile' as any);
-    } catch (err) {
-      // Ignored if already navigated
+    } else {
+      try {
+        router.push('/(main)/profile' as any);
+      } catch (err) {
+        // Ignored if already navigated
+      }
     }
   };
 
