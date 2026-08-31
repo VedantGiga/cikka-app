@@ -16,7 +16,11 @@ export default function WalletScreenRoute() {
         }
       }}
       onBack={() => {
-        router.replace('/(main)/(tabs)/home' as any);
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(main)/(tabs)/home' as any);
+        }
       }}
       data={params}
     />

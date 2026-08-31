@@ -15,7 +15,13 @@ export default function MallProductScreenRoute() {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
         }
       }}
-      onBack={() => router.replace('/(main)/(tabs)/mall')}
+      onBack={() => {
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(main)/(tabs)/mall' as any);
+        }
+      }}
       data={params}
     />
   );

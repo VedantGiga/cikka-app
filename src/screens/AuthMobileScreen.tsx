@@ -9,7 +9,8 @@ import {
   StyleSheet, Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
+  Dimensions
 } from 'react-native';
 
 export interface AuthMobileScreenProps {
@@ -22,6 +23,265 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
   const [consentChecked, setConsentChecked] = useState(true);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  // Modal states and animations
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [activeModalTab, setActiveModalTab] = useState<'terms' | 'privacy'>('terms');
+
+  const modalFadeAnim = useRef(new Animated.Value(0)).current;
+  const modalSlideAnim = useRef(new Animated.Value(1)).current;
+  const modalScrollRef = useRef<ScrollView>(null);
+
+  const openTermsModal = (tab: 'terms' | 'privacy' = 'terms') => {
+    setActiveModalTab(tab);
+    setShowTermsModal(true);
+
+    Animated.parallel([
+      Animated.timing(modalFadeAnim, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(modalSlideAnim, {
+        toValue: 0,
+        duration: 380,
+        easing: Easing.out(Easing.bezier(0.16, 1, 0.3, 1)),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeTermsModal = () => {
+    Animated.parallel([
+      Animated.timing(modalFadeAnim, {
+        toValue: 0,
+        duration: 250,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(modalSlideAnim, {
+        toValue: 1,
+        duration: 300,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setShowTermsModal(false);
+    });
+  };
+
+  const switchModalTab = (tab: 'terms' | 'privacy') => {
+    setActiveModalTab(tab);
+    modalScrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const renderTermsContent = () => (
+    <View style={styles.modalContentBody}>
+      <Text style={styles.modalSubtitle}>Last Updated: 31st March 2026</Text>
+
+      <Text style={styles.sectionTitle}>1. Acceptance of Terms</Text>
+      <Text style={styles.bodyText}>
+        By accessing or using Cikka, you agree to these Terms of Service.
+      </Text>
+
+      <Text style={styles.sectionTitle}>2. Eligibility</Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>You must be at least 18 years old</Text>
+        <Text style={styles.indentedText}>You must provide accurate and complete information</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>3. Nature of Service</Text>
+      <Text style={styles.bodyText}>
+        Cikka is a technology platform that facilitates:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Bill payments</Text>
+        <Text style={styles.indentedText}>Financial transactions via UPI</Text>
+        <Text style={styles.indentedText}>Rewards and benefits</Text>
+      </View>
+      <Text style={styles.calloutText}>
+        Cikka is not a bank, NBFC, or payment system operator.
+      </Text>
+
+      <Text style={styles.sectionTitle}>4. Payment Processing</Text>
+      <Text style={styles.bodyText}>
+        Payments are executed via UPI and third-party infrastructure providers
+      </Text>
+      <Text style={styles.bodyText}>
+        Cikka acts as a facilitator only
+      </Text>
+      <Text style={styles.bodyText}>
+        We are not responsible for failures or delays caused by:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Banks</Text>
+        <Text style={styles.indentedText}>UPI networks</Text>
+        <Text style={styles.indentedText}>Billers</Text>
+      </View>
+      <Text style={styles.bodyText}>
+        Users are responsible for verifying payment details before confirmation.
+      </Text>
+
+      <Text style={styles.sectionTitle}>5. Rewards (CI Points)</Text>
+      <Text style={styles.bodyText}>
+        CI Points are not cash and have no fixed monetary value
+      </Text>
+      <Text style={styles.bodyText}>
+        Value may vary and change at any time
+      </Text>
+      <Text style={styles.bodyText}>
+        Cikka may:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Modify reward rates</Text>
+        <Text style={styles.indentedText}>Introduce limits or caps</Text>
+        <Text style={styles.indentedText}>Expire or revoke points</Text>
+      </View>
+      <Text style={styles.bodyText}>
+        Rewards may be withheld in cases of:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Fraud</Text>
+        <Text style={styles.indentedText}>Abuse</Text>
+        <Text style={styles.indentedText}>Suspicious activity</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>6. Refunds & Cancellations</Text>
+      <Text style={styles.bodyText}>
+        Cikka handles refund requests for transactions initiated through the platform
+      </Text>
+      <Text style={styles.bodyText}>
+        Refund approval is subject to verification
+      </Text>
+      <Text style={styles.bodyText}>
+        Refunds are typically processed within 5-10 business days
+      </Text>
+      <Text style={styles.bodyText}>
+        Certain transactions may not be eligible for refunds
+      </Text>
+
+      <Text style={styles.sectionTitle}>7. User Responsibilities</Text>
+      <Text style={styles.bodyText}>
+        You agree not to:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Use Cikka for illegal activities</Text>
+        <Text style={styles.indentedText}>Attempt to exploit rewards or system vulnerabilities</Text>
+        <Text style={styles.indentedText}>Provide false or misleading information</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>8. Account Suspension</Text>
+      <Text style={styles.bodyText}>
+        Cikka may suspend or terminate accounts for:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Policy violations</Text>
+        <Text style={styles.indentedText}>Fraudulent activity</Text>
+        <Text style={styles.indentedText}>Legal or regulatory reasons</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>9. Limitation of Liability</Text>
+      <Text style={styles.bodyText}>
+        Cikka is not liable for:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Indirect or consequential losses</Text>
+        <Text style={styles.indentedText}>Payment delays or failures from external systems</Text>
+        <Text style={styles.indentedText}>Changes in rewards value</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>10. Intellectual Property</Text>
+      <Text style={styles.bodyText}>
+        All content, branding, and technology belong to Cikka and may not be used without permission.
+      </Text>
+
+      <Text style={styles.sectionTitle}>11. Modifications to Terms</Text>
+      <Text style={styles.bodyText}>
+        We may update these Terms at any time. Continued use of the platform constitutes acceptance.
+      </Text>
+
+      <Text style={styles.sectionTitle}>12. Dispute Resolution</Text>
+      <Text style={styles.bodyText}>
+        In case of disputes, users must contact Cikka support. Cikka will review and resolve issues at its discretion, subject to applicable laws.
+      </Text>
+
+      <Text style={styles.sectionTitle}>13. Governing Law</Text>
+      <Text style={styles.bodyText}>
+        These Terms are governed by the laws of India.
+      </Text>
+
+      <Text style={styles.sectionTitle}>14. Contact</Text>
+      <View style={styles.contactCard}>
+        <Text style={styles.contactCardLabel}>EMAIL SUPPORT</Text>
+        <View style={styles.contactEmailRow}>
+          <CikkaIcon name="Mail" color="#A78BFA" size={18} />
+          <Text style={styles.contactEmailText}>support@cikka.club</Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  const renderPrivacyContent = () => (
+    <View style={styles.modalContentBody}>
+      <Text style={styles.modalSubtitle}>Last Updated: 31st March 2026</Text>
+
+      <Text style={styles.sectionTitle}>1. Information We Collect</Text>
+      <Text style={styles.bodyText}>
+        We collect information you provide directly to us:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Personal details (name, email, phone number)</Text>
+        <Text style={styles.indentedText}>Financial data (linked card metadata, transaction history)</Text>
+        <Text style={styles.indentedText}>Device and app usage information</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>2. How We Use Information</Text>
+      <Text style={styles.bodyText}>
+        We use your information to:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Provide, maintain, and improve our services</Text>
+        <Text style={styles.indentedText}>Process transactions and send confirmations</Text>
+        <Text style={styles.indentedText}>Analyze usage trends and enhance user experience</Text>
+        <Text style={styles.indentedText}>Detect, investigate, and prevent fraudulent activity</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>3. Sharing of Information</Text>
+      <Text style={styles.bodyText}>
+        We may share your data with:
+      </Text>
+      <View style={styles.indentedBlock}>
+        <Text style={styles.indentedText}>Banking partners and payment gateways to process transactions</Text>
+        <Text style={styles.indentedText}>Service providers operating on our behalf</Text>
+        <Text style={styles.indentedText}>Law enforcement when required by legal obligation</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>4. Data Security</Text>
+      <Text style={styles.bodyText}>
+        We implement industry-standard security measures to protect your data, including end-to-end encryption.
+      </Text>
+
+      <Text style={styles.sectionTitle}>5. Your Rights</Text>
+      <Text style={styles.bodyText}>
+        You may request access to, correction, or deletion of your personal data by contacting support.
+      </Text>
+
+      <Text style={styles.sectionTitle}>6. Changes to Policy</Text>
+      <Text style={styles.bodyText}>
+        We may update this Policy. Continued use of Cikka constitutes agreement to the updated policy.
+      </Text>
+
+      <Text style={styles.sectionTitle}>7. Contact</Text>
+      <View style={styles.contactCard}>
+        <Text style={styles.contactCardLabel}>EMAIL SUPPORT</Text>
+        <View style={styles.contactEmailRow}>
+          <CikkaIcon name="Mail" color="#A78BFA" size={18} />
+          <Text style={styles.contactEmailText}>support@cikka.club</Text>
+        </View>
+      </View>
+    </View>
+  );
 
   // Floating animation for the credit card
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -211,7 +471,7 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
 
               <Text style={styles.footerText}>
                 By continuing you agree to our{' '}
-                <Text style={styles.footerLink}>Terms &amp; Privacy Policy</Text>
+                <Text style={styles.footerLink} onPress={() => openTermsModal('terms')}>Terms &amp; Privacy Policy</Text>
               </Text>
             </View>
           </LinearGradient>
@@ -225,6 +485,103 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
         type="error"
         onDismiss={() => setToastVisible(false)}
       />
+
+      {/* Terms & Privacy Modal Overlay */}
+      {showTermsModal && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          {/* Dark Backdrop */}
+          <Animated.View
+            style={[
+              styles.modalBackdrop,
+              { opacity: modalFadeAnim },
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              style={StyleSheet.absoluteFill}
+              onPress={closeTermsModal}
+            />
+          </Animated.View>
+
+          {/* Sheet Container */}
+          <Animated.View
+            style={[
+              styles.modalSheet,
+              {
+                transform: [
+                  {
+                    translateY: modalSlideAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, Dimensions.get('window').height],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.modalHeaderHandle} />
+
+            {/* Header Row: Pills + Close Circle */}
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalPillsContainer}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => switchModalTab('terms')}
+                  style={[
+                    styles.modalPill,
+                    activeModalTab === 'terms' ? styles.modalPillActive : styles.modalPillInactive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modalPillText,
+                      activeModalTab === 'terms' ? styles.modalPillTextActive : styles.modalPillTextInactive,
+                    ]}
+                  >
+                    Terms of Service
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => switchModalTab('privacy')}
+                  style={[
+                    styles.modalPill,
+                    activeModalTab === 'privacy' ? styles.modalPillActive : styles.modalPillInactive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modalPillText,
+                      activeModalTab === 'privacy' ? styles.modalPillTextActive : styles.modalPillTextInactive,
+                    ]}
+                  >
+                    Privacy Policy
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={closeTermsModal}
+                style={styles.modalCloseBtn}
+              >
+                <CikkaIcon name="X" color="rgba(255,255,255,0.8)" size={20} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Content ScrollView */}
+            <ScrollView
+              ref={modalScrollRef}
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {activeModalTab === 'terms' ? renderTermsContent() : renderPrivacyContent()}
+            </ScrollView>
+          </Animated.View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -353,4 +710,151 @@ const styles = StyleSheet.create({
   arrowIcon: { fontSize: 24, color: '#fff', lineHeight: 24 },
   footerText: { fontSize: 12, color: 'rgba(255,255,255,0.35)', textAlign: 'center' },
   footerLink: { color: 'rgba(255,255,255,0.8)', textDecorationLine: 'underline' },
+
+  /* Modal Styles */
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+  },
+  modalSheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '88%',
+    backgroundColor: '#0F0C1B',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    elevation: 24,
+  },
+  modalHeaderHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 16,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    marginBottom: 14,
+  },
+  modalPillsContainer: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modalPill: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalPillActive: {
+    backgroundColor: '#7C3AED',
+  },
+  modalPillInactive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  modalPillText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalPillTextActive: {
+    color: '#ffffff',
+  },
+  modalPillTextInactive: {
+    color: 'rgba(255, 255, 255, 0.45)',
+  },
+  modalCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalScroll: {
+    flex: 1,
+  },
+  modalScrollContent: {
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 40,
+  },
+  modalContentBody: {
+    flexDirection: 'column',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.35)',
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginTop: 20,
+    marginBottom: 8,
+  },
+  bodyText: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.65)',
+    lineHeight: 22,
+    marginBottom: 12,
+  },
+  indentedBlock: {
+    paddingLeft: 16,
+    marginBottom: 12,
+    gap: 6,
+  },
+  indentedText: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.65)',
+    lineHeight: 22,
+  },
+  calloutText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#A78BFA',
+    lineHeight: 22,
+    marginVertical: 14,
+  },
+  contactCard: {
+    marginTop: 10,
+    backgroundColor: '#090712',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.2)',
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 20,
+  },
+  contactCardLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: 'rgba(167, 139, 250, 0.6)',
+    letterSpacing: 1.2,
+    marginBottom: 12,
+  },
+  contactEmailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  contactEmailText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginLeft: 10,
+  },
 });

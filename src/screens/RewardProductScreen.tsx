@@ -77,7 +77,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       <View style={styles.container}>
         {/* REAL PRODUCT HEADER OVERLAY */}
         <View style={styles.realHeader}>
-          <TouchableOpacity style={styles.realBackBtn} onPress={() => onNavigate ? onNavigate('rewards') : onBack?.()} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.realBackBtn} onPress={() => onBack ? onBack() : onNavigate?.('rewards')} activeOpacity={0.7}>
             <CikkaIcon name="ArrowLeft" size={18} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity 
@@ -179,7 +179,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
     <View style={styles.container}>
       {/* HEADER */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => onNavigate ? onNavigate('rewards') : onBack?.()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => onBack ? onBack() : onNavigate?.('rewards')}>
           <CikkaIcon name="ChevronLeft" size={24} color="#fff" />
           <Text style={styles.headerTitle}>{item.title}</Text>
         </TouchableOpacity>

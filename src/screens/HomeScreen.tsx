@@ -291,7 +291,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
       {/* ── SCHEDULE BOTTOM SHEET & CENTERED MODAL ── */}
       <Modal visible={scheduleVisible} transparent animationType="fade" statusBarTranslucent onRequestClose={closeSchedule}>
-        <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeSchedule} />
 
         {!scheduleSuccess ? (
@@ -342,7 +342,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
                   placeholderTextColor="rgba(255,255,255,0.4)"
                   editable={true}
                 />
-                <CikkaIcon name="Calendar" color="#8B5CF6" size={20} />
+                <CikkaIcon name="Calendar" color="#8B5CF6" size={16} />
               </TouchableOpacity>
 
               {showDatePicker && (
@@ -767,12 +767,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 96,
     left: 22,
-    width: 240,
-    backgroundColor: '#2A2A2A',
-    borderRadius: 12,
-    padding: 12,
+    width: 200,
+    backgroundColor: '#1C152B',
+    borderRadius: 14,
+    padding: 10,
     borderWidth: 1,
-    borderColor: '#444444',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.7,
@@ -784,22 +784,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   calMonthBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   calMonthText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
     color: '#FFFFFF',
   },
   calArrowGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   calArrowBtn: {
     padding: 2,
@@ -808,27 +808,27 @@ const styles = StyleSheet.create({
   calDaysHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   calDayHeadText: {
-    width: 26,
+    width: 21,
     textAlign: 'center',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#FFFFFF',
   },
 
   calGrid: {
-    gap: 5,
-    marginBottom: 10,
+    gap: 4,
+    marginBottom: 8,
   },
   calWeekRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   calCell: {
-    width: 26,
-    height: 26,
+    width: 21,
+    height: 21,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 4,
@@ -838,11 +838,11 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.4)',
   },
   calCellSelected: {
-    backgroundColor: '#60A5FA',
+    backgroundColor: '#8B5CF6',
     borderRadius: 4,
   },
   calCellText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
     color: '#FFFFFF',
   },
@@ -924,7 +924,7 @@ const styles = StyleSheet.create({
   },
 
   /* Payment Sheet Styles */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
   sheetBottom: {
     position: 'absolute', bottom: 16, left: 16, right: 16,
     borderRadius: 34, overflow: 'hidden',

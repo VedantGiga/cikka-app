@@ -16,7 +16,11 @@ export default function RewardProductScreenRoute() {
         }
       }}
       onBack={() => {
-        router.replace('/(main)/(tabs)/rewards' as any);
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(main)/(tabs)/rewards' as any);
+        }
       }}
       data={params}
     />

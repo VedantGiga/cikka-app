@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
   payBtnText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
   /* ── Modal Bottom Sheets ── */
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#05030A', opacity: 0.95 },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(5, 3, 10, 0.45)' },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
   bottomSheet: {
     position: 'absolute', bottom: 16, left: 16, right: 16,

@@ -1,12 +1,12 @@
-import { CikkaIcon } from '@/components/CikkaComponents';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
-  Image,
   ScrollView,
   StyleSheet, Text,
   TouchableOpacity,
-  View
+  View, Animated
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -14,186 +14,217 @@ export interface ProfileScreenProps {
 }
 
 export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps) {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(14)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
   return (
     <View style={styles.container}>
-      {/* Top purple glow */}
-      <View style={styles.bgGlow} />
+      {/* Top Ambient Purple Gradient Spotlight Overlay */}
+      <LinearGradient
+        colors={['rgba(124, 58, 237, 0.22)', 'rgba(91, 33, 182, 0.08)', 'transparent']}
+        locations={[0, 0.4, 1]}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 260 }}
+        pointerEvents="none"
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ── Header Back Button ── */}
-        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-          <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-        </TouchableOpacity>
+      <Animated.View style={{ flex: 1, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {/* ── Header Back Button ── */}
+          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
+            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
+          </TouchableOpacity>
 
-        {/* ── Profile Header Info ── */}
-        <View style={styles.profileHeader}>
-          <View style={styles.avatarWrap}>
-            <Image
-              source={{ uri: 'https://ui-avatars.com/api/?name=Sujal+P&background=27272a&color=fff' }}
-              style={styles.avatarImg}
+          {/* ── Profile Header Info (Matching media__1787645634027.png 1:1) ── */}
+          <View style={styles.profileHeader}>
+            <View style={styles.avatarWrap}>
+              <View style={styles.avatarCircle}>
+                <Text style={styles.avatarInitials}>SP</Text>
+              </View>
+              <TouchableOpacity style={styles.cameraBadge} activeOpacity={0.8}>
+                <CikkaIcon name="Camera" color="#fff" size={13} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.userName}>Sujal P</Text>
+            <Text style={styles.userPhone}>+91 98765 43210</Text>
+
+            <View style={styles.kycBadge}>
+              <Text style={styles.kycText}>KYC Verified</Text>
+            </View>
+          </View>
+
+          {/* ── Main Menu Group Card ── */}
+          <View style={styles.menuCard}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.035)', 'rgba(255,255,255,0.01)']}
+              style={StyleSheet.absoluteFill}
             />
-            <TouchableOpacity style={styles.cameraBadge} activeOpacity={0.8}>
-              <CikkaIcon name="Camera" color="#fff" size={12} />
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => onNavigate?.('saved-cards')}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="CreditCard" color="#fff" size={20} />
+              <Text style={styles.menuText}>Saved Cards</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => onNavigate?.('wallet')}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="History" color="#fff" size={20} />
+              <Text style={styles.menuText}>Transaction History</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => onNavigate?.('wallet')}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="Star" color="#fff" size={20} />
+              <Text style={styles.menuText}>CI Points History</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => onNavigate?.('orders')}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="ShoppingBag" color="#fff" size={20} />
+              <Text style={styles.menuText}>Orders</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.userName}>Sujal P</Text>
-          <Text style={styles.userPhone}>+91 98765 43210</Text>
+          {/* ── Support Section ── */}
+          <Text style={styles.sectionHeader}>SUPPORT</Text>
 
-          <View style={styles.kycBadge}>
-            <CikkaIcon name="CheckCircle" color="#22C55E" size={12} />
-            <Text style={styles.kycText}>KYC Verified</Text>
+          <View style={styles.menuCard}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.035)', 'rgba(255,255,255,0.01)']}
+              style={StyleSheet.absoluteFill}
+            />
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => onNavigate?.('help-support')}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="HelpCircle" color="#fff" size={20} />
+              <Text style={styles.menuText}>Help & Support</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() => { }}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="FileText" color="#fff" size={20} />
+              <Text style={styles.menuText}>Terms & Privacy</Text>
+              <CikkaIcon name="ArrowRight" color="rgba(255,255,255,0.3)" size={16} />
+            </TouchableOpacity>
           </View>
-        </View>
 
-        {/* ── Main Menu Group ── */}
-        <View style={styles.menuCard}>
+          {/* ── Logout Button ── */}
           <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => onNavigate?.('saved-cards')}
-            activeOpacity={0.7}
+            style={styles.logoutBtn}
+            onPress={() => onNavigate?.('auth-mobile')}
+            activeOpacity={0.8}
           >
-            <CikkaIcon name="CreditCard" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>Saved Cards</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
+            <CikkaIcon name="LogOut" color="#EF4444" size={18} />
+            <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => onNavigate?.('wallet')}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="History" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>Transaction History</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => onNavigate?.('wallet')}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="Star" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>CI Points History</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => onNavigate?.('orders')}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="ShoppingBag" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>Orders</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
-          </TouchableOpacity>
-        </View>
-
-        {/* ── Support Section ── */}
-        <Text style={styles.sectionHeader}>SUPPORT</Text>
-
-        <View style={styles.menuCard}>
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => onNavigate?.('help-support')}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="HelpCircle" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>Help & Support</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => { }}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="FileText" color="rgba(255,255,255,0.6)" size={20} />
-            <Text style={styles.menuText}>Terms & Privacy</Text>
-            <CikkaIcon name="ChevronRight" color="rgba(255,255,255,0.2)" size={16} />
-          </TouchableOpacity>
-        </View>
-
-        {/* ── Logout Button ── */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => onNavigate?.('auth-mobile')}
-          activeOpacity={0.8}
-        >
-          <CikkaIcon name="LogOut" color="#EF4444" size={18} />
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
-  bgGlow: {
-    position: 'absolute', top: -50, left: '20%',
-    width: 240, height: 240, borderRadius: 120,
-    backgroundColor: 'rgba(124,58,237,0.15)',
-  },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 52, paddingBottom: 40 },
+  container: { flex: 1, backgroundColor: '#06040A' },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 54, paddingBottom: 40 },
 
   backBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: '#120D1D',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 24,
   },
 
-  profileHeader: { alignItems: 'center', marginBottom: 28 },
-  avatarWrap: { width: 80, height: 80, borderRadius: 40, marginBottom: 14, position: 'relative' },
-  avatarImg: { width: '100%', height: '100%', borderRadius: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  cameraBadge: {
-    position: 'absolute', bottom: 0, right: 0,
-    width: 26, height: 26, borderRadius: 13,
-    backgroundColor: '#7C3AED', borderWidth: 2, borderColor: '#050507',
+  profileHeader: { alignItems: 'center', marginBottom: 30 },
+  avatarWrap: { width: 94, height: 94, marginBottom: 14, position: 'relative' },
+  avatarCircle: {
+    width: '100%', height: '100%', borderRadius: 47,
+    backgroundColor: '#27272C',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center', justifyContent: 'center',
   },
-  userName: { fontSize: 20, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  userPhone: { fontSize: 14, color: 'rgba(255,255,255,0.4)', marginBottom: 12 },
-  kycBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(34,197,94,0.1)',
-    borderWidth: 1, borderColor: 'rgba(34,197,94,0.3)',
-    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5,
+  avatarInitials: { fontSize: 32, fontWeight: '700', color: '#FFFFFF' },
+  cameraBadge: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#8B5CF6', borderWidth: 2, borderColor: '#06040A',
+    alignItems: 'center', justifyContent: 'center',
   },
-  kycText: { fontSize: 11, color: '#4ADE80', fontWeight: '600' },
+  userName: { fontSize: 22, fontWeight: '800', color: '#fff', marginBottom: 4 },
+  userPhone: { fontSize: 14, fontWeight: '500', color: 'rgba(255,255,255,0.5)', marginBottom: 14 },
+  kycBadge: {
+    borderWidth: 1, borderColor: '#10B981',
+    borderRadius: 20, paddingHorizontal: 16, paddingVertical: 5,
+    backgroundColor: 'rgba(16,185,129,0.05)',
+  },
+  kycText: { fontSize: 12, color: '#10B981', fontWeight: '600' },
 
   menuCard: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18, overflow: 'hidden', marginBottom: 20,
+    backgroundColor: '#0F0C18',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 22, overflow: 'hidden', marginBottom: 22,
   },
   menuRow: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    paddingHorizontal: 16, paddingVertical: 16,
+    paddingHorizontal: 18, paddingVertical: 18,
   },
-  menuText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#fff' },
+  menuText: { flex: 1, fontSize: 15, fontWeight: '700', color: '#fff' },
   divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.05)' },
 
   sectionHeader: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.35)',
-    letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 10, marginLeft: 4,
+    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
+    letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 12, marginLeft: 4,
   },
 
   logoutBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    height: 52, borderRadius: 16,
-    backgroundColor: '#0A0A0D',
-    borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)',
-    marginTop: 10,
+    height: 56, borderRadius: 20,
+    backgroundColor: '#0B0407',
+    borderWidth: 1, borderColor: 'rgba(239,68,68,0.22)',
+    marginTop: 8,
   },
-  logoutText: { fontSize: 15, fontWeight: '700', color: '#EF4444' },
+  logoutText: { fontSize: 16, fontWeight: '800', color: '#EF4444' },
 });
