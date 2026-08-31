@@ -63,7 +63,7 @@ export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenP
               <View key={item.id} style={styles.favCard}>
                 <TouchableOpacity
                   style={styles.heroBox}
-                  onPress={() => onNavigate?.('mall-product', { product: item })}
+                  onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(item) })}
                   activeOpacity={0.85}
                 >
                   <LinearGradient colors={item.bg} style={StyleSheet.absoluteFill} />

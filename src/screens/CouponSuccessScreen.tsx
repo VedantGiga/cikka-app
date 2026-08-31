@@ -67,7 +67,17 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
         {/* TOP CLOSE BUTTON */}
         <View style={styles.topBar}>
           <View style={{ flex: 1 }} />
-          <TouchableOpacity style={styles.closeBtn} onPress={onBack} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={() => {
+              if (onNavigate) {
+                onNavigate('rewards');
+              } else if (onBack) {
+                onBack();
+              }
+            }}
+            activeOpacity={0.7}
+          >
             <CikkaIcon name="X" size={14} color="#A1A1AA" />
           </TouchableOpacity>
         </View>

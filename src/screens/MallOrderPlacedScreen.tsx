@@ -12,7 +12,8 @@ export interface MallOrderPlacedScreenProps {
 }
 
 export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: MallOrderPlacedScreenProps) {
-  const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>('connecting');
+  const initialStep = (data?.step as 'connecting' | 'otp' | 'order-placed' | 'rewards') || 'connecting';
+  const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
 
   // Spinning animation for Connecting to Bank
   const spinAnim = useRef(new Animated.Value(0)).current;
@@ -191,15 +192,18 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   };
 
   const handleClaimRewards = () => {
-    setCurrentStep('rewards');
+    if (onNavigate) {
+      onNavigate('rewards');
+    } else if (onBack) {
+      onBack();
+    }
   };
 
   const handleExploreCikka = () => {
-    if (onNavigate) {
-      onNavigate('home');
-    } else {
-      onBack?.();
-    }
+    onNavigate?.('coupon-success', {
+      item: data?.item,
+      mrpValue: data?.mrpValue || '1000',
+    });
   };
 
   return (
@@ -300,8 +304,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           </View>
 
           <Text style={styles.orderPlacedTitle}>Order Placed!</Text>
-          <Text style={styles.orderIdSub}>Order ID: #CK-526535</Text>
-          <Text style={styles.etaTitle}>Arriving by Thu, 27 Aug</Text>
+          <Text style={styles.orderIdSub}>Order ID: #CIR683815</Text>
+          <Text style={styles.etaTitle}>Arriving by Sun, 6 Sep</Text>
 
           {/* Timeline Card */}
           <View style={styles.timelineCard}>
@@ -313,7 +317,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
               </View>
               <View style={styles.timelineMeta}>
                 <Text style={styles.timelineTitleActive}>Order Confirmed</Text>
-                <Text style={styles.timelineSubActive}>Today, 12:34 pm</Text>
+                <Text style={styles.timelineSubActive}>Today, 11:26 pm</Text>
               </View>
             </View>
 
@@ -341,9 +345,9 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
             </View>
           </View>
 
-          {/* Claim Rewards Button */}
+          {/* Awesome, thanks! Button */}
           <TouchableOpacity style={styles.claimRewardsBtn} onPress={handleClaimRewards} activeOpacity={0.85}>
-            <Text style={styles.claimRewardsBtnText}>Claim Rewards</Text>
+            <Text style={styles.claimRewardsBtnText}>Awesome, thanks!</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -478,7 +482,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                     <Text style={styles.unlockedOfferTitle}>Sony Audio</Text>
                     <Text style={styles.unlockedOfferSub}>Extra 15% Off</Text>
                   </View>
-                  <TouchableOpacity style={styles.claimPillBtn} activeOpacity={0.8}>
+                  <TouchableOpacity style={styles.claimPillBtn} onPress={() => onNavigate?.('coupon-success', { item: data?.item, mrpValue: data?.mrpValue || '1000' })} activeOpacity={0.8}>
                     <Text style={styles.claimPillBtnText}>Claim</Text>
                   </TouchableOpacity>
                 </View>
@@ -492,7 +496,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                     <Text style={styles.unlockedOfferTitle}>Starbucks</Text>
                     <Text style={styles.unlockedOfferSub}>Free Size Upgrade</Text>
                   </View>
-                  <TouchableOpacity style={styles.claimPillBtn} activeOpacity={0.8}>
+                  <TouchableOpacity style={styles.claimPillBtn} onPress={() => onNavigate?.('coupon-success', { item: data?.item, mrpValue: data?.mrpValue || '1000' })} activeOpacity={0.8}>
                     <Text style={styles.claimPillBtnText}>Claim</Text>
                   </TouchableOpacity>
                 </View>
@@ -591,11 +595,11 @@ const styles = StyleSheet.create({
   timelineSubInactive: { fontSize: 12.5, color: 'rgba(255,255,255,0.25)' },
 
   claimRewardsBtn: {
-    width: '100%', height: 52, borderRadius: 16,
-    backgroundColor: '#FF8C00', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#FF8C00', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 8,
+    width: '100%', height: 56, borderRadius: 18,
+    backgroundColor: '#6C47FF', alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#6C47FF', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 14, elevation: 8,
   },
-  claimRewardsBtnText: { fontSize: 16, fontWeight: '900', color: '#000' },
+  claimRewardsBtnText: { fontSize: 17, fontWeight: '900', color: '#FFFFFF' },
 
   topSpotlightLayer: {
     position: 'absolute', top: 0, left: 0, right: 0, height: 480, zIndex: 0,

@@ -18,21 +18,125 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const [isFav, setIsFav] = useState(false);
 
   let product: any = null;
-  try {
-    product = typeof data?.product === 'string' ? JSON.parse(data.product) : data?.product;
-  } catch (e) {}
-
-  if (!product || !product.name) {
-    product = {
-      name: 'Sony WH-1000XM5',
-      brand: 'Electronics',
-      price: '₹28,990',
-      rating: '4.9',
-      image: 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=800&q=80',
-    };
+  if (data) {
+    if (data.product) {
+      if (typeof data.product === 'string') {
+        try {
+          product = JSON.parse(data.product);
+        } catch (e) {
+          product = { name: data.product };
+        }
+      } else {
+        product = data.product;
+      }
+    } else if (data.item) {
+      if (typeof data.item === 'string') {
+        try {
+          product = JSON.parse(data.item);
+        } catch (e) {
+          product = { name: data.item };
+        }
+      } else {
+        product = data.item;
+      }
+    } else if (data.name) {
+      product = data;
+    } else {
+      product = data;
+    }
   }
 
-  const heroImage = product.image || 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=800&q=80';
+  const name = product?.name || 'Summer Floral Dress';
+  const brand = product?.brand || 'Zara Official';
+  const price = product?.price || '₹3,990';
+  const rating = product?.rating || '4.8';
+  const originalPrice = product?.originalPrice || product?.oldPrice || product?.mrp || null;
+
+  const PRODUCT_IMAGE_MAP: Record<string, string> = {
+    'Matte Lipstick Set': 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=800&q=80',
+    'Minimalist Backpack': 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800&q=80',
+    'Running Shoes': 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+    'Summer Floral Dress': 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
+    'Oversized Hoodie': 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=800&q=80',
+    'Silk Blouse': 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
+    'Classic Denim Jacket': 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
+    'Linen Co-ord Set': 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+    'Sneakers Pro': 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+    'Sony WH-1000XM5': 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+    'Premium Leather Wallet': 'https://images.unsplash.com/photo-1627123424574-724758594e93?w=800&q=80',
+    'Smart Fitness Watch': 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
+    'AirPods Pro': 'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?w=800&q=80',
+    'Classic Jacket': 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
+    'Summer Dress': 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+    'Casual Tee': 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&q=80',
+  };
+
+  const heroImage =
+    product?.image ||
+    product?.img ||
+    PRODUCT_IMAGE_MAP[name] ||
+    'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80';
+
+  const [activeImgIndex, setActiveImgIndex] = useState(0);
+
+  const PRODUCT_GALLERIES: Record<string, string[]> = {
+    'Summer Floral Dress': [
+      'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
+      'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
+    ],
+    'Oversized Hoodie': [
+      'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=800&q=80',
+      'https://images.unsplash.com/photo-1509967419530-da38b4704bc6?w=800&q=80',
+      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&q=80',
+    ],
+    'Silk Blouse': [
+      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
+      'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
+      'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+    ],
+    'Classic Denim Jacket': [
+      'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
+      'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
+      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&q=80',
+    ],
+    'Linen Co-ord Set': [
+      'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+      'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
+      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
+    ],
+    'Sneakers Pro': [
+      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+      'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?w=800&q=80',
+      'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?w=800&q=80',
+    ],
+    'Sony WH-1000XM5': [
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+      'https://images.unsplash.com/photo-1583394838336-acd977736f90?w=800&q=80',
+      'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
+    ],
+    'AirPods Pro': [
+      'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?w=800&q=80',
+      'https://images.unsplash.com/photo-1588423771073-b8903fbb85b5?w=800&q=80',
+      'https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?w=800&q=80',
+    ],
+    'Matte Lipstick Set': [
+      'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=800&q=80',
+      'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
+      'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
+    ],
+    'Minimalist Backpack': [
+      'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800&q=80',
+      'https://images.unsplash.com/photo-1622560480605-d83c853bc5c3?w=800&q=80',
+      'https://images.unsplash.com/photo-1546938576-6e6a64f317cc?w=800&q=80',
+    ],
+  };
+
+  const galleryImages = PRODUCT_GALLERIES[name] || [
+    heroImage,
+    'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
+    'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
+  ];
 
   const SIMILAR_PRODUCTS = [
     { name: 'Classic Jacket', price: '₹2,499', img: 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=500&q=80' },
@@ -48,16 +152,34 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     <View style={styles.container}>
       <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ── HERO IMAGE HEADER ── */}
+        {/* ── HERO SLIDABLE GALLERY ── */}
         <View style={styles.heroWrap}>
-          <Image 
-            source={{ uri: heroImage }} 
-            style={styles.heroImg} 
-            resizeMode="cover" 
-          />
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={(e) => {
+              const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+              setActiveImgIndex(idx);
+            }}
+            style={{ flex: 1 }}
+          >
+            {galleryImages.map((imgUri, idx) => (
+              <View key={idx} style={{ width, height: 440 }}>
+                <Image
+                  source={{ uri: imgUri }}
+                  style={styles.heroImg}
+                  resizeMode="cover"
+                />
+              </View>
+            ))}
+          </ScrollView>
+
           <LinearGradient
             colors={['transparent', '#050507']}
             style={styles.heroBottomFade}
+            pointerEvents="none"
           />
           
           <View style={styles.topButtonsRow}>
@@ -73,40 +195,43 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             </TouchableOpacity>
           </View>
           
-          <View style={styles.paginationDots}>
-             <View style={styles.dotActive} />
-             <View style={styles.dotInactive} />
-             <View style={styles.dotInactive} />
+          <View style={styles.paginationDots} pointerEvents="none">
+            {galleryImages.map((_, idx) => (
+              <View
+                key={idx}
+                style={[
+                  idx === activeImgIndex ? styles.dotActive : styles.dotInactive,
+                ]}
+              />
+            ))}
           </View>
         </View>
 
         {/* ── PRODUCT DETAILS ── */}
         <View style={styles.detailsBody}>
           <View style={styles.titlePriceRow}>
-            <Text style={styles.prodName}>{product.name}</Text>
-            <Text style={styles.prodPrice}>{product.price}</Text>
+            <Text style={styles.prodName}>{name}</Text>
+            <Text style={styles.prodPrice}>{price}</Text>
           </View>
 
           <View style={styles.ratingRow}>
-            <View style={styles.starsRow}>
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
+            <View style={styles.pointsPillDetail}>
+              <CikkaIcon name="Gift" color="#A78BFA" size={14} />
+              <Text style={styles.pointsPillDetailText}>
+                Earn +{Math.round(parseInt((price || '').replace(/[^0-9]/g, ''), 10) * 0.1 || 250)} Reward Points on purchase
+              </Text>
             </View>
-            <Text style={styles.ratingText}>(201 Reviews)</Text>
           </View>
 
           <Text style={styles.descText}>
-            Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.
+            Premium quality {name.toLowerCase()} by {brand}. Designed for maximum comfort, durability, and modern style.
           </Text>
 
           <View style={styles.trustRow}>
             <View style={styles.trustBadge}>
               <CikkaIcon name="CheckCircle" color="#4ADE80" size={20} />
               <Text style={styles.trustTitle}>VERIFIED SELLER</Text>
-              <Text style={styles.trustSub}>Electronics</Text>
+              <Text style={styles.trustSub}>{brand}</Text>
             </View>
             <View style={styles.trustBadge}>
               <CikkaIcon name="Package" color="#A78BFA" size={20} />
@@ -342,8 +467,12 @@ const styles = StyleSheet.create({
   prodPrice: { fontSize: 20, fontWeight: '800', color: '#A78BFA' },
 
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  starsRow: { flexDirection: 'row', gap: 2 },
-  ratingText: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontWeight: '500' },
+  pointsPillDetail: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: 'rgba(167, 139, 250, 0.12)', borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.25)',
+    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6,
+  },
+  pointsPillDetailText: { fontSize: 12, color: '#A78BFA', fontWeight: '700' },
 
   descText: { fontSize: 14, color: 'rgba(255,255,255,0.6)', lineHeight: 22, marginBottom: 28 },
 

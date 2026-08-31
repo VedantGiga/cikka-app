@@ -16,11 +16,7 @@ export default function MallCategoryScreenRoute() {
         }
       }}
       onBack={() => {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(main)/(tabs)/mall' as any);
-        }
+        router.replace('/(main)/(tabs)/mall' as any);
       }}
       data={params}
     />

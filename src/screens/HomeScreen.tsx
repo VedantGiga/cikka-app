@@ -305,175 +305,185 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
 
         {!scheduleSuccess ? (
           /* ── Form sheet ── */
-          <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
-            <LinearGradient
-              colors={['#231C33', '#161222', '#0A0713']}
-              locations={[0, 0.45, 1]}
-              start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-              {/* Handle bar */}
-              <View style={styles.sheetHandle} />
-
-              <View style={styles.sheetHeaderRow}>
-                <View style={styles.sheetIconWrap}>
-                  <CikkaIcon name="Calendar" color="#C4B5FD" size={20} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.sheetTitle}>Schedule Auto Pay</Text>
-                  <Text style={styles.sheetSub}>Set up automatic payment for your dues.</Text>
-                </View>
-              </View>
-
-              <Text style={styles.sheetFieldLabel}>AMOUNT</Text>
-              <View style={styles.sheetInput}>
-                <Text style={styles.sheetInputPrefix}>₹</Text>
-                <TextInput
-                  style={styles.sheetInputText}
-                  value={scheduleAmount}
-                  onChangeText={setScheduleAmount}
-                  keyboardType="number-pad"
-                  placeholderTextColor="rgba(255,255,255,0.3)"
-                />
-              </View>
-
-              <Text style={styles.sheetFieldLabel}>PAYMENT DATE</Text>
-              <TouchableOpacity
-                style={styles.sheetDateRow}
-                onPress={() => setShowDatePicker(!showDatePicker)}
-                activeOpacity={0.85}
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+            style={{ flex: 1, justifyContent: 'flex-end' }}
+            pointerEvents="box-none"
+          >
+            <Animated.View style={[styles.sheetContainer, { transform: [{ translateY: sheetAnim }] }]}>
+              <LinearGradient
+                colors={['#231C33', '#161222', '#0A0713']}
+                locations={[0, 0.45, 1]}
+                start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.sheetScrollContent}
               >
-                <TextInput
-                  style={styles.sheetDateInput}
-                  value={scheduleDate}
-                  onChangeText={setScheduleDate}
-                  placeholderTextColor="rgba(255,255,255,0.4)"
-                  editable={true}
-                />
-                <CikkaIcon name="Calendar" color="#8B5CF6" size={16} />
-              </TouchableOpacity>
+                {/* Handle bar */}
+                <View style={styles.sheetHandle} />
 
-              {showDatePicker && (
-                <View style={styles.calCardContainer}>
-                  {/* Calendar Header */}
-                  <View style={styles.calHeaderRow}>
-                    <TouchableOpacity style={styles.calMonthBtn} activeOpacity={0.7}>
-                      <Text style={styles.calMonthText}>August, 2026</Text>
-                      <CikkaIcon name="ChevronDown" size={14} color="#fff" />
-                    </TouchableOpacity>
-                    <View style={styles.calArrowGroup}>
-                      <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
-                        <CikkaIcon name="ArrowUp" size={16} color="#fff" />
+                <View style={styles.sheetHeaderRow}>
+                  <View style={styles.sheetIconWrap}>
+                    <CikkaIcon name="Calendar" color="#C4B5FD" size={20} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sheetTitle}>Schedule Auto Pay</Text>
+                    <Text style={styles.sheetSub}>Set up automatic payment for your dues.</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.sheetFieldLabel}>AMOUNT</Text>
+                <View style={styles.sheetInput}>
+                  <Text style={styles.sheetInputPrefix}>₹</Text>
+                  <TextInput
+                    style={styles.sheetInputText}
+                    value={scheduleAmount}
+                    onChangeText={setScheduleAmount}
+                    keyboardType="number-pad"
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                  />
+                </View>
+
+                <Text style={styles.sheetFieldLabel}>PAYMENT DATE</Text>
+                <TouchableOpacity
+                  style={styles.sheetDateRow}
+                  onPress={() => setShowDatePicker(!showDatePicker)}
+                  activeOpacity={0.85}
+                >
+                  <TextInput
+                    style={styles.sheetDateInput}
+                    value={scheduleDate}
+                    onChangeText={setScheduleDate}
+                    placeholderTextColor="rgba(255,255,255,0.4)"
+                    editable={true}
+                  />
+                  <CikkaIcon name="Calendar" color="#8B5CF6" size={16} />
+                </TouchableOpacity>
+
+                {showDatePicker && (
+                  <View style={styles.calCardContainer}>
+                    {/* Calendar Header */}
+                    <View style={styles.calHeaderRow}>
+                      <TouchableOpacity style={styles.calMonthBtn} activeOpacity={0.7}>
+                        <Text style={styles.calMonthText}>August, 2026</Text>
+                        <CikkaIcon name="ChevronDown" size={14} color="#fff" />
                       </TouchableOpacity>
-                      <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
-                        <CikkaIcon name="ArrowDown" size={16} color="#fff" />
+                      <View style={styles.calArrowGroup}>
+                        <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
+                          <CikkaIcon name="ArrowUp" size={16} color="#fff" />
+                        </TouchableOpacity>
+                        <TouchableOpacity activeOpacity={0.7} style={styles.calArrowBtn}>
+                          <CikkaIcon name="ArrowDown" size={16} color="#fff" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    {/* Days of week header */}
+                    <View style={styles.calDaysHeader}>
+                      {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((day, idx) => (
+                        <Text key={idx} style={styles.calDayHeadText}>{day}</Text>
+                      ))}
+                    </View>
+
+                    {/* Month Grid matching August 2026 screenshot */}
+                    <View style={styles.calGrid}>
+                      {[
+                        [
+                          { d: 27, cur: false }, { d: 28, cur: false }, { d: 29, cur: false },
+                          { d: 30, cur: false }, { d: 31, cur: false }, { d: 1, cur: true }, { d: 2, cur: true }
+                        ],
+                        [
+                          { d: 3, cur: true }, { d: 4, cur: true }, { d: 5, cur: true },
+                          { d: 6, cur: true }, { d: 7, cur: true }, { d: 8, cur: true }, { d: 9, cur: true }
+                        ],
+                        [
+                          { d: 10, cur: true }, { d: 11, cur: true }, { d: 12, cur: true },
+                          { d: 13, cur: true }, { d: 14, cur: true }, { d: 15, cur: true }, { d: 16, cur: true }
+                        ],
+                        [
+                          { d: 17, cur: true }, { d: 18, cur: true }, { d: 19, cur: true },
+                          { d: 20, cur: true }, { d: 21, cur: true }, { d: 22, cur: true }, { d: 23, cur: true }
+                        ],
+                        [
+                          { d: 24, cur: true }, { d: 25, cur: true, isToday: true }, { d: 26, cur: true },
+                          { d: 27, cur: true }, { d: 28, cur: true, isSelected: true }, { d: 29, cur: true }, { d: 30, cur: true }
+                        ],
+                        [
+                          { d: 31, cur: true }, { d: 1, cur: false }, { d: 2, cur: false },
+                          { d: 3, cur: false }, { d: 4, cur: false }, { d: 5, cur: false }, { d: 6, cur: false }
+                        ],
+                      ].map((week, wIdx) => (
+                        <View key={wIdx} style={styles.calWeekRow}>
+                          {week.map((item, dIdx) => {
+                            const dd = String(item.d).padStart(2, '0');
+                            const formattedDate = `${dd}-08-2026`;
+                            const isSelected = item.cur && scheduleDate === formattedDate;
+                            const isToday = item.isToday;
+                            return (
+                              <TouchableOpacity
+                                key={dIdx}
+                                style={[
+                                  styles.calCell,
+                                  isToday && !isSelected && styles.calCellToday,
+                                  isSelected && styles.calCellSelected,
+                                ]}
+                                onPress={() => {
+                                  if (item.cur) {
+                                    setScheduleDate(formattedDate);
+                                    setShowDatePicker(false);
+                                  }
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <Text
+                                  style={[
+                                    styles.calCellText,
+                                    !item.cur && styles.calCellDimText,
+                                    isSelected && styles.calCellSelectedText,
+                                  ]}
+                                >
+                                  {item.d}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      ))}
+                    </View>
+
+                    {/* Footer links */}
+                    <View style={styles.calFooterRow}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setScheduleDate('');
+                          setShowDatePicker(false);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.calFooterLink}>Clear</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setScheduleDate('25-08-2026');
+                          setShowDatePicker(false);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.calFooterLink}>Today</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
+                )}
 
-                  {/* Days of week header */}
-                  <View style={styles.calDaysHeader}>
-                    {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((day, idx) => (
-                      <Text key={idx} style={styles.calDayHeadText}>{day}</Text>
-                    ))}
-                  </View>
-
-                  {/* Month Grid matching August 2026 screenshot */}
-                  <View style={styles.calGrid}>
-                    {[
-                      [
-                        { d: 27, cur: false }, { d: 28, cur: false }, { d: 29, cur: false },
-                        { d: 30, cur: false }, { d: 31, cur: false }, { d: 1, cur: true }, { d: 2, cur: true }
-                      ],
-                      [
-                        { d: 3, cur: true }, { d: 4, cur: true }, { d: 5, cur: true },
-                        { d: 6, cur: true }, { d: 7, cur: true }, { d: 8, cur: true }, { d: 9, cur: true }
-                      ],
-                      [
-                        { d: 10, cur: true }, { d: 11, cur: true }, { d: 12, cur: true },
-                        { d: 13, cur: true }, { d: 14, cur: true }, { d: 15, cur: true }, { d: 16, cur: true }
-                      ],
-                      [
-                        { d: 17, cur: true }, { d: 18, cur: true }, { d: 19, cur: true },
-                        { d: 20, cur: true }, { d: 21, cur: true }, { d: 22, cur: true }, { d: 23, cur: true }
-                      ],
-                      [
-                        { d: 24, cur: true }, { d: 25, cur: true, isToday: true }, { d: 26, cur: true },
-                        { d: 27, cur: true }, { d: 28, cur: true, isSelected: true }, { d: 29, cur: true }, { d: 30, cur: true }
-                      ],
-                      [
-                        { d: 31, cur: true }, { d: 1, cur: false }, { d: 2, cur: false },
-                        { d: 3, cur: false }, { d: 4, cur: false }, { d: 5, cur: false }, { d: 6, cur: false }
-                      ],
-                    ].map((week, wIdx) => (
-                      <View key={wIdx} style={styles.calWeekRow}>
-                        {week.map((item, dIdx) => {
-                          const dd = String(item.d).padStart(2, '0');
-                          const formattedDate = `${dd}-08-2026`;
-                          const isSelected = item.cur && scheduleDate === formattedDate;
-                          const isToday = item.isToday;
-                          return (
-                            <TouchableOpacity
-                              key={dIdx}
-                              style={[
-                                styles.calCell,
-                                isToday && !isSelected && styles.calCellToday,
-                                isSelected && styles.calCellSelected,
-                              ]}
-                              onPress={() => {
-                                if (item.cur) {
-                                  setScheduleDate(formattedDate);
-                                  setShowDatePicker(false);
-                                }
-                              }}
-                              activeOpacity={0.8}
-                            >
-                              <Text
-                                style={[
-                                  styles.calCellText,
-                                  !item.cur && styles.calCellDimText,
-                                  isSelected && styles.calCellSelectedText,
-                                ]}
-                              >
-                                {item.d}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    ))}
-                  </View>
-
-                  {/* Footer links */}
-                  <View style={styles.calFooterRow}>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setScheduleDate('');
-                        setShowDatePicker(false);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.calFooterLink}>Clear</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setScheduleDate('25-08-2026');
-                        setShowDatePicker(false);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.calFooterLink}>Today</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-
-              <TouchableOpacity style={styles.sheetCTA} onPress={handleSetAutoPay} activeOpacity={0.85}>
-                <Text style={styles.sheetCTAText}>Set Auto Pay</Text>
-              </TouchableOpacity>
-            </KeyboardAvoidingView>
-          </Animated.View>
+                <TouchableOpacity style={styles.sheetCTA} onPress={handleSetAutoPay} activeOpacity={0.85}>
+                  <Text style={styles.sheetCTAText}>Set Auto Pay</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </Animated.View>
+          </KeyboardAvoidingView>
         ) : (
           /* ── Centered Card Modal (Screenshot 1) ── */
           <View style={styles.centeredModalContainer}>
@@ -505,112 +515,124 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
         <BlurView intensity={25} tint="default" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
 
-        <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
-          <LinearGradient
-            colors={['#231C33', '#161222', '#0A0713']}
-            locations={[0, 0.45, 1]}
-            start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.sheetHandleBottom} />
-
-          <Text style={styles.sheetSectionLabel}>PAYMENT AMOUNT</Text>
-          <View style={styles.amountToggleRow}>
-            <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'total' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('total')}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
+          pointerEvents="box-none"
+        >
+          <Animated.View style={[styles.sheetBottom, { transform: [{ translateY: paySheetAnim }] }]}>
+            <LinearGradient
+              colors={['#231C33', '#161222', '#0A0713']}
+              locations={[0, 0.45, 1]}
+              start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 24, paddingBottom: 32 }}
             >
-              <Text style={[styles.amountToggleLabel, amountMode === 'total' && styles.amountToggleLabelActive]}>
-                Total Due
-              </Text>
-              <Text style={[styles.amountToggleValue, amountMode === 'total' && styles.amountToggleValueActive]}>
-                ₹33,090
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'min' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('min')}
-            >
-              <Text style={[styles.amountToggleLabel, amountMode === 'min' && styles.amountToggleLabelActive]}>
-                Min Due
-              </Text>
-              <Text style={[styles.amountToggleValue, amountMode === 'min' && styles.amountToggleValueActive]}>
-                ₹1,245
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'custom' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('custom')}
-            >
-              <Text style={[styles.amountToggleLabel, amountMode === 'custom' && styles.amountToggleLabelActive]}>
-                Custom
-              </Text>
-              <Text style={[styles.amountToggleValue, amountMode === 'custom' && styles.amountToggleValueActive]}>
-                Enter
-              </Text>
-            </TouchableOpacity>
-          </View>
+              <View style={styles.sheetHandleBottom} />
 
-          {amountMode === 'custom' && (
-            <View style={styles.customAmountBox}>
-              <Text style={styles.customAmountPrefix}>₹</Text>
-              <TextInput
-                style={styles.customAmountInput}
-                value={customAmount}
-                onChangeText={setCustomAmount}
-                placeholder="Amount"
-                placeholderTextColor="rgba(255,255,255,0.3)"
-                keyboardType="number-pad"
-                autoFocus
-              />
-            </View>
-          )}
+              <Text style={styles.sheetSectionLabel}>PAYMENT AMOUNT</Text>
+              <View style={styles.amountToggleRow}>
+                <TouchableOpacity
+                  style={[styles.amountToggle, amountMode === 'total' && styles.amountToggleActive]}
+                  onPress={() => setAmountMode('total')}
+                >
+                  <Text style={[styles.amountToggleLabel, amountMode === 'total' && styles.amountToggleLabelActive]}>
+                    Total Due
+                  </Text>
+                  <Text style={[styles.amountToggleValue, amountMode === 'total' && styles.amountToggleValueActive]}>
+                    ₹33,090
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.amountToggle, amountMode === 'min' && styles.amountToggleActive]}
+                  onPress={() => setAmountMode('min')}
+                >
+                  <Text style={[styles.amountToggleLabel, amountMode === 'min' && styles.amountToggleLabelActive]}>
+                    Min Due
+                  </Text>
+                  <Text style={[styles.amountToggleValue, amountMode === 'min' && styles.amountToggleValueActive]}>
+                    ₹1,245
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.amountToggle, amountMode === 'custom' && styles.amountToggleActive]}
+                  onPress={() => setAmountMode('custom')}
+                >
+                  <Text style={[styles.amountToggleLabel, amountMode === 'custom' && styles.amountToggleLabelActive]}>
+                    Custom
+                  </Text>
+                  <Text style={[styles.amountToggleValue, amountMode === 'custom' && styles.amountToggleValueActive]}>
+                    Enter
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
-          <View style={styles.sheetUpiHeader}>
-            <Text style={styles.sheetSectionLabel}>SELECT UPI APP</Text>
-            <CikkaIcon name="ShieldCheck" color="#22C55E" size={18} />
-          </View>
-          <View style={styles.upiList}>
-            {[
-              { id: 'gpay', label: 'Google Pay', type: 'gpay' },
-              { id: 'phonepe', label: 'PhonePe', type: 'phonepe' },
-              { id: 'paytm', label: 'Paytm', type: 'paytm' },
-            ].map((app) => (
-              <TouchableOpacity
-                key={app.id}
-                style={[styles.upiRow, selectedUpi === app.id && styles.upiRowActive]}
-                onPress={() => setSelectedUpi(app.id)}
-                activeOpacity={0.8}
-              >
-                {app.type === 'gpay' && (
-                  <View style={styles.upiLogoBlackCircle}>
-                    <Text style={styles.gpayLogoText}>GPay</Text>
-                  </View>
-                )}
-                {app.type === 'phonepe' && (
-                  <View style={styles.upiLogoPurpleCircle}>
-                    <Text style={styles.phonePeLogoText}>पे</Text>
-                  </View>
-                )}
-                {app.type === 'paytm' && (
-                  <View style={styles.upiLogoCyanCircle}>
-                    <Text style={styles.paytmLogoText}>Paytm</Text>
-                  </View>
-                )}
-                <Text style={styles.upiLabel}>{app.label}</Text>
-                <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
-                  {selectedUpi === app.id && <View style={styles.radioInner} />}
+              {amountMode === 'custom' && (
+                <View style={styles.customAmountBox}>
+                  <Text style={styles.customAmountPrefix}>₹</Text>
+                  <TextInput
+                    style={styles.customAmountInput}
+                    value={customAmount}
+                    onChangeText={setCustomAmount}
+                    placeholder="Amount"
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    keyboardType="number-pad"
+                    autoFocus
+                  />
                 </View>
-              </TouchableOpacity>
-            ))}
-          </View>
+              )}
 
-          <TouchableOpacity style={styles.tapPayBtn} onPress={handleTapToSecurePay} activeOpacity={0.85}>
-            <CikkaIcon name="Lock" color="#09070C" size={18} />
-            <Text style={styles.tapPayBtnText}>Tap to Secure Pay</Text>
-          </TouchableOpacity>
-          <Text style={styles.tapPayFooter}>🔒 Secure UPI Payments via Trusted Apps</Text>
-        </Animated.View>
+              <View style={styles.sheetUpiHeader}>
+                <Text style={styles.sheetSectionLabel}>SELECT UPI APP</Text>
+                <CikkaIcon name="ShieldCheck" color="#22C55E" size={18} />
+              </View>
+              <View style={styles.upiList}>
+                {[
+                  { id: 'gpay', label: 'Google Pay', type: 'gpay' },
+                  { id: 'phonepe', label: 'PhonePe', type: 'phonepe' },
+                  { id: 'paytm', label: 'Paytm', type: 'paytm' },
+                ].map((app) => (
+                  <TouchableOpacity
+                    key={app.id}
+                    style={[styles.upiRow, selectedUpi === app.id && styles.upiRowActive]}
+                    onPress={() => setSelectedUpi(app.id)}
+                    activeOpacity={0.8}
+                  >
+                    {app.type === 'gpay' && (
+                      <View style={styles.upiLogoBlackCircle}>
+                        <Text style={styles.gpayLogoText}>GPay</Text>
+                      </View>
+                    )}
+                    {app.type === 'phonepe' && (
+                      <View style={styles.upiLogoPurpleCircle}>
+                        <Text style={styles.phonePeLogoText}>पे</Text>
+                      </View>
+                    )}
+                    {app.type === 'paytm' && (
+                      <View style={styles.upiLogoCyanCircle}>
+                        <Text style={styles.paytmLogoText}>Paytm</Text>
+                      </View>
+                    )}
+                    <Text style={styles.upiLabel}>{app.label}</Text>
+                    <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
+                      {selectedUpi === app.id && <View style={styles.radioInner} />}
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <TouchableOpacity style={styles.tapPayBtn} onPress={handleTapToSecurePay} activeOpacity={0.85}>
+                <CikkaIcon name="Lock" color="#09070C" size={18} />
+                <Text style={styles.tapPayBtnText}>Tap to Secure Pay</Text>
+              </TouchableOpacity>
+              <Text style={styles.tapPayFooter}>🔒 Secure UPI Payments via Trusted Apps</Text>
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -717,9 +739,9 @@ const styles = StyleSheet.create({
   exploreList: { gap: 12 },
   exploreRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 18, paddingHorizontal: 18,
+    paddingVertical: 22, paddingHorizontal: 18,
     backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 18, overflow: 'hidden', position: 'relative', minHeight: 84,
+    borderRadius: 18, overflow: 'hidden', position: 'relative', minHeight: 94,
   },
   exploreCardGlowTopRight: {
     position: 'absolute',
@@ -755,13 +777,15 @@ const styles = StyleSheet.create({
       WebkitBackdropFilter: 'blur(8px)',
     } as any) : {}),
   },
-  sheet: {
-    position: 'absolute', bottom: 16, left: 16, right: 16,
-    borderRadius: 34, overflow: 'hidden', minHeight: 450,
-    paddingHorizontal: 22, paddingBottom: 32, paddingTop: 20,
+  sheetContainer: {
+    marginHorizontal: 16, marginBottom: 16,
+    borderRadius: 34, overflow: 'hidden', maxHeight: '85%',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
     shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.6, shadowRadius: 24, elevation: 24,
+  },
+  sheetScrollContent: {
+    paddingHorizontal: 22, paddingBottom: 28, paddingTop: 20,
   },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
   sheetHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 24 },

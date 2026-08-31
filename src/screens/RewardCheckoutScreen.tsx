@@ -39,7 +39,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setRedeeming(true);
     setTimeout(() => {
       setRedeeming(false);
-      onNavigate?.('mall-order-placed', { total: '0 pts' });
+      onNavigate?.('mall-order-placed', {
+        step: 'order-placed',
+        item: typeof item === 'object' ? JSON.stringify(item) : item,
+        mrpValue: '1000',
+      });
     }, 1200);
   };
 

@@ -394,9 +394,9 @@ const styles = StyleSheet.create({
   },
   tabBarContainer: {
     height: 72,
-    backgroundColor: 'rgba(8, 6, 18, 0.96)',
+    backgroundColor: '#080612',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(124, 58, 237, 0.18)',
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
     paddingBottom: Platform.OS === 'ios' ? 16 : 8,
     position: 'absolute',
     bottom: 0,

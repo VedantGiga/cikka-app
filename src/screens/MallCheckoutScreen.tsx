@@ -152,17 +152,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardSectionLabel}>PAYMENT METHOD</Text>
-            <TouchableOpacity onPress={openCardSheet} activeOpacity={0.7}>
-              <Text style={styles.purpleLink}>Add new</Text>
-            </TouchableOpacity>
+            <View style={styles.pointsBadge}>
+              <Text style={styles.pointsBadgeText}>FASTEST</Text>
+            </View>
           </View>
           <View style={styles.payMethodRow}>
             <View style={styles.visaBox}>
-              <Text style={styles.visaText}>VISA</Text>
+              <CikkaIcon name="Zap" color="#A78BFA" size={18} />
             </View>
             <View>
-              <Text style={styles.cardName}>{cardInfo.name}</Text>
-              <Text style={styles.cardNumber}>**** {cardInfo.last4}</Text>
+              <Text style={styles.cardName}>UPI Instant Payment</Text>
+              <Text style={styles.cardNumber}>Google Pay / PhonePe / Paytm</Text>
             </View>
           </View>
         </View>
