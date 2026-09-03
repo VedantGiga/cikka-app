@@ -461,14 +461,14 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
                         <View style={styles.productHeaderRow}>
                           <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
                           <View style={styles.pointsBadge}>
-                            <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, prod.points)}</Text>
+                            <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
                           </View>
                         </View>
                         <Text style={styles.productBrand}>{prod.brand || 'Category'}</Text>
                         <View style={styles.productPriceRow}>
                           <Text style={styles.productPrice}>{prod.price}</Text>
-                          {prod.originalPrice ? (
-                            <Text style={styles.originalPrice}>{prod.originalPrice}</Text>
+                          {(prod as any).originalPrice ? (
+                            <Text style={styles.originalPrice}>{(prod as any).originalPrice}</Text>
                           ) : null}
                         </View>
                       </View>
@@ -588,7 +588,7 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
                   <View style={styles.productHeaderRow}>
                     <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
                     <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, prod.points)}</Text>
+                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
                     </View>
                   </View>
                   <Text style={styles.productBrand}>{prod.brand}</Text>
@@ -687,7 +687,7 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
                   <View style={styles.productHeaderRow}>
                     <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
                     <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, prod.points)}</Text>
+                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
                     </View>
                   </View>
                   <Text style={styles.productBrand}>{prod.brand}</Text>
@@ -763,7 +763,7 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
                   <View style={styles.productHeaderRow}>
                     <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
                     <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, prod.points)}</Text>
+                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
                     </View>
                   </View>
                   <Text style={styles.productBrand}>{prod.brand || 'Fashion'}</Text>
@@ -805,7 +805,7 @@ export default function MallScreen({ onNavigate }: MallScreenProps) {
                   <View style={styles.productHeaderRow}>
                     <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
                     <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, prod.points)}</Text>
+                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
                     </View>
                   </View>
                   <Text style={styles.productBrand}>{prod.brand}</Text>

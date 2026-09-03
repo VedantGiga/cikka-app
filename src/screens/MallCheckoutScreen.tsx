@@ -7,6 +7,8 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
+import { RazorpayModal } from '@/components/RazorpayModal';
+
 export interface MallCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -15,6 +17,8 @@ export interface MallCheckoutScreenProps {
 
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   const [paying, setPaying] = useState(false);
+  const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const grandTotal = data?.grandTotal || 32989;
 
   // Delivery Address Sheet State
@@ -104,11 +108,27 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   const handlePay = () => {
-    setPaying(true);
-    setTimeout(() => {
-      setPaying(false);
-      onNavigate?.('mall-order-placed', { total: `₹${grandTotal.toLocaleString('en-IN')}` });
-    }, 1500);
+    setErrorMsg('');
+    setRazorpayModalVisible(true);
+  };
+
+  const handlePaymentSuccess = (result: { payment_id: string; order_id: string; message: string }) => {
+    setRazorpayModalVisible(false);
+    setPaying(false);
+    onNavigate?.('mall-order-placed', {
+      step: 'order-placed',
+      total: `₹${grandTotal.toLocaleString('en-IN')}`,
+      paymentId: result.payment_id,
+      orderId: result.order_id,
+    });
+  };
+
+  const handlePaymentFailure = (msg: string) => {
+    setRazorpayModalVisible(false);
+    setPaying(false);
+    if (msg && !msg.includes('cancelled by user')) {
+      setErrorMsg(msg);
+    }
   };
 
   return (
@@ -161,8 +181,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               <CikkaIcon name="Zap" color="#A78BFA" size={18} />
             </View>
             <View>
-              <Text style={styles.cardName}>UPI Instant Payment</Text>
-              <Text style={styles.cardNumber}>Google Pay / PhonePe / Paytm</Text>
+              <Text style={styles.cardName}>Razorpay Secure Gateway</Text>
+              <Text style={styles.cardNumber}>UPI / Cards / NetBanking / Wallets</Text>
             </View>
           </View>
         </View>
@@ -176,7 +196,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               <CikkaIcon name="ShoppingBag" color="rgba(255,255,255,0.6)" size={16} />
               <Text style={styles.billLabel}>Item Total</Text>
             </View>
-            <Text style={styles.billVal}>₹33,489</Text>
+            <Text style={styles.billVal}>₹{grandTotal.toLocaleString('en-IN')}</Text>
           </View>
 
           <View style={styles.billRow}>
@@ -199,13 +219,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
           <View style={styles.billRowGrand}>
             <Text style={styles.grandLabel}>Grand Total</Text>
-            <Text style={styles.grandVal}>₹33,489</Text>
+            <Text style={styles.grandVal}>₹{grandTotal.toLocaleString('en-IN')}</Text>
           </View>
         </View>
       </ScrollView>
 
       {/* Sticky Bottom Bar */}
       <View style={styles.bottomBar}>
+        {errorMsg ? (
+          <Text style={{ color: '#F87171', fontSize: 12, fontWeight: '600', textAlign: 'center', marginBottom: 8 }}>
+            {errorMsg}
+          </Text>
+        ) : null}
         <View style={styles.bottomSavingsRow}>
           <View>
             <Text style={styles.savingsLabel}>Total Savings</Text>
@@ -394,6 +419,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
         </Animated.View>
       </Modal>
+
+      {/* Razorpay Secure Gateway Modal */}
+      <RazorpayModal
+        visible={razorpayModalVisible}
+        amount={grandTotal}
+        productName={data?.productName || 'Cikka Mall Purchase'}
+        description={`Payment for ${data?.productName || 'Cikka Mall Product'}`}
+        onClose={() => setRazorpayModalVisible(false)}
+        onSuccess={handlePaymentSuccess}
+        onFailure={handlePaymentFailure}
+      />
     </View>
   );
 }
@@ -533,5 +569,19 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 8,
   },
   actionBtnText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  pointsBadge: {
+    backgroundColor: 'rgba(167, 139, 250, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.3)',
+  },
+  pointsBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#A78BFA',
+    letterSpacing: 0.5,
+  },
 });
 

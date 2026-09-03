@@ -202,7 +202,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             </LinearGradient>
 
             {/* ── Withdraw to Bank Button (Smooth Purple Gradient Match) ── */}
-            <TouchableOpacity onPress={openWithdraw} activeOpacity={0.85} style={styles.redeemTouchWrap}>
+            <TouchableOpacity onPress={() => openWithdraw('cashback')} activeOpacity={0.85} style={styles.redeemTouchWrap}>
               <LinearGradient
                 colors={['rgba(139, 92, 246, 0.35)', 'rgba(76, 29, 149, 0.25)', 'rgba(20, 12, 32, 0.40)']}
                 start={{ x: 0, y: 0.5 }}

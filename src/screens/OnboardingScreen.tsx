@@ -1,35 +1,35 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, Animated,
-  Dimensions, Image, Platform
+  Dimensions, Image, Platform, FlatList, NativeSyntheticEvent, NativeScrollEvent
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '@/components/CikkaComponents';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 const SLIDES = [
   {
-    title: 'Intelligent\nDashboard',
-    desc: 'Manage all your credit cards in one centralized, beautiful space.',
-    glowColor: 'rgba(124, 58, 237, 0.55)',
-    imageUri: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=600&q=80',
+    id: '1',
+    title: 'Streamline Your\nCredit Life',
+    desc: 'Monitor your balances, stay on budget,\nand improve your financial health.',
+    image: require('../../assets/images/onboarding-first-img.png'),
+    glowColors: ['#7C3AED', '#A855F7', 'transparent'],
   },
   {
-    title: 'Cikka\nMall',
-    desc: 'Shop your favorite premium brands directly using your earned CI points.',
-    glowColor: 'rgba(236, 72, 153, 0.55)',
-    imageUri: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=600&q=80',
+    id: '2',
+    title: 'Maximize Your\nRewards',
+    desc: 'Earn instant CI Points every time you pay\nyour credit card bills on time.',
+    image: require('../../assets/images/onboarding-first-img.png'),
+    glowColors: ['#EC4899', '#8B5CF6', 'transparent'],
   },
   {
-    title: 'Rewarding\nPayments',
-    desc: 'Earn CI Points instantly every time you pay your credit card bills.',
-    glowColor: 'rgba(236, 72, 153, 0.55)',
-    imageUri: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=600&q=80',
-  },
-  {
-    title: 'Reward\nstore',
-    desc: 'Redeem your points for exclusive gift cards and premium products.',
-    glowColor: 'rgba(52, 211, 153, 0.55)',
-    imageUri: 'https://images.unsplash.com/photo-1607083206869-4c7672e72a8a?w=600&q=80',
+    id: '3',
+    title: 'Bank-Grade Card\nSecurity',
+    desc: 'Lock, manage, and protect all your cards\nwith real-time encrypted intelligence.',
+    image: require('../../assets/images/onboarding-first-img.png'),
+    glowColors: ['#3B82F6', '#9333EA', 'transparent'],
   },
 ];
 
@@ -40,117 +40,119 @@ export interface OnboardingScreenProps {
 }
 
 export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) {
-  const [current, setCurrent] = useState(0);
-  const slideOpacities = useRef(SLIDES.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))).current;
-  const slideTranslates = useRef(SLIDES.map((_, i) => new Animated.Value(i === 0 ? 0 : 50))).current;
-  const intervalRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const insets = useSafeAreaInsets();
+  const [activeIndex, setActiveIndex] = useState(0);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const flatListRef = useRef<FlatList>(null);
 
-  const goTo = (index: number) => {
-    const prev = current;
-    if (prev === index) return;
-    Animated.parallel([
-      Animated.timing(slideOpacities[prev], { toValue: 0, duration: 250, useNativeDriver: true }),
-      Animated.timing(slideTranslates[prev], { toValue: -50, duration: 250, useNativeDriver: true }),
-    ]).start(() => {
-      slideTranslates[index].setValue(50);
-      Animated.parallel([
-        Animated.timing(slideOpacities[index], { toValue: 1, duration: 350, useNativeDriver: true }),
-        Animated.timing(slideTranslates[index], { toValue: 0, duration: 350, useNativeDriver: true }),
-      ]).start();
-      setCurrent(index);
-    });
+  const handleScroll = Animated.event(
+    [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+    { useNativeDriver: false }
+  );
+
+  const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    setActiveIndex(index);
   };
 
-  useEffect(() => {
-    intervalRef.current = setInterval(() => {
-      setCurrent((prev) => {
-        const next = (prev + 1) % SLIDES.length;
-        goTo(next);
-        return prev;
-      });
-    }, 3000);
-    return () => clearInterval(intervalRef.current);
-  }, [current]);
+  const handleNext = () => {
+    if (activeIndex < SLIDES.length - 1) {
+      flatListRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true });
+    } else {
+      onNavigate?.('auth-mobile');
+    }
+  };
 
   return (
     <View style={styles.container}>
-      {/* Background Gradient */}
-      <LinearGradient
-        colors={['#1a0f30', '#050507', '#1a0f30']}
-        locations={[0, 0.5, 1.0]}
-        style={StyleSheet.absoluteFill}
+      {/* Dynamic Purple Ambient Glow at Top */}
+      <View style={[styles.topGlowWrapper, { top: -SCREEN_WIDTH * 0.25 }]}>
+        <LinearGradient
+          colors={['rgba(139, 92, 246, 0.45)', 'rgba(168, 85, 247, 0.20)', 'transparent']}
+          style={styles.topGlow}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+        />
+      </View>
+
+      {/* Main Sliding View */}
+      <FlatList
+        ref={flatListRef}
+        data={SLIDES}
+        keyExtractor={(item) => item.id}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={handleScroll}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        scrollEventThrottle={16}
+        renderItem={({ item }) => (
+          <View style={[styles.slideContainer, { width: SCREEN_WIDTH }]}>
+            {/* 3D Card Asset Container */}
+            <View style={styles.imageWrapper}>
+              <Image
+                source={item.image}
+                style={styles.cardImage}
+                resizeMode="contain"
+              />
+            </View>
+
+            {/* Content Text */}
+            <View style={styles.textWrapper}>
+              <Text style={styles.title}>{item.title}</Text>
+              <Text style={styles.description}>{item.desc}</Text>
+            </View>
+          </View>
+        )}
       />
 
-      {/* Main Slides Content */}
-      <View style={styles.slidesArea}>
-        <View style={styles.slidesContainer}>
-          {SLIDES.map((slide, i) => (
+      {/* Page Indicator Dots */}
+      <View style={styles.paginationRow}>
+        {SLIDES.map((_, i) => {
+          const opacity = scrollX.interpolate({
+            inputRange: [(i - 1) * SCREEN_WIDTH, i * SCREEN_WIDTH, (i + 1) * SCREEN_WIDTH],
+            outputRange: [0.3, 1, 0.3],
+            extrapolate: 'clamp',
+          });
+          const width = scrollX.interpolate({
+            inputRange: [(i - 1) * SCREEN_WIDTH, i * SCREEN_WIDTH, (i + 1) * SCREEN_WIDTH],
+            outputRange: [8, 24, 8],
+            extrapolate: 'clamp',
+          });
+          return (
             <Animated.View
               key={i}
               style={[
-                styles.slide,
+                styles.dot,
                 {
-                  opacity: slideOpacities[i],
-                  transform: [{ translateX: slideTranslates[i] }],
+                  opacity,
+                  width,
+                  backgroundColor: i === activeIndex ? '#A855F7' : 'rgba(255, 255, 255, 0.3)',
                 },
               ]}
-              pointerEvents={i === current ? 'auto' : 'none'}
-            >
-              {/* Image box wrapper with dynamic shadow colors to match HTML */}
-              <View style={[styles.shadowContainer, { shadowColor: slide.glowColor }]}>
-                <View style={styles.imageCropContainer}>
-                  <Image
-                    source={{ uri: slide.imageUri }}
-                    style={styles.image}
-                  />
-                </View>
-              </View>
-
-              {/* Text Info */}
-              <View style={styles.textContainer}>
-                <Text style={styles.slideTitle}>{slide.title}</Text>
-                <Text style={styles.slideDesc}>{slide.desc}</Text>
-              </View>
-            </Animated.View>
-          ))}
-        </View>
-
-        {/* Pagination Dots */}
-        <View style={styles.dotsRow}>
-          {SLIDES.map((_, i) => (
-            <TouchableOpacity key={i} onPress={() => goTo(i)} activeOpacity={0.7}>
-              <View
-                style={[
-                  styles.dot,
-                  i === current ? styles.dotActive : styles.dotInactive,
-                ]}
-              />
-            </TouchableOpacity>
-          ))}
-        </View>
+            />
+          );
+        })}
       </View>
 
-      {/* Bottom CTA Actions */}
-      <View style={styles.bottomActions}>
+      {/* Bottom CTA Action Area */}
+      <View style={[styles.bottomContainer, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
         <TouchableOpacity
-          style={styles.getStartedBtn}
+          style={styles.getStartedButton}
           activeOpacity={0.85}
-          onPress={() => {
-            if (intervalRef.current) clearInterval(intervalRef.current);
-            onNavigate?.('auth-mobile');
-          }}
+          onPress={handleNext}
         >
-          <Text style={styles.getStartedText}>Get Started</Text>
+          <Text style={styles.buttonText}>
+            {activeIndex === SLIDES.length - 1 ? 'Get started' : 'Continue'}
+          </Text>
           <CikkaIcon name="ArrowRight" color="#FFFFFF" size={20} />
         </TouchableOpacity>
 
         <View style={styles.loginRow}>
           <Text style={styles.loginText}>Already have an account? </Text>
           <TouchableOpacity
-            onPress={() => {
-              if (intervalRef.current) clearInterval(intervalRef.current);
-              onNavigate?.('auth-mobile', { isLogin: true });
-            }}
+            onPress={() => onNavigate?.('auth-mobile', { isLogin: true })}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Text style={styles.loginLink}>Log in</Text>
           </TouchableOpacity>
@@ -163,119 +165,111 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#050507',
+    backgroundColor: '#000000',
   },
-  slidesArea: {
+  topGlowWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 0,
+  },
+  topGlow: {
+    width: SCREEN_WIDTH * 1.4,
+    height: SCREEN_WIDTH * 1.2,
+    borderRadius: SCREEN_WIDTH * 0.7,
+  },
+  slideContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    paddingHorizontal: 0,
+    paddingTop: Platform.OS === 'ios' ? 10 : 0,
   },
-  slidesContainer: {
-    width: '100%',
-    height: 350,
+  imageWrapper: {
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT * 0.58,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
-  slide: {
-    position: 'absolute',
+  cardImage: {
+    width: '105%',
+    height: '105%',
+    transform: [{ scale: 1.15 }],
+  },
+  textWrapper: {
     alignItems: 'center',
-    width: '100%',
+    justifyContent: 'center',
+    marginTop: 20,
+    paddingHorizontal: 16,
   },
-  shadowContainer: {
-    width: 140,
-    height: 140,
-    borderRadius: 36,
-    marginBottom: 32,
-    backgroundColor: '#000000',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    // Shadow styling for iOS:
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.8,
-    shadowRadius: 20,
-    // Elevation for Android:
-    elevation: 8,
-  },
-  imageCropContainer: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 35,
-    overflow: 'hidden',
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  textContainer: {
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-  slideTitle: {
+  title: {
     fontSize: 28,
-    fontWeight: '800',
-    color: '#ffffff',
-    textAlign: 'center',
-    lineHeight: 33.6,
-    marginBottom: 12,
-  },
-  slideDesc: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.6)',
-    textAlign: 'center',
-    lineHeight: 21,
-    maxWidth: 280,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 24,
-  },
-  dot: {
-    height: 6,
-    borderRadius: 3,
-  },
-  dotActive: {
-    width: 24,
-    backgroundColor: '#7c3aed',
-  },
-  dotInactive: {
-    width: 6,
-    backgroundColor: '#333333',
-  },
-  bottomActions: {
-    paddingHorizontal: 24,
-    paddingBottom: Platform.OS === 'ios' ? 44 : 32,
-  },
-  getStartedBtn: {
-    width: '100%',
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#6366f1',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  getStartedText: {
-    fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
+    textAlign: 'center',
+    lineHeight: 36,
+    letterSpacing: -0.5,
+    marginBottom: 12,
+  },
+  description: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#9CA3AF',
+    textAlign: 'center',
+    lineHeight: 22,
+    paddingHorizontal: 20,
+  },
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginVertical: 16,
+  },
+  dot: {
+    height: 8,
+    borderRadius: 4,
+  },
+  bottomContainer: {
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    gap: 16,
+  },
+  getStartedButton: {
+    width: '100%',
+    height: 56,
+    backgroundColor: '#8B5CF6',
+    borderRadius: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  buttonText: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   loginRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 20,
   },
   loginText: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 14,
+    color: '#6B7280',
   },
   loginLink: {
-    fontSize: 13,
-    color: '#a78bfa',
+    fontSize: 14,
     fontWeight: '600',
+    color: '#A855F7',
   },
 });

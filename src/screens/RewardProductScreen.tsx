@@ -187,7 +187,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* MAIN CARD */}
-        <Reanimated.View sharedTransitionTag="couponCard">
+        <Reanimated.View {...({ sharedTransitionTag: "couponCard" } as any)}>
           <AnimatedLinearGradient
             colors={['#1c162f', '#120f18']}
             start={{x: 0, y: 0}} end={{x: 0, y: 1}}

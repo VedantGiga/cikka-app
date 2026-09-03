@@ -120,7 +120,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
         </Animated.View>
 
         {/* OUTER CARD CONTAINER */}
-        <Reanimated.View sharedTransitionTag="couponCard" style={styles.outerCardContainer}>
+        <Reanimated.View {...({ sharedTransitionTag: "couponCard" } as any)} style={styles.outerCardContainer}>
           
           {/* INNER GIFT CARD */}
           <LinearGradient

@@ -249,7 +249,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 {otp.map((digit, idx) => (
                   <TextInput
                     key={idx}
-                    ref={(ref) => (otpInputs.current[idx] = ref)}
+                    ref={(ref) => { otpInputs.current[idx] = ref; }}
                     style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
                     value={digit}
                     onChangeText={(txt) => handleOtpChange(txt, idx)}
