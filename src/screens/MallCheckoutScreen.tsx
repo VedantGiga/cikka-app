@@ -526,11 +526,13 @@ const styles = StyleSheet.create({
   },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 20 },
   bottomSheet: {
-    position: 'absolute', bottom: 16, left: 16, right: 16,
-    borderRadius: 34, overflow: 'hidden',
-    paddingHorizontal: 20, paddingBottom: 32, paddingTop: 18,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 12 },
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+    overflow: 'hidden',
+    paddingHorizontal: 20, paddingBottom: 38, paddingTop: 18,
+    borderWidth: 1, borderBottomWidth: 0, borderColor: 'rgba(255,255,255,0.1)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.6, shadowRadius: 24, elevation: 24,
   },
   sheetHeaderRow: {
