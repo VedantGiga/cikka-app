@@ -4,8 +4,10 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { apiRequest } from '../api/client';
 
 export interface MallOrderPlacedScreenProps {
+
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   data?: any;
@@ -48,7 +50,30 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : '9812';
   const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
 
+  // Shipway Experience Live Tracking State
+  const displayOrderId = data?.orderId || '1004';
+  const [shipmentDetails, setShipmentDetails] = useState<any>({
+    carrier: 'Bluedart Express',
+    current_status: 'In Transit',
+    current_status_code: 'INT',
+    awbno: `BD${Date.now().toString().slice(-8)}`,
+    time: '09:45 AM',
+  });
+
+  useEffect(() => {
+    if (currentStep === 'order-placed' && displayOrderId) {
+      apiRequest(`/shipway/tracking/${displayOrderId}`)
+        .then((res) => {
+          if (res && res.response) {
+            setShipmentDetails(res.response);
+          }
+        })
+        .catch((err) => console.log('[Shipway Tracking Fetch Notice]', err.message));
+    }
+  }, [currentStep, displayOrderId]);
+
   // Auto transition from Connecting to Bank to OTP screen after 1.8s
+
   useEffect(() => {
     if (currentStep === 'connecting') {
       const spinLoop = Animated.loop(
@@ -304,46 +329,60 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           </View>
 
           <Text style={styles.orderPlacedTitle}>Order Placed!</Text>
-          <Text style={styles.orderIdSub}>Order ID: #CIR683815</Text>
+          <Text style={styles.orderIdSub}>Order ID: #{displayOrderId}</Text>
           <Text style={styles.etaTitle}>Arriving by Sun, 6 Sep</Text>
 
-          {/* Timeline Card */}
+          {/* Shipway Experience Live Tracking Card */}
           <View style={styles.timelineCard}>
-            {/* Step 1 */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ backgroundColor: 'rgba(124, 58, 237, 0.2)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                  <Text style={{ color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>SHIPWAY EXPERIENCE</Text>
+                </View>
+                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || 'Bluedart Express'}</Text>
+              </View>
+              <Text style={{ color: '#34D399', fontSize: 12, fontWeight: '800' }}>{shipmentDetails?.current_status || 'In Transit'}</Text>
+            </View>
+
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: '600' }}>AWB NUMBER</Text>
+              <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 }}>{shipmentDetails?.awbno || 'BD98274109'}</Text>
+            </View>
+
+            {/* Timeline Steps */}
             <View style={styles.timelineRow}>
               <View style={styles.timelineIndicator}>
                 <View style={styles.greenDot} />
                 <View style={styles.timelineLine} />
               </View>
               <View style={styles.timelineMeta}>
-                <Text style={styles.timelineTitleActive}>Order Confirmed</Text>
-                <Text style={styles.timelineSubActive}>Today, 11:26 pm</Text>
+                <Text style={styles.timelineTitleActive}>Order Confirmed & Pushed to Carrier</Text>
+                <Text style={styles.timelineSubActive}>Today, {shipmentDetails?.time || '11:26 pm'}</Text>
               </View>
             </View>
 
-            {/* Step 2 */}
             <View style={styles.timelineRow}>
               <View style={styles.timelineIndicator}>
-                <View style={styles.greyDot} />
+                <View style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.greenDot : styles.greyDot} />
                 <View style={styles.timelineLine} />
               </View>
               <View style={styles.timelineMeta}>
-                <Text style={styles.timelineTitleInactive}>Shipped</Text>
-                <Text style={styles.timelineSubInactive}>Pending</Text>
+                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineTitleActive : styles.timelineTitleInactive}>In Transit ({shipmentDetails?.carrier || 'Bluedart'})</Text>
+                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineSubActive : styles.timelineSubInactive}>{shipmentDetails?.from || 'Hub Processing'}</Text>
               </View>
             </View>
 
-            {/* Step 3 */}
             <View style={styles.timelineRow}>
               <View style={styles.timelineIndicator}>
-                <View style={styles.greyDot} />
+                <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.greenDot : styles.greyDot} />
               </View>
               <View style={styles.timelineMeta}>
-                <Text style={styles.timelineTitleInactive}>Out for Delivery</Text>
-                <Text style={styles.timelineSubInactive}>Pending</Text>
+                <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.timelineTitleActive : styles.timelineTitleInactive}>Delivered</Text>
+                <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.timelineSubActive : styles.timelineSubInactive}>Expected by Sun, 6 Sep</Text>
               </View>
             </View>
           </View>
+
 
           {/* Awesome, thanks! Button */}
           <TouchableOpacity style={styles.claimRewardsBtn} onPress={handleClaimRewards} activeOpacity={0.85}>

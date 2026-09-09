@@ -19,7 +19,7 @@ const getNativeWebView = () => {
 
 export interface RazorpayModalProps {
   visible: boolean;
-  amount: number; // in Rupees (e.g. 33489)
+  amount: number; // in Rupees (e.g. 32989)
   productName?: string;
   description?: string;
   userPhone?: string;
@@ -70,7 +70,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
           throw new Error('Minimum order amount must be at least ₹1.00');
         }
 
-        // 1. Create real order on backend
+        // 1. Create real order on backend via Razorpay SDK
         const res = await apiRequest('/payment/create-order', {
           method: 'POST',
           body: JSON.stringify({
@@ -89,14 +89,14 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             order_id: res.order_id,
             amount: res.amount,
             currency: res.currency || 'INR',
-            key_id: res.key_id || 'rzp_test_TXdmzqbyoYZUPU',
+            key_id: res.key_id,
           });
           setLoading(false);
 
-          // Web browser direct Razorpay modal launch
+          // Web browser direct Razorpay Standard Checkout launch
           if (Platform.OS === 'web' && typeof window !== 'undefined') {
             launchWebRazorpay({
-              key_id: res.key_id || 'rzp_test_TXdmzqbyoYZUPU',
+              key_id: res.key_id,
               order_id: res.order_id,
               amount: res.amount,
               currency: res.currency || 'INR',
@@ -162,16 +162,13 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             animation: spin 1s linear infinite;
             margin-bottom: 16px;
           }
-          @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
+          @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         </style>
       </head>
       <body>
         <div id="loader-box">
           <div class="spinner"></div>
-          <p style="font-size: 14px; color: #A78BFA; font-weight: 600;">Opening Official Razorpay Gateway...</p>
+          <div class="spinner"></div>
         </div>
 
         <script>
@@ -245,6 +242,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             razorpay_order_id: data.razorpay_order_id,
             razorpay_payment_id: data.razorpay_payment_id,
             razorpay_signature: data.razorpay_signature,
+            customer_name: userName,
+            customer_email: userEmail,
+            customer_phone: userPhone,
+            amount: amount * 100,
           }),
         });
 
@@ -279,25 +280,11 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
       transparent={false}
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.modalContainer}>
-        {/* Header Bar */}
-        <View style={styles.header}>
-          <View style={styles.headerTitleRow}>
-            <View style={styles.rzpBadge}>
-              <Text style={styles.rzpBadgeText}>RAZORPAY</Text>
-            </View>
-            <Text style={styles.headerTitle}>Official Razorpay Checkout</Text>
-          </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
-            <CikkaIcon name="X" color="#FFF" size={20} />
-          </TouchableOpacity>
-        </View>
-
+      <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
         {/* Loading Spinner */}
         {loading && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#7C3AED" />
-            <Text style={styles.loadingText}>Initializing Razorpay Secure Checkout...</Text>
           </View>
         )}
 
@@ -312,7 +299,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
           </View>
         )}
 
-        {/* Official Native WebView Container */}
+        {/* Official Native WebView Container for Razorpay checkout.js */}
         {!loading && orderData && NativeWebViewComponent && (
           <NativeWebViewComponent
             originWhitelist={['*']}
@@ -335,6 +322,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 };
 
 // Web Browser Direct Launcher helper
+
 function launchWebRazorpay(opts: {
   key_id: string;
   order_id: string;
@@ -393,6 +381,10 @@ function launchWebRazorpay(opts: {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
+              customer_name: opts.userName,
+              customer_email: opts.userEmail,
+              customer_phone: opts.userPhone,
+              amount: opts.amount,
             }),
           });
           if (verifyRes && (verifyRes.success || verifyRes.verified)) {
