@@ -197,33 +197,178 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           style.innerHTML = \`
             html, body {
               background-color: #050507 !important;
-              color: #FFFFFF !important;
+              color: #F8FAFC !important;
             }
-            /* Hide internal search bar header & specific back buttons in Hubble store web view */
-            div[class*="searchBar"],
-            div[class*="SearchBar"],
-            header input[type="search"],
-            header input[type="text"],
-            form[class*="search"],
-            input[placeholder*="Search brands"],
-            input[placeholder*="search brands"],
-            button[aria-label*="Back"],
-            button[aria-label*="back"],
-            a[aria-label*="Back"],
-            a[aria-label*="back"],
-            .back-btn,
-            .back-button,
-            .backIcon,
-            .BackIcon,
-            [data-testid*="back-btn"],
-            [data-testid*="back-button"],
-            header button[class*="back-"],
-            header a[class*="back-"] {
+
+            /* Scope header-only hiding for top search bar & main back buttons (never inside modals) */
+            body > header div[class*="searchBar"],
+            body > header div[class*="SearchBar"],
+            body > header input[type="search"],
+            body > header input[type="text"],
+            body > header form[class*="search"],
+            header button[aria-label*="Back"],
+            header button[aria-label*="back"],
+            header a[aria-label*="Back"],
+            header a[aria-label*="back"],
+            header .backIcon,
+            header .BackIcon,
+            header [data-testid*="back-btn"] {
               display: none !important;
+            }
+
+            /* Premium Dark Theme for Modals, Popups, Dialogs, Bottom Sheets & Overlays */
+            div[role="dialog"],
+            div[class*="modal"],
+            div[class*="Modal"],
+            div[class*="popup"],
+            div[class*="Popup"],
+            div[class*="dialog"],
+            div[class*="Dialog"],
+            div[class*="drawer"],
+            div[class*="Drawer"],
+            div[class*="bottomSheet"],
+            div[class*="BottomSheet"],
+            div[class*="sheet"],
+            div[class*="Sheet"] {
+              background-color: #12101E !important;
+              background: #12101E !important;
+              color: #FFFFFF !important;
+              border: 1px solid rgba(255, 255, 255, 0.15) !important;
+              border-radius: 24px 24px 0 0 !important;
+              box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.9) !important;
+              padding-bottom: 85px !important;
+              max-height: 88vh !important;
+              overflow-y: auto !important;
+            }
+
+            /* Modal inner elements & text visibility */
+            div[role="dialog"] p, div[role="dialog"] span, div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="dialog"] label, div[role="dialog"] div,
+            div[class*="modal"] p, div[class*="modal"] span, div[class*="modal"] h1, div[class*="modal"] h2, div[class*="modal"] h3, div[class*="modal"] label, div[class*="modal"] div,
+            div[class*="popup"] p, div[class*="popup"] span, div[class*="popup"] h1, div[class*="popup"] h2, div[class*="popup"] h3, div[class*="popup"] label, div[class*="popup"] div,
+            div[class*="bottomSheet"] p, div[class*="bottomSheet"] span, div[class*="bottomSheet"] h1, div[class*="bottomSheet"] h2, div[class*="bottomSheet"] h3 {
+              color: #F8FAFC !important;
+              opacity: 1 !important;
+              visibility: visible !important;
+            }
+
+            /* Warning / Notice banners inside Modals */
+            div[role="dialog"] [class*="warning"], div[class*="modal"] [class*="warning"], div[class*="popup"] [class*="warning"],
+            div[role="dialog"] [class*="alert"], div[class*="modal"] [class*="alert"], div[class*="popup"] [class*="alert"],
+            div[role="dialog"] [class*="notice"], div[class*="modal"] [class*="notice"] {
+              color: #FBBF24 !important;
+              background-color: rgba(251, 191, 36, 0.12) !important;
+              border: 1px solid rgba(251, 191, 36, 0.3) !important;
+              border-radius: 12px !important;
+              padding: 12px 16px !important;
+              margin-top: 8px !important;
+              margin-bottom: 12px !important;
+            }
+
+            /* Action Buttons inside Modals / Popups / Bottom Sheets */
+            div[role="dialog"] button,
+            div[class*="modal"] button,
+            div[class*="popup"] button,
+            div[class*="dialog"] button,
+            div[class*="bottomSheet"] button,
+            div[role="dialog"] a[role="button"],
+            div[class*="modal"] a[role="button"],
+            div[class*="bottomSheet"] a[role="button"] {
+              display: flex !important;
+              align-items: center !important;
+              justify-content: center !important;
+              opacity: 1 !important;
+              visibility: visible !important;
+              font-weight: 800 !important;
+              font-size: 15px !important;
+              border-radius: 14px !important;
+              padding: 14px 20px !important;
+              min-height: 48px !important;
+              margin-top: 14px !important;
+              margin-bottom: 16px !important;
+              cursor: pointer !important;
+            }
+
+            /* Primary Action Buttons (Proceed/Pay/Buy/Confirm) */
+            div[role="dialog"] button[class*="primary"],
+            div[role="dialog"] button[type="submit"],
+            div[class*="modal"] button[class*="primary"],
+            div[class*="modal"] button[type="submit"],
+            div[class*="popup"] button[class*="primary"],
+            div[class*="bottomSheet"] button[class*="primary"],
+            div[class*="bottomSheet"] button,
+            div[role="dialog"] button:not([class*="secondary"]):not([class*="close"]):not([class*="cancel"]) {
+              background: linear-gradient(135deg, #7C3AED, #6D28D9) !important;
+              background-color: #7C3AED !important;
+              color: #FFFFFF !important;
+              border: none !important;
+              box-shadow: 0 6px 20px rgba(124, 58, 237, 0.45) !important;
+            }
+
+            /* Secondary / Cancel / Dismiss Buttons */
+            div[role="dialog"] button[class*="secondary"],
+            div[role="dialog"] button[class*="cancel"],
+            div[role="dialog"] button[class*="close"],
+            div[class*="modal"] button[class*="secondary"],
+            div[class*="modal"] button[class*="cancel"],
+            div[class*="popup"] button[class*="secondary"],
+            div[class*="bottomSheet"] button[class*="secondary"] {
+              background: rgba(255, 255, 255, 0.1) !important;
+              background-color: rgba(255, 255, 255, 0.1) !important;
+              color: #E2E8F0 !important;
+              border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            }
+
+            /* Input fields inside Modals */
+            div[role="dialog"] input,
+            div[class*="modal"] input,
+            div[class*="popup"] input {
+              background-color: #09090D !important;
+              color: #FFFFFF !important;
+              border: 1px solid #3F3F46 !important;
+              border-radius: 10px !important;
+              padding: 10px 14px !important;
             }
           \`;
           document.head.appendChild(style);
         }
+
+        // Polling observer for dynamic popups and bottom sheets
+        setInterval(function() {
+          try {
+            var dialogs = document.querySelectorAll('div[role="dialog"], div[class*="modal"], div[class*="Modal"], div[class*="popup"], div[class*="Popup"], div[class*="dialog"], div[class*="Dialog"], div[class*="bottomSheet"], div[class*="BottomSheet"]');
+            dialogs.forEach(function(el) {
+              if (el.style.backgroundColor !== 'rgb(18, 16, 30)') {
+                el.style.setProperty('background-color', '#12101E', 'important');
+                el.style.setProperty('color', '#FFFFFF', 'important');
+                el.style.setProperty('padding-bottom', '85px', 'important');
+              }
+              
+              var textNodes = el.querySelectorAll('p, span, div, h1, h2, h3, h4, label, strong');
+              textNodes.forEach(function(txt) {
+                if (txt.offsetHeight > 0 || txt.offsetWidth > 0) {
+                  txt.style.setProperty('opacity', '1', 'important');
+                  txt.style.setProperty('visibility', 'visible', 'important');
+                  if (!txt.style.color || txt.style.color === 'rgb(255, 255, 255)' || txt.style.color === 'white') {
+                    txt.style.setProperty('color', '#F8FAFC', 'important');
+                  }
+                }
+              });
+
+              var btns = el.querySelectorAll('button, a[role="button"], input[type="button"], input[type="submit"]');
+              btns.forEach(function(btn) {
+                btn.style.setProperty('display', 'flex', 'important');
+                btn.style.setProperty('opacity', '1', 'important');
+                btn.style.setProperty('visibility', 'visible', 'important');
+                btn.style.setProperty('min-height', '48px', 'important');
+                if (!btn.style.backgroundColor || btn.style.backgroundColor === 'transparent' || btn.style.backgroundColor === 'rgba(0, 0, 0, 0)') {
+                  btn.style.setProperty('background-color', '#7C3AED', 'important');
+                  btn.style.setProperty('color', '#FFFFFF', 'important');
+                }
+              });
+            });
+          } catch(e) {}
+        }, 600);
+
       } catch(e) {}
     })();
     true;
@@ -293,12 +438,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    minHeight: SCREEN_HEIGHT - 180,
+    minHeight: SCREEN_HEIGHT - 260,
     backgroundColor: '#050507',
   },
   webview: {
     flex: 1,
-    minHeight: SCREEN_HEIGHT - 180,
+    minHeight: SCREEN_HEIGHT - 260,
     backgroundColor: '#050507',
   },
   loadingOverlay: {

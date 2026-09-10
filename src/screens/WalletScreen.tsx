@@ -293,7 +293,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               </View>
 
               <View style={styles.amountRow}>
-                <Text style={styles.balanceAmountText}>8,204</Text>
+                <Text style={styles.balanceAmountText}>100,000</Text>
                 <Text style={styles.balancePtsText}>pts</Text>
               </View>
             </LinearGradient>

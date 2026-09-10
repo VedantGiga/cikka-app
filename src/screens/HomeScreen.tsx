@@ -145,7 +145,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
           <TouchableOpacity style={styles.pill} activeOpacity={0.8} onPress={() => onNavigate?.('rewards')}>
             <CikkaIcon name="Sparkles" color="#A78BFA" size={16} />
             <Text style={styles.pillLabel}>Points</Text>
-            <Text style={styles.pillValue}>8,204</Text>
+            <Text style={styles.pillValue}>100,000</Text>
           </TouchableOpacity>
         </View>
 

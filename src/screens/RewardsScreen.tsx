@@ -78,7 +78,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           <View style={styles.headerRightGroup}>
             <View style={styles.ciPointsPill}>
               <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <Text style={styles.ciPointsText}>8,204 pts</Text>
+              <Text style={styles.ciPointsText}>100,000 pts</Text>
             </View>
             <TouchableOpacity style={styles.cartBtn} onPress={() => onNavigate?.('reward-cart')}>
               <CikkaIcon name="ShoppingBag" color="#8B5CF6" size={16} />
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   couponsTabWrap: {
     flex: 1,
     paddingHorizontal: 0,
-    paddingBottom: 0,
+    paddingBottom: 75,
   },
 
   sectionLabel: {
