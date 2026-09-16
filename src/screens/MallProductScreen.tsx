@@ -271,7 +271,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   borderRadius: 12,
                   backgroundColor: 'rgba(167, 139, 250, 0.15)',
                   alignItems: 'center',
-                  justify: 'center'
+                  justifyContent: 'center'
                 }}>
                   <CikkaIcon name="MapPin" color="#A78BFA" size={20} />
                 </View>

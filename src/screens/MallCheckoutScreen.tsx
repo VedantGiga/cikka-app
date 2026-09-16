@@ -45,6 +45,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const grandTotal = data?.grandTotal || 32989;
   const isExpress = data?.deliveryMode === 'express';
 
+  // Safely parse items payload (handles arrays, JSON stringified params, or single product objects)
+  const itemsList = React.useMemo(() => {
+    if (!data) return [];
+    if (Array.isArray(data.items)) return data.items;
+    if (typeof data.items === 'string') {
+      try {
+        const parsed = JSON.parse(data.items);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    if (data.product) return [data.product];
+    if (data.name) return [data];
+    return [];
+  }, [data]);
+
   // Delivery Address Sheet State
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const addressSheetAnim = useRef(new Animated.Value(600)).current;
@@ -122,14 +137,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Fetch optimal carrier per product seller registered pickup address and destination pincode
   const fetchOptimalCarrier = async (destPin: string) => {
     setLoadingCarrier(true);
-    let itemsToProcess: any[] = [];
-    if (data?.items && Array.isArray(data.items) && data.items.length > 0) {
-      itemsToProcess = data.items;
-    } else if (data?.product) {
-      itemsToProcess = [data.product];
-    } else if (data?.name) {
-      itemsToProcess = [data];
-    } else {
+    let itemsToProcess = itemsList;
+    if (itemsToProcess.length === 0) {
       itemsToProcess = [
         { name: 'Sneakers Pro', pincode: '122008' },
         { name: 'Linen Co-ord Set', pincode: '226005' },
@@ -408,8 +417,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     <Text style={{ fontSize: 13, fontWeight: '700', color: '#A78BFA', marginTop: 3 }}>
                       Courier: {pkg.courierName}
                     </Text>
-                    <Text style={[styles.addrText, { color: 'rgba(255, 255, 255, 0.7)', marginTop: 2 }]}>
-                      Origin: {pkg.originLocation} $\rightarrow$ Destination: {currentPincode}
+                     <Text style={[styles.addrText, { color: 'rgba(255, 255, 255, 0.7)', marginTop: 2 }]}>
+                      Origin: {pkg.originLocation} → Destination: {currentPincode}
                     </Text>
                     {pkg.selectionReason && (
                       <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
@@ -679,10 +688,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <RazorpayModal
         visible={razorpayModalVisible}
         amount={grandTotal}
-        productName={data?.product?.name || data?.productName || 'Nike Air Max'}
-        description={`Payment for ${data?.product?.name || data?.productName || 'Nike Air Max'}`}
+        productName={itemsList.length > 0 ? itemsList.map((i: any) => i.name || 'Product').join(', ') : (data?.product?.name || data?.name || 'Cikka Mall Order')}
+        description="Payment for Cikka Mall Order"
         pincode={currentPincode}
         express={isExpress}
+        items={itemsList.length > 0 ? itemsList : (data?.product ? [data.product] : data?.name ? [data] : [])}
         onClose={() => setRazorpayModalVisible(false)}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}

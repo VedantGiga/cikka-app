@@ -20,6 +20,9 @@ export interface MallProduct {
   reviewsCount: number;
   imageUrl?: string;
   description: string;
+  pickupPincode?: string;
+  originPincode?: string;
+  pickupCity?: string;
 }
 
 export interface SavedCard {

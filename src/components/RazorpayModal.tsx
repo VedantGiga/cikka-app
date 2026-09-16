@@ -33,6 +33,7 @@ export interface RazorpayModalProps {
   pincode?: string;
   express?: boolean;
   selectedCarrier?: any;
+  items?: any[];
   onClose: () => void;
   onSuccess: (result: { payment_id: string; order_id: string; message: string }) => void;
   onFailure: (errorMessage: string) => void;
@@ -49,6 +50,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   pincode = '400001',
   express = false,
   selectedCarrier,
+  items = [],
   onClose,
   onSuccess,
   onFailure,
@@ -116,6 +118,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               userPhone,
               userName,
               userEmail,
+              pincode,
+              express,
+              selectedCarrier,
+              items,
               onSuccess,
               onFailure,
               onClose,
@@ -261,6 +267,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             carrier_id: selectedCarrier?.carrier_id,
             carrier_name: selectedCarrier?.courier_name,
             amount: amount * 100,
+            items: items,
           }),
         });
 
@@ -348,6 +355,10 @@ function launchWebRazorpay(opts: {
   userPhone: string;
   userName: string;
   userEmail: string;
+  pincode?: string;
+  express?: boolean;
+  selectedCarrier?: any;
+  items?: any[];
   onSuccess: (res: any) => void;
   onFailure: (err: string) => void;
   onClose: () => void;
@@ -399,7 +410,12 @@ function launchWebRazorpay(opts: {
               customer_name: opts.userName,
               customer_email: opts.userEmail,
               customer_phone: opts.userPhone,
+              pincode: opts.pincode || '400001',
+              express: opts.express,
+              carrier_id: opts.selectedCarrier?.carrier_id,
+              carrier_name: opts.selectedCarrier?.courier_name,
               amount: opts.amount,
+              items: opts.items || [],
             }),
           });
           if (verifyRes && (verifyRes.success || verifyRes.verified)) {
