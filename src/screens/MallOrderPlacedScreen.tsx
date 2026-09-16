@@ -51,12 +51,13 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
 
   // Shipway Experience Live Tracking State
+  const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Delhivery (0.5kg)';
   const displayOrderId = data?.orderId || '1004';
   const [shipmentDetails, setShipmentDetails] = useState<any>({
-    carrier: 'Bluedart Express',
+    carrier: passedCarrier,
     current_status: 'In Transit',
     current_status_code: 'INT',
-    awbno: `BD${Date.now().toString().slice(-8)}`,
+    awbno: `DL${Date.now().toString().slice(-8)}`,
     time: '09:45 AM',
   });
 
@@ -65,12 +66,15 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
       apiRequest(`/shipway/tracking/${displayOrderId}`)
         .then((res) => {
           if (res && res.response) {
-            setShipmentDetails(res.response);
+            setShipmentDetails({
+              ...res.response,
+              carrier: passedCarrier || res.response.carrier || 'Delhivery (0.5kg)',
+            });
           }
         })
         .catch((err) => console.log('[Shipway Tracking Fetch Notice]', err.message));
     }
-  }, [currentStep, displayOrderId]);
+  }, [currentStep, displayOrderId, passedCarrier]);
 
   // Auto transition from Connecting to Bank to OTP screen after 1.8s
 
@@ -339,7 +343,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 <View style={{ backgroundColor: 'rgba(124, 58, 237, 0.2)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
                   <Text style={{ color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>SHIPWAY EXPERIENCE</Text>
                 </View>
-                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || 'Bluedart Express'}</Text>
+                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || passedCarrier || 'Delhivery (0.5kg)'}</Text>
               </View>
               <Text style={{ color: '#34D399', fontSize: 12, fontWeight: '800' }}>{shipmentDetails?.current_status || 'In Transit'}</Text>
             </View>

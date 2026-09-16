@@ -1,10 +1,12 @@
+import { CikkaIcon } from '@/components/CikkaComponents';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Modal, Animated
+  ScrollView,
+  StyleSheet, Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface PaymentOptionsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

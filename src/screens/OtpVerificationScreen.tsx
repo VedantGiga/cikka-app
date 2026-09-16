@@ -1,7 +1,7 @@
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon, GlassCard } from '@/components/CikkaComponents';
+import { LinearGradient } from 'expo-linear-gradient';
+import React from 'react';
+import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,7 +21,7 @@ export default function OtpVerificationScreen({ onNavigate, onBack, data }: OtpV
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
       />
-      
+
       {/* Header */}
       <View style={styles.header}>
         {onBack ? (

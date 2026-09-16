@@ -1,32 +1,36 @@
-import React, { useState } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, TextInput, Dimensions
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState } from 'react';
+import {
+  Dimensions,
+  ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
 const { width } = Dimensions.get('window');
 
 type RewardTab = 'real' | 'coupons';
 
 const RECOMMENDED = [
-  { 
-    id: 1, 
-    cat: 'ROCKSTAR GAMES', 
-    title: 'Grand Theft Auto VI', 
-    pts: '15,000', 
-    left: '12 left', 
+  {
+    id: 1,
+    cat: 'ROCKSTAR GAMES',
+    title: 'Grand Theft Auto VI',
+    pts: '15,000',
+    left: '12 left',
     icon: 'Monitor'
   },
-  { 
-    id: 2, 
-    cat: 'VOUCHER', 
-    title: 'Swiggy Money Voucher', 
-    pts: '1,000', 
-    left: '5 left', 
-    icon: 'Gift' 
+  {
+    id: 2,
+    cat: 'VOUCHER',
+    title: 'Swiggy Money Voucher',
+    pts: '1,000',
+    left: '5 left',
+    icon: 'Gift'
   },
 ];
 
@@ -66,7 +70,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
 
   // Pre-warm Hubble SSO session in background for instant opening
   React.useEffect(() => {
-    HubbleAppService.fetchSSOToken().catch(() => {});
+    HubbleAppService.fetchSSOToken().catch(() => { });
   }, []);
 
   return (
@@ -127,12 +131,12 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           showsVerticalScrollIndicator={false}
         >
           <Text style={styles.sectionLabel}>SPECIALLY RECOMMENDED FOR YOU</Text>
-          
+
           <View style={styles.recommendedGrid}>
             {RECOMMENDED.map((p) => (
-              <TouchableOpacity 
-                key={p.id} 
-                style={styles.recCard} 
+              <TouchableOpacity
+                key={p.id}
+                style={styles.recCard}
                 activeOpacity={0.85}
                 onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
               >
@@ -143,7 +147,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
                   <Text style={styles.catText}>{p.cat}</Text>
                   <Text style={styles.titleText} numberOfLines={2}>{p.title}</Text>
                   <View style={styles.recRow}>
-                    <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                       <CikkaIcon name="Star" color="#A78BFA" size={12} />
                       <Text style={styles.ptsText}>{p.pts}</Text>
                     </View>
@@ -155,10 +159,10 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           </View>
 
           <View style={styles.sponsoredWrap}>
-            <LinearGradient 
-              colors={['#08050E', '#08050E', '#160B2C', '#32165F', '#451D7F']} 
+            <LinearGradient
+              colors={['#08050E', '#08050E', '#160B2C', '#32165F', '#451D7F']}
               locations={[0, 0.35, 0.6, 0.85, 1]}
-              start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} 
+              start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
               style={styles.sponsoredCard}
             >
               <View style={styles.sponsoredBadge}>
@@ -167,7 +171,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
               <Text style={styles.sponsoredTitle}>Double Points!</Text>
               <Text style={styles.sponsoredSub}>Claim extra rewards today.</Text>
               <View style={styles.giftIconWrap}>
-                 <CikkaIcon name="Gift" size={26} color="#A78BFA" />
+                <CikkaIcon name="Gift" size={26} color="#A78BFA" />
               </View>
             </LinearGradient>
           </View>
@@ -175,9 +179,9 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           <Text style={styles.sectionLabel}>🔥 HOT PICKS</Text>
           <View style={styles.productGrid}>
             {HOT_PICKS.map((p) => (
-              <TouchableOpacity 
-                key={p.id} 
-                style={styles.productCard} 
+              <TouchableOpacity
+                key={p.id}
+                style={styles.productCard}
                 activeOpacity={0.85}
                 onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
               >
@@ -298,7 +302,7 @@ const styles = StyleSheet.create({
 
   sponsoredWrap: { paddingHorizontal: 20 },
   sponsoredCard: {
-    borderRadius: 24, padding: 20, 
+    borderRadius: 24, padding: 20,
     borderWidth: 0,
     overflow: 'hidden',
   },
@@ -335,4 +339,25 @@ const styles = StyleSheet.create({
   productPtsRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
   productRowFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   mrpText: { fontSize: 11, color: 'rgba(255,255,255,0.4)', textDecorationLine: 'line-through' },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 12,
+    height: 44,
+    marginTop: 8,
+  },
+  searchIconWrap: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '500',
+  },
 });
+

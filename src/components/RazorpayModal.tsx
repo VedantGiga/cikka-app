@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Modal, View, StyleSheet, TouchableOpacity, Text,
-  ActivityIndicator, Platform
+  ActivityIndicator,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
@@ -25,6 +30,9 @@ export interface RazorpayModalProps {
   userPhone?: string;
   userName?: string;
   userEmail?: string;
+  pincode?: string;
+  express?: boolean;
+  selectedCarrier?: any;
   onClose: () => void;
   onSuccess: (result: { payment_id: string; order_id: string; message: string }) => void;
   onFailure: (errorMessage: string) => void;
@@ -38,6 +46,9 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   userPhone = '9876543210',
   userName = 'Cikka User',
   userEmail = 'user@cikka.club',
+  pincode = '400001',
+  express = false,
+  selectedCarrier,
   onClose,
   onSuccess,
   onFailure,
@@ -245,6 +256,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             customer_name: userName,
             customer_email: userEmail,
             customer_phone: userPhone,
+            pincode: pincode,
+            express: express,
+            carrier_id: selectedCarrier?.carrier_id,
+            carrier_name: selectedCarrier?.courier_name,
             amount: amount * 100,
           }),
         });

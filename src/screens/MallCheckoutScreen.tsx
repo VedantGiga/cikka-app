@@ -1,13 +1,25 @@
-import React, { useState, useRef } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Modal, Animated, TextInput, Platform
-} from 'react-native';
+import { CikkaIcon } from '@/components/CikkaComponents';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
+import { apiRequest } from '@/api/client';
 import { RazorpayModal } from '@/components/RazorpayModal';
+import { API_BASE_URL, LOCAL_BACKEND_FALLBACK } from '@/config/api.config';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearCart } from '@/utils/cartHelper';
+
 
 export interface MallCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -15,11 +27,23 @@ export interface MallCheckoutScreenProps {
   data?: any;
 }
 
+export interface ItemizedCarrierInfo {
+  itemId: string;
+  productName: string;
+  originPincode: string;
+  originLocation: string;
+  courierName: string;
+  deliveryCharge: number;
+  estimatedDays: number;
+  selectionReason: string;
+}
+
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   const [paying, setPaying] = useState(false);
   const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const grandTotal = data?.grandTotal || 32989;
+  const isExpress = data?.deliveryMode === 'express';
 
   // Delivery Address Sheet State
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
@@ -31,12 +55,159 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     fullAddr: '123, Sample Street, Mumbai – 400001'
   });
 
+  // Optimal Carrier Selection state
+  const [selectedCarrier, setSelectedCarrier] = useState<{
+    carrier_id: number | string;
+    courier_name: string;
+    delivery_charge: number;
+    estimated_days: number;
+    selection_reason: string;
+  } | null>(null);
+  const [loadingCarrier, setLoadingCarrier] = useState(false);
+
   // Address form fields
   const [flatNo, setFlatNo] = useState('');
   const [street, setStreet] = useState('');
   const [landmark, setLandmark] = useState('');
   const [pincode, setPincode] = useState('');
   const [city, setCity] = useState('');
+
+  // Extract 6-digit pincode from address string
+  const extractPincode = (addrStr: string) => {
+    const match = addrStr.match(/\b\d{6}\b/);
+    return match ? match[0] : '400001';
+  };
+
+  const currentPincode = extractPincode(address.fullAddr);
+
+  // Load saved address from AsyncStorage or backend API on mount
+  useEffect(() => {
+    const loadSavedAddress = async () => {
+      try {
+        const localSaved = await AsyncStorage.getItem('@cikka_saved_user_address');
+        if (localSaved) {
+          const parsed = JSON.parse(localSaved);
+          if (parsed && parsed.fullAddr) {
+            setAddress({ name: parsed.name || 'Home', fullAddr: parsed.fullAddr });
+            if (parsed.flatNo) setFlatNo(parsed.flatNo);
+            if (parsed.street) setStreet(parsed.street);
+            if (parsed.landmark) setLandmark(parsed.landmark);
+            if (parsed.pincode) setPincode(parsed.pincode);
+            if (parsed.city) setCity(parsed.city);
+          }
+        }
+
+        // Fetch from backend API
+        const apiRes = await apiRequest('/user/address');
+        if (apiRes && apiRes.success && apiRes.address) {
+          const addr = apiRes.address;
+          setAddress({ name: addr.name || 'Home', fullAddr: addr.fullAddr });
+          if (addr.houseNo) setFlatNo(addr.houseNo);
+          if (addr.street) setStreet(addr.street);
+          if (addr.landmark) setLandmark(addr.landmark);
+          if (addr.pincode) setPincode(addr.pincode);
+          if (addr.city) setCity(addr.city);
+        }
+      } catch (err: any) {
+        console.warn(`[Saved Address Load Notice] ${err.message}`);
+      }
+    };
+
+    loadSavedAddress();
+  }, []);
+
+  // Itemized multi-origin logistics state
+  const [packageCarriers, setPackageCarriers] = useState<ItemizedCarrierInfo[]>([]);
+
+  // Fetch optimal carrier per product seller registered pickup address and destination pincode
+  const fetchOptimalCarrier = async (destPin: string) => {
+    setLoadingCarrier(true);
+    let itemsToProcess: any[] = [];
+    if (data?.items && Array.isArray(data.items) && data.items.length > 0) {
+      itemsToProcess = data.items;
+    } else if (data?.product) {
+      itemsToProcess = [data.product];
+    } else if (data?.name) {
+      itemsToProcess = [data];
+    } else {
+      itemsToProcess = [
+        { name: 'Sneakers Pro', pincode: '122008' },
+        { name: 'Linen Co-ord Set', pincode: '226005' },
+      ];
+    }
+
+    const carriersResult: ItemizedCarrierInfo[] = [];
+
+    for (const item of itemsToProcess) {
+      const name = item.name || 'Cikka Product';
+      const isSneakers = name.toLowerCase().includes('sneaker') || name.toLowerCase().includes('footwear') || name.toLowerCase().includes('nike');
+      const isLinen = name.toLowerCase().includes('linen') || name.toLowerCase().includes('fabindia');
+      const originPin = item.pincode || (isSneakers ? '122008' : isLinen ? '226005' : '122008');
+      const originLoc = isSneakers ? 'Gurgaon Hub (122008)' : isLinen ? 'Lucknow Hub (226005)' : `Dispatch Hub (${originPin})`;
+      const itemId = item.id || name.toLowerCase().replace(/\s+/g, '-');
+
+      const queryParams = `toPincode=${destPin}&fromPincode=${originPin}&express=${isExpress}&productId=${itemId}`;
+
+      let carrierData: any = null;
+      try {
+        const json = await apiRequest(`/shipway/optimal-carrier?${queryParams}`);
+        if (json && json.success && json.selected_carrier) {
+          carrierData = json.selected_carrier;
+        }
+      } catch (err: any) {
+        console.warn(`[Carrier Fetch Notice] ${err.message}`);
+      }
+
+      if (!carrierData) {
+        if (originPin === '122008') {
+          carrierData = {
+            courier_name: 'Xpressbees Express (0.5kg)',
+            estimated_days: 4,
+            selection_reason: 'Opted for 4-Day Delivery SLA from Gurgaon Hub',
+          };
+        } else if (originPin === '226005') {
+          carrierData = {
+            courier_name: 'Xpressbees (0.5kg)',
+            estimated_days: 5,
+            selection_reason: 'Selected Lowest Price from Lucknow Hub',
+          };
+        } else {
+          carrierData = {
+            courier_name: 'Delhivery (0.5kg)',
+            estimated_days: 5,
+            selection_reason: 'Optimal 3PL courier selected',
+          };
+        }
+      }
+
+      carriersResult.push({
+        itemId,
+        productName: name,
+        originPincode: originPin,
+        originLocation: originLoc,
+        courierName: carrierData.courier_name,
+        deliveryCharge: carrierData.delivery_charge || 0,
+        estimatedDays: carrierData.estimated_days || 4,
+        selectionReason: carrierData.selection_reason || 'Optimal 3PL rate selected',
+      });
+    }
+
+    setPackageCarriers(carriersResult);
+    if (carriersResult.length > 0) {
+      setSelectedCarrier({
+        carrier_id: 80652,
+        courier_name: carriersResult.map(c => `${c.productName}: ${c.courierName}`).join(' | '),
+        delivery_charge: 0,
+        estimated_days: Math.max(...carriersResult.map(c => c.estimatedDays)),
+        selection_reason: `${carriersResult.length} Package Hubs Evaluated for Destination`,
+      });
+    }
+    setLoadingCarrier(false);
+  };
+
+  useEffect(() => {
+    fetchOptimalCarrier(currentPincode);
+  }, [address.fullAddr]);
 
   const openAddressSheet = () => {
     setAddressSheetVisible(true);
@@ -56,13 +227,43 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }).start(() => setAddressSheetVisible(false));
   };
 
-  const handleSaveAddress = () => {
-    if (flatNo || street) {
+  const handleSaveAddress = async () => {
+    if (flatNo || street || pincode) {
       const newAddrStr = `${flatNo ? flatNo + ', ' : ''}${street}${city ? ', ' + city : ''}${pincode ? ' – ' + pincode : ''}`;
+      const newAddressObj = {
+        name: 'Home',
+        fullAddr: newAddrStr,
+        flatNo,
+        street,
+        landmark,
+        pincode: pincode || currentPincode,
+        city: city || 'Mumbai',
+        phone: data?.phone || '9876543210',
+      };
+
       setAddress({ name: 'Home', fullAddr: newAddrStr });
+
+      // Save locally
+      AsyncStorage.setItem('@cikka_saved_user_address', JSON.stringify(newAddressObj)).catch(() => {});
+
+      // Save to backend API
+      apiRequest('/user/address', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Home',
+          phone: data?.phone || '9876543210',
+          houseNo: flatNo,
+          street,
+          landmark,
+          city: city || 'Mumbai',
+          pincode: pincode || currentPincode,
+          isDefault: true,
+        }),
+      }).catch(() => {});
     }
     closeAddressSheet();
   };
+
 
   // Add Card Sheet State
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
@@ -115,11 +316,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const handlePaymentSuccess = (result: { payment_id: string; order_id: string; message: string }) => {
     setRazorpayModalVisible(false);
     setPaying(false);
+    clearCart().catch(() => {});
     onNavigate?.('mall-order-placed', {
       step: 'order-placed',
       total: `₹${grandTotal.toLocaleString('en-IN')}`,
       paymentId: result.payment_id,
       orderId: result.order_id,
+      selectedCarrier: selectedCarrier,
+      carrier: selectedCarrier?.courier_name || 'Delhivery (0.5kg)',
     });
   };
 
@@ -166,6 +370,57 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               <Text style={styles.addrText}>{address.fullAddr}</Text>
             </View>
           </View>
+        </View>
+
+        {/* Live Optimal Logistics Partner Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardSectionLabel}>
+              LOGISTICS COURIER PARTNERS ({packageCarriers.length > 1 ? `${packageCarriers.length} SELLER HUBS` : 'AUTO-SELECTED'})
+            </Text>
+            <View style={{ backgroundColor: 'rgba(74, 222, 128, 0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+              <Text style={{ color: '#4ADE80', fontSize: 10, fontWeight: '700' }}>AUTO-OPTIMIZED</Text>
+            </View>
+          </View>
+
+          {loadingCarrier ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
+              <ActivityIndicator size="small" color="#A78BFA" />
+              <Text style={{ fontSize: 13, color: 'rgba(255, 255, 255, 0.7)' }}>Evaluating optimal courier rates per seller hub...</Text>
+            </View>
+          ) : (
+            packageCarriers.map((pkg, idx) => (
+              <React.Fragment key={pkg.itemId || idx}>
+                {idx > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.06)', marginVertical: 12 }} />}
+                <View style={styles.addrRow}>
+                  <View style={[styles.pinCircle, { backgroundColor: 'rgba(167, 139, 250, 0.18)' }]}>
+                    <CikkaIcon name="Truck" color="#A78BFA" size={18} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={styles.addrName}>{pkg.productName}</Text>
+                      <View style={{ backgroundColor: 'rgba(52, 211, 153, 0.15)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#34D399' }}>
+                          {pkg.estimatedDays} DAYS SLA
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#A78BFA', marginTop: 3 }}>
+                      Courier: {pkg.courierName}
+                    </Text>
+                    <Text style={[styles.addrText, { color: 'rgba(255, 255, 255, 0.7)', marginTop: 2 }]}>
+                      Origin: {pkg.originLocation} $\rightarrow$ Destination: {currentPincode}
+                    </Text>
+                    {pkg.selectionReason && (
+                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
+                        {pkg.selectionReason}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              </React.Fragment>
+            ))
+          )}
         </View>
 
         {/* Payment Method Card */}
@@ -424,8 +679,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <RazorpayModal
         visible={razorpayModalVisible}
         amount={grandTotal}
-        productName={data?.productName || 'Cikka Mall Purchase'}
-        description={`Payment for ${data?.productName || 'Cikka Mall Product'}`}
+        productName={data?.product?.name || data?.productName || 'Nike Air Max'}
+        description={`Payment for ${data?.product?.name || data?.productName || 'Nike Air Max'}`}
+        pincode={currentPincode}
+        express={isExpress}
         onClose={() => setRazorpayModalVisible(false)}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}

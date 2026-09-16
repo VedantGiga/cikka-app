@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { addToCart } from '@/utils/cartHelper';
 
 const { width } = Dimensions.get('window');
 
@@ -245,6 +246,50 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             </View>
           </View>
 
+          {/* Seller Pickup & Origin Dispatch Location Details */}
+          {(() => {
+            const isSneakers = name.toLowerCase().includes('sneaker') || name.toLowerCase().includes('footwear') || brand.toLowerCase().includes('nike');
+            const isLinen = name.toLowerCase().includes('linen') || brand.toLowerCase().includes('fabindia');
+            const pickupPin = isSneakers ? '122008' : isLinen ? '226005' : (product?.pickupPincode || '122008');
+            const pickupCity = isSneakers ? 'Gurgaon, HR' : isLinen ? 'Lucknow, UP' : (product?.pickupCity || 'Seller Dispatch Hub');
+
+            return (
+              <View style={{
+                backgroundColor: 'rgba(167, 139, 250, 0.08)',
+                borderWidth: 1,
+                borderColor: 'rgba(167, 139, 250, 0.25)',
+                borderRadius: 16,
+                padding: 14,
+                marginVertical: 14,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+              }}>
+                <View style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 12,
+                  backgroundColor: 'rgba(167, 139, 250, 0.15)',
+                  alignItems: 'center',
+                  justify: 'center'
+                }}>
+                  <CikkaIcon name="MapPin" color="#A78BFA" size={20} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#A78BFA', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    SELLER PICKUP &amp; DISPATCH PINCODE
+                  </Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF', marginTop: 2 }}>
+                    Dispatches from {pickupCity} ({pickupPin})
+                  </Text>
+                  <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: 1 }}>
+                    Shipway optimal courier SLA calculated from origin PIN {pickupPin}
+                  </Text>
+                </View>
+              </View>
+            );
+          })()}
+
           {/* RATINGS & REVIEWS (Summary) */}
           <Text style={styles.sectionTitle}>RATINGS & REVIEWS</Text>
           <View style={styles.reviewsCard}>
@@ -417,10 +462,52 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.addToCartBtn}
-          onPress={() => onNavigate?.('cart')}
+          onPress={async () => {
+            const isSneakers = name.toLowerCase().includes('sneaker') || name.toLowerCase().includes('footwear') || brand.toLowerCase().includes('nike');
+            const isLinen = name.toLowerCase().includes('linen') || brand.toLowerCase().includes('fabindia');
+            const resolvedPin = isSneakers ? '122008' : isLinen ? '226005' : (product?.pickupPincode || '122008');
+
+            const productData = {
+              id: product?.id || name.toLowerCase().replace(/\s+/g, '-'),
+              name: name,
+              brand: brand,
+              price: price,
+              rawPrice: parseInt((price || '').replace(/[^0-9]/g, ''), 10) || 3990,
+              image: heroImage,
+              pincode: resolvedPin,
+              pickupAddress: `Hub (${resolvedPin})`,
+            };
+            const updatedItems = await addToCart(productData);
+            onNavigate?.('cart', { cartItems: updatedItems });
+          }}
           activeOpacity={0.85}
         >
           <Text style={styles.addToCartText}>Add to Cart</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.addToCartBtn, { backgroundColor: '#7C3AED', marginLeft: 8 }]}
+          onPress={async () => {
+            const isSneakers = name.toLowerCase().includes('sneaker') || name.toLowerCase().includes('footwear') || brand.toLowerCase().includes('nike');
+            const isLinen = name.toLowerCase().includes('linen') || brand.toLowerCase().includes('fabindia');
+            const resolvedPin = isSneakers ? '122008' : isLinen ? '226005' : (product?.pickupPincode || '122008');
+            const numPrice = parseInt((price || '').replace(/[^0-9]/g, ''), 10) || 3990;
+
+            const productData = {
+              id: product?.id || name.toLowerCase().replace(/\s+/g, '-'),
+              name: name,
+              brand: brand,
+              price: price,
+              rawPrice: numPrice,
+              image: heroImage,
+              pincode: resolvedPin,
+              pickupAddress: `Hub (${resolvedPin})`,
+            };
+            const updatedItems = await addToCart(productData);
+            onNavigate?.('cart', { cartItems: updatedItems });
+          }}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.addToCartText}>Buy Now</Text>
         </TouchableOpacity>
       </View>
     </View>

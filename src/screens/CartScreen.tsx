@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
   ScrollView, Image, Switch, Modal, Animated, Platform
@@ -6,15 +6,85 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { getCartItems, addToCart, updateCartQty, removeFromCart, CartItem } from '@/utils/cartHelper';
 
 export interface CartScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  data?: any;
 }
 
-export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
-  const [qty1, setQty1] = useState(1);
-  const [qty2, setQty2] = useState(1);
+export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
+  const parseProductToCartItem = (raw: any) => {
+    let p = raw;
+    if (typeof p === 'string') {
+      try {
+        p = JSON.parse(p);
+      } catch (e) {
+        p = { name: raw };
+      }
+    }
+    if (!p || typeof p !== 'object' || p === '[object Object]') {
+      p = data;
+    }
+
+    const name = p?.name || p?.productName || data?.name || (typeof data?.addedProduct === 'string' && !data?.addedProduct.startsWith('{') ? data.addedProduct : undefined);
+    if (!name && !data?.name && !p?.price) {
+      return null;
+    }
+
+    const finalName = name || 'Cikka Mall Product';
+    const priceVal = p?.price || data?.price || '3990';
+    const numPrice = p?.rawPrice || parseInt(String(priceVal).replace(/[^0-9]/g, ''), 10) || 3990;
+    const brand = p?.brand || data?.brand || 'Cikka Mall';
+    const image = p?.image || p?.heroImage || data?.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&q=80';
+    const pincode = p?.pincode || data?.pincode || '122008';
+    const id = p?.id || (finalName ? String(finalName).toLowerCase().replace(/\s+/g, '-') : `item-${Date.now()}`);
+
+    return {
+      id,
+      name: finalName,
+      sub: `${brand} • Pickup ${pincode}`,
+      price: numPrice,
+      qty: 1,
+      image,
+      pincode,
+    };
+  };
+
+  const [items, setItems] = useState<any[]>(() => {
+    if (data?.cartItems && Array.isArray(data.cartItems)) {
+      return data.cartItems;
+    }
+    if (data?.items && Array.isArray(data.items)) {
+      return data.items;
+    }
+    if (data?.addedProduct) {
+      const item = parseProductToCartItem(data.addedProduct);
+      return item ? [item] : [];
+    }
+    return [];
+  });
+
+  // Sync with persistent cart storage on mount and when new product is added
+  useEffect(() => {
+    const syncCart = async () => {
+      let stored = await getCartItems();
+      if (data?.cartItems && Array.isArray(data.cartItems) && data.cartItems.length > 0) {
+        setItems(data.cartItems);
+        return;
+      }
+      if (data?.addedProduct || data?.name) {
+        const rawObj = data?.addedProduct || data;
+        const parsed = typeof rawObj === 'string' ? JSON.parse(rawObj) : rawObj;
+        stored = await addToCart(parsed);
+      }
+      setItems(stored);
+    };
+
+    syncCart();
+  }, [data?.addedProduct, data?.name, data?.cartItems]);
+
   const [redeemCashback, setRedeemCashback] = useState(true);
 
   // Delivery option state
@@ -73,14 +143,24 @@ export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
     closeCouponSheet();
   };
 
-  const price1 = 24990;
-  const price2 = 8499;
+  // Item quantity handlers
+  const handleUpdateQty = async (id: string, delta: number) => {
+    const updated = await updateCartQty(id, delta);
+    setItems(updated);
+  };
+
+  const handleRemoveItem = async (id: string) => {
+    const updated = await removeFromCart(id);
+    setItems(updated);
+  };
+
   const deliveryFee = deliveryMode === 'express' ? 50 : 0;
-  const itemTotal = price1 * qty1 + price2 * qty2;
+  const itemTotal = items.reduce((acc, item) => acc + item.price * item.qty, 0);
+  const totalCount = items.reduce((acc, item) => acc + item.qty, 0);
   const cashbackDiscount = redeemCashback ? 200 : 0;
   const couponDiscount = appliedCoupon ? appliedCoupon.discount : 500;
-  const discount = cashbackDiscount + couponDiscount;
-  const grandTotal = itemTotal + deliveryFee - discount;
+  const discount = items.length > 0 ? cashbackDiscount + couponDiscount : 0;
+  const grandTotal = Math.max(0, itemTotal + deliveryFee - discount);
 
   return (
     <View style={styles.container}>
@@ -99,72 +179,86 @@ export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
         showsVerticalScrollIndicator={false}
         bounces={true}
       >
-        {/* ── Delivery Info Card ── */}
-        <View style={styles.deliveryCard}>
-          <View style={styles.deliveryIconWrap}>
-            <CikkaIcon name="Clock" color="#A78BFA" size={22} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.deliveryTitle}>
-              {deliveryMode === 'standard' ? 'Delivery in 4-5 Days' : 'Express Delivery (In 2 Days)'}
+        {items.length === 0 ? (
+          <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 80, paddingHorizontal: 24 }}>
+            <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(167, 139, 250, 0.15)', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
+              <CikkaIcon name="ShoppingBag" color="#A78BFA" size={36} />
+            </View>
+            <Text style={{ fontSize: 20, fontWeight: '700', color: '#fff', marginBottom: 8, textAlign: 'center' }}>Your Cart is Empty</Text>
+            <Text style={{ fontSize: 14, color: 'rgba(255, 255, 255, 0.6)', textAlign: 'center', marginBottom: 28, lineHeight: 20 }}>
+              Looks like you haven't added any products yet. Explore Cikka Mall for top deals and rewards!
             </Text>
-            <Text style={styles.deliverySub}>Delivery at Home</Text>
+            <TouchableOpacity
+              style={{ backgroundColor: '#7C3AED', paddingVertical: 14, paddingHorizontal: 32, borderRadius: 14 }}
+              onPress={() => onNavigate?.('mall')}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Explore Cikka Mall</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={openDeliverySheet} activeOpacity={0.7}>
-            <Text style={styles.changeText}>Change</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ── Items List ── */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>ITEMS ({qty1 + qty2})</Text>
-
-          {/* Item 1 */}
-          <View style={styles.itemRow}>
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&q=80' }}
-              style={styles.itemImg}
-            />
-            <View style={styles.itemMeta}>
-              <Text style={styles.itemName}>Sony Headphones</Text>
-              <Text style={styles.itemSub}>Black • Wireless</Text>
-              <Text style={styles.itemPrice}>₹{price1.toLocaleString('en-IN')}</Text>
-            </View>
-            <View style={styles.qtyBox}>
-              <TouchableOpacity onPress={() => setQty1(Math.max(1, qty1 - 1))} style={styles.qtyBtn} activeOpacity={0.7}>
-                <Text style={styles.qtyBtnText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.qtyText}>{qty1}</Text>
-              <TouchableOpacity onPress={() => setQty1(qty1 + 1)} style={styles.qtyBtn} activeOpacity={0.7}>
-                <Text style={styles.qtyBtnText}>+</Text>
+        ) : (
+          <>
+            {/* ── Delivery Info Card ── */}
+            <View style={styles.deliveryCard}>
+              <View style={styles.deliveryIconWrap}>
+                <CikkaIcon name="Clock" color="#A78BFA" size={22} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.deliveryTitle}>
+                  {deliveryMode === 'standard' ? 'Delivery in 4-5 Days' : 'Express Delivery (In 2 Days)'}
+                </Text>
+                <Text style={styles.deliverySub}>Delivery at Home • Pickup {items[0]?.pincode || '122008'}</Text>
+              </View>
+              <TouchableOpacity onPress={openDeliverySheet} activeOpacity={0.7}>
+                <Text style={styles.changeText}>Change</Text>
               </TouchableOpacity>
             </View>
-          </View>
 
-          <View style={styles.divider} />
+            {/* ── Items List ── */}
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionLabel}>ITEMS ({totalCount})</Text>
 
-          {/* Item 2 */}
-          <View style={styles.itemRow}>
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&q=80' }}
-              style={styles.itemImg}
-            />
-            <View style={styles.itemMeta}>
-              <Text style={styles.itemName}>Nike Air Max</Text>
-              <Text style={styles.itemSub}>Size 9 • White</Text>
-              <Text style={styles.itemPrice}>₹{price2.toLocaleString('en-IN')}</Text>
+              {items.map((item, idx) => (
+                <React.Fragment key={item.id}>
+                  {idx > 0 && <View style={styles.divider} />}
+                  <View style={styles.itemRow}>
+                    <Image source={{ uri: item.image }} style={styles.itemImg} />
+                    <View style={styles.itemMeta}>
+                      <Text style={styles.itemName}>{item.name}</Text>
+                      <Text style={styles.itemSub}>{item.sub}</Text>
+                      <Text style={styles.itemPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={styles.qtyBox}>
+                        <TouchableOpacity
+                          onPress={() => handleUpdateQty(item.id, -1)}
+                          style={styles.qtyBtn}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.qtyBtnText}>-</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.qtyText}>{item.qty}</Text>
+                        <TouchableOpacity
+                          onPress={() => handleUpdateQty(item.id, 1)}
+                          style={styles.qtyBtn}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.qtyBtnText}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={() => handleRemoveItem(item.id)}
+                        style={{ padding: 6, borderRadius: 8, backgroundColor: 'rgba(248, 113, 113, 0.12)' }}
+                        activeOpacity={0.7}
+                      >
+                        <CikkaIcon name="Trash2" color="#F87171" size={16} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </React.Fragment>
+              ))}
             </View>
-            <View style={styles.qtyBox}>
-              <TouchableOpacity onPress={() => setQty2(Math.max(1, qty2 - 1))} style={styles.qtyBtn} activeOpacity={0.7}>
-                <Text style={styles.qtyBtnText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.qtyText}>{qty2}</Text>
-              <TouchableOpacity onPress={() => setQty2(qty2 + 1)} style={styles.qtyBtn} activeOpacity={0.7}>
-                <Text style={styles.qtyBtnText}>+</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
 
         {/* ── Offers & Savings ── */}
         <View style={styles.sectionCard}>
@@ -232,30 +326,34 @@ export default function CartScreen({ onNavigate, onBack }: CartScreenProps) {
             <Text style={styles.grandValue}>₹{grandTotal.toLocaleString('en-IN')}</Text>
           </View>
         </View>
+        </>
+        )}
       </ScrollView>
 
       {/* ── Bottom Sticky Pay Bar ── */}
-      <View style={styles.bottomBar}>
-        <View style={styles.bottomSavingsRow}>
-          <View>
-            <Text style={styles.savingsLabel}>Total Savings</Text>
-            <Text style={styles.savingsVal}>₹{discount}.00</Text>
+      {items.length > 0 && (
+        <View style={styles.bottomBar}>
+          <View style={styles.bottomSavingsRow}>
+            <View>
+              <Text style={styles.savingsLabel}>Total Savings</Text>
+              <Text style={styles.savingsVal}>₹{discount}.00</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.toPayLabel}>To Pay</Text>
+              <Text style={styles.toPayVal}>₹{grandTotal.toLocaleString('en-IN')}</Text>
+            </View>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={styles.toPayLabel}>To Pay</Text>
-            <Text style={styles.toPayVal}>₹{grandTotal.toLocaleString('en-IN')}</Text>
-          </View>
-        </View>
 
-        <TouchableOpacity
-          style={styles.checkoutBtn}
-          onPress={() => onNavigate?.('mall-checkout', { grandTotal })}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.checkoutBtnText}>Proceed to Checkout</Text>
-          <CikkaIcon name="ArrowRight" color="#fff" size={18} />
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={styles.checkoutBtn}
+            onPress={() => onNavigate?.('mall-checkout', { grandTotal, items, deliveryMode })}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.checkoutBtnText}>Proceed to Checkout</Text>
+            <CikkaIcon name="ArrowRight" color="#fff" size={18} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ── DELIVERY OPTIONS BOTTOM SHEET MODAL ── */}
       <Modal
