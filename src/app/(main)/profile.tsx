@@ -9,7 +9,9 @@ export default function ProfileScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
+        if (screen === 'auth') {
+          router.replace('/(auth)' as any);
+        } else if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
           router.replace(('/(main)/(tabs)/' + screen) as any);
         } else {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);

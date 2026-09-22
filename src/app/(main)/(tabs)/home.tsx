@@ -43,5 +43,5 @@ export default function HomeRoute({ onSelectTab }: { onSelectTab?: (tab: string)
     }
   };
 
-  return <HomeScreen onNavigate={handleNavigate} />;
+  return <HomeScreen onNavigate={handleNavigate} showBottomNav={!onSelectTab} />;
 }

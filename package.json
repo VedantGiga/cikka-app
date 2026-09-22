@@ -45,12 +45,15 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.1.2",
-    "@types/react": "~19.0.0",
+    "@types/react": "^19.1.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~10.0.0",
     "ts-node-dev": "^2.0.0",
     "typescript": "~5.6.2"
   },
   "scripts": {
     "start": "expo start",
+    "start:tunnel": "expo start --tunnel",
     "server": "ts-node-dev --project tsconfig.server.json --respawn --transpile-only server/index.ts",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",

@@ -1,226 +1,139 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, TextInput, Dimensions, Image, Animated, Easing
+  ScrollView, TextInput, Dimensions, Image, Animated,
+  Platform, StatusBar
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
-const { width } = Dimensions.get('window');
+const { width: SCREEN_W } = Dimensions.get('window');
 
-/* ── AD CAROUSEL SLIDES ── */
-const AD_SLIDES = [
-  {
-    img: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
-    tag: 'PRESTIGE TIMEPIECES',
-    tagColor: '#E2E8F0',
-    title: 'Time is the\nRarest Luxury.',
-    btnText: 'Discover →',
-    btnBg: 'rgba(255,255,255,0.12)',
-    btnBorder: 'rgba(255,255,255,0.4)',
-  },
-  {
-    img: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-    tag: 'AUDIO TECH',
-    tagColor: '#A78BFA',
-    title: 'Pure Sound.\nZero Limits.',
-    btnText: 'Pre-Order →',
-    btnBg: '#7C3AED',
-    btnBorder: '#7C3AED',
-  },
-  {
-    img: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
-    tag: 'NOIR COLLECTION 2025',
-    tagColor: '#D4A853',
-    title: 'Elevate Your\nWardrobe.',
-    btnText: 'Explore →',
-    btnBg: 'rgba(255,255,255,0.15)',
-    btnBorder: 'rgba(255,255,255,0.35)',
-  },
-  {
-    img: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    tag: 'LIMITED DROP',
-    tagColor: '#3B82F6',
-    title: 'The Drop.\nApril 25.',
-    btnText: 'Get Notified →',
-    btnBg: '#3B82F6',
-    btnBorder: '#3B82F6',
-  },
-  {
-    img: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&q=80',
-    tag: 'BEAUTY BY SCIENCE',
-    tagColor: '#F59E0B',
-    title: 'Radiance\nRitual.',
-    btnText: 'Shop Now →',
-    btnBg: 'rgba(255,255,255,0.15)',
-    btnBorder: 'rgba(255,255,255,0.35)',
-  },
-];
-
-/* ── CATEGORIES ── */
-const CATEGORIES = [
-  { label: 'Cosmetic', icon: 'Sparkles' },
-  { label: 'Electronics', icon: 'Smartphone' },
-  { label: 'Fashion', icon: 'Shirt' },
-  { label: 'Retail', icon: 'ShoppingBag' },
-];
-
-/* ── FEATURED PRODUCTS (Matches Cikka HTML Specs Exactly) ── */
-const FEATURED_PRODUCTS = [
+/* ── BANNER ADS ── */
+const BANNERS = [
   {
     id: 1,
-    name: 'Summer Floral Dress',
-    brand: 'Zara Official',
-    price: '₹3,990',
-    rating: '4.8',
-    image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
-    sale: false,
+    label: '✦ PRESTIGE TIMEPIECES',
+    labelColor: '#D4AF37',
+    labelBg: 'rgba(212,175,55,0.2)',
+    labelBorder: 'rgba(212,175,55,0.5)',
+    title: 'Time is the',
+    titleAccent: 'Rarest Luxury.',
+    accentColor: '#D4AF37',
+    cta: 'Shop Collection →',
+    ctaBg: '#D4AF37',
+    ctaText: '#0a0a0f',
+    sub: '25% off · Ends Sunday',
+    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85&fit=crop',
   },
   {
     id: 2,
-    name: 'Oversized Hoodie',
-    brand: 'H&M Basics',
-    price: '₹2,490',
-    originalPrice: '₹3,999',
-    rating: '4.8',
-    image: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=800&q=80',
-    sale: true,
+    label: '⬡ NEW ARRIVAL',
+    labelColor: '#60a5fa',
+    labelBg: 'rgba(59,130,246,0.2)',
+    labelBorder: 'rgba(59,130,246,0.5)',
+    title: 'iPhone 16 Pro.',
+    titleAccent: 'Forged in Titanium.',
+    accentColor: '#60a5fa',
+    cta: 'Buy Now →',
+    ctaBg: '#3b82f6',
+    ctaText: '#ffffff',
+    sub: 'EMI from ₹5,999/mo · 10X Points',
+    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=85&fit=crop',
   },
   {
     id: 3,
-    name: 'Silk Blouse',
-    brand: 'Premium Co.',
-    price: '₹7,290',
-    rating: '4.7',
-    image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
-    sale: false,
+    label: '◈ LIMITED DROP',
+    labelColor: '#f87171',
+    labelBg: 'rgba(239,68,68,0.2)',
+    labelBorder: 'rgba(239,68,68,0.5)',
+    title: 'Just Do It.',
+    titleAccent: 'Then Earn It.',
+    accentColor: '#ef4444',
+    cta: 'Grab the Drop →',
+    ctaBg: '#dc2626',
+    ctaText: '#ffffff',
+    sub: 'Only 48 left · 5X CI Points',
+    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=85&fit=crop',
   },
   {
     id: 4,
-    name: 'Classic Denim Jacket',
-    brand: "Levi's",
-    price: '₹5,490',
-    rating: '4.5',
-    image: 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
-    sale: false,
+    label: '◇ DIOR BEAUTY',
+    labelColor: '#f9a8d4',
+    labelBg: 'rgba(236,72,153,0.2)',
+    labelBorder: 'rgba(236,72,153,0.5)',
+    title: 'Your Skin.',
+    titleAccent: 'Your Story.',
+    accentColor: '#f472b6',
+    cta: 'Explore Beauty →',
+    ctaBg: '#ec4899',
+    ctaText: '#ffffff',
+    sub: 'Free gift · Orders above ₹2k',
+    image: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=85&fit=crop',
   },
   {
     id: 5,
-    name: 'Linen Co-ord Set',
-    brand: 'Fabindia',
-    price: '₹4,199',
-    rating: '4.6',
-    image: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
-    sale: false,
+    label: '✦ CIKKA REWARDS',
+    labelColor: '#c4b5fd',
+    labelBg: 'rgba(124,58,237,0.25)',
+    labelBorder: 'rgba(124,58,237,0.5)',
+    title: 'Spend Smart.',
+    titleAccent: 'Earn 10X More.',
+    accentColor: '#a78bfa',
+    cta: 'Start Earning →',
+    ctaBg: '#7c3aed',
+    ctaText: '#ffffff',
+    sub: 'No minimum spend',
+    image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=800&q=85&fit=crop',
+  },
+];
+
+/* ── CATEGORIES (matches HTML) ── */
+const MALL_CATEGORIES = [
+  { id: 'cosmetic', label: 'Cosmetic' },
+  { id: 'fashion', label: 'Fashion' },
+  { id: 'bags', label: 'Bags' },
+  { id: 'shoeswear', label: 'Shoeswear' },
+];
+
+/* ── FEATURED PRODUCTS ── */
+const PRODUCTS = [
+  {
+    id: 1, name: 'Graphite Trench Coat', brand: 'Noir Luxury',
+    price: '₹5,490', originalPrice: '₹7,990', rating: '4.9', points: 549,
+    sale: true, category: 'Outerwear',
+    image: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=800&q=80',
   },
   {
-    id: 6,
-    name: 'Sneakers Pro',
-    brand: 'Nike India',
-    price: '₹8,995',
-    originalPrice: '₹11,999',
-    rating: '4.8',
+    id: 2, name: 'Summer Floral Dress', brand: 'Zara Official',
+    price: '₹3,990', originalPrice: '₹4,990', rating: '4.8', points: 399,
+    sale: false, category: 'Dresses',
+    image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=800&q=80',
+  },
+  {
+    id: 3, name: 'Light Sky Ribbed Knit', brand: 'Uniqlo Select',
+    price: '₹2,990', originalPrice: '₹3,990', rating: '4.7', points: 299,
+    sale: true, category: 'Knitwear',
+    image: 'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=800&q=80',
+  },
+  {
+    id: 4, name: 'Sneakers Pro', brand: 'Nike India',
+    price: '₹8,995', originalPrice: '₹10,995', rating: '4.9', points: 899,
+    sale: true, category: 'Sneakers',
     image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    sale: true,
   },
 ];
 
 /* ── BRANDS ── */
 const BRANDS = [
-  { name: 'Apple', icon: 'Smartphone' },
-  { name: 'Nike', icon: 'Footprints' },
-  { name: 'Sony', icon: 'Tv' },
-  { name: 'Zara', icon: 'Sparkles' },
-  { name: 'Samsung', icon: 'Tablet' },
-  { name: "Levi's", icon: 'Shirt' },
-  { name: 'H&M', icon: 'ShoppingBag' },
-  { name: 'Puma', icon: 'Zap' },
-];
-
-/* ── TRENDING PRODUCTS ── */
-const TRENDING_PRODUCTS = [
-  {
-    id: 101,
-    name: 'AirPods Pro',
-    brand: 'Apple',
-    price: '₹24,900',
-    rating: '4.9',
-    image: 'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?w=800&q=80',
-    sale: false,
-  },
-  {
-    id: 102,
-    name: 'Classic Denim Jacket',
-    brand: "Levi's",
-    price: '₹5,490',
-    rating: '4.5',
-    image: 'https://images.unsplash.com/photo-1551028719-01c1eb5ca8cd?w=800&q=80',
-    sale: true,
-  },
-];
-
-/* ── YOUR INTEREST (Matches User Screenshot) ── */
-const INTEREST_PRODUCTS = [
-  {
-    id: 103,
-    name: 'Silk Blouse',
-    brand: 'Premium Co.',
-    price: '₹7,290',
-    rating: '4.7',
-    iconName: 'Shirt',
-    bgGradient: ['rgba(139,92,246,0.18)', 'rgba(18,17,24,1)'] as const,
-    sale: false,
-    image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
-  },
-  {
-    id: 104,
-    name: 'Oversized Hoodie',
-    brand: 'H&M Basics',
-    price: '₹2,490',
-    originalPrice: '₹3,999',
-    rating: '4.8',
-    iconName: 'Shirt',
-    bgGradient: ['rgba(239,68,68,0.18)', 'rgba(18,17,24,1)'] as const,
-    sale: true,
-    image: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?w=800&q=80',
-  },
-  {
-    id: 105,
-    name: 'Running Shoes',
-    brand: 'Nike India',
-    price: '₹9,990',
-    rating: '4.8',
-    iconName: 'Zap',
-    bgGradient: ['rgba(20,184,166,0.18)', 'rgba(18,17,24,1)'] as const,
-    sale: false,
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-  },
-];
-
-/* ── YOU MIGHT LIKE (Matches User Screenshot) ── */
-const YOU_MIGHT_LIKE_PRODUCTS = [
-  {
-    id: 201,
-    name: 'Matte Lipstick Set',
-    brand: 'Cosmetic',
-    price: '₹1,299',
-    rating: '4.7',
-    iconName: 'Scissors',
-    bgGradient: ['rgba(159,18,57,0.25)', 'rgba(18,17,24,1)'] as const,
-    sale: false,
-    image: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=800&q=80',
-  },
-  {
-    id: 202,
-    name: 'Minimalist Backpack',
-    brand: 'Retail',
-    price: '₹3,499',
-    rating: '4.6',
-    iconName: 'Package',
-    bgGradient: ['rgba(30,58,138,0.3)', 'rgba(18,17,24,1)'] as const,
-    sale: false,
-    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800&q=80',
-  },
+  { name: 'Apple', subtitle: 'Official Store', text: null },
+  { name: 'Nike', subtitle: 'Sportswear', text: 'Nike' },
+  { name: 'Sony', subtitle: 'Audio & Tech', text: 'SONY' },
+  { name: 'Zara', subtitle: 'Runway Fashion', text: 'ZARA' },
+  { name: 'Samsung', subtitle: 'Mobiles & Displays', text: 'SAMSUNG' },
+  { name: "Levi's", subtitle: 'Denim & Apparel', text: "LEVI'S" },
+  { name: 'H&M', subtitle: 'Urban Essentials', text: 'H&M' },
 ];
 
 export interface MallScreenProps {
@@ -228,923 +141,849 @@ export interface MallScreenProps {
   onBack?: () => void;
 }
 
-const getRewardPoints = (priceStr: string, customPts?: number) => {
-  if (customPts) return `+${customPts} Pts`;
-  const num = parseInt((priceStr || '').replace(/[^0-9]/g, ''), 10);
-  if (isNaN(num) || num === 0) return '+250 Pts';
-  const pts = Math.round(num * 0.1);
-  return `+${pts} Pts`;
-};
+const PLACEHOLDER_WORDS = ['brands', 'products', 'styles', 'trends', 'categories'];
 
-export default function MallScreen({ onNavigate }: MallScreenProps) {
+export default function MallScreen({ onNavigate, onBack }: MallScreenProps) {
   const [search, setSearch] = useState('');
   const [isFocused, setIsFocused] = useState(false);
-  const [adIndex, setAdIndex] = useState(0);
-  const adScrollRef = useRef<ScrollView>(null);
-  const animatedPlaceholderValue = useRef(new Animated.Value(0)).current;
-  const placeholderFadeAnim = useRef(new Animated.Value(1)).current;
+  const [favorites, setFavorites] = useState<number[]>([]);
+  const [activeBanner, setActiveBanner] = useState(0);
 
-  // Smooth fade opacity for placeholder on focus/typing change
+  const bannerRef = useRef<ScrollView>(null);
+  const bannerTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Animated word ticker
+  const tickerIndex = useRef(0);
+  const tickerCurrentY = useRef(new Animated.Value(0)).current;
+  const tickerNextY = useRef(new Animated.Value(1)).current; // 1 = translateY(full height below)
+  const [currentWord, setCurrentWord] = useState(PLACEHOLDER_WORDS[0]);
+  const [nextWord, setNextWord] = useState(PLACEHOLDER_WORDS[1]);
+
+  // Fade for placeholder
+  const placeholderOpacity = useRef(new Animated.Value(1)).current;
+
   useEffect(() => {
-    Animated.timing(placeholderFadeAnim, {
+    Animated.timing(placeholderOpacity, {
       toValue: !search && !isFocused ? 1 : 0,
-      duration: 200,
-      easing: Easing.out(Easing.cubic),
+      duration: 180,
       useNativeDriver: true,
     }).start();
   }, [search, isFocused]);
 
-  // Animated Search Placeholder (10-second infinite loop matching Cikka HTML)
+  // Word ticker animation
   useEffect(() => {
-    const animation = Animated.loop(
-      Animated.timing(animatedPlaceholderValue, {
-        toValue: 1,
-        duration: 10000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
-    animation.start();
-    return () => animation.stop();
+    const interval = setInterval(() => {
+      const nextIdx = (tickerIndex.current + 1) % PLACEHOLDER_WORDS.length;
+      const nextNextIdx = (nextIdx + 1) % PLACEHOLDER_WORDS.length;
+
+      setNextWord(PLACEHOLDER_WORDS[nextIdx]);
+      tickerNextY.setValue(20);
+      Animated.parallel([
+        Animated.timing(tickerCurrentY, { toValue: -20, duration: 300, useNativeDriver: true }),
+        Animated.timing(tickerNextY, { toValue: 0, duration: 300, useNativeDriver: true }),
+      ]).start(() => {
+        tickerIndex.current = nextIdx;
+        setCurrentWord(PLACEHOLDER_WORDS[nextIdx]);
+        setNextWord(PLACEHOLDER_WORDS[nextNextIdx]);
+        tickerCurrentY.setValue(0);
+        tickerNextY.setValue(20);
+      });
+    }, 2000);
+    return () => clearInterval(interval);
   }, []);
 
-  const translateYPlaceholder = animatedPlaceholderValue.interpolate({
-    inputRange: [
-      0, 0.15,
-      0.20, 0.35,
-      0.40, 0.55,
-      0.60, 0.75,
-      0.80, 0.95,
-      1
-    ],
-    outputRange: [
-      0, 0,
-      -20, -20,
-      -40, -40,
-      -60, -60,
-      -80, -80,
-      -100
-    ],
-  });
-
-  // Filter search results
-  const query = search.trim().toLowerCase();
-  const ALL_PRODUCTS = [...FEATURED_PRODUCTS, ...TRENDING_PRODUCTS, ...INTEREST_PRODUCTS];
-  const searchResults = query
-    ? ALL_PRODUCTS.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query) ||
-          (p.brand && p.brand.toLowerCase().includes(query))
-      )
-    : [];
-  const matchedBrands = query
-    ? BRANDS.filter((b) => b.name.toLowerCase().includes(query))
-    : [];
-  const matchedCategories = query
-    ? CATEGORIES.filter((c) => c.label.toLowerCase().includes(query))
-    : [];
-
-  // Auto carousel slide timer
+  // Banner auto-scroll
   useEffect(() => {
-    const timer = setInterval(() => {
-      setAdIndex((prev) => {
-        const next = (prev + 1) % AD_SLIDES.length;
-        adScrollRef.current?.scrollTo({ x: next * width, animated: true });
+    bannerTimer.current = setInterval(() => {
+      setActiveBanner(prev => {
+        const next = (prev + 1) % BANNERS.length;
+        bannerRef.current?.scrollTo({ x: next * (SCREEN_W - 40), animated: true });
         return next;
       });
-    }, 4500);
-    return () => clearInterval(timer);
+    }, 4000);
+    return () => { if (bannerTimer.current) clearInterval(bannerTimer.current); };
   }, []);
+
+  const toggleFavorite = (id: number) => {
+    setFavorites(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+  };
+
+  const handleProductPress = (prod: typeof PRODUCTS[0]) => {
+    onNavigate?.('mall-product', { product: JSON.stringify(prod) });
+  };
 
   return (
     <View style={styles.container}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[0]}
-      >
-        {/* ── STICKY HEADER (Cikka Mall + Search Bar) ── */}
-        <View style={styles.stickyHeader}>
-          <View style={styles.headerRow}>
+      <StatusBar barStyle="light-content" />
+
+      {/* ── TOP DARK STAGE ── */}
+      <View style={styles.darkStage}>
+        {/* Status bar clearance */}
+        <View style={styles.statusBarSpace} />
+
+        {/* Header row */}
+        <View style={styles.headerRow}>
+          <View style={styles.headerLeft}>
+            {onBack && (
+              <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.75}>
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="15 18 9 12 15 6" />
+                </Svg>
+              </TouchableOpacity>
+            )}
             <View>
               <Text style={styles.headerTitle}>Cikka Mall</Text>
               <Text style={styles.headerSub}>Credit Card Exclusive</Text>
             </View>
-            <View style={styles.headerIcons}>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={() => onNavigate?.('favorites')}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="Heart" color="#F43F5E" size={17} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={() => onNavigate?.('cart')}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="ShoppingBag" color="#A78BFA" size={17} />
-              </TouchableOpacity>
-            </View>
           </View>
-
-          {/* Search bar */}
-          <View style={[styles.searchWrap, isFocused && styles.searchWrapFocused]}>
-            <CikkaIcon name="Search" color={isFocused ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.3)'} size={15} style={styles.searchIcon} />
-            <View style={styles.searchInnerWrap}>
-              <Animated.View
-                style={[
-                  styles.placeholderContainer,
-                  { opacity: placeholderFadeAnim },
-                ]}
-                pointerEvents="none"
-              >
-                <Text style={styles.placeholderFixedText}>Search for</Text>
-                <View style={styles.placeholderWordWrapper}>
-                  <Animated.View style={{ transform: [{ translateY: translateYPlaceholder }] }}>
-                    {['products...', 'brands...', 'categories...', 'trends...', 'styles...', 'products...'].map((word, idx) => (
-                      <Text key={idx} style={styles.placeholderWordText}>
-                        {word}
-                      </Text>
-                    ))}
-                  </Animated.View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('favorites')} activeOpacity={0.75}>
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </Svg>
+              {favorites.length > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{favorites.length}</Text>
                 </View>
-              </Animated.View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.iconBtn} onPress={() => onNavigate?.('cart')} activeOpacity={0.75}>
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <Line x1="3" y1="6" x2="21" y2="6" />
+                <Path d="M16 10a4 4 0 0 1-8 0" />
+              </Svg>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      {/* ── WHITE CONTENT AREA ── */}
+      <View style={styles.whiteSheet}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {/* Search Bar */}
+          <View style={styles.searchWrap}>
+            <View style={[styles.searchBar, isFocused && styles.searchBarFocused]}>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                <Circle cx={11} cy={11} r={8} />
+                <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </Svg>
+
+              {/* Animated placeholder overlay */}
+              {!search && !isFocused && (
+                <Animated.View style={[styles.placeholderOverlay, { opacity: placeholderOpacity }]} pointerEvents="none">
+                  <Text style={styles.placeholderStatic}>Search by </Text>
+                  <View style={styles.placeholderTicker}>
+                    <Animated.Text style={[styles.placeholderWord, { transform: [{ translateY: tickerCurrentY }] }]}>
+                      {currentWord}
+                    </Animated.Text>
+                    <Animated.Text style={[styles.placeholderWord, styles.placeholderWordAbsolute, { transform: [{ translateY: tickerNextY }] }]}>
+                      {nextWord}
+                    </Animated.Text>
+                  </View>
+                  <Text style={styles.placeholderStatic}>.....</Text>
+                </Animated.View>
+              )}
+
               <TextInput
                 style={styles.searchInput}
                 value={search}
                 onChangeText={setSearch}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
+                returnKeyType="search"
               />
-            </View>
-            {search.length > 0 && (
-              <TouchableOpacity onPress={() => setSearch('')} style={styles.clearSearchBtn} activeOpacity={0.7}>
-                <CikkaIcon name="X" color="rgba(255,255,255,0.6)" size={14} />
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
 
-        {query.length > 0 ? (
-          /* ── REAL-TIME SEARCH RESULTS ── */
-          <View style={styles.searchResultsContainer}>
-            <View style={styles.searchHeaderRow}>
-              <Text style={styles.searchHeaderTitle}>Results for "{search}"</Text>
-              <TouchableOpacity onPress={() => setSearch('')} activeOpacity={0.7}>
-                <Text style={styles.clearSearchText}>Clear All</Text>
+              <TouchableOpacity style={styles.filterBtn} onPress={() => onNavigate?.('mall-category', { category: 'all' })} activeOpacity={0.75}>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2}>
+                  <Line x1="4" y1="21" x2="4" y2="14" />
+                  <Line x1="4" y1="10" x2="4" y2="3" />
+                  <Line x1="12" y1="21" x2="12" y2="12" />
+                  <Line x1="12" y1="8" x2="12" y2="3" />
+                  <Line x1="20" y1="21" x2="20" y2="16" />
+                  <Line x1="20" y1="12" x2="20" y2="3" />
+                  <Line x1="1" y1="14" x2="7" y2="14" />
+                  <Line x1="9" y1="8" x2="15" y2="8" />
+                  <Line x1="17" y1="16" x2="23" y2="16" />
+                </Svg>
               </TouchableOpacity>
             </View>
-
-            {matchedBrands.length > 0 && (
-              <View style={styles.searchSectionBlock}>
-                <Text style={styles.searchSectionLabel}>BRANDS</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {matchedBrands.map((b, i) => (
-                    <TouchableOpacity
-                      key={i}
-                      style={styles.searchBrandChip}
-                      onPress={() => onNavigate?.('mall-category', { category: b.name })}
-                      activeOpacity={0.8}
-                    >
-                      <CikkaIcon name={b.icon} color="#fff" size={16} />
-                      <Text style={styles.searchBrandChipText}>{b.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-
-            {matchedCategories.length > 0 && (
-              <View style={styles.searchSectionBlock}>
-                <Text style={styles.searchSectionLabel}>CATEGORIES</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {matchedCategories.map((cat, i) => (
-                    <TouchableOpacity
-                      key={i}
-                      style={styles.searchCatChip}
-                      onPress={() => onNavigate?.('mall-category', { category: cat.label })}
-                      activeOpacity={0.8}
-                    >
-                      <CikkaIcon name={cat.icon} color="#A78BFA" size={16} />
-                      <Text style={styles.searchCatChipText}>{cat.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-
-            <View style={styles.searchSectionBlock}>
-              <Text style={styles.searchSectionLabel}>PRODUCTS ({searchResults.length})</Text>
-              {searchResults.length > 0 ? (
-                <View style={styles.productGrid}>
-                  {searchResults.map((prod, i) => (
-                    <TouchableOpacity
-                      key={i}
-                      style={styles.productCard}
-                      onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(prod) })}
-                      activeOpacity={0.85}
-                    >
-                      <View style={styles.productHero}>
-                        <Image source={{ uri: prod.image }} style={styles.productHeroImg} resizeMode="cover" />
-                        <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
-                          <CikkaIcon name="Heart" color="#fff" size={13} />
-                        </TouchableOpacity>
-                        {prod.sale && (
-                          <View style={styles.saleBadge}>
-                            <Text style={styles.saleBadgeText}>SALE</Text>
-                          </View>
-                        )}
-                      </View>
-                      <View style={styles.productInfo}>
-                        <View style={styles.productHeaderRow}>
-                          <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
-                          <View style={styles.pointsBadge}>
-                            <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.productBrand}>{prod.brand || 'Category'}</Text>
-                        <View style={styles.productPriceRow}>
-                          <Text style={styles.productPrice}>{prod.price}</Text>
-                          {(prod as any).originalPrice ? (
-                            <Text style={styles.originalPrice}>{(prod as any).originalPrice}</Text>
-                          ) : null}
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : (
-                <View style={styles.noResultsBox}>
-                  <CikkaIcon name="Search" color="rgba(255,255,255,0.2)" size={44} />
-                  <Text style={styles.noResultsTitle}>No products found</Text>
-                  <Text style={styles.noResultsSub}>Try searching for "Sony", "Zara", "Apple", "Hoodie" or "Watch"</Text>
-                </View>
-              )}
-            </View>
           </View>
-        ) : (
-          /* ── DEFAULT FEED ── */
-          <>
-            {/* ── TOP AD CAROUSEL (400px height poster slider) ── */}
-        <View style={styles.adCarouselWrap}>
-          <ScrollView
-            ref={adScrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onMomentumScrollEnd={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / width);
-              setAdIndex(idx);
-            }}
-          >
-            {AD_SLIDES.map((slide, i) => (
-              <View key={i} style={styles.adSlide}>
-                <Image source={{ uri: slide.img }} style={styles.adImg} resizeMode="cover" />
-                <LinearGradient
-                  colors={['transparent', 'rgba(9,7,12,0.95)']}
-                  style={styles.adOverlay}
+
+          {/* ── BANNER CAROUSEL ── */}
+          <View style={styles.bannerSection}>
+            <ScrollView
+              ref={bannerRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onMomentumScrollEnd={(e) => {
+                const page = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_W - 40));
+                setActiveBanner(page);
+              }}
+              style={styles.bannerScroll}
+            >
+              {BANNERS.map((banner) => (
+                <TouchableOpacity
+                  key={banner.id}
+                  style={styles.bannerCard}
+                  activeOpacity={0.92}
+                  onPress={() => onNavigate?.('mall-category', { category: banner.id })}
+                >
+                  <Image source={{ uri: banner.image }} style={styles.bannerImage} />
+                  {/* Gradient overlay */}
+                  <LinearGradient
+                    colors={['transparent', 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0.92)']}
+                    style={styles.bannerOverlay}
+                    start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+                  />
+                  {/* Label badge */}
+                  <View style={[styles.bannerBadge, { backgroundColor: banner.labelBg, borderColor: banner.labelBorder }]}>
+                    <Text style={[styles.bannerBadgeText, { color: banner.labelColor }]}>{banner.label}</Text>
+                  </View>
+                  {/* Text */}
+                  <View style={styles.bannerContent}>
+                    <Text style={styles.bannerTitle}>
+                      {banner.title}{'\n'}
+                      <Text style={{ color: banner.accentColor }}>{banner.titleAccent}</Text>
+                    </Text>
+                    <View style={styles.bannerCTARow}>
+                      <TouchableOpacity
+                        style={[styles.bannerCTA, { backgroundColor: banner.ctaBg }]}
+                        activeOpacity={0.85}
+                        onPress={() => onNavigate?.('mall-category', { category: banner.id })}
+                      >
+                        <Text style={[styles.bannerCTAText, { color: banner.ctaText }]}>{banner.cta}</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.bannerSub}>{banner.sub}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            {/* Pagination dots */}
+            <View style={styles.bannerDots}>
+              {BANNERS.map((_, i) => (
+                <View
+                  key={i}
+                  style={[styles.bannerDot, i === activeBanner && styles.bannerDotActive]}
                 />
-                <View style={styles.adContent}>
-                  <Text style={[styles.adTag, { color: slide.tagColor }]}>{slide.tag}</Text>
-                  <Text style={styles.adTitle}>{slide.title}</Text>
-                  <TouchableOpacity
-                    style={[styles.adBtn, { backgroundColor: slide.btnBg, borderColor: slide.btnBorder }]}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.adBtnText}>{slide.btnText}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-
-          {/* Dots Indicator */}
-          <View style={styles.adDots}>
-            {AD_SLIDES.map((_, i) => (
-              <View
-                key={i}
-                style={[styles.adDot, i === adIndex ? styles.adDotActive : styles.adDotInactive]}
-              />
-            ))}
+              ))}
+            </View>
           </View>
-        </View>
 
-        <View style={styles.sectionBody}>
           {/* ── CATEGORIES ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Categories</Text>
-            <TouchableOpacity onPress={() => onNavigate?.('mall-category', { category: 'All' })}>
-              <Text style={styles.viewAllText}>View All</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.categoriesGrid}>
-            {CATEGORIES.map((cat, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.categoryItem}
-                onPress={() => onNavigate?.('mall-category', { category: cat.label })}
-                activeOpacity={0.8}
-              >
-                <View style={styles.categoryIconWrap}>
-                  <CikkaIcon name={cat.icon} color="rgba(255,255,255,0.6)" size={22} />
-                </View>
-                <Text style={styles.categoryLabel}>{cat.label}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Categories</Text>
+            <View style={styles.categoriesGrid}>
+              {MALL_CATEGORIES.map((cat) => (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={styles.categoryItem}
+                  onPress={() => onNavigate?.('mall-category', { category: cat.label })}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.categoryIconWrap}>
+                    <CikkaIcon
+                      name={cat.id === 'cosmetic' ? 'Sparkles' : cat.id === 'fashion' ? 'Shirt' : cat.id === 'bags' ? 'ShoppingBag' : 'Footprints'}
+                      color="#1e293b"
+                      size={26}
+                    />
+                  </View>
+                  <Text style={styles.categoryLabel}>{cat.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
 
           {/* ── FEATURED PRODUCTS ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Featured</Text>
-            <TouchableOpacity onPress={() => onNavigate?.('mall-category', { category: 'Featured' })}>
-              <Text style={styles.viewAllText}>Explore All</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.productGrid}>
-            {FEATURED_PRODUCTS.map((prod, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.productCard}
-                onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(prod) })}
-                activeOpacity={0.85}
-              >
-                <View style={styles.productHero}>
-                  <Image source={{ uri: prod.image }} style={styles.productHeroImg} resizeMode="cover" />
-                  <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
-                    <CikkaIcon name="Heart" color="#fff" size={13} />
-                  </TouchableOpacity>
-                  {prod.sale && (
-                    <View style={styles.saleBadge}>
-                      <Text style={styles.saleBadgeText}>SALE</Text>
-                    </View>
-                  )}
-                </View>
-                <View style={styles.productInfo}>
-                  <View style={styles.productHeaderRow}>
-                    <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
-                    <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.productBrand}>{prod.brand}</Text>
-                  <View style={styles.productPriceRow}>
-                    <Text style={styles.productPrice}>{prod.price}</Text>
-                    {prod.originalPrice ? (
-                      <Text style={styles.originalPrice}>{prod.originalPrice}</Text>
-                    ) : null}
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* ── BIG HERO POSTER BANNER (EXACT MATCH TO SCREENSHOT) ── */}
-        <View style={styles.posterWrapContainer}>
-          <View style={styles.posterCard}>
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80' }}
-              style={styles.posterImg}
-              resizeMode="cover"
-            />
-            <LinearGradient
-              colors={['rgba(5,5,7,0.2)', 'transparent', 'rgba(5,5,7,0.92)']}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.posterContent}>
-              <View style={styles.posterSubtitleRow}>
-                <View style={styles.posterLine} />
-                <Text style={styles.posterSubtitle}>SUMMER COLLECTION</Text>
-              </View>
-              <Text style={styles.posterTitle}>Elevate Your{'\n'}Wardrobe.</Text>
-              <TouchableOpacity
-                style={styles.posterBtn}
-                activeOpacity={0.85}
-                onPress={() => onNavigate?.('mall-category', { category: 'Fashion' })}
-              >
-                <Text style={styles.posterBtnText}>Explore Now</Text>
+          <View style={styles.section}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Featured Privileges</Text>
+              <TouchableOpacity onPress={() => onNavigate?.('mall-category', { category: 'all' })} activeOpacity={0.75}>
+                <Text style={styles.viewAllText}>View All →</Text>
               </TouchableOpacity>
             </View>
+            <View style={styles.productGrid}>
+              {PRODUCTS.map((prod) => (
+                <TouchableOpacity
+                  key={prod.id}
+                  style={styles.productCard}
+                  onPress={() => handleProductPress(prod)}
+                  activeOpacity={0.88}
+                >
+                  <View style={styles.productImageWrap}>
+                    <Image source={{ uri: prod.image }} style={styles.productImage} resizeMode="cover" />
+                    {prod.sale && (
+                      <View style={styles.saleBadge}>
+                        <Text style={styles.saleBadgeText}>SALE</Text>
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      style={styles.heartBtn}
+                      onPress={() => toggleFavorite(prod.id)}
+                      activeOpacity={0.8}
+                    >
+                      <CikkaIcon
+                        name="Heart"
+                        color={favorites.includes(prod.id) ? '#f43f5e' : 'rgba(255,255,255,0.8)'}
+                        size={14}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.productInfo}>
+                    <Text style={styles.productBrand}>{prod.brand}</Text>
+                    <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
+                    <View style={styles.priceRow}>
+                      <Text style={styles.productPrice}>{prod.price}</Text>
+                      <View style={styles.pointsBadge}>
+                        <Text style={styles.pointsBadgeText}>+{prod.points}pts</Text>
+                      </View>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
 
-        <View style={styles.sectionBody}>
+          {/* ── FASHION EDIT PROMO ── */}
+          <TouchableOpacity
+            style={styles.promoBanner}
+            onPress={() => onNavigate?.('mall-category', { category: 'Fashion' })}
+            activeOpacity={0.88}
+          >
+            <LinearGradient
+              colors={['#4c1d95', '#3730a3', '#0f172a']}
+              start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
+              style={styles.promoBannerGradient}
+            >
+              <View style={styles.promoLeft}>
+                <Text style={styles.promoTag}>Fashion Edit</Text>
+                <Text style={styles.promoTitle}>Elevate Your Wardrobe</Text>
+                <Text style={styles.promoSub}>Extra 10% Off with HDFC Regalia</Text>
+              </View>
+              <View style={styles.promoBtn}>
+                <Text style={styles.promoBtnText}>Explore →</Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+
           {/* ── SEARCH BY BRANDS ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Search by Brands</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.brandsRow}
-            style={{ marginBottom: 24, marginLeft: -20, paddingLeft: 20 }}
-          >
-            {BRANDS.map((b, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.brandItem}
-                onPress={() => onNavigate?.('mall-category', { category: b.name })}
-                activeOpacity={0.8}
-              >
-                <View style={styles.brandCircle}>
-                  <CikkaIcon name={b.icon} color="#fff" size={24} />
-                </View>
-                <Text style={styles.brandName}>{b.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* ── TRENDING 🔥 ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Trending 🔥</Text>
-          </View>
-
-          <View style={styles.productGrid}>
-            {TRENDING_PRODUCTS.map((prod, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.productCard}
-                onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(prod) })}
-                activeOpacity={0.85}
-              >
-                <View style={styles.productHero}>
-                  <Image source={{ uri: prod.image }} style={styles.productHeroImg} resizeMode="cover" />
-                  <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
-                    <CikkaIcon name="Heart" color="#fff" size={13} />
-                  </TouchableOpacity>
-                  {prod.sale && (
-                    <View style={styles.saleBadge}>
-                      <Text style={styles.saleBadgeText}>SALE</Text>
-                    </View>
-                  )}
-                </View>
-                <View style={styles.productInfo}>
-                  <View style={styles.productHeaderRow}>
-                    <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
-                    <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.productBrand}>{prod.brand}</Text>
-                  <View style={styles.productPriceRow}>
-                    <Text style={styles.productPrice}>{prod.price}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* ── ADVERTISEMENT POSTER 2 (EXACT MATCH DESIGN) ── */}
-        <View style={styles.posterWrapContainer}>
-          <View style={styles.posterCard}>
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?w=800&q=80' }}
-              style={styles.posterImg}
-              resizeMode="cover"
-            />
-            <LinearGradient
-              colors={['rgba(5,5,7,0.2)', 'transparent', 'rgba(5,5,7,0.92)']}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.posterContent}>
-              <View style={styles.posterSubtitleRow}>
-                <View style={[styles.posterLine, { backgroundColor: '#38BDF8' }]} />
-                <Text style={[styles.posterSubtitle, { color: '#38BDF8' }]}>NEW AUDIO TECH</Text>
-              </View>
-              <Text style={styles.posterTitle}>Immerse in{'\n'}Sound.</Text>
-              <TouchableOpacity
-                style={styles.posterBtn}
-                activeOpacity={0.85}
-                onPress={() => onNavigate?.('mall-category', { category: 'Electronics' })}
-              >
-                <Text style={styles.posterBtnText}>Pre-order</Text>
-              </TouchableOpacity>
+          <View style={styles.section}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.brandsSectionLabel}>Search by Brands</Text>
+              <Text style={styles.brandsSwipe}>Swipe →</Text>
             </View>
-          </View>
-        </View>
-
-        {/* ── YOUR INTEREST ── */}
-        <View style={styles.sectionBody}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Your Interest</Text>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 10, paddingRight: 20 }}
-            style={{ marginLeft: -20, paddingLeft: 20, marginBottom: 24 }}
-          >
-            {INTEREST_PRODUCTS.map((prod, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.productCard}
-                onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(prod) })}
-                activeOpacity={0.85}
-              >
-                <LinearGradient colors={prod.bgGradient} style={styles.productHero}>
-                  <CikkaIcon name={prod.iconName} color="rgba(255,255,255,0.2)" size={52} />
-                  <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
-                    <CikkaIcon name="Heart" color="#fff" size={13} />
-                  </TouchableOpacity>
-                  {prod.sale && (
-                    <View style={styles.saleBadge}>
-                      <Text style={styles.saleBadgeText}>SALE</Text>
-                    </View>
-                  )}
-                </LinearGradient>
-                <View style={styles.productInfo}>
-                  <View style={styles.productHeaderRow}>
-                    <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
-                    <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
-                    </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.brandsScroll}
+            >
+              {BRANDS.map((brand) => (
+                <TouchableOpacity
+                  key={brand.name}
+                  style={styles.brandCard}
+                  onPress={() => onNavigate?.('mall-category', { category: brand.name })}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.brandCardName}>{brand.name}</Text>
+                  <View style={styles.brandCardRight}>
+                    <Text style={styles.brandCardTitle}>{brand.name}</Text>
+                    <Text style={styles.brandCardSub}>{brand.subtitle}</Text>
                   </View>
-                  <Text style={styles.productBrand}>{prod.brand || 'Fashion'}</Text>
-                  <View style={styles.productPriceRow}>
-                    <Text style={styles.productPrice}>{prod.price}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* ── YOU MIGHT LIKE (Exact Screenshot Styling) ── */}
-        <View style={styles.sectionBody}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>You Might Like</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
 
-          <View style={styles.productGrid}>
-            {YOU_MIGHT_LIKE_PRODUCTS.map((prod, i) => (
-              <TouchableOpacity
-                key={i}
-                style={styles.productCard}
-                onPress={() => onNavigate?.('mall-product', { product: JSON.stringify(prod) })}
-                activeOpacity={0.85}
-              >
-                <LinearGradient colors={prod.bgGradient} style={styles.productHero}>
-                  <CikkaIcon name={prod.iconName} color="rgba(255,255,255,0.2)" size={52} />
-                  <TouchableOpacity style={styles.wishlistBtn} activeOpacity={0.8}>
-                    <CikkaIcon name="Heart" color="#fff" size={13} />
-                  </TouchableOpacity>
-                  {prod.sale && (
-                    <View style={styles.saleBadge}>
-                      <Text style={styles.saleBadgeText}>SALE</Text>
-                    </View>
-                  )}
-                </LinearGradient>
-                <View style={styles.productInfo}>
-                  <View style={styles.productHeaderRow}>
-                    <Text style={styles.productName} numberOfLines={1}>{prod.name}</Text>
-                    <View style={styles.pointsBadge}>
-                      <Text style={styles.pointsBadgeText}>{getRewardPoints(prod.price, (prod as any).points)}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.productBrand}>{prod.brand}</Text>
-                  <View style={styles.productPriceRow}>
-                    <Text style={styles.productPrice}>{prod.price}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      </>
-    )}
-  </ScrollView>
-</View>
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#09070c' },
-  scroll: { flex: 1, backgroundColor: '#09070c' },
-  scrollContent: { paddingBottom: 88 },
+  container: {
+    flex: 1,
+    backgroundColor: '#09090b',
+  },
 
-  /* Sticky Header */
-  stickyHeader: {
-    backgroundColor: '#09070c',
-    paddingHorizontal: 20, paddingTop: 48, paddingBottom: 16,
-    zIndex: 50,
+  /* ── DARK STAGE ── */
+  darkStage: {
+    backgroundColor: '#09090b',
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+  },
+  statusBarSpace: {
+    height: Platform.OS === 'ios' ? 48 : 28,
   },
   headerRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  headerTitle: { fontSize: 22, fontWeight: '700', color: '#fff', letterSpacing: -0.5, marginBottom: 2 },
-  headerSub: { fontSize: 12, color: 'rgba(255,255,255,0.38)' },
-  headerIcons: { flexDirection: 'row', gap: 8 },
-  iconBtn: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-
-  searchWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#131118',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 12, height: 42, paddingHorizontal: 12,
-  },
-  searchWrapFocused: {
-    borderColor: '#7C3AED',
-  },
-  searchIcon: { marginRight: 10 },
-  searchInnerWrap: { flex: 1, height: '100%', justifyContent: 'center', position: 'relative' },
-  searchInput: { flex: 1, color: '#fff', fontSize: 13, height: '100%' },
-  placeholderContainer: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    zIndex: 1,
-  },
-  placeholderFixedText: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.4)',
-    marginRight: 4,
-  },
-  placeholderWordWrapper: {
-    height: 20,
-    overflow: 'hidden',
-  },
-  placeholderWordText: {
-    fontSize: 13,
-    height: 20,
-    lineHeight: 20,
-    color: 'rgba(255, 255, 255, 0.4)',
-  },
-  clearSearchBtn: {
-    padding: 6,
-  },
-
-  /* Search Results Styles */
-  searchResultsContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  searchHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
   },
-  searchHeaderTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  clearSearchText: {
-    fontSize: 12,
-    color: '#A78BFA',
-    fontWeight: '600',
-  },
-  searchSectionBlock: {
-    marginBottom: 24,
-  },
-  searchSectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1.2,
-    marginBottom: 12,
-  },
-  searchBrandChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#131118',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  searchBrandChipText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  searchCatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(167, 139, 250, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(167, 139, 250, 0.25)',
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  searchCatChipText: {
-    color: '#A78BFA',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  noResultsBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 48,
-    gap: 12,
-  },
-  noResultsTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  noResultsSub: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.4)',
-    textAlign: 'center',
-    paddingHorizontal: 20,
-    lineHeight: 20,
-  },
-
-  /* Top Ad Carousel */
-  adCarouselWrap: { height: 400, position: 'relative', marginBottom: 20 },
-  adSlide: { width, height: 400, position: 'relative' },
-  adImg: { width: '100%', height: '100%' },
-  adOverlay: { position: 'absolute', inset: 0 },
-  adContent: { position: 'absolute', bottom: 28, left: 24, right: 24 },
-  adTag: { fontSize: 9, fontWeight: '800', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 },
-  adTitle: { fontSize: 26, fontWeight: '800', color: '#fff', lineHeight: 30, letterSpacing: -0.5, marginBottom: 14 },
-  adBtn: {
-    paddingHorizontal: 22, paddingVertical: 10, borderRadius: 30,
-    borderWidth: 1, alignSelf: 'flex-start',
-  },
-  adBtnText: { color: '#fff', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-
-  adDots: { position: 'absolute', bottom: 16, right: 24, flexDirection: 'row', gap: 5 },
-  adDot: { height: 3, borderRadius: 2 },
-  adDotActive: { width: 16, backgroundColor: '#fff' },
-  adDotInactive: { width: 5, backgroundColor: 'rgba(255,255,255,0.3)' },
-
-  /* Sections */
-  sectionBody: { paddingHorizontal: 20 },
-  sectionHeaderRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginBottom: 12, marginTop: 4,
-  },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  viewAllText: { fontSize: 11, fontWeight: '600', color: '#A78BFA' },
-
-  /* Categories */
-  categoriesGrid: {
-    flexDirection: 'row', gap: 10, marginBottom: 24,
-  },
-  categoryItem: { flex: 1, alignItems: 'center', gap: 6 },
-  categoryIconWrap: {
-    width: '100%', aspectRatio: 1, borderRadius: 14,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  categoryLabel: { fontSize: 10, color: 'rgba(255,255,255,0.45)', fontWeight: '500' },
-
-  /* Product Cards Grid */
-  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
-  productCard: {
-    width: (width - 50) / 2,
-    backgroundColor: '#131118',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 16, overflow: 'hidden',
-  },
-  productHero: {
-    height: 190, width: '100%', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden',
-  },
-  productHeroImg: {
-    width: '100%', height: '100%',
-  },
-  originalPrice: {
-    fontSize: 10, textDecorationLine: 'line-through', color: 'rgba(255,255,255,0.4)', fontWeight: '500',
-  },
-  wishlistBtn: {
-    position: 'absolute', top: 8, right: 8,
-    width: 28, height: 28, borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  saleBadge: {
-    position: 'absolute', top: 8, left: 8,
-    backgroundColor: '#EF4444', borderRadius: 5,
-    paddingHorizontal: 6, paddingVertical: 2,
-  },
-  saleBadgeSmall: {
-    position: 'absolute', top: 6, left: 6,
-    backgroundColor: '#EF4444', borderRadius: 4,
-    paddingHorizontal: 4, paddingVertical: 2,
-  },
-  saleBadgeText: { color: '#fff', fontSize: 8, fontWeight: '700' },
-  productInfo: { padding: 12 },
-  productHeaderRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2, gap: 6,
-  },
-  productName: { flex: 1, fontSize: 12, fontWeight: '700', color: '#fff', lineHeight: 16 },
-  pointsBadge: {
-    backgroundColor: 'rgba(167, 139, 250, 0.15)',
-    borderWidth: 1, borderColor: 'rgba(167, 139, 250, 0.3)',
-    borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1,
-  },
-  pointsBadgeText: { color: '#A78BFA', fontSize: 10, fontWeight: '800' },
-  productBrand: { fontSize: 10, color: 'rgba(255,255,255,0.35)', marginBottom: 6 },
-  productPriceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  productPrice: { fontSize: 13, fontWeight: '800', color: '#fff' },
-
-  /* Posters */
-  posterWrapContainer: {
-    paddingHorizontal: 20,
-    marginBottom: 28,
-  },
-  posterCard: {
-    width: '100%',
-    height: 480,
-    borderRadius: 32,
-    overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: '#131118',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  posterImg: {
-    width: '100%',
-    height: '100%',
-  },
-  posterContent: {
-    position: 'absolute',
-    bottom: 32,
-    left: 24,
-    right: 24,
-    alignItems: 'flex-start',
-  },
-  posterSubtitleRow: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 12,
   },
-  posterLine: {
-    width: 28,
-    height: 2,
-    backgroundColor: '#A78BFA',
-    borderRadius: 1,
+  backBtn: {
+    width: 32, height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  posterSubtitle: {
-    fontSize: 12,
+  headerTitle: {
+    fontSize: 19,
     fontWeight: '800',
-    color: '#A78BFA',
-    letterSpacing: 2.5,
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  headerSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 1,
+  },
+  headerActions: {
+    flexDirection: 'row', gap: 8,
+  },
+  iconBtn: {
+    width: 40, height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center', justifyContent: 'center',
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4, right: -4,
+    minWidth: 18, height: 18,
+    borderRadius: 9,
+    backgroundColor: '#ef4444',
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  badgeText: {
+    color: '#fff', fontSize: 9.5, fontWeight: '800',
+  },
+
+  /* ── WHITE SHEET ── */
+  whiteSheet: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    elevation: 16,
+  },
+  scrollContent: {
+    paddingTop: 16,
+    paddingHorizontal: 20,
+  },
+
+  /* ── SEARCH BAR ── */
+  searchWrap: {
+    marginBottom: 16,
+  },
+  searchBar: {
+    height: 44,
+    borderRadius: 16,
+    backgroundColor: 'rgba(226,232,240,0.8)',
+    borderWidth: 1,
+    borderColor: 'rgba(203,213,225,0.8)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchBarFocused: {
+    borderColor: '#7c3aed',
+    backgroundColor: '#ffffff',
+  },
+  placeholderOverlay: {
+    position: 'absolute',
+    left: 38,
+    right: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 44,
+  },
+  placeholderStatic: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748b',
+  },
+  placeholderTicker: {
+    height: 22,
+    overflow: 'hidden',
+    position: 'relative',
+    minWidth: 60,
+  },
+  placeholderWord: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748b',
+    height: 22,
+    lineHeight: 22,
+  },
+  placeholderWordAbsolute: {
+    position: 'absolute',
+    top: 0, left: 0,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#09090b',
+    fontWeight: '500',
+    height: '100%',
+  },
+  filterBtn: {
+    width: 28, height: 28,
+    borderRadius: 8,
+    backgroundColor: 'rgba(203,213,225,0.6)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  /* ── BANNER ── */
+  bannerSection: {
+    marginBottom: 18,
+    position: 'relative',
+  },
+  bannerScroll: {
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  bannerCard: {
+    width: SCREEN_W - 40,
+    height: 220,
+    borderRadius: 24,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  bannerImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
+  },
+  bannerOverlay: {
+    position: 'absolute',
+    bottom: 0, left: 0, right: 0,
+    height: '100%',
+  },
+  bannerBadge: {
+    position: 'absolute',
+    top: 14, left: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  bannerBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
-  posterTitle: {
-    fontSize: 44,
+  bannerContent: {
+    position: 'absolute',
+    bottom: 0, left: 0, right: 0,
+    padding: 18,
+    gap: 8,
+  },
+  bannerTitle: {
+    fontSize: 22,
     fontWeight: '900',
     color: '#ffffff',
-    lineHeight: 48,
-    letterSpacing: -1.5,
-    marginBottom: 20,
+    lineHeight: 26,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
   },
-  posterBtn: {
-    backgroundColor: 'rgba(45, 45, 55, 0.8)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-    borderRadius: 32,
-    paddingHorizontal: 30,
-    paddingVertical: 14,
+  bannerCTARow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  posterBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
+  bannerCTA: {
+    height: 32,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  bannerCTAText: {
+    fontSize: 11,
     fontWeight: '800',
   },
-
-  /* Brands Row */
-  brandsRow: { gap: 12, paddingRight: 20 },
-  brandItem: { alignItems: 'center' },
-  brandCircle: {
-    width: 60, height: 60, borderRadius: 30,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 6,
+  bannerSub: {
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.5)',
+    fontWeight: '500',
   },
-  brandName: { fontSize: 10, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
-
-  /* Interest Row */
-  interestRow: { gap: 10, paddingRight: 20, paddingBottom: 10 },
-  interestCard: {
-    width: (width - 50) / 2, borderRadius: 16, overflow: 'hidden',
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+  bannerDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
   },
-  interestHero: {
-    height: 190, width: '100%', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden',
+  bannerDot: {
+    width: 8, height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(203,213,225,0.6)',
+  },
+  bannerDotActive: {
+    width: 10, height: 10,
+    backgroundColor: '#334155',
+  },
+
+  /* ── CATEGORIES ── */
+  section: {
+    marginBottom: 20,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94a3b8',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 10,
+  },
+  categoriesGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  categoryItem: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(226,232,240,0.6)',
+    alignItems: 'center',
+    gap: 8,
+  },
+  categoryIconWrap: {
+    width: 44, height: 44,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  categoryLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1e293b',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+
+  /* ── FEATURED PRODUCTS ── */
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  viewAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7c3aed',
+  },
+  productGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  productCard: {
+    width: (SCREEN_W - 40 - 12) / 2,
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  productImageWrap: {
+    width: '100%',
+    aspectRatio: 1,
+    position: 'relative',
+    backgroundColor: '#f8fafc',
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+  },
+  saleBadge: {
+    position: 'absolute',
+    top: 8, left: 8,
+    backgroundColor: '#ef4444',
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 6,
+  },
+  saleBadgeText: {
+    color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5,
+  },
+  heartBtn: {
+    position: 'absolute',
+    top: 8, right: 8,
+    width: 28, height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  productInfo: {
+    padding: 10,
+  },
+  productBrand: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#94a3b8',
+    letterSpacing: 0.3,
+    marginBottom: 2,
+  },
+  productName: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+    marginBottom: 6,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  productPrice: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  pointsBadge: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 8,
+  },
+  pointsBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#92400e',
+  },
+
+  /* ── PROMO BANNER ── */
+  promoBanner: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    marginBottom: 20,
+    shadowColor: '#4c1d95',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  promoBannerGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 20,
+  },
+  promoLeft: {
+    flex: 1,
+    gap: 4,
+  },
+  promoTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#c4b5fd',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+  },
+  promoTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  promoSub: {
+    fontSize: 11,
+    color: '#cbd5e1',
+  },
+  promoBtn: {
+    paddingHorizontal: 12, paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+  },
+  promoBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+
+  /* ── BRANDS ── */
+  brandsSectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94a3b8',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+  },
+  brandsSwipe: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94a3b8',
+  },
+  brandsScroll: {
+    gap: 10,
+    paddingRight: 4,
+  },
+  brandCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: 'rgba(226,232,240,0.9)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  brandCardName: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  brandCardRight: {
+    gap: 1,
+  },
+  brandCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  brandCardSub: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#94a3b8',
   },
 });

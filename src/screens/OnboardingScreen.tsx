@@ -1,160 +1,213 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, Animated,
-  Dimensions, Image, Platform, FlatList, NativeSyntheticEvent, NativeScrollEvent
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  Dimensions,
+  Animated,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Cikka3DCanvas, Cikka3DCanvasRef } from '@/components/auth/Cikka3DCanvas';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-const SLIDES = [
+export interface OnboardingPageConfig {
+  id: number;
+  headline: string;
+  description: string;
+  cta: string;
+  isRupee: boolean;
+}
+
+const ONBOARDING_PAGES: OnboardingPageConfig[] = [
   {
-    id: '1',
-    title: 'Streamline Your\nCredit Life',
-    desc: 'Monitor your balances, stay on budget,\nand improve your financial health.',
-    image: require('../../assets/images/onboarding-first-img.png'),
-    glowColors: ['#7C3AED', '#A855F7', 'transparent'],
+    id: 0,
+    headline: 'Intelligence for your everyday capital.',
+    description:
+      'A unified financial ecosystem engineered to streamline how you hold, move, and grow value.',
+    cta: 'Continue',
+    isRupee: false,
   },
   {
-    id: '2',
-    title: 'Maximize Your\nRewards',
-    desc: 'Earn instant CI Points every time you pay\nyour credit card bills on time.',
-    image: require('../../assets/images/onboarding-first-img.png'),
-    glowColors: ['#EC4899', '#8B5CF6', 'transparent'],
+    id: 1,
+    headline: 'Curated lifestyle. Native privileges.',
+    description:
+      'Discover exclusive brand collaborations and dynamic rewards woven seamlessly into each transaction.',
+    cta: 'Continue',
+    isRupee: true,
   },
   {
-    id: '3',
-    title: 'Bank-Grade Card\nSecurity',
-    desc: 'Lock, manage, and protect all your cards\nwith real-time encrypted intelligence.',
-    image: require('../../assets/images/onboarding-first-img.png'),
-    glowColors: ['#3B82F6', '#9333EA', 'transparent'],
+    id: 2,
+    headline: 'Instant velocity. Absolute clarity.',
+    description:
+      'Zero-latency transfers and biometric security designed with obsessive precision and calm confidence.',
+    cta: 'Continue',
+    isRupee: false,
+  },
+  {
+    id: 3,
+    headline: 'Your membership begins today.',
+    description:
+      'Enter a cleaner, sharper financial realm crafted specifically around how you live.',
+    cta: 'Get Started',
+    isRupee: true,
   },
 ];
 
 export interface OnboardingScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
-  onBack?: () => void;
-  data?: any;
 }
 
 export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) {
   const insets = useSafeAreaInsets();
-  const [activeIndex, setActiveIndex] = useState(0);
-  const scrollX = useRef(new Animated.Value(0)).current;
-  const flatListRef = useRef<FlatList>(null);
+  const [currentPage, setCurrentPage] = useState(0);
+  const canvasRef = useRef<Cikka3DCanvasRef>(null);
 
-  const handleScroll = Animated.event(
-    [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-    { useNativeDriver: false }
-  );
+  // Text animation interpolations matching Auth.html slide-content
+  const textOpacity = useRef(new Animated.Value(1)).current;
+  const textTranslateY = useRef(new Animated.Value(0)).current;
 
-  const handleMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-    setActiveIndex(index);
-  };
+  const animateTextTransition = useCallback((nextIndex: number) => {
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(textOpacity, {
+          toValue: 0,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+        Animated.timing(textTranslateY, {
+          toValue: 10,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.parallel([
+        Animated.timing(textOpacity, {
+          toValue: 1,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(textTranslateY, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [textOpacity, textTranslateY]);
 
-  const handleNext = () => {
-    if (activeIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true });
-    } else {
-      onNavigate?.('auth-mobile');
+  const goToPage = useCallback((index: number, triggeredByCanvas = false) => {
+    if (index < 0 || index >= ONBOARDING_PAGES.length) return;
+    if (index === currentPage && !triggeredByCanvas) return;
+
+    animateTextTransition(index);
+    setCurrentPage(index);
+
+    if (!triggeredByCanvas) {
+      canvasRef.current?.goToPage(index);
     }
-  };
+  }, [currentPage, animateTextTransition]);
+
+  const handleCanvasPageChange = useCallback((index: number) => {
+    goToPage(index, true);
+  }, [goToPage]);
+
+  const handleStartAuth = useCallback(() => {
+    onNavigate?.('auth-mobile');
+  }, [onNavigate]);
+
+  const handlePrimaryCta = useCallback(() => {
+    if (currentPage < ONBOARDING_PAGES.length - 1) {
+      goToPage(currentPage + 1, false);
+    } else {
+      handleStartAuth();
+    }
+  }, [currentPage, goToPage, handleStartAuth]);
+
+  const page = ONBOARDING_PAGES[currentPage];
 
   return (
     <View style={styles.container}>
-      {/* Dynamic Purple Ambient Glow at Top */}
-      <View style={[styles.topGlowWrapper, { top: -SCREEN_WIDTH * 0.25 }]}>
+      {/* Background Radial Atmosphere Glow */}
+      <View style={styles.centerGlow} pointerEvents="none">
         <LinearGradient
-          colors={['rgba(139, 92, 246, 0.45)', 'rgba(168, 85, 247, 0.20)', 'transparent']}
-          style={styles.topGlow}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
+          colors={['#150f24', '#090710', '#05040a']}
+          style={StyleSheet.absoluteFill}
         />
       </View>
 
-      {/* Main Sliding View */}
-      <FlatList
-        ref={flatListRef}
-        data={SLIDES}
-        keyExtractor={(item) => item.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        onMomentumScrollEnd={handleMomentumScrollEnd}
-        scrollEventThrottle={16}
-        renderItem={({ item }) => (
-          <View style={[styles.slideContainer, { width: SCREEN_WIDTH }]}>
-            {/* 3D Card Asset Container */}
-            <View style={styles.imageWrapper}>
-              <Image
-                source={item.image}
-                style={styles.cardImage}
-                resizeMode="contain"
-              />
-            </View>
+      {/* Top Utility Clearance */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 16 }]} />
 
-            {/* Content Text */}
-            <View style={styles.textWrapper}>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.description}>{item.desc}</Text>
-            </View>
-          </View>
-        )}
-      />
-
-      {/* Page Indicator Dots */}
-      <View style={styles.paginationRow}>
-        {SLIDES.map((_, i) => {
-          const opacity = scrollX.interpolate({
-            inputRange: [(i - 1) * SCREEN_WIDTH, i * SCREEN_WIDTH, (i + 1) * SCREEN_WIDTH],
-            outputRange: [0.3, 1, 0.3],
-            extrapolate: 'clamp',
-          });
-          const width = scrollX.interpolate({
-            inputRange: [(i - 1) * SCREEN_WIDTH, i * SCREEN_WIDTH, (i + 1) * SCREEN_WIDTH],
-            outputRange: [8, 24, 8],
-            extrapolate: 'clamp',
-          });
-          return (
-            <Animated.View
-              key={i}
-              style={[
-                styles.dot,
-                {
-                  opacity,
-                  width,
-                  backgroundColor: i === activeIndex ? '#A855F7' : 'rgba(255, 255, 255, 0.3)',
-                },
-              ]}
-            />
-          );
-        })}
+      {/* ─── EXACT 3D CIKKA SCENE (Centered Between Upper Clearance & Lower Controls) ─── */}
+      <View style={styles.showcaseWrap}>
+        <Cikka3DCanvas
+          ref={canvasRef}
+          currentPage={currentPage}
+          onPageChange={handleCanvasPageChange}
+          onStartAuth={handleStartAuth}
+        />
       </View>
 
-      {/* Bottom CTA Action Area */}
-      <View style={[styles.bottomContainer, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-        <TouchableOpacity
-          style={styles.getStartedButton}
-          activeOpacity={0.85}
-          onPress={handleNext}
+      {/* Lower Content & Controls Block */}
+      <View style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, 32) }]}>
+        {/* Headline & Description Block */}
+        <Animated.View
+          style={[
+            styles.textBlock,
+            {
+              opacity: textOpacity,
+              transform: [{ translateY: textTranslateY }],
+            },
+          ]}
         >
-          <Text style={styles.buttonText}>
-            {activeIndex === SLIDES.length - 1 ? 'Get started' : 'Continue'}
-          </Text>
-          <CikkaIcon name="ArrowRight" color="#FFFFFF" size={20} />
-        </TouchableOpacity>
+          <Text style={styles.headline}>{page.headline}</Text>
+          <Text style={styles.description}>{page.description}</Text>
+        </Animated.View>
 
-        <View style={styles.loginRow}>
-          <Text style={styles.loginText}>Already have an account? </Text>
+        {/* Pagination Indicators (4 Dots with smooth width & glow animation) */}
+        <View style={styles.paginationRow}>
+          {ONBOARDING_PAGES.map((p) => {
+            const isActive = p.id === currentPage;
+            return (
+              <TouchableOpacity
+                key={p.id}
+                onPress={() => goToPage(p.id, false)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                style={[
+                  styles.dot,
+                  isActive ? styles.dotActive : styles.dotInactive,
+                ]}
+              />
+            );
+          })}
+        </View>
+
+        {/* Primary CTA & Secondary Sign-in */}
+        <View style={styles.ctaWrap}>
           <TouchableOpacity
-            onPress={() => onNavigate?.('auth-mobile', { isLogin: true })}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.primaryCta}
+            onPress={handlePrimaryCta}
+            activeOpacity={0.85}
           >
-            <Text style={styles.loginLink}>Log in</Text>
+            <Text style={styles.primaryCtaText}>{page.cta}</Text>
+            <CikkaIcon name="ArrowRight" size={18} color="#0b0914" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.signInRow}
+            onPress={handleStartAuth}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.signInText}>
+              Already a member?{' '}
+              <Text style={styles.signInLink}>Sign in</Text>
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -165,111 +218,112 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#08070e',
+    justifyContent: 'space-between',
   },
-  topGlowWrapper: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 0,
+  centerGlow: {
+    ...StyleSheet.absoluteFillObject,
   },
-  topGlow: {
-    width: SCREEN_WIDTH * 1.4,
-    height: SCREEN_WIDTH * 1.2,
-    borderRadius: SCREEN_WIDTH * 0.7,
+  topBar: {
+    paddingHorizontal: 24,
+    height: 48,
+    pointerEvents: 'none',
   },
-  slideContainer: {
+  showcaseWrap: {
     flex: 1,
+    minHeight: 280,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 0,
-    paddingTop: Platform.OS === 'ios' ? 10 : 0,
+    overflow: 'hidden',
   },
-  imageWrapper: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.58,
+  lowerSection: {
+    paddingHorizontal: 28,
+    alignItems: 'center',
+    width: '100%',
+    zIndex: 30,
+  },
+  textBlock: {
+    minHeight: 110,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'visible',
+    maxWidth: 325,
+    width: '100%',
   },
-  cardImage: {
-    width: '105%',
-    height: '105%',
-    transform: [{ scale: 1.15 }],
-  },
-  textWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    paddingHorizontal: 16,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
+  headline: {
+    fontSize: 25,
+    fontWeight: '800',
     color: '#FFFFFF',
     textAlign: 'center',
-    lineHeight: 36,
     letterSpacing: -0.5,
-    marginBottom: 12,
+    lineHeight: 32,
+    marginBottom: 10,
   },
   description: {
     fontSize: 14,
-    fontWeight: '400',
-    color: '#9CA3AF',
+    color: '#9d97ab',
     textAlign: 'center',
-    lineHeight: 22,
-    paddingHorizontal: 20,
+    lineHeight: 21,
   },
   paginationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginVertical: 16,
+    gap: 8,
+    marginVertical: 20,
   },
   dot: {
-    height: 8,
-    borderRadius: 4,
+    height: 6,
+    borderRadius: 3,
   },
-  bottomContainer: {
-    paddingHorizontal: 24,
-    alignItems: 'center',
-    gap: 16,
+  dotActive: {
+    width: 24,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#fff',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
   },
-  getStartedButton: {
+  dotInactive: {
+    width: 6,
+    backgroundColor: '#272335',
+  },
+  ctaWrap: {
     width: '100%',
-    height: 56,
-    backgroundColor: '#8B5CF6',
-    borderRadius: 28,
+    maxWidth: 335,
+    gap: 12,
+  },
+  primaryCta: {
+    width: '100%',
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
+    shadowColor: '#fff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
     elevation: 8,
   },
-  buttonText: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
+  primaryCtaText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0b0914',
   },
-  loginRow: {
-    flexDirection: 'row',
+  signInRow: {
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loginText: {
-    fontSize: 14,
-    color: '#6B7280',
+  signInText: {
+    fontSize: 13,
+    color: '#8b8698',
   },
-  loginLink: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#A855F7',
+  signInLink: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

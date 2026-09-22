@@ -1,14 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { BottomTabBar } from '../../../components/CikkaComponents';
+import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import HomeRoute from './home';
 import PayRoute from './pay';
 import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
 
-let globalLastActiveTab = 'rewards';
+let globalLastActiveTab = 'home';
+
+const TAB_INDEX_MAP: { [key: string]: number } = {
+  home: 0,
+  pay: 1,
+  mall: 2,
+  rewards: 3,
+};
+
+const INDEX_TAB_MAP: { [key: number]: string } = {
+  0: 'home',
+  1: 'pay',
+  2: 'mall',
+  3: 'rewards',
+};
 
 export default function TabsLayout() {
   const pathname = usePathname();
@@ -25,7 +39,7 @@ export default function TabsLayout() {
 
   const [activeTab, setActiveTab] = useState(() => {
     const fromPath = getTabFromPath(pathname);
-    return fromPath || globalLastActiveTab || 'rewards';
+    return fromPath || globalLastActiveTab || 'home';
   });
 
   useEffect(() => {
@@ -65,8 +79,22 @@ export default function TabsLayout() {
         )}
       </View>
 
-      {/* Global Bottom Tab Bar with sliding top line */}
-      <BottomTabBar activeTab={activeTab === 'profile' ? 'home' : activeTab} onTabPress={handleTabPress} />
+      {/* Global Floating Bottom Navigation Dock Bar */}
+      {activeTab !== 'profile' && (
+        <FloatingBottomNav
+          activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
+          onTabPress={(idx) => handleTabPress(INDEX_TAB_MAP[idx] || 'home')}
+          onActionSelect={(action) => {
+            if (action === 'Cards') {
+              router.push('/(main)/add-card');
+            } else if (action === 'Support' || action === 'About Cikka' || action === 'Terms' || action === 'History') {
+              handleTabPress('profile');
+            } else if (action === 'Track Order') {
+              handleTabPress('mall');
+            }
+          }}
+        />
+      )}
     </View>
   );
 }

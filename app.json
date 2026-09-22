@@ -8,9 +8,6 @@
     "scheme": "cikkaapp",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
-    "updates": {
-      "enabled": false
-    },
     "ios": {
       "icon": "./assets/images/image.png"
     },

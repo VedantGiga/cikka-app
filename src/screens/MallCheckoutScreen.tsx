@@ -381,54 +381,45 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
         </View>
 
-        {/* Live Optimal Logistics Partner Card */}
+        {/* Unified 3PL Logistics Partner Card */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardSectionLabel}>
-              LOGISTICS COURIER PARTNERS ({packageCarriers.length > 1 ? `${packageCarriers.length} SELLER HUBS` : 'AUTO-SELECTED'})
-            </Text>
+            <Text style={styles.cardSectionLabel}>LOGISTICS COURIER PARTNER</Text>
             <View style={{ backgroundColor: 'rgba(74, 222, 128, 0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-              <Text style={{ color: '#4ADE80', fontSize: 10, fontWeight: '700' }}>AUTO-OPTIMIZED</Text>
+              <Text style={{ color: '#4ADE80', fontSize: 10, fontWeight: '700' }}>GUARANTEED 4-5 DAYS</Text>
             </View>
           </View>
 
           {loadingCarrier ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
               <ActivityIndicator size="small" color="#A78BFA" />
-              <Text style={{ fontSize: 13, color: 'rgba(255, 255, 255, 0.7)' }}>Evaluating optimal courier rates per seller hub...</Text>
+              <Text style={{ fontSize: 13, color: 'rgba(255, 255, 255, 0.7)' }}>Evaluating optimal courier rates...</Text>
             </View>
           ) : (
-            packageCarriers.map((pkg, idx) => (
-              <React.Fragment key={pkg.itemId || idx}>
-                {idx > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.06)', marginVertical: 12 }} />}
-                <View style={styles.addrRow}>
-                  <View style={[styles.pinCircle, { backgroundColor: 'rgba(167, 139, 250, 0.18)' }]}>
-                    <CikkaIcon name="Truck" color="#A78BFA" size={18} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={styles.addrName}>{pkg.productName}</Text>
-                      <View style={{ backgroundColor: 'rgba(52, 211, 153, 0.15)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#34D399' }}>
-                          {pkg.estimatedDays} DAYS SLA
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#A78BFA', marginTop: 3 }}>
-                      Courier: {pkg.courierName}
+            <View style={styles.addrRow}>
+              <View style={[styles.pinCircle, { backgroundColor: 'rgba(167, 139, 250, 0.18)' }]}>
+                <CikkaIcon name="Truck" color="#A78BFA" size={18} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={styles.addrName}>Xpressbees / Delhivery 3PL Express</Text>
+                  <View style={{ backgroundColor: 'rgba(52, 211, 153, 0.15)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#34D399' }}>
+                      4-5 DAYS SLA
                     </Text>
-                     <Text style={[styles.addrText, { color: 'rgba(255, 255, 255, 0.7)', marginTop: 2 }]}>
-                      Origin: {pkg.originLocation} → Destination: {currentPincode}
-                    </Text>
-                    {pkg.selectionReason && (
-                      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
-                        {pkg.selectionReason}
-                      </Text>
-                    )}
                   </View>
                 </View>
-              </React.Fragment>
-            ))
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#A78BFA', marginTop: 3 }}>
+                  Unified Express Delivery (Free)
+                </Text>
+                <Text style={[styles.addrText, { color: 'rgba(255, 255, 255, 0.7)', marginTop: 2 }]}>
+                  Guaranteed Direct Express Delivery to Pincode {currentPincode}
+                </Text>
+                <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
+                  Single unified delivery timeline selected across all items in order
+                </Text>
+              </View>
+            </View>
           )}
         </View>
 
