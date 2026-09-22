@@ -6,24 +6,29 @@ import { useAuth } from '../../context/AuthContext';
 export default function MobileRoute() {
   const router = useRouter();
   const { sendOtp } = useAuth();
+  const [loading, setLoading] = React.useState(false);
 
   const handleSendOtp = async (phone: string) => {
+    if (loading) return;
     try {
+      setLoading(true);
       const res = await sendOtp(phone);
-      // Auto-populate devOtp helper if returned in dev mode
       const devOtp = res?.devOtp || '';
-      
+
       router.push({
         pathname: '/(auth)/otp',
         params: { phone, devOtp },
       });
     } catch (err: any) {
       alert(err.message || 'Failed to send OTP. Please check backend connection.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <AuthMobileScreen
+      loading={loading}
       onNavigate={(screen, data) => {
         if (screen === 'auth-otp') {
           handleSendOtp(data?.phone || '');

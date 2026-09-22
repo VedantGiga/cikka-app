@@ -1256,4 +1256,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontWeight: '500',
   },
+  txDivider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginHorizontal: 16,
+  },
 });

@@ -58,9 +58,11 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     setToastVisible(true);
   };
 
+  const isCompleteOtp = otp.length === 4 || otp.length === 6;
+
   const handleSubmit = () => {
-    if (otp.length !== 6) {
-      setToastMsg('Please enter the complete 6-digit OTP.');
+    if (!isCompleteOtp) {
+      setToastMsg('Please enter a valid OTP code.');
       setToastVisible(true);
       return;
     }
@@ -144,16 +146,16 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
           <TouchableOpacity
             style={[
               styles.continueBtn,
-              otp.length !== 6 && styles.continueBtnDisabled,
+              !isCompleteOtp && styles.continueBtnDisabled,
             ]}
             onPress={handleSubmit}
-            disabled={otp.length !== 6}
+            disabled={!isCompleteOtp}
             activeOpacity={0.85}
           >
             <Text
               style={[
                 styles.continueBtnText,
-                otp.length !== 6 && styles.continueBtnTextDisabled,
+                !isCompleteOtp && styles.continueBtnTextDisabled,
               ]}
             >
               Continue

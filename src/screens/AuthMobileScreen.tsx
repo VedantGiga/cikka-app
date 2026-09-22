@@ -13,6 +13,7 @@ import {
   Easing,
   Keyboard,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,9 +25,10 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 export interface AuthMobileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  loading?: boolean;
 }
 
-export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScreenProps) {
+export default function AuthMobileScreen({ onNavigate, onBack, loading = false }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
   const [mobileNumber, setMobileNumber] = useState('98765 43210');
   const [consentChecked, setConsentChecked] = useState(true);
@@ -257,12 +259,19 @@ export default function AuthMobileScreen({ onNavigate, onBack }: AuthMobileScree
           {/* Bottom CTA & Disclaimers */}
           <View style={styles.bottomActions}>
             <TouchableOpacity
-              style={styles.continueBtn}
+              style={[styles.continueBtn, loading && { opacity: 0.75 }]}
               onPress={handleSubmit}
+              disabled={loading}
               activeOpacity={0.85}
             >
-              <Text style={styles.continueBtnText}>Continue &amp; Get OTP</Text>
-              <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.continueBtnText}>Continue &amp; Get OTP</Text>
+                  <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                </>
+              )}
             </TouchableOpacity>
 
             <Text style={styles.disclaimerText}>

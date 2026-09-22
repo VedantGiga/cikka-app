@@ -125,7 +125,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         onNavigate?.('auth-verify', {
           ...data,
           pan: formattedPan,
-          registeredName: 'Sujal P',
+          registeredName: resData?.registeredName || 'DEV BYPASS USER',
         });
       } else {
         setToastMsg(lastError);
