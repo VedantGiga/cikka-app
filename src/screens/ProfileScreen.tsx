@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import '@/utils/applyGlobalFont';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -9,11 +10,18 @@ import {
   Modal,
   Platform,
   Alert,
+  Animated,
+  Dimensions,
+  Easing,
+  StatusBar,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
-import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
 import { useAuth } from '@/context/AuthContext';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -21,10 +29,10 @@ export interface ProfileScreenProps {
 }
 
 export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps) {
+  const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const userName = user?.name || 'Sujal P';
   const userPhone = user?.phone ? `+91 ${user.phone}` : '+91 98765 43210';
-  const userEmail = user?.email || `${userName.toLowerCase().replace(/\s+/g, '.')}@cikka.luxury`;
 
   // Profile photo state
   const [photoUri, setPhotoUri] = useState<string | null>(
@@ -38,7 +46,6 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     title: string;
     desc: string;
     ctaText: string;
-    feedbackText?: string;
     onCta?: () => void;
   }>({
     visible: false,
@@ -46,6 +53,29 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     desc: '',
     ctaText: '',
   });
+
+  // Slide-in from right animation
+  const slideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+
+  useEffect(() => {
+    Animated.timing(slideAnim, {
+      toValue: 0,
+      duration: 380,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  }, []);
+
+  const handleDismiss = () => {
+    Animated.timing(slideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 300,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      onBack?.();
+    });
+  };
 
   const openDetail = (
     title: string,
@@ -58,7 +88,6 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       title,
       desc,
       ctaText,
-      feedbackText: undefined,
       onCta,
     });
   };
@@ -82,14 +111,14 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         }
       );
     } else if (itemKey === 'Cards') {
-      onBack?.();
-      onNavigate?.('add-card');
+      handleDismiss();
+      setTimeout(() => onNavigate?.('add-card'), 200);
     } else if (itemKey === 'Rewards') {
-      onBack?.();
-      onNavigate?.('rewards');
+      handleDismiss();
+      setTimeout(() => onNavigate?.('rewards'), 200);
     } else if (itemKey === 'Orders') {
-      onBack?.();
-      onNavigate?.('mall');
+      handleDismiss();
+      setTimeout(() => onNavigate?.('mall'), 200);
     } else if (itemKey === 'Wishlist') {
       openDetail(
         'Luxury Wishlist',
@@ -97,8 +126,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         'Browse Cikka Mall Deals',
         () => {
           closeDetail();
-          onBack?.();
-          onNavigate?.('mall');
+          handleDismiss();
+          setTimeout(() => onNavigate?.('mall'), 200);
         }
       );
     } else if (itemKey === 'History') {
@@ -108,8 +137,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         'View In Cikka Pay',
         () => {
           closeDetail();
-          onBack?.();
-          onNavigate?.('pay');
+          handleDismiss();
+          setTimeout(() => onNavigate?.('pay'), 200);
         }
       );
     } else if (itemKey === 'BankAccounts') {
@@ -152,8 +181,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         }
       );
     } else if (itemKey === 'Notifications') {
-      onBack?.();
-      onNavigate?.('notifications');
+      handleDismiss();
+      setTimeout(() => onNavigate?.('notifications'), 200);
     } else if (itemKey === 'Security') {
       openDetail(
         'Security & App Lock',
@@ -240,17 +269,29 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
   };
 
   return (
-    <View style={styles.container}>
-      {/* Fixed Top Navigation Bar (Clean White Theme) */}
-      <View style={styles.topBar}>
+    <Animated.View
+      style={[
+        styles.container,
+        {
+          transform: [{ translateX: slideAnim }],
+        },
+      ]}
+    >
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+
+      {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
         <Text style={styles.brandLogo}>cikka</Text>
         <TouchableOpacity
-          onPress={onBack}
+          onPress={handleDismiss}
           style={styles.closeCircleBtn}
           activeOpacity={0.7}
           accessibilityLabel="Close Profile"
         >
-          <CikkaIcon name="X" size={16} color="#334155" />
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Line x1="18" y1="6" x2="6" y2="18" />
+            <Line x1="6" y1="6" x2="18" y2="18" />
+          </Svg>
         </TouchableOpacity>
       </View>
 
@@ -258,7 +299,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* User Avatar & Identity */}
+        {/* ── User Avatar & Identity (Increased Size) ── */}
         <View style={styles.avatarSection}>
           <TouchableOpacity
             style={styles.avatarRing}
@@ -280,22 +321,25 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               </View>
             )}
             <View style={styles.cameraBadge}>
-              <CikkaIcon name="Camera" size={12} color="#fff" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <Circle cx="12" cy="13" r="4" />
+              </Svg>
             </View>
           </TouchableOpacity>
           <Text style={styles.userName}>{userName}</Text>
           <Text style={styles.userPhone}>{userPhone}</Text>
         </View>
 
-        {/* Feature / Membership Card Banner: Upgrade to Pro */}
+        {/* ── Feature / Membership Card Banner: Upgrade to Pro (Increased Size) ── */}
         <View style={styles.proBanner}>
           <LinearGradient
-            colors={['#0f172a', '#3b0764', '#0f172a']}
+            colors={['#09090b', '#24103a', '#0d0717']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <View style={{ flex: 1, paddingRight: 10 }}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={styles.proTitle}>Upgrade to Pro</Text>
             <Text style={styles.proSubtitle}>
               Unlock zero-forex markup, airport lounge &amp; 5X rewards
@@ -306,7 +350,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Upgrade')}
             activeOpacity={0.8}
           >
-            <CikkaIcon name="ChevronRight" size={14} color="#ffffff" />
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Circle cx="12" cy="12" r="10" />
+              <Polyline points="12 8 8 12 12 16" />
+              <Line x1="16" y1="12" x2="8" y2="12" />
+            </Svg>
             <Text style={styles.proBtnText}>Upgrade</Text>
           </TouchableOpacity>
         </View>
@@ -323,12 +371,18 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Cards')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="CreditCard" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="2" y="7" width="18" height="13" rx="2.5" />
+                <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
+                <Line x1="2" y1="12" x2="20" y2="12" />
+              </Svg>
               <Text style={styles.menuTitle}>Cards</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>2 Linked</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -341,12 +395,17 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('History')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="History" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx="12" cy="12" r="9" />
+                <Polyline points="12 7 12 12 15 15" />
+              </Svg>
               <Text style={styles.menuTitle}>Payment History</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Recent Receipts</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -359,12 +418,23 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('BankAccounts')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Building2" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="3" y1="21" x2="21" y2="21" />
+                <Line x1="3" y1="10" x2="21" y2="10" />
+                <Polyline points="5 6 12 3 19 6" />
+                <Line x1="4" y1="10" x2="4" y2="21" />
+                <Line x1="20" y1="10" x2="20" y2="21" />
+                <Line x1="8" y1="14" x2="8" y2="17" />
+                <Line x1="12" y1="14" x2="12" y2="17" />
+                <Line x1="16" y1="14" x2="16" y2="17" />
+              </Svg>
               <Text style={styles.menuTitle}>Bank Accounts &amp; AutoPay</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>HDFC, ICICI</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -377,12 +447,20 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Statements')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="FileText" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <Polyline points="14 2 14 8 20 8" />
+                <Line x1="16" y1="13" x2="8" y2="13" />
+                <Line x1="16" y1="17" x2="8" y2="17" />
+                <Polyline points="10 9 9 9 8 9" />
+              </Svg>
               <Text style={styles.menuTitle}>Statements &amp; Tax Invoices</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Monthly PDF</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
         </View>
@@ -392,19 +470,26 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           <Text style={styles.sectionLabel}>REWARDS &amp; PRIVILEGES</Text>
         </View>
         <View style={styles.menuGroup}>
-          {/* 1. CI Rewards Ledger */}
+          {/* 1. Rewards */}
           <TouchableOpacity
             style={styles.menuItem}
             activeOpacity={0.7}
             onPress={() => handleProfileItem('Rewards')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Gift" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="8" width="18" height="4" rx="1" />
+                <Path d="M12 8v13" />
+                <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+                <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+              </Svg>
               <Text style={styles.menuTitle}>CI Rewards Ledger</Text>
             </View>
             <View style={styles.menuRight}>
-              <Text style={styles.amberBadgeText}>14,850 CI</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Text style={styles.rewardCoinsText}>14,850 CI</Text>
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -417,12 +502,18 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Orders')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="ShoppingBag" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <Line x1="3" y1="6" x2="21" y2="6" />
+                <Path d="M16 10a4 4 0 0 1-8 0" />
+              </Svg>
               <Text style={styles.menuTitle}>Orders</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Mall Purchases</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -435,32 +526,43 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Wishlist')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Heart" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </Svg>
               <Text style={styles.menuTitle}>Luxury Wishlist</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Saved Deals</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
           <View style={styles.divider} />
 
-          {/* 4. Referrals & Earn */}
+          {/* 4. Referrals and Earn */}
           <TouchableOpacity
             style={styles.menuItem}
             activeOpacity={0.7}
             onPress={() => handleProfileItem('Referrals')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Share2" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <Circle cx="9" cy="7" r="4" />
+                <Line x1="19" y1="8" x2="19" y2="14" />
+                <Line x1="22" y1="11" x2="16" y2="11" />
+              </Svg>
               <Text style={styles.menuTitle}>Referrals &amp; Earn</Text>
             </View>
             <View style={styles.menuRight}>
               <View style={styles.earnBadge}>
                 <Text style={styles.earnBadgeText}>Earn ₹500</Text>
               </View>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
         </View>
@@ -477,12 +579,17 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Notifications')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Bell" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </Svg>
               <Text style={styles.menuTitle}>Notifications &amp; Reminders</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Due Alerts</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -495,12 +602,17 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Security')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Lock" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </Svg>
               <Text style={styles.menuTitle}>Security &amp; App Lock</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Face ID / PIN</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
 
@@ -513,12 +625,17 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Addresses')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="MapPin" size={18} color="#64748b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <Circle cx="12" cy="10" r="3" />
+              </Svg>
               <Text style={styles.menuTitle}>Delivery Addresses</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.menuSubText}>Home &amp; Office</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
         </View>
@@ -534,12 +651,16 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('RateUs')}
           >
             <View style={styles.menuLeft}>
-              <CikkaIcon name="Star" size={18} color="#f59e0b" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </Svg>
               <Text style={styles.menuTitle}>Rate Cikka</Text>
             </View>
             <View style={styles.menuRight}>
               <Text style={styles.starText}>★★★★★</Text>
-              <CikkaIcon name="ChevronRight" size={14} color="#94a3b8" />
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
             </View>
           </TouchableOpacity>
         </View>
@@ -556,7 +677,10 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Support')}
           >
             <View style={styles.bigCardIconWrap}>
-              <CikkaIcon name="Headphones" size={20} color="#64748b" />
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M18 10a6 6 0 0 0-12 0v8h3v-6H7v-2a5 5 0 0 1 10 0v2h-2v6h3v-8z" />
+                <Path d="M9 18h6" />
+              </Svg>
             </View>
             <Text style={styles.bigCardTitle}>Support</Text>
             <Text style={styles.bigCardSub}>24/7 Concierge</Text>
@@ -569,7 +693,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('About')}
           >
             <View style={styles.bigCardIconWrap}>
-              <CikkaLogo size={20} variant="purple" />
+              <Svg viewBox="71 66 360 360" width={22} height={22} fill="#7c3aed">
+                <Polygon points="285,106 413,106 289,241 223,241 223,173" />
+                <Polygon points="89,242 222,242 299,319 299,385 232,385" />
+                <Circle cx="166" cy="192" r="28.5" />
+              </Svg>
             </View>
             <Text style={styles.bigCardTitle}>About Cikka</Text>
             <Text style={styles.bigCardSub}>The Platform</Text>
@@ -582,20 +710,26 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('Terms')}
           >
             <View style={styles.bigCardIconWrap}>
-              <CikkaIcon name="ShieldCheck" size={20} color="#64748b" />
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </Svg>
             </View>
             <Text style={styles.bigCardTitle}>Privacy &amp; Terms</Text>
             <Text style={styles.bigCardSub}>RBI &amp; Legal</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Sign Out Button (Minimal action line) */}
+        {/* ── Sign Out Button ── */}
         <TouchableOpacity
           style={styles.signOutBtn}
           onPress={() => handleProfileItem('Logout')}
           activeOpacity={0.75}
         >
-          <CikkaIcon name="LogOut" size={16} color="#ef4444" />
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <Polyline points="16 17 21 12 16 7" />
+            <Line x1="21" y1="12" x2="9" y2="12" />
+          </Svg>
           <Text style={styles.signOutText}>Sign Out of Cikka</Text>
         </TouchableOpacity>
 
@@ -609,6 +743,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         transparent
         animationType="slide"
         onRequestClose={() => setPhotoSheetVisible(false)}
+        statusBarTranslucent={true}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.photoSheetContainer}>
@@ -621,7 +756,10 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                 onPress={() => setPhotoSheetVisible(false)}
                 style={styles.closeCircleBtn}
               >
-                <CikkaIcon name="X" size={16} color="#64748b" />
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="18" y1="6" x2="6" y2="18" />
+                  <Line x1="6" y1="6" x2="18" y2="18" />
+                </Svg>
               </TouchableOpacity>
             </View>
 
@@ -634,7 +772,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                   Alert.alert('Upload Photo', 'Accessing photo library...');
                 }}
               >
-                <CikkaIcon name="Image" size={18} color="#7c3aed" />
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <Circle cx="8.5" cy="8.5" r="1.5" />
+                  <Polyline points="21 15 16 10 5 21" />
+                </Svg>
                 <Text style={styles.photoOptionText}>Choose from Gallery</Text>
               </TouchableOpacity>
 
@@ -646,7 +788,10 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                   Alert.alert('Take Photo', 'Opening camera...');
                 }}
               >
-                <CikkaIcon name="Camera" size={18} color="#7c3aed" />
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <Circle cx="12" cy="13" r="4" />
+                </Svg>
                 <Text style={styles.photoOptionText}>Take Photo</Text>
               </TouchableOpacity>
 
@@ -659,7 +804,10 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                     setPhotoSheetVisible(false);
                   }}
                 >
-                  <CikkaIcon name="Trash2" size={18} color="#ef4444" />
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="3 6 5 6 21 6" />
+                    <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  </Svg>
                   <Text style={[styles.photoOptionText, { color: '#ef4444' }]}>Remove Photo</Text>
                 </TouchableOpacity>
               )}
@@ -682,13 +830,17 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         transparent
         animationType="slide"
         onRequestClose={closeDetail}
+        statusBarTranslucent={true}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{detailModal.title}</Text>
               <TouchableOpacity onPress={closeDetail} style={styles.closeCircleBtn}>
-                <CikkaIcon name="X" size={16} color="#64748b" />
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="18" y1="6" x2="6" y2="18" />
+                  <Line x1="6" y1="6" x2="18" y2="18" />
+                </Svg>
               </TouchableOpacity>
             </View>
             <Text style={styles.modalDesc}>{detailModal.desc}</Text>
@@ -708,208 +860,210 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           </View>
         </View>
       </Modal>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
   },
   topBar: {
+    backgroundColor: '#ffffff',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 50 : 28,
-    paddingBottom: 14,
-    backgroundColor: '#ffffff',
+    paddingTop: 8,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#f1f5f9',
     zIndex: 10,
   },
   brandLogo: {
-    fontSize: 21,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#09090b',
     letterSpacing: -0.5,
   },
   closeCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 18,
     paddingBottom: 48,
-    alignItems: 'center',
+    backgroundColor: '#ffffff',
   },
+
+  /* ── User Avatar & Identity (Increased Size) ── */
   avatarSection: {
     alignItems: 'center',
     marginBottom: 16,
   },
   avatarRing: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
     backgroundColor: '#09090b',
+    borderWidth: 2,
+    borderColor: '#0f172a',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    borderWidth: 2,
-    borderColor: '#1e293b',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 4,
-    overflow: 'visible',
   },
   avatarImage: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
   },
   avatarInner: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitials: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: -0.5,
   },
   cameraBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
+    bottom: 0,
+    right: 0,
     width: 28,
     height: 28,
     borderRadius: 14,
     backgroundColor: '#09090b',
-    alignItems: 'center',
-    justifyContent: 'center',
     borderWidth: 2,
     borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 3,
   },
   userName: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#09090b',
     marginTop: 10,
     letterSpacing: -0.3,
   },
   userPhone: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#64748b',
     marginTop: 2,
   },
+
+  /* ── Pro Banner (Increased Size & Richer Layout) ── */
   proBanner: {
-    width: '100%',
-    borderRadius: 18,
-    padding: 16,
-    marginTop: 4,
-    marginBottom: 16,
+    borderRadius: 20,
     overflow: 'hidden',
+    padding: 18,
+    marginTop: 12,
+    marginBottom: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: 'rgba(147, 51, 234, 0.3)',
+    borderColor: 'rgba(147, 51, 234, 0.35)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 10,
     elevation: 3,
   },
   proTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15.5,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: -0.2,
   },
   proSubtitle: {
-    fontSize: 11,
-    color: 'rgba(233, 213, 255, 0.8)',
-    marginTop: 2,
-    lineHeight: 15,
+    fontSize: 12,
+    color: '#e9d5ff',
+    marginTop: 3,
+    lineHeight: 17,
   },
   proBtn: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.3)',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
+    gap: 6,
+    flexShrink: 0,
   },
   proBtnText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: 12.5,
+    fontWeight: '700',
     color: '#ffffff',
   },
+
+  /* ── Menu Section & Group ── */
   sectionHeader: {
-    width: '100%',
-    marginTop: 8,
+    marginTop: 14,
     marginBottom: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#94a3b8',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
   menuGroup: {
-    width: '100%',
-    backgroundColor: '#ffffff',
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
     overflow: 'hidden',
-    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
+    elevation: 1,
   },
   menuItem: {
-    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  divider: {
-    height: 1,
-    backgroundColor: '#f1f5f9',
-    marginLeft: 46,
-  },
   menuLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
   },
   menuTitle: {
     fontSize: 13.5,
-    fontWeight: '500',
+    fontWeight: '600',
     color: '#0f172a',
   },
   menuRight: {
@@ -919,59 +1073,69 @@ const styles = StyleSheet.create({
   },
   menuSubText: {
     fontSize: 12,
+    fontWeight: '500',
     color: '#64748b',
   },
-  amberBadgeText: {
+  divider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginLeft: 46,
+  },
+  rewardCoinsText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#d97706',
   },
   earnBadge: {
-    backgroundColor: '#f3e8ff',
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 12,
+    backgroundColor: '#f3e8ff',
     borderWidth: 1,
     borderColor: '#e9d5ff',
   },
   earnBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10.5,
+    fontWeight: '700',
     color: '#7e22ce',
   },
   starText: {
-    color: '#f59e0b',
     fontSize: 12,
+    color: '#f59e0b',
     fontWeight: '700',
   },
+
+  /* ── Big Three Row (Support, About, Privacy) ── */
   bigThreeRow: {
     flexDirection: 'row',
-    width: '100%',
     gap: 10,
-    marginBottom: 16,
+    marginTop: 2,
+    marginBottom: 10,
   },
   bigCard: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
-    paddingVertical: 14,
+    paddingVertical: 16,
     paddingHorizontal: 8,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
     elevation: 1,
   },
   bigCardIconWrap: {
-    width: 28,
-    height: 28,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   bigCardTitle: {
     fontSize: 12,
@@ -980,97 +1144,47 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bigCardSub: {
-    fontSize: 9.5,
+    fontSize: 10,
     color: '#94a3b8',
     marginTop: 2,
     textAlign: 'center',
   },
+
+  /* ── Sign Out Button ── */
   signOutBtn: {
-    width: '100%',
-    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 4,
+    paddingVertical: 14,
+    marginTop: 10,
   },
   signOutText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#ef4444',
   },
   versionText: {
     fontSize: 11,
-    color: '#94a3b8',
     fontWeight: '500',
+    color: '#94a3b8',
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 4,
     marginBottom: 16,
   },
-  /* ── Modal Bottom Drawers ── */
+
+  /* ── Modal Common ── */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(9, 9, 11, 0.45)',
     justifyContent: 'flex-end',
   },
-  modalSheet: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    borderTopWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  modalDesc: {
-    fontSize: 13.5,
-    color: '#475569',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  modalCta: {
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: '#0f172a',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  modalCtaText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  /* ── Profile Photo Action Sheet ── */
   photoSheetContainer: {
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 22,
-    borderTopWidth: 1,
-    borderColor: '#e2e8f0',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 20,
+    paddingBottom: 36,
   },
   photoSheetHeader: {
     flexDirection: 'row',
@@ -1082,7 +1196,7 @@ const styles = StyleSheet.create({
   },
   photoSheetTitle: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0f172a',
   },
   photoSheetSubtitle: {
@@ -1091,19 +1205,15 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   photoOptionsList: {
-    paddingVertical: 14,
-    gap: 10,
+    paddingVertical: 12,
+    gap: 6,
   },
   photoOptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    paddingHorizontal: 8,
   },
   photoOptionText: {
     fontSize: 14,
@@ -1111,19 +1221,57 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   photoCancelBtn: {
-    width: '100%',
-    height: 46,
+    height: 48,
     borderRadius: 16,
-    backgroundColor: '#edf0f5',
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#dce1e8',
-    marginTop: 4,
+    marginTop: 6,
   },
   photoCancelText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: '#0f172a',
+  },
+
+  modalSheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    paddingBottom: 36,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  modalDesc: {
+    fontSize: 13,
+    color: '#64748b',
+    lineHeight: 19,
+    marginVertical: 16,
+  },
+  modalCta: {
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCtaText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

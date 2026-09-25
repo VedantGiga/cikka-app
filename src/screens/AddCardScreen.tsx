@@ -1,232 +1,891 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, TextInput, KeyboardAvoidingView, Platform
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  Dimensions,
+  Animated,
+  Easing,
+  Vibration,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Rect, Path, Line, Polyline, Circle } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { BankItem, CIKKA_BANKS, BankPickerModal } from '@/components/home/BankPickerModal';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
+const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
 
 export interface AddCardScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
 }
 
-export default function AddCardScreen({ onBack }: AddCardScreenProps) {
-  const [last4, setLast4] = useState('');
-  const [expiry, setExpiry] = useState('');
+export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps) {
+  const insets = useSafeAreaInsets();
+  const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 4;
+
+  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
+  const [showBankPicker, setShowBankPicker] = useState(false);
+
+  const [last4, setLast4] = useState('4820');
+  const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
-  const [nameOnCard, setNameOnCard] = useState('');
+  const [cardholder, setCardholder] = useState('SUJAL P');
 
-  const formatLast4 = (v: string) => {
-    return v.replace(/\D/g, '').slice(0, 4);
+  // Interactive Live Card continuous floating and sheen physics engine
+  const floatAnim = useRef(new Animated.Value(0)).current;
+  const sheenAnim = useRef(new Animated.Value(0)).current;
+
+  // Staged entrance animation matching All V.1.0.0. html white.html
+  const entranceAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // 1. Entrance animation (card + sheet glide into place)
+    Animated.timing(entranceAnim, {
+      toValue: 1,
+      duration: 480,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
+      useNativeDriver: true,
+    }).start();
+
+    // 2. Continuous 3D float physics (cardFloat from reference HTML)
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: 1,
+          duration: 2700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 2900,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    // 3. Periodic metallic sheen sweep across card surface (cardSheen from reference HTML)
+    Animated.loop(
+      Animated.sequence([
+        Animated.delay(1400),
+        Animated.timing(sheenAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          useNativeDriver: true,
+        }),
+        Animated.delay(2600),
+      ])
+    ).start();
+  }, []);
+
+  const handleLast4Change = (val: string) => {
+    const cleaned = val.replace(/\D/g, '').slice(0, 4);
+    setLast4(cleaned);
   };
 
-  const formatExpiry = (v: string) => {
-    const digits = v.replace(/\D/g, '').slice(0, 4);
-    if (digits.length >= 3) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    return digits;
+  const handleExpiryChange = (val: string) => {
+    let cleaned = val.replace(/\D/g, '').slice(0, 4);
+    if (cleaned.length >= 3) {
+      cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
+    }
+    setExpiry(cleaned);
   };
+
+  const handleSubmit = () => {
+    try {
+      Vibration.vibrate([20, 30, 20]);
+    } catch (e) {}
+
+    if (onNavigate) {
+      onNavigate('pay', {
+        newCard: {
+          name: selectedBank.name,
+          last4: last4 || '4820',
+          expiry: expiry || '12/28',
+          cardholder: cardholder || 'SUJAL P',
+          network: selectedBank.network.toLowerCase(),
+        },
+      });
+    } else if (onBack) {
+      onBack();
+    }
+  };
+
+  // Interpolated float transforms
+  const cardFloatY = floatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -8],
+  });
+  const cardTilt = floatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '0.7deg'],
+  });
+
+  // Metallic sheen sweep transform
+  const sheenTranslateX = sheenAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
+  });
+  const sheenOpacity = sheenAnim.interpolate({
+    inputRange: [0, 0.2, 0.7, 1],
+    outputRange: [0, 0.16, 0.12, 0],
+  });
+
+  // Entrance transforms
+  const topStageOpacity = entranceAnim;
+  const topStageTranslateY = entranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-16, 0],
+  });
+  const sheetTranslateY = entranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [32, 0],
+  });
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* ── Header ── */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-          </TouchableOpacity>
-          <View style={styles.headerTextWrap}>
-            <Text style={styles.headerSub}>CREDIT CARD</Text>
-            <Text style={styles.headerTitle}>Add New Card</Text>
-          </View>
-        </View>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bounces={true}
+      >
+        {/* ── 1. UPPER OBSIDIAN STAGE WITH AMBIENT VIOLET GLOW ── */}
+        <Animated.View
+          style={[
+            styles.topBlackStage,
+            {
+              paddingTop: topPadding,
+              opacity: topStageOpacity,
+              transform: [{ translateY: topStageTranslateY }],
+            },
+          ]}
+        >
+          {/* Subtle multi-layer luxury obsidian gradients */}
+          <LinearGradient
+            colors={['#181028', '#0e0a1b', '#06050a']}
+            start={{ x: 0.65, y: 0 }}
+            end={{ x: 0.35, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={['rgba(168, 85, 247, 0.16)', 'rgba(99, 102, 241, 0.05)', 'transparent']}
+            start={{ x: 0.85, y: 0 }}
+            end={{ x: 0.15, y: 0.8 }}
+            style={StyleSheet.absoluteFill}
+          />
 
-        {/* ── Card Preview (Screenshot 5) ── */}
-        <View style={styles.cardPreview}>
-          <View style={styles.cardPreviewTop}>
-            {/* Chip */}
-            <View style={styles.chip}>
-              <View style={styles.chipH} />
-              <View style={[styles.chipH, { top: '65%' as any }]} />
-              <View style={styles.chipV} />
+          {/* Top Bar: Back Button & Centered Title (No SSL pill) */}
+          <View style={styles.topBar}>
+            <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.75}>
+              <CikkaIcon name="ChevronLeft" size={18} color="#ffffff" />
+              <Text style={styles.backBtnText}>Back</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.stageTitle}>Link Credit Card</Text>
+
+            {/* Balancing right spacer matching backBtn width */}
+            <View style={styles.topBarSpacer} />
+          </View>
+
+          {/* ── 2. REAL-LIFE ID-1 RECTANGLE CREDIT CARD (1.586 : 1 RATIO) ── */}
+          <View style={styles.cardWrapper}>
+            <Animated.View
+              style={[
+                styles.liveCard,
+                {
+                  width: CARD_WIDTH,
+                  height: CARD_HEIGHT,
+                  transform: [{ translateY: cardFloatY }, { rotateZ: cardTilt }],
+                },
+              ]}
+            >
+              {/* Stealth Brushed Titanium Surface */}
+              <LinearGradient
+                colors={['#1c1c24', '#0f0f14', '#181820']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+
+              {/* Dynamic Metallic Sheen Sweep */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.cardSheenSweep,
+                  {
+                    opacity: sheenOpacity,
+                    transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
+                  },
+                ]}
+              />
+
+              {/* Row 1: Selected Bank Logo + Bank Name + Contactless Wave */}
+              <View style={styles.cardRow1}>
+                <View style={styles.cardBankWrap}>
+                  <View style={styles.cardLogoBox}>{selectedBank.logoComponent}</View>
+                  <Text style={styles.cardBankName} numberOfLines={1}>
+                    {selectedBank.name}
+                  </Text>
+                </View>
+
+                {/* Contactless Wave 3-Arc SVG */}
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
+                  <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                  <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                  <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+                </Svg>
+              </View>
+
+              {/* Row 2: Authentic EMV Brass Smart Chip */}
+              <View style={styles.cardChipRow}>
+                <LinearGradient
+                  colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.emvChip}
+                >
+                  <View style={styles.chipInner}>
+                    <View style={styles.chipLineH} />
+                    <View style={styles.chipLineV1} />
+                    <View style={styles.chipLineV2} />
+                    <View style={styles.chipCenterCircle} />
+                  </View>
+                </LinearGradient>
+              </View>
+
+              {/* Row 3: Embossed Monospace Card Number */}
+              <View style={styles.cardNumberRow}>
+                <Text style={styles.cardNumberText}>
+                  •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+                </Text>
+              </View>
+
+              {/* Row 4: Cardholder, Expiry Date & Network Badge */}
+              <View style={styles.cardRow4}>
+                <View style={styles.cardMetaBlock}>
+                  <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                  <Text style={styles.cardMetaValue} numberOfLines={1}>
+                    {cardholder ? cardholder.toUpperCase() : 'SUJAL P'}
+                  </Text>
+                </View>
+
+                <View style={styles.cardMetaBlockCenter}>
+                  <Text style={styles.cardMetaLabel}>EXPIRES</Text>
+                  <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+                </View>
+
+                {/* Network Badge */}
+                <View style={styles.cardNetworkWrap}>
+                  {selectedBank.network === 'MASTERCARD' ? (
+                    <Svg width={30} height={20} viewBox="0 0 32 20">
+                      <Circle cx="10" cy="10" r="10" fill="#EB001B" />
+                      <Circle cx="22" cy="10" r="10" fill="#F79E1B" fillOpacity={0.88} />
+                    </Svg>
+                  ) : (
+                    <Text
+                      style={[
+                        styles.cardNetworkText,
+                        selectedBank.network === 'VISA' && styles.networkVisa,
+                        selectedBank.network === 'RUPAY' && styles.networkRupay,
+                        selectedBank.network === 'AMEX' && styles.networkAmex,
+                      ]}
+                    >
+                      {selectedBank.network}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            </Animated.View>
+          </View>
+        </Animated.View>
+
+        {/* ── 3. LOWER 50px CURVED WHITE CANVAS SHEET ── */}
+        <Animated.View
+          style={[
+            styles.whiteSheet,
+            {
+              transform: [{ translateY: sheetTranslateY }],
+            },
+          ]}
+        >
+          {/* Sheet Header Bar */}
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Card Credentials</Text>
+            <TouchableOpacity onPress={onBack} style={styles.closeBtn} activeOpacity={0.7}>
+              <CikkaIcon name="X" size={16} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Form Fields Stack */}
+          <View style={styles.formStack}>
+            {/* 1. Bank Issuer Selector Button */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>SELECT BANK ISSUER</Text>
+              <TouchableOpacity
+                style={styles.bankPickerBtn}
+                onPress={() => setShowBankPicker(true)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.bankPickerLeft}>
+                  <View style={styles.bankPickerLogoBox}>{selectedBank.logoComponent}</View>
+                  <Text style={styles.bankPickerName} numberOfLines={1}>
+                    {selectedBank.name}
+                  </Text>
+                </View>
+                <View style={styles.bankPickerRight}>
+                  <Text style={styles.changeText}>Change</Text>
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="6 9 12 15 18 9" />
+                  </Svg>
+                </View>
+              </TouchableOpacity>
             </View>
-            {/* VISA Logo */}
-            <Text style={styles.visaLogo}>VISA</Text>
-          </View>
 
-          {/* Card Number Dots */}
-          <Text style={styles.cardDots}>
-            * * * *   * * * *   * * * *
-          </Text>
-
-          {/* Last 4 underline preview */}
-          <Text style={styles.cardLast4Text}>
-            {last4 ? last4.split('').join(' ') : '— — — —'}
-          </Text>
-
-          {/* Card Bottom Row */}
-          <View style={styles.cardBottomRow}>
-            <View>
-              <Text style={styles.cardMetaLabel}>CARD HOLDER</Text>
-              <Text style={styles.cardMetaValue}>{nameOnCard.toUpperCase() || 'SUJAL  P'}</Text>
+            {/* 2. Last 4 Digits of Card */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>LAST 4 DIGITS OF CARD</Text>
+              <View style={styles.maskedInputBox}>
+                <Text style={styles.dotsMask}>•••• •••• ••••</Text>
+                <TextInput
+                  style={styles.last4TextInput}
+                  value={last4}
+                  onChangeText={handleLast4Change}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  placeholder="4820"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
             </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.cardMetaLabel}>EXP. DATE</Text>
-              <Text style={styles.cardMetaValue}>{expiry || 'MM/YY'}</Text>
+
+            {/* 3. Expiry Date & CVV (Side by Side Grid) */}
+            <View style={styles.rowGrid}>
+              <View style={[styles.inputGroup, { flex: 1 }]}>
+                <Text style={styles.fieldLabel}>EXPIRY DATE</Text>
+                <TextInput
+                  style={styles.standardInput}
+                  value={expiry}
+                  onChangeText={handleExpiryChange}
+                  keyboardType="number-pad"
+                  maxLength={5}
+                  placeholder="MM/YY"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              <View style={[styles.inputGroup, { flex: 1 }]}>
+                <Text style={styles.fieldLabel}>CVV</Text>
+                <TextInput
+                  style={[styles.standardInput, styles.cvvInput]}
+                  value={cvv}
+                  onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  secureTextEntry
+                  placeholder="•••"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+            </View>
+
+            {/* 4. Cardholder Name */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
+              <TextInput
+                style={styles.standardInput}
+                value={cardholder}
+                onChangeText={(v) => setCardholder(v.toUpperCase())}
+                placeholder="NAME ON CARD"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="characters"
+              />
+            </View>
+
+            {/* 5. Link Card & Fetch Bills Button */}
+            <TouchableOpacity
+              style={styles.submitBtn}
+              onPress={handleSubmit}
+              activeOpacity={0.88}
+            >
+              <Text style={styles.submitBtnText}>Link Card &amp; Fetch Bills</Text>
+              <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="5" y1="12" x2="19" y2="12" />
+                <Polyline points="12 5 19 12 12 19" />
+              </Svg>
+            </TouchableOpacity>
+
+            {/* Subtle Security Guarantee Badge */}
+            <View style={styles.safeguardRow}>
+              <View style={styles.safeguardDot} />
+              <Text style={styles.safeguardText}>
+                Encrypted via 256-Bit SSL • Verified Bank API
+              </Text>
             </View>
           </View>
-        </View>
-
-        {/* ── Form Fields ── */}
-        <Text style={styles.fieldLabel}>LAST 4 DIGITS</Text>
-        <TextInput
-          style={[styles.input, styles.monoInput]}
-          value={last4}
-          onChangeText={v => setLast4(formatLast4(v))}
-          placeholder="0 0 0 0"
-          placeholderTextColor="rgba(255,255,255,0.25)"
-          keyboardType="number-pad"
-          maxLength={4}
-        />
-
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.fieldLabel}>EXPIRY</Text>
-            <TextInput
-              style={styles.input}
-              value={expiry}
-              onChangeText={v => setExpiry(formatExpiry(v))}
-              placeholder="MM/YY"
-              placeholderTextColor="rgba(255,255,255,0.25)"
-              keyboardType="number-pad"
-              maxLength={5}
-            />
-          </View>
-          <View style={{ width: 12 }} />
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 }}>
-              <Text style={styles.fieldLabelNoMargin}>CVV</Text>
-              <CikkaIcon name="Info" color="rgba(255,255,255,0.4)" size={12} />
-            </View>
-            <TextInput
-              style={styles.input}
-              value={cvv}
-              onChangeText={v => setCvv(v.replace(/\D/g, '').slice(0, 3))}
-              placeholder="CVV"
-              placeholderTextColor="rgba(255,255,255,0.25)"
-              keyboardType="number-pad"
-              maxLength={3}
-              secureTextEntry
-            />
-          </View>
-        </View>
-
-        <Text style={styles.fieldLabel}>NAME ON CARD</Text>
-        <TextInput
-          style={styles.input}
-          value={nameOnCard}
-          onChangeText={setNameOnCard}
-          placeholder="YOUR NAME"
-          placeholderTextColor="rgba(255,255,255,0.25)"
-          autoCapitalize="characters"
-        />
-
-        {/* ── Add Card CTA Button ── */}
-        <TouchableOpacity style={styles.addBtn} activeOpacity={0.85} onPress={onBack}>
-          <CikkaIcon name="ShieldCheck" color="#fff" size={18} />
-          <Text style={styles.addBtnText}>Add Card Securely</Text>
-        </TouchableOpacity>
-
-        {/* Footer info */}
-        <Text style={styles.footerNote}>256-bit SSL encrypted • RBI compliant</Text>
+        </Animated.View>
       </ScrollView>
+
+      {/* ── 4. BANK PICKER BOTTOM SHEET MODAL ── */}
+      <BankPickerModal
+        visible={showBankPicker}
+        selectedBankId={selectedBank.id}
+        onSelectBank={setSelectedBank}
+        onClose={() => setShowBankPicker(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 52, paddingBottom: 40 },
+  container: {
+    flex: 1,
+    backgroundColor: '#06050a',
+  },
+  scrollView: {
+    flex: 1,
+    backgroundColor: '#06050a',
+  },
+  scrollContent: {
+    flexGrow: 1,
+    backgroundColor: '#06050a',
+  },
 
-  /* Header */
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 24,
+  /* ── Upper Black Stage ── */
+  topBlackStage: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    alignItems: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  topBar: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
   },
   backBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingRight: 10,
+    minWidth: 64,
   },
-  headerTextWrap: { flex: 1 },
-  headerSub: { fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.4)', letterSpacing: 1.5, marginBottom: 2 },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: '#fff', letterSpacing: -0.3 },
+  backBtnText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  stageTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+  topBarSpacer: {
+    minWidth: 64,
+  },
 
-  /* Card Preview (Screenshot 5) */
-  cardPreview: {
-    height: 185, borderRadius: 20,
-    backgroundColor: '#1C1929',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    padding: 20, marginBottom: 28, justifyContent: 'space-between',
+  /* ── 3D Live Titanium Credit Card ── */
+  cardWrapper: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
-  cardPreviewTop: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  liveCard: {
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.65,
+    shadowRadius: 32,
+    elevation: 12,
   },
-  chip: {
-    width: 36, height: 26, borderRadius: 5,
-    backgroundColor: '#D1D5DB', overflow: 'hidden', position: 'relative',
+  cardSheenSweep: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
-  chipH: { position: 'absolute', top: '30%', width: '100%', height: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  chipV: { position: 'absolute', left: '35%', height: '100%', width: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  visaLogo: { fontSize: 22, fontWeight: '900', color: '#3B82F6', fontStyle: 'italic', letterSpacing: 1 },
+  cardRow1: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  cardBankWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 10,
+  },
+  cardLogoBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardBankName: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
 
-  cardDots: {
+  /* EMV Smart Chip */
+  cardChipRow: {
+    marginVertical: 2,
+    zIndex: 10,
+  },
+  emvChip: {
+    width: 36,
+    height: 27,
+    borderRadius: 5,
+    padding: 1.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.45,
+    shadowRadius: 5,
+  },
+  chipInner: {
+    flex: 1,
+    borderRadius: 3.5,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.25)',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipLineH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  chipLineV1: {
+    position: 'absolute',
+    left: '32%',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  chipLineV2: {
+    position: 'absolute',
+    right: '32%',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  chipCenterCircle: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.3)',
+  },
+
+  /* Embossed Number */
+  cardNumberRow: {
+    marginVertical: 3,
+    zIndex: 10,
+  },
+  cardNumberText: {
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontSize: 16, color: 'rgba(255,255,255,0.7)', letterSpacing: 2,
-  },
-  cardLast4Text: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontSize: 16, color: '#fff', letterSpacing: 3, fontWeight: '700', marginTop: -6,
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 3.5,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
 
-  cardBottomRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  /* Bottom Row 4 */
+  cardRow4: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  cardMetaBlock: {
+    flex: 1,
+  },
+  cardMetaBlockCenter: {
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
   cardMetaLabel: {
-    fontSize: 9, color: 'rgba(255,255,255,0.4)',
-    textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 4, fontWeight: '700',
+    fontSize: 7.5,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 2,
   },
-  cardMetaValue: { fontSize: 13, fontWeight: '700', color: '#fff', letterSpacing: 1 },
-
-  /* Form */
-  fieldLabel: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8,
-  },
-  fieldLabelNoMargin: {
-    fontSize: 10, fontWeight: '700', color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1, textTransform: 'uppercase',
-  },
-  input: {
-    height: 52, backgroundColor: '#110F1A',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 14, paddingHorizontal: 16,
-    fontSize: 15, color: '#fff', marginBottom: 20, fontWeight: '600',
-  },
-  monoInput: {
+  cardMetaValue: {
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    letterSpacing: 4, fontSize: 16,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 1.2,
   },
-  row: { flexDirection: 'row' },
-
-  addBtn: {
-    height: 54, borderRadius: 16, backgroundColor: '#7C3AED',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    marginTop: 8, marginBottom: 14,
+  cardNetworkWrap: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
   },
-  addBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  cardNetworkText: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    color: '#ffffff',
+    letterSpacing: 0.8,
+  },
+  networkVisa: {
+    color: '#60a5fa',
+  },
+  networkRupay: {
+    color: '#34d399',
+  },
+  networkAmex: {
+    color: '#38bdf8',
+  },
 
-  footerNote: {
-    textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.3)', fontWeight: '500',
+  /* ── Lower 50px Curved White Sheet ── */
+  whiteSheet: {
+    width: '100%',
+    flex: 1,
+    minHeight: SCREEN_HEIGHT * 0.65,
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 50,
+    borderTopRightRadius: 50,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 48,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.12,
+    shadowRadius: 28,
+    elevation: 16,
+  },
+  sheetHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+    paddingHorizontal: 2,
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.3,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  /* Form Stack */
+  formStack: {
+    width: '100%',
+    gap: 14,
+  },
+  inputGroup: {
+    width: '100%',
+  },
+  fieldLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748b',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+    paddingLeft: 2,
+  },
+
+  /* Bank Picker Button */
+  bankPickerBtn: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: '#f1f3f7',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.05)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bankPickerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+    paddingRight: 10,
+  },
+  bankPickerLogoBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bankPickerName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  bankPickerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  changeText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+
+  /* Masked Last 4 Input */
+  maskedInputBox: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.07)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dotsMask: {
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 14.5,
+    color: '#94a3b8',
+    letterSpacing: 2,
+  },
+  last4TextInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#09090b',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    letterSpacing: 2,
+  },
+
+  /* Grid Row */
+  rowGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  standardInput: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.07)',
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  cvvInput: {
+    letterSpacing: 4,
+    fontSize: 16,
+  },
+
+  /* Submit CTA Button */
+  submitBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: '#09090b',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    marginTop: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  submitBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+
+  /* Safeguard row */
+  safeguardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingBottom: 20,
+  },
+  safeguardDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#10b981',
+  },
+  safeguardText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#94a3b8',
   },
 });

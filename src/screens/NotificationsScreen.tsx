@@ -1,188 +1,706 @@
-import React, { useState } from 'react';
+import '@/utils/applyGlobalFont';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  Dimensions,
+  Animated,
+  Easing,
+  Modal,
+  Platform,
+  StatusBar,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface NotificationsScreenProps {
+  visible?: boolean;
+  onClose?: () => void;
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
 }
 
-export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
-  const [paymentAlerts, setPaymentAlerts] = useState(true);
-  const [offerUpdates, setOfferUpdates] = useState(false);
+interface NotificationItem {
+  id: string;
+  category: 'bills' | 'rewards' | 'security';
+  title: string;
+  time: string;
+  desc: string;
+  read: boolean;
+}
+
+const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'n1',
+    category: 'bills',
+    title: 'Upcoming Bill Due',
+    time: '10m ago',
+    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days (19 Sep). Pay today to unlock 450 CI coins.',
+    read: false,
+  },
+  {
+    id: 'n2',
+    category: 'rewards',
+    title: '1,250 CI Coins Credited',
+    time: '2h ago',
+    desc: 'Your rewards from the recent luxury dining transaction have been credited to your wallet.',
+    read: false,
+  },
+  {
+    id: 'n3',
+    category: 'security',
+    title: 'Security Verified',
+    time: 'Yesterday',
+    desc: '256-bit bank encrypted card verification channel is active and protected.',
+    read: true,
+  },
+  {
+    id: 'n4',
+    category: 'rewards',
+    title: 'Exclusive Access: iPhone 16 Pro',
+    time: '1d ago',
+    desc: 'Pre-reserve on Cikka Mall with 0% EMI and 5X CI coin multipliers.',
+    read: true,
+  },
+  {
+    id: 'n5',
+    category: 'bills',
+    title: 'Payment Received: SBI Card',
+    time: '2d ago',
+    desc: '₹19,800.00 bill settlement successfully processed via UPI.',
+    read: true,
+  },
+];
+
+/* ── Custom Animated Purple Toggle Switch matching exact design ── */
+interface CustomPurpleSwitchProps {
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+}
+
+const CustomPurpleSwitch: React.FC<CustomPurpleSwitchProps> = ({ value, onValueChange }) => {
+  const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: value ? 1 : 0,
+      duration: 220,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: false,
+    }).start();
+  }, [value]);
+
+  const trackBg = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['#e2e8f0', '#9333ea'],
+  });
+
+  const thumbTranslateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [2, 22],
+  });
 
   return (
-    <View style={styles.container}>
-      {/* Subtle Ambient Top Glow Gradient */}
-      <LinearGradient
-        colors={['#1A102E', '#0E091B', '#07060A']}
-        locations={[0, 0.18, 0.45]}
-        style={StyleSheet.absoluteFill}
-      />
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={() => onValueChange(!value)}
+      style={styles.switchTouchWrap}
+    >
+      <Animated.View style={[styles.switchTrack, { backgroundColor: trackBg }]}>
+        <Animated.View
+          style={[
+            styles.switchThumb,
+            {
+              transform: [{ translateX: thumbTranslateX }],
+            },
+          ]}
+        />
+      </Animated.View>
+    </TouchableOpacity>
+  );
+};
 
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-          </TouchableOpacity>
+export default function NotificationsScreen({
+  visible = true,
+  onClose,
+  onNavigate,
+  onBack,
+}: NotificationsScreenProps) {
+  const insets = useSafeAreaInsets();
+  const [selectedFilter, setSelectedFilter] = useState<'all' | 'bills' | 'rewards' | 'security'>('all');
+  const [billReminders, setBillReminders] = useState(true);
+  const [mallUpdates, setMallUpdates] = useState(true);
+  const [campaignOffers, setCampaignOffers] = useState(true);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+
+  // Slide-in from Right Animation
+  const slideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      Animated.parallel([
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 380,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 320,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(slideAnim, {
+          toValue: SCREEN_WIDTH,
+          duration: 300,
+          easing: Easing.bezier(0.25, 1, 0.5, 1),
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropAnim, {
+          toValue: 0,
+          duration: 260,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [visible]);
+
+  const handleDismiss = () => {
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: SCREEN_WIDTH,
+        duration: 300,
+        easing: Easing.bezier(0.25, 1, 0.5, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropAnim, {
+        toValue: 0,
+        duration: 260,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      onClose?.();
+      onBack?.();
+    });
+  };
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  const filteredNotifications = notifications.filter((item) => {
+    if (selectedFilter === 'all') return true;
+    return item.category === selectedFilter;
+  });
+
+  const renderIcon = (category: string) => {
+    switch (category) {
+      case 'bills':
+        return (
+          <View style={[styles.itemIconBox, { backgroundColor: '#faf5ff', borderColor: '#f3e8ff' }]}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </Svg>
+          </View>
+        );
+      case 'rewards':
+        return (
+          <View style={[styles.itemIconBox, { backgroundColor: '#fffbeb', borderColor: '#fef3c7' }]}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Circle cx="12" cy="12" r="10" />
+              <Polyline points="9 12 11 14 15 10" />
+            </Svg>
+          </View>
+        );
+      case 'security':
+        return (
+          <View style={[styles.itemIconBox, { backgroundColor: '#ecfdf5', borderColor: '#d1fae5' }]}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </Svg>
+          </View>
+        );
+      default:
+        return (
+          <View style={[styles.itemIconBox, { backgroundColor: '#eff6ff', borderColor: '#dbeafe' }]}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Circle cx="12" cy="12" r="10" />
+              <Polyline points="12 6 12 12 16 14" />
+            </Svg>
+          </View>
+        );
+    }
+  };
+
+  const content = (
+    <Animated.View
+      style={[
+        styles.drawerContainer,
+        {
+          transform: [{ translateX: slideAnim }],
+        },
+      ]}
+    >
+      {/* ── Fixed Top Navigation Bar (Pure Seamless White) ── */}
+      <View style={[styles.headerBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 20) }]}>
+        <View style={styles.headerInner}>
           <Text style={styles.headerTitle}>Notifications</Text>
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={handleDismiss}
+            activeOpacity={0.75}
+            accessibilityLabel="Close"
+          >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity activeOpacity={0.7}>
-          <Text style={styles.markAllRead}>Mark all read</Text>
-        </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ── Toggles (Tightly Spaced) ── */}
-        <View style={styles.toggleContainer}>
+      <ScrollView
+        style={styles.scrollBody}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── Minimal Light Filter Tabs Row ── */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterTabsRow}
+          contentContainerStyle={styles.filterTabsContent}
+        >
+          <TouchableOpacity
+            style={[styles.filterTabBtn, selectedFilter === 'all' && styles.filterTabBtnActive]}
+            activeOpacity={0.8}
+            onPress={() => setSelectedFilter('all')}
+          >
+            <Text style={[styles.filterTabText, selectedFilter === 'all' && styles.filterTabTextActive]}>
+              All
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.filterTabBtn, selectedFilter === 'bills' && styles.filterTabBtnActive]}
+            activeOpacity={0.8}
+            onPress={() => setSelectedFilter('bills')}
+          >
+            <Text style={[styles.filterTabText, selectedFilter === 'bills' && styles.filterTabTextActive]}>
+              Bills &amp; Due
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.filterTabBtn, selectedFilter === 'rewards' && styles.filterTabBtnActive]}
+            activeOpacity={0.8}
+            onPress={() => setSelectedFilter('rewards')}
+          >
+            <Text style={[styles.filterTabText, selectedFilter === 'rewards' && styles.filterTabTextActive]}>
+              Rewards
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.filterTabBtn, selectedFilter === 'security' && styles.filterTabBtnActive]}
+            activeOpacity={0.8}
+            onPress={() => setSelectedFilter('security')}
+          >
+            <Text style={[styles.filterTabText, selectedFilter === 'security' && styles.filterTabTextActive]}>
+              Security
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+
+        {/* ── SEGMENT 1: ALERT PREFERENCES (WHITE THEME) ── */}
+        <View style={styles.alertPrefCard}>
+          <View style={styles.alertPrefHeader}>
+            <Text style={styles.alertPrefTitle}>ALERT PREFERENCES</Text>
+            <View style={styles.liveControlsBadge}>
+              <Text style={styles.liveControlsText}>Live Controls</Text>
+            </View>
+          </View>
+
+          {/* Toggle 1: Bill Reminders */}
           <View style={styles.toggleRow}>
-            <Text style={styles.toggleLabel}>Payment Alerts</Text>
-            <Switch
-              value={paymentAlerts}
-              onValueChange={setPaymentAlerts}
-              trackColor={{ false: '#262033', true: '#8B5CF6' }}
-              thumbColor="#fff"
+            <View style={styles.toggleTextCol}>
+              <Text style={styles.toggleMainTitle}>Bill Reminders</Text>
+              <Text style={styles.toggleSubtitle}>
+                Alerts for upcoming due dates &amp; payment receipts
+              </Text>
+            </View>
+            <CustomPurpleSwitch
+              value={billReminders}
+              onValueChange={setBillReminders}
             />
           </View>
 
+          {/* Toggle 2: Cikka Mall Updates */}
+          <View style={styles.toggleDivider} />
           <View style={styles.toggleRow}>
-            <Text style={styles.toggleLabel}>Offer Updates</Text>
-            <Switch
-              value={offerUpdates}
-              onValueChange={setOfferUpdates}
-              trackColor={{ false: '#262033', true: '#8B5CF6' }}
-              thumbColor="#fff"
+            <View style={styles.toggleTextCol}>
+              <Text style={styles.toggleMainTitle}>Cikka Mall Product Updates</Text>
+              <Text style={styles.toggleSubtitle}>
+                New luxury boutique arrivals, drops &amp; flash deals
+              </Text>
+            </View>
+            <CustomPurpleSwitch
+              value={mallUpdates}
+              onValueChange={setMallUpdates}
+            />
+          </View>
+
+          {/* Toggle 3: Campaign Offers */}
+          <View style={styles.toggleDivider} />
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleTextCol}>
+              <Text style={styles.toggleMainTitle}>Campaign Offers</Text>
+              <Text style={styles.toggleSubtitle}>
+                Points accelerators, cashback boosts &amp; partner perks
+              </Text>
+            </View>
+            <CustomPurpleSwitch
+              value={campaignOffers}
+              onValueChange={setCampaignOffers}
             />
           </View>
         </View>
 
-        {/* ── TODAY ── */}
-        <Text style={styles.sectionHeader}>TODAY</Text>
-
-        {/* Card 1: Bill Due */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(99, 29, 39, 0.45)' }]}>
-              <CikkaIcon name="Bell" color="#F87171" size={18} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.titleRow}>
-                <Text style={styles.cardTitle}>Bill Due Reminder</Text>
-                <Text style={styles.timeText}>2h</Text>
-              </View>
-              <Text style={styles.cardDesc}>
-                Your HDFC Credit Card bill of ₹24,890 is due in 3 days.
-              </Text>
-              <TouchableOpacity
-                style={styles.payNowBtn}
-                onPress={() => onNavigate?.('payment-options', { amount: '₹24,890', bank: 'HDFC Regalia' })}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.payNowText}>Pay Now</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+        {/* ── SEGMENT 2: RECENT NOTIFICATIONS FEED ── */}
+        <View style={styles.feedHeaderRow}>
+          <Text style={styles.feedHeaderTitle}>RECENT NOTIFICATIONS</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={markAllRead}>
+            <Text style={styles.markAllReadText}>Mark all as read</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Card 2: Order Delivered */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(15, 50, 35, 0.5)' }]}>
-              <CikkaIcon name="CheckCircle" color="#22C55E" size={18} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.titleRow}>
-                <Text style={styles.cardTitle}>Order Delivered</Text>
-                <Text style={styles.timeText}>5h</Text>
+        {/* Feed List */}
+        <View style={styles.feedList}>
+          {filteredNotifications.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={styles.feedCard}
+              activeOpacity={0.88}
+              onPress={() => {
+                if (item.category === 'bills') onNavigate?.('pay');
+                else if (item.category === 'rewards') onNavigate?.('rewards');
+              }}
+            >
+              {renderIcon(item.category)}
+              <View style={styles.feedContentCol}>
+                <View style={styles.feedCardTop}>
+                  <Text style={styles.feedCardTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.feedCardTime}>{item.time}</Text>
+                </View>
+                <Text style={styles.feedCardDesc}>{item.desc}</Text>
               </View>
-              <Text style={styles.cardDesc}>
-                Your order #8291 has been delivered successfully.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* ── YESTERDAY ── */}
-        <Text style={styles.sectionHeader}>YESTERDAY</Text>
-
-        {/* Card 3: Reward Earned */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconBadge, { backgroundColor: 'rgba(75, 50, 15, 0.5)' }]}>
-              <CikkaIcon name="Gift" color="#F59E0B" size={18} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.titleRow}>
-                <Text style={styles.cardTitle}>Reward Earned!</Text>
-                <Text style={styles.timeText}>1d</Text>
-              </View>
-              <Text style={styles.cardDesc}>
-                You earned 500 CI Points on your last bill payment.
-              </Text>
-            </View>
-          </View>
+            </TouchableOpacity>
+          ))}
         </View>
       </ScrollView>
+    </Animated.View>
+  );
+
+  // If used as modal (inside HomeScreen or tabs)
+  if (onClose) {
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="none"
+        onRequestClose={handleDismiss}
+        statusBarTranslucent={true}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View
+            style={[
+              styles.backdrop,
+              {
+                opacity: backdropAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 0.45],
+                }),
+              },
+            ]}
+          >
+            <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={handleDismiss} />
+          </Animated.View>
+          {content}
+        </View>
+      </Modal>
+    );
+  }
+
+  // Standalone screen route
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      {content}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07060A' },
-
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 56, paddingBottom: 16,
+  container: {
+    flex: 1,
+    backgroundColor: '#ffffff',
   },
-  headerLeft: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+  modalOverlay: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
   },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#09090b',
   },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff', letterSpacing: -0.3 },
-  markAllRead: { fontSize: 13, color: '#8B5CF6', fontWeight: '600' },
-
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
-
-  toggleContainer: { marginTop: 0, marginBottom: 8 },
+  drawerContainer: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: -8, height: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 25,
+  },
+  headerBar: {
+    backgroundColor: '#ffffff',
+    zIndex: 20,
+  },
+  headerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 14,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.4,
+  },
+  closeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollBody: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 40,
+    backgroundColor: '#ffffff',
+  },
+  filterTabsRow: {
+    marginBottom: 16,
+  },
+  filterTabsContent: {
+    gap: 8,
+    paddingRight: 10,
+  },
+  filterTabBtn: {
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  filterTabBtnActive: {
+    backgroundColor: '#09090b',
+    borderColor: '#09090b',
+  },
+  filterTabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  filterTabTextActive: {
+    color: '#ffffff',
+  },
+  alertPrefCard: {
+    borderRadius: 24,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    padding: 18,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  alertPrefHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    marginBottom: 12,
+  },
+  alertPrefTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: 0.8,
+  },
+  liveControlsBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    backgroundColor: '#faf5ff',
+    borderWidth: 1,
+    borderColor: '#e9d5ff',
+  },
+  liveControlsText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#7e22ce',
+  },
   toggleRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 1, height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    gap: 12,
   },
-  toggleLabel: { fontSize: 16, fontWeight: '700', color: '#fff' },
-
-  sectionHeader: {
-    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.35)',
-    letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 22, marginBottom: 12,
+  toggleDivider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginVertical: 4,
   },
-
-  card: {
-    backgroundColor: '#121019',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20, padding: 18, marginBottom: 14,
+  toggleTextCol: {
+    flex: 1,
+    gap: 2,
   },
-  cardHeader: { flexDirection: 'row', gap: 14 },
-  iconBadge: {
-    width: 44, height: 44, borderRadius: 22,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  toggleMainTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
   },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  timeText: { fontSize: 12, color: 'rgba(255,255,255,0.35)' },
-  cardDesc: { fontSize: 13.5, color: 'rgba(255,255,255,0.5)', lineHeight: 20, marginTop: 2, marginBottom: 4 },
-
-  payNowBtn: {
-    backgroundColor: '#fff',
-    borderRadius: 12, paddingHorizontal: 22, paddingVertical: 9,
-    alignSelf: 'flex-start', marginTop: 10,
+  toggleSubtitle: {
+    fontSize: 11.5,
+    color: '#64748b',
+    lineHeight: 16,
   },
-  payNowText: { fontSize: 14, fontWeight: '800', color: '#000' },
+  /* ── Custom Switch Styles ── */
+  switchTouchWrap: {
+    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  switchTrack: {
+    width: 44,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+  },
+  switchThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  feedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  feedHeaderTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: 0.8,
+  },
+  markAllReadText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7c3aed',
+  },
+  feedList: {
+    gap: 10,
+  },
+  feedCard: {
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  itemIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feedContentCol: {
+    flex: 1,
+    gap: 3,
+  },
+  feedCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  feedCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    flex: 1,
+  },
+  feedCardTime: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+  feedCardDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+  },
 });

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,38 +7,205 @@ import {
   Animated,
   Dimensions,
   TouchableWithoutFeedback,
+  Easing,
+  Vibration,
 } from 'react-native';
-import Svg, { Path, Rect, Line, Circle } from 'react-native-svg';
+import { BlurView } from 'expo-blur';
+import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface FloatingBottomNavProps {
   activeTab: number; // 0: Home, 1: Pay, 2: Mall, 3: Rewards
   onTabPress: (index: number) => void;
   onActionSelect: (actionName: string) => void;
+  visible?: boolean;
 }
+
+interface GenieItem {
+  id: string;
+  label: string;
+  icon: string;
+}
+
+const GENIE_CONFIG: Record<number, GenieItem[]> = {
+  0: [
+    { id: 'overview', label: 'Overview', icon: 'overview' },
+    { id: 'insights', label: 'Insights', icon: 'insights' },
+  ],
+  1: [
+    { id: 'due', label: 'Due', icon: 'due' },
+    { id: 'cards', label: 'Cards', icon: 'cards' },
+    { id: 'card-art', label: 'Card Art', icon: 'card-art' },
+  ],
+  2: [
+    { id: 'track-order', label: 'Track Order', icon: 'track-order' },
+    { id: 'cart', label: 'Cart', icon: 'cart' },
+    { id: 'favourites', label: 'Favourites', icon: 'favourites' },
+  ],
+  3: [
+    { id: 'real-products', label: 'Products', icon: 'real-products' },
+    { id: 'coupons', label: 'Coupons', icon: 'coupons' },
+  ],
+};
+
+const renderGenieIcon = (iconName: string) => {
+  switch (iconName) {
+    case 'overview':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <Rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <Rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <Rect x="3" y="14" width="7" height="7" rx="1.5" />
+        </Svg>
+      );
+    case 'insights':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+        </Svg>
+      );
+    case 'due':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M6 3h12" />
+          <Path d="M6 8h12" />
+          <Path d="M6 13l8.5 8" />
+          <Path d="M6 13h3" />
+          <Path d="M9 13c6.667 0 6.667-10 0-10" />
+        </Svg>
+      );
+    case 'cards':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Rect x="2" y="5" width="20" height="14" rx="2" />
+          <Path d="M2 10h20" />
+          <Path d="M7 15h2" />
+          <Path d="M13 15h4" />
+        </Svg>
+      );
+    case 'card-art':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Circle cx="13.5" cy="6.5" r="0.75" fill="rgba(255,255,255,0.85)" />
+          <Circle cx="17.5" cy="10.5" r="0.75" fill="rgba(255,255,255,0.85)" />
+          <Circle cx="8.5" cy="7.5" r="0.75" fill="rgba(255,255,255,0.85)" />
+          <Circle cx="6.5" cy="12.5" r="0.75" fill="rgba(255,255,255,0.85)" />
+          <Path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+        </Svg>
+      );
+    case 'track-order':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M1 3h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" />
+          <Circle cx="9" cy="21" r="1" />
+          <Circle cx="20" cy="21" r="1" />
+          <Path d="M12 10v4M14 12h-4" />
+        </Svg>
+      );
+    case 'cart':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+          <Line x1="3" y1="6" x2="21" y2="6" />
+          <Path d="M16 10a4 4 0 0 1-8 0" />
+        </Svg>
+      );
+    case 'favourites':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+        </Svg>
+      );
+    case 'real-products':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+          <Polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+          <Line x1="12" y1="22.08" x2="12" y2="12" />
+        </Svg>
+      );
+    case 'coupons':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+          <Line x1="7" y1="7" x2="7.01" y2="7" />
+        </Svg>
+      );
+    default:
+      return null;
+  }
+};
 
 export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
   activeTab,
   onTabPress,
   onActionSelect,
+  visible = true,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [genieOpen, setGenieOpen] = useState(false);
+  const [genieTab, setGenieTab] = useState<number | null>(null);
+  const [isBlurVisible, setIsBlurVisible] = useState(false);
 
-  // Animation refs
-  const menuScale = useRef(new Animated.Value(0.08)).current;
-  const menuOpacity = useRef(new Animated.Value(0)).current;
+  // Timers and gesture tracking
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didLongPressRef = useRef(false);
+
+  // Tab press scale animations (0: Home, 1: Pay, 2: Mall, 3: Rewards)
+  const tabScales = useRef([
+    new Animated.Value(1),
+    new Animated.Value(1),
+    new Animated.Value(1),
+    new Animated.Value(1),
+  ]).current;
+
+  // Plus button scale animation
+  const plusScale = useRef(new Animated.Value(1)).current;
+
+  // Animation values for Quick Action Menu
+  const quickMenuScale = useRef(new Animated.Value(0.08)).current;
+  const quickMenuOpacity = useRef(new Animated.Value(0)).current;
   const plusRotation = useRef(new Animated.Value(0)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
+
+  // Animation values for Genie Radial Long-Press Capsule
+  const genieScale = useRef(new Animated.Value(0.12)).current;
+  const genieOpacity = useRef(new Animated.Value(0)).current;
+  const genieTranslateY = useRef(new Animated.Value(18)).current;
+
+  // Full-screen backdrop & blur opacity
+  const blurOpacity = useRef(new Animated.Value(0)).current;
+
+  // Staged show/hide animation matching All V.1.0.0. html white.html
+  const navTranslateY = useRef(new Animated.Value(visible ? 0 : 100)).current;
+  const navOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(navTranslateY, {
+        toValue: visible ? 0 : 100,
+        duration: visible ? 420 : 480,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(navOpacity, {
+        toValue: visible ? 1 : 0,
+        duration: visible ? 350 : 380,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [visible]);
 
   // Dock geometry:
-  // Margin horizontal: 14 on left, 14 on right. Gap between dock and circle: 10. Circle diameter: 58.
-  // Dock width = SCREEN_WIDTH - 28 - 58 - 10 = SCREEN_WIDTH - 96
-  const dockWidth = SCREEN_WIDTH - 96;
+  // Margin horizontal: 14 on left, 14 on right. Gap between dock and circle: 10. Circle diameter: 68.
+  // Dock width = SCREEN_WIDTH - 28 - 68 - 10 = SCREEN_WIDTH - 106
+  const dockWidth = SCREEN_WIDTH - 106;
   const tabWidth = (dockWidth - 12) / 4;
   const pillTranslateX = useRef(new Animated.Value(activeTab * tabWidth)).current;
 
-  React.useEffect(() => {
+  useEffect(() => {
     Animated.spring(pillTranslateX, {
       toValue: activeTab * tabWidth,
       friction: 8,
@@ -47,23 +214,52 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     }).start();
   }, [activeTab, tabWidth]);
 
-  const handleTabClick = (index: number) => {
-    if (menuOpen) toggleMenu(false);
-    onTabPress(index);
+  // --- Smooth Whole-Screen Blur Control ---
+  const showBlur = () => {
+    setIsBlurVisible(true);
+    Animated.timing(blurOpacity, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
+      useNativeDriver: true,
+    }).start();
   };
 
-  const toggleMenu = (forced?: boolean) => {
-    const nextState = forced !== undefined ? forced : !menuOpen;
-    setMenuOpen(nextState);
+  const hideBlur = (callback?: () => void) => {
+    Animated.timing(blurOpacity, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setIsBlurVisible(false);
+      if (callback) callback();
+    });
+  };
+
+  // --- Quick Action Menu Toggle ---
+  const toggleQuickMenu = (forcedState?: boolean) => {
+    const nextState = forcedState !== undefined ? forcedState : !quickMenuOpen;
+    
+    // Close genie capsule if open
+    if (genieOpen) closeGenieCapsule();
+
+    setQuickMenuOpen(nextState);
+
+    if (nextState) {
+      showBlur();
+    } else if (!genieOpen) {
+      hideBlur();
+    }
 
     Animated.parallel([
-      Animated.spring(menuScale, {
+      Animated.spring(quickMenuScale, {
         toValue: nextState ? 1 : 0.08,
         friction: 6,
         tension: 80,
         useNativeDriver: true,
       }),
-      Animated.timing(menuOpacity, {
+      Animated.timing(quickMenuOpacity, {
         toValue: nextState ? 1 : 0,
         duration: nextState ? 240 : 180,
         useNativeDriver: true,
@@ -74,12 +270,157 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         tension: 90,
         useNativeDriver: true,
       }),
-      Animated.timing(backdropOpacity, {
-        toValue: nextState ? 1 : 0,
-        duration: 200,
+    ]).start();
+  };
+
+  // --- Genie Capsule Menu Open / Close ---
+  const openGenieCapsule = (tabIndex: number) => {
+    if (quickMenuOpen) toggleQuickMenu(false);
+
+    setGenieTab(tabIndex);
+    setGenieOpen(true);
+    showBlur();
+
+    Animated.parallel([
+      Animated.spring(genieScale, {
+        toValue: 1,
+        friction: 6,
+        tension: 85,
+        useNativeDriver: true,
+      }),
+      Animated.timing(genieOpacity, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+      Animated.spring(genieTranslateY, {
+        toValue: 0,
+        friction: 6,
+        tension: 85,
         useNativeDriver: true,
       }),
     ]).start();
+  };
+
+  const closeGenieCapsule = (callback?: () => void) => {
+    Animated.parallel([
+      Animated.timing(genieScale, {
+        toValue: 0.12,
+        duration: 200,
+        easing: Easing.bezier(0.25, 1, 0.5, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(genieOpacity, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(genieTranslateY, {
+        toValue: 18,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setGenieOpen(false);
+      setGenieTab(null);
+      if (!quickMenuOpen) hideBlur();
+      if (callback) callback();
+    });
+  };
+
+  // --- Global Dismiss (tapped on blur backdrop) ---
+  const dismissAll = () => {
+    if (quickMenuOpen) toggleQuickMenu(false);
+    if (genieOpen) closeGenieCapsule();
+    hideBlur();
+  };
+
+  // --- Tab Press-In / Press-Out (Holding Transition & Glassmorphism Blur) ---
+  // --- Tab Press-In / Press-Out (Tactile Feedback & Long-Press Genie Submenu) ---
+  const handleTabPressIn = (index: number) => {
+    try { Vibration.vibrate(10); } catch (_) {}
+    didLongPressRef.current = false;
+
+    // Scale down pressed tab to 0.92
+    Animated.spring(tabScales[index], {
+      toValue: 0.92,
+      friction: 7,
+      tension: 130,
+      useNativeDriver: true,
+    }).start();
+
+    // Set hold timer for 280ms to pop up Genie radial capsule with haptic
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      didLongPressRef.current = true;
+      try { Vibration.vibrate(12); } catch (_) {}
+      openGenieCapsule(index);
+    }, 280);
+  };
+
+  const handleTabPressOut = (index: number) => {
+    // Spring back tab scale
+    Animated.spring(tabScales[index], {
+      toValue: 1,
+      friction: 7,
+      tension: 100,
+      useNativeDriver: true,
+    }).start();
+
+    // If hold timer is still pending, this was a quick tap!
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+
+      // Close any submenus if open
+      if (quickMenuOpen) toggleQuickMenu(false);
+      if (genieOpen) closeGenieCapsule();
+
+      // Normal tap: direct seamless tab change
+      onTabPress(index);
+    }
+  };
+
+  // --- Plus Button Press-In / Press-Out (Holding Transition & Quick Action Menu) ---
+  const handlePlusPressIn = () => {
+    try { Vibration.vibrate(10); } catch (_) {}
+    didLongPressRef.current = false;
+
+    // Scale down + button to 0.92
+    Animated.spring(plusScale, {
+      toValue: 0.92,
+      friction: 7,
+      tension: 130,
+      useNativeDriver: true,
+    }).start();
+
+    // Hold timer for 280ms to open quick action menu with blur
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      didLongPressRef.current = true;
+      try { Vibration.vibrate(12); } catch (_) {}
+      toggleQuickMenu(true);
+    }, 280);
+  };
+
+  const handlePlusPressOut = () => {
+    // Spring back plus scale
+    Animated.spring(plusScale, {
+      toValue: 1,
+      friction: 7,
+      tension: 100,
+      useNativeDriver: true,
+    }).start();
+
+    // If hold timer hasn't fired yet, it was a quick tap
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+
+      // Toggle quick menu on tap
+      toggleQuickMenu();
+    }
   };
 
   const plusRotate = plusRotation.interpolate({
@@ -87,25 +428,102 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     outputRange: ['0deg', '135deg'],
   });
 
+  // Calculate genie capsule horizontal center position
+  let genieCapsuleLeft = 14;
+  if (genieTab !== null) {
+    const items = GENIE_CONFIG[genieTab] || [];
+    const count = items.length;
+    const capsuleWidth = count * 68 + 20;
+    const tabCenter = 14 + 6 + (genieTab + 0.5) * tabWidth;
+    const halfWidth = capsuleWidth / 2;
+    const minLeft = 14;
+    const maxLeft = SCREEN_WIDTH - capsuleWidth - 14;
+    genieCapsuleLeft = Math.max(minLeft, Math.min(maxLeft, tabCenter - halfWidth));
+  }
+
   return (
     <>
-      {/* Backdrop overlay for dismissing menu on outside click */}
-      {menuOpen && (
-        <TouchableWithoutFeedback onPress={() => toggleMenu(false)}>
-          <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
-        </TouchableWithoutFeedback>
+      {/* ─── FULL-SCREEN HOLDING BLUR BACKDROP OVERLAY (#genie-backdrop from HTML) ─── */}
+      {isBlurVisible && (
+        <Animated.View
+          style={[
+            styles.backdrop,
+            {
+              opacity: blurOpacity,
+            },
+          ]}
+          pointerEvents="auto"
+        >
+          <TouchableWithoutFeedback onPress={dismissAll}>
+            <View style={StyleSheet.absoluteFillObject}>
+              <BlurView
+                intensity={55}
+                tint="dark"
+                style={StyleSheet.absoluteFillObject}
+              />
+              <View
+                style={[
+                  StyleSheet.absoluteFillObject,
+                  { backgroundColor: 'rgba(6, 5, 12, 0.45)' },
+                ]}
+              />
+            </View>
+          </TouchableWithoutFeedback>
+        </Animated.View>
       )}
 
-      {/* QUICK ACTION MENU CAPSULE (#quick-action-menu from reference HTML) */}
+      {/* ─── GENIE RADIAL LONG-PRESS CAPSULE MENU (.genie-capsule-pill from HTML) ─── */}
+      {genieOpen && genieTab !== null && (
+        <Animated.View
+          style={[
+            styles.genieCapsule,
+            {
+              left: genieCapsuleLeft,
+              opacity: genieOpacity,
+              transform: [
+                { scale: genieScale },
+                { translateY: genieTranslateY },
+              ],
+            },
+          ]}
+          pointerEvents="auto"
+        >
+          {(GENIE_CONFIG[genieTab] || []).map((item, idx, arr) => (
+            <React.Fragment key={item.id}>
+              <TouchableOpacity
+                style={styles.genieItem}
+                activeOpacity={0.72}
+                onPress={() => {
+                  try { Vibration.vibrate(10); } catch (_) {}
+                  closeGenieCapsule(() => {
+                    onTabPress(genieTab);
+                    onActionSelect(item.id);
+                  });
+                }}
+              >
+                <View style={styles.genieIconWrap}>
+                  {renderGenieIcon(item.icon)}
+                </View>
+                <Text style={styles.genieItemText} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+              {idx < arr.length - 1 && <View style={styles.genieDivider} />}
+            </React.Fragment>
+          ))}
+        </Animated.View>
+      )}
+
+      {/* ─── QUICK ACTION MENU CAPSULE (#quick-action-menu from HTML) ─── */}
       <Animated.View
         style={[
           styles.quickMenu,
           {
-            opacity: menuOpacity,
+            opacity: quickMenuOpacity,
             transform: [
-              { scale: menuScale },
+              { scale: quickMenuScale },
               {
-                translateY: menuScale.interpolate({
+                translateY: quickMenuScale.interpolate({
                   inputRange: [0.08, 1],
                   outputRange: [22, 0],
                 }),
@@ -113,14 +531,14 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
             ],
           },
         ]}
-        pointerEvents={menuOpen ? 'auto' : 'none'}
+        pointerEvents={quickMenuOpen ? 'auto' : 'none'}
       >
         {/* Item 1: Support */}
         <TouchableOpacity
           style={styles.menuItem}
           activeOpacity={0.7}
           onPress={() => {
-            toggleMenu(false);
+            toggleQuickMenu(false);
             onActionSelect('Support');
           }}
         >
@@ -139,7 +557,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           style={styles.menuItem}
           activeOpacity={0.7}
           onPress={() => {
-            toggleMenu(false);
+            toggleQuickMenu(false);
             onActionSelect('Help Center');
           }}
         >
@@ -152,11 +570,20 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         </TouchableOpacity>
       </Animated.View>
 
-      {/* FLOATING NAVIGATION BAR CONTAINER */}
-      <View style={styles.navContainer} pointerEvents="box-none">
-        {/* Dock Pill */}
+      {/* ─── FLOATING NAVIGATION BAR CONTAINER ─── */}
+      <Animated.View
+        style={[
+          styles.navContainer,
+          {
+            transform: [{ translateY: navTranslateY }],
+            opacity: navOpacity,
+          },
+        ]}
+        pointerEvents={visible ? 'box-none' : 'none'}
+      >
+        {/* Dock Pill — Perfect #363346 Greyish Obsidian from HTML .floating-nav-pill */}
         <View style={styles.dockPill}>
-          {/* Smooth Sliding Active Indicator Pill */}
+          {/* Smooth Sliding Active Indicator Pill — Slate Glass Highlight */}
           <Animated.View
             style={[
               styles.activePill,
@@ -168,93 +595,114 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           />
 
           {/* Tab 0: Home */}
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => handleTabClick(0)}
-            activeOpacity={0.75}
-            accessibilityLabel="Home"
-          >
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={activeTab === 0 ? '#ffffff' : '#a19fb0'} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
-              <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
-              <Path d="M19 8V4.5h-2.5v2.4" />
-            </Svg>
-          </TouchableOpacity>
+          <Animated.View style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[0] }] }]}>
+            <TouchableOpacity
+              style={styles.tabBtn}
+              onPressIn={() => handleTabPressIn(0)}
+              onPressOut={() => handleTabPressOut(0)}
+              activeOpacity={1}
+              accessibilityLabel="Home"
+            >
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 0 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
+                <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
+                <Path d="M19 8V4.5h-2.5v2.4" />
+              </Svg>
+            </TouchableOpacity>
+          </Animated.View>
 
           {/* Tab 1: Cikka Pay */}
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => handleTabClick(1)}
-            activeOpacity={0.75}
-            accessibilityLabel="Cikka Pay"
-          >
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={activeTab === 1 ? '#ffffff' : '#a19fb0'} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-              <Rect x="2" y="5" width="20" height="14" rx="3" />
-              <Line x1="2" y1="10" x2="22" y2="10" />
-              <Circle cx="6.5" cy="14.5" r="1.5" fill={activeTab === 1 ? '#ffffff' : '#a19fb0'} />
-              <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
-              <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
-            </Svg>
-          </TouchableOpacity>
+          <Animated.View style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[1] }] }]}>
+            <TouchableOpacity
+              style={styles.tabBtn}
+              onPressIn={() => handleTabPressIn(1)}
+              onPressOut={() => handleTabPressOut(1)}
+              activeOpacity={1}
+              accessibilityLabel="Cikka Pay"
+            >
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 1 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="2" y="5" width="20" height="14" rx="3" />
+                <Line x1="2" y1="10" x2="22" y2="10" />
+                <Circle cx="6.5" cy="14.5" r="1.5" fill={activeTab === 1 ? '#ffffff' : '#a19fb0'} />
+                <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
+                <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
+              </Svg>
+            </TouchableOpacity>
+          </Animated.View>
 
           {/* Tab 2: Cikka Mall */}
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => handleTabClick(2)}
-            activeOpacity={0.75}
-            accessibilityLabel="Cikka Mall"
-          >
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={activeTab === 2 ? '#ffffff' : '#a19fb0'} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M6 8h12l1.5 12H4.5L6 8z" />
-              <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-              <Circle cx="12" cy="14" r="1.5" fill={activeTab === 2 ? '#ffffff' : '#a19fb0'} />
-            </Svg>
-          </TouchableOpacity>
+          <Animated.View style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[2] }] }]}>
+            <TouchableOpacity
+              style={styles.tabBtn}
+              onPressIn={() => handleTabPressIn(2)}
+              onPressOut={() => handleTabPressOut(2)}
+              activeOpacity={1}
+              accessibilityLabel="Cikka Mall"
+            >
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 2 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M6 8h12l1.5 12H4.5L6 8z" />
+                <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
+                <Circle cx="12" cy="14" r="1.5" fill={activeTab === 2 ? '#ffffff' : '#a19fb0'} />
+              </Svg>
+            </TouchableOpacity>
+          </Animated.View>
 
           {/* Tab 3: Reward Store */}
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => handleTabClick(3)}
-            activeOpacity={0.75}
-            accessibilityLabel="Reward Store"
-          >
-            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={activeTab === 3 ? '#ffffff' : '#a19fb0'} strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-              <Rect x="3" y="8" width="18" height="4" rx="1" />
-              <Path d="M12 8v13" />
-              <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-              <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
-            </Svg>
-          </TouchableOpacity>
+          <Animated.View style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[3] }] }]}>
+            <TouchableOpacity
+              style={styles.tabBtn}
+              onPressIn={() => handleTabPressIn(3)}
+              onPressOut={() => handleTabPressOut(3)}
+              activeOpacity={1}
+              accessibilityLabel="Reward Store"
+            >
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 3 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="8" width="18" height="4" rx="1" />
+                <Path d="M12 8v13" />
+                <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+                <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+              </Svg>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
 
-        {/* Circular '+' Quick Action Button */}
-        <TouchableOpacity
-          style={styles.circleActionBtn}
-          onPress={() => toggleMenu()}
-          activeOpacity={0.8}
-          accessibilityLabel="Quick Actions"
-        >
-          <Animated.View style={{ transform: [{ rotate: plusRotate }] }}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
-              <Line x1="12" y1="5" x2="12" y2="19" />
-              <Line x1="5" y1="12" x2="19" y2="12" />
-            </Svg>
-          </Animated.View>
-        </TouchableOpacity>
-      </View>
+        {/* Circular '+' Quick Action Button — #343142 Pill Circle */}
+        <Animated.View style={{ transform: [{ scale: plusScale }] }}>
+          <TouchableOpacity
+            style={styles.circleActionBtn}
+            onPressIn={handlePlusPressIn}
+            onPressOut={handlePlusPressOut}
+            activeOpacity={1}
+            accessibilityLabel="Quick Actions"
+          >
+            <Animated.View style={{ transform: [{ rotate: plusRotate }] }}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="12" y1="5" x2="12" y2="19" />
+                <Line x1="5" y1="12" x2="19" y2="12" />
+              </Svg>
+            </Animated.View>
+          </TouchableOpacity>
+        </Animated.View>
+      </Animated.View>
     </>
   );
 };
 
 const styles = StyleSheet.create({
+  /* Full-Screen Blur Backdrop (#genie-backdrop from HTML) */
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
     zIndex: 140,
   },
   navContainer: {
     position: 'absolute',
-    bottom: 24,
+    bottom: 26,
     left: 14,
     right: 14,
     flexDirection: 'row',
@@ -262,69 +710,76 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 150,
   },
-  /* Floating Luxury Nav Bar — Greyish Black #363346 */
+  /* Floating Luxury Nav Bar — Bigger & More Rounded 68px Capsule Pill */
   dockPill: {
     flex: 1,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#363346',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#343142',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
     position: 'relative',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 32,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.32,
+    shadowRadius: 36,
+    elevation: 10,
   },
+  /* Active Indicator Pill — Slate Glass Highlight from #nav-active-pill */
   activePill: {
     position: 'absolute',
     top: 5,
     bottom: 5,
     left: 6,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: 29,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
     zIndex: 1,
+  },
+  tabBtnWrap: {
+    flex: 1,
+    height: '100%',
+    zIndex: 2,
   },
   tabBtn: {
     flex: 1,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 2,
+    backgroundColor: 'transparent',
   },
+  /* Circular '+' Action Button — Bigger & More Rounded 68px Circle */
   circleActionBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#363346',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#343142',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 32,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.32,
+    shadowRadius: 36,
+    elevation: 10,
   },
-  /* Quick Action Menu Card (#quick-action-menu from reference HTML) */
+  /* Quick Action Menu Card (#quick-action-menu from HTML) */
   quickMenu: {
     position: 'absolute',
-    bottom: 98,
+    bottom: 100,
     right: 14,
     width: 184,
     height: 60,
     borderRadius: 22,
-    backgroundColor: 'rgba(18, 17, 25, 0.92)',
+    backgroundColor: 'rgba(18, 17, 25, 0.94)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.13)',
-    borderTopColor: 'rgba(255, 255, 255, 0.24)',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderTopColor: 'rgba(255, 255, 255, 0.25)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -350,6 +805,52 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.75)',
   },
   menuDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  /* Genie Radial Long-Press Capsule Menu (.genie-capsule-pill from HTML) */
+  genieCapsule: {
+    position: 'absolute',
+    bottom: 100,
+    height: 60,
+    borderRadius: 22,
+    backgroundColor: 'rgba(18, 17, 25, 0.94)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderTopColor: 'rgba(255, 255, 255, 0.25)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    gap: 2,
+    zIndex: 160,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.6,
+    shadowRadius: 28,
+    elevation: 16,
+  },
+  genieItem: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 66,
+    height: 50,
+    borderRadius: 14,
+    gap: 3,
+    paddingVertical: 2,
+  },
+  genieIconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  genieItemText: {
+    fontSize: 10.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.75)',
+  },
+  genieDivider: {
     width: 1,
     height: 24,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',

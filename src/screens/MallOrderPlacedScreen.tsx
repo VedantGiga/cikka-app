@@ -286,6 +286,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                     keyboardType="numeric"
                     maxLength={1}
                     selectTextOnFocus
+                    caretHidden={true}
+                    cursorColor="transparent"
                   />
                 ))}
               </View>

@@ -17,9 +17,13 @@ const extractIp = (str?: string | null): string | null => {
 const getMetroApiUrl = (): string | null => {
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
   if (!hostUri) return null;
-  const isTunnel = hostUri.includes('.dev') || hostUri.includes('.direct');
-  const protocol = isTunnel ? 'https' : 'http';
-  return `${protocol}://${hostUri}/api`;
+  const isTunnel = hostUri.includes('.dev') || hostUri.includes('.direct') || hostUri.includes('exp.direct');
+  if (isTunnel) {
+    // Expo tunnel only proxies Metro bundler port 8081, not backend port 4000
+    return null;
+  }
+  const host = hostUri.split(':')[0];
+  return `http://${host}:4000/api`;
 };
 
 export const getCandidateBaseUrls = (): string[] => {
@@ -35,16 +39,16 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push(activeBaseUrl);
   }
 
-  // 3. Metro Reverse Proxy (Tunnel, LAN Wi-Fi, or Emulators) - forward directly to backend 4000
+  // 3. Direct Wi-Fi LAN IP to port 4000
+  candidates.push('http://192.168.31.141:4000/api');
+
+  // 4. Metro Reverse Proxy (LAN Wi-Fi or Emulators)
   const metroUrl = getMetroApiUrl();
   if (metroUrl) {
     candidates.push(metroUrl);
   }
 
-  // 4. Direct Wi-Fi LAN IP to port 4000
-  candidates.push('http://192.168.31.141:4000/api');
-
-  // 4. Dynamically detected IP from Expo host (if running in non-tunnel LAN mode)
+  // 5. Dynamically detected IP from Expo host
   const hostUri = Constants.expoConfig?.hostUri;
   const experienceUrl = (Constants as any).experienceUrl;
   const debuggerHost =
@@ -56,7 +60,7 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push(`http://${detectedIp}:4000/api`);
   }
 
-  // 5. Localhost and emulator fallbacks
+  // 6. Localhost and emulator fallbacks
   if (Platform.OS === 'android') {
     candidates.push('http://10.0.2.2:4000/api');
   }
@@ -68,6 +72,8 @@ export const getCandidateBaseUrls = (): string[] => {
 export const apiRequest = async (path: string, options: RequestInit = {}) => {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'Bypass-Tunnel-Reminder': 'true',
+    'ngrok-skip-browser-warning': 'true',
     ...(userToken ? { Authorization: `Bearer ${userToken}` } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
@@ -79,10 +85,9 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
     try {
       const cleanPath = path.startsWith('/') ? path : `/${path}`;
       const url = `${baseUrl}${cleanPath}`;
-      console.log(`[API Client] Attempting request to: ${url}`);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
 
       const response = await fetch(url, {
         ...options,
@@ -93,6 +98,11 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
+        // If 502 / 503 / 504 / 404 proxy error, try next candidate baseUrl
+        if ([502, 503, 504, 404].includes(response.status)) {
+          console.warn(`[API Client] Endpoint ${url} returned ${response.status}. Trying next candidate...`);
+          continue;
+        }
         const errorData = await response.json().catch(() => ({}));
         const errMessage = errorData.error || errorData.message || `HTTP error! status: ${response.status}`;
         console.warn(`[API Client] Response error from ${baseUrl}:`, errMessage);
@@ -100,19 +110,18 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
       }
 
       const data = await response.json();
-      console.log(`[API Client] SUCCESS from ${baseUrl}:`, data);
-
-      // Successfully connected to real backend! Cache this URL for subsequent requests
       activeBaseUrl = baseUrl;
       return data;
     } catch (err: any) {
       lastError = err;
-      // If it's a valid HTTP response with an error message from our backend, do not retry other candidate URLs
       if (
         err.message &&
         !err.message.includes('Network request failed') &&
         !err.message.includes('aborted') &&
         !err.message.includes('Failed to fetch') &&
+        !err.message.includes('502') &&
+        !err.message.includes('503') &&
+        !err.message.includes('504') &&
         err.name !== 'AbortError'
       ) {
         throw err;
@@ -121,10 +130,11 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
     }
   }
 
-  // All network attempts failed - report real error with connection guidance
-  throw new Error(
-    `Unable to reach Cikka backend at port 4000.\n\n` +
-    `Tested endpoints:\n${candidates.map(c => `• ${c}`).join('\n')}\n\n` +
-    `Please ensure your phone is connected to the same Wi-Fi network as your PC (192.168.31.141) or configure EXPO_PUBLIC_API_URL.`
+  // If all failed
+  throw (
+    lastError ||
+    new Error(
+      `Unable to reach backend at port 4000. Please ensure both devices are on the same Wi-Fi network (192.168.31.141).`
+    )
   );
 };

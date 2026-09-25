@@ -1,3 +1,4 @@
+import '@/utils/applyGlobalFont';
 import React, { useState, useMemo } from 'react';
 import {
   View,
@@ -10,6 +11,7 @@ import {
   Dimensions,
   Platform,
 } from 'react-native';
+import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -24,7 +26,7 @@ export interface AutoPayCard {
   dueDay: number;
   dueMonthIdx: number;
   dueYear: number;
-  bankColor?: string;
+  bankType?: 'hdfc' | 'icici' | 'axis';
 }
 
 export interface AutoPaySuccessDetails {
@@ -52,7 +54,7 @@ const DEFAULT_CARDS: AutoPayCard[] = [
     dueDay: 28,
     dueMonthIdx: 8,
     dueYear: 2026,
-    bankColor: '#004c8f',
+    bankType: 'hdfc',
   },
   {
     id: 1,
@@ -64,7 +66,7 @@ const DEFAULT_CARDS: AutoPayCard[] = [
     dueDay: 14,
     dueMonthIdx: 9,
     dueYear: 2026,
-    bankColor: '#a82315',
+    bankType: 'icici',
   },
   {
     id: 2,
@@ -76,20 +78,61 @@ const DEFAULT_CARDS: AutoPayCard[] = [
     dueDay: 22,
     dueMonthIdx: 9,
     dueYear: 2026,
-    bankColor: '#861f41',
+    bankType: 'axis',
   },
 ];
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 const SOURCES = [
-  { id: 'hdfc-acc', name: 'HDFC Salary A/C', sub: '•••• 8821 • ₹1,42,800 Bal' },
-  { id: 'icici-acc', name: 'ICICI Savings A/C', sub: '•••• 4410 • ₹65,200 Bal' },
-  { id: 'upi-auto', name: 'UPI AutoPay Mandate', sub: 'sujal@okaxis • Instant' },
+  { id: 'upi-auto', name: 'UPI ...', sub: 'Primar...', full: 'UPI AutoPay Mandate', type: 'upi' },
+  { id: 'icici-acc', name: 'ICICI...', sub: 'Acct •...', full: 'ICICI Bank Savings A/C', type: 'icici' },
+  { id: 'axis-acc', name: 'Axis ...', sub: 'Acct •...', full: 'Axis Bank Savings A/C', type: 'axis' },
 ];
+
+/* ── Bank Logos ── */
+export const HdfcBankLogo = ({ size = 28 }: { size?: number }) => (
+  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#004c8f' }]}>
+    <Svg width={size * 0.75} height={size * 0.75} viewBox="0 0 24 24">
+      <Rect x="0" y="0" width="24" height="24" fill="#004c8f" rx="3" />
+      <Rect x="2" y="9" width="20" height="6" fill="#ffffff" />
+      <Rect x="9" y="2" width="6" height="20" fill="#ffffff" />
+      <Rect x="8" y="8" width="8" height="8" fill="#ed1c24" />
+    </Svg>
+  </View>
+);
+
+export const IciciBankLogo = ({ size = 26 }: { size?: number }) => (
+  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#f37021' }]}>
+    <Svg width={size * 0.8} height={size * 0.8} viewBox="0 0 24 24">
+      <Rect x="0" y="0" width="24" height="24" fill="#f37021" rx="3" />
+      <Circle cx="12" cy="12" r="7" fill="#004c8f" />
+      <Circle cx="12" cy="12" r="4.2" fill="#f37021" />
+      <Circle cx="12" cy="12" r="2.2" fill="#ffffff" />
+    </Svg>
+  </View>
+);
+
+export const AxisBankLogo = ({ size = 26 }: { size?: number }) => (
+  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#97144d' }]}>
+    <Svg width={size * 0.8} height={size * 0.8} viewBox="0 0 24 24">
+      <Rect x="0" y="0" width="24" height="24" fill="#97144d" rx="3" />
+      <Path d="M12 4L4 20h7l5-10z" fill="#ffffff" />
+      <Path d="M14.5 15l2.5 5h4L14.5 7z" fill="#ffffff" opacity={0.9} />
+    </Svg>
+  </View>
+);
+
+export const UpiLogo = ({ size = 26 }: { size?: number }) => (
+  <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size / 2, backgroundColor: '#e2e8f0' }]}>
+    <Svg width={size * 0.58} height={size * 0.58} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </Svg>
+  </View>
+);
 
 export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   visible,
@@ -104,7 +147,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   const [selectedDay, setSelectedDay] = useState(24);
   const [monthIdx, setMonthIdx] = useState(8); // 8 = Sep
   const [year, setYear] = useState(2026);
-  const [selectedSourceId, setSelectedSourceId] = useState('hdfc-acc');
+  const [selectedSourceId, setSelectedSourceId] = useState('upi-auto');
 
   const currentCard = cards[selectedCardIdx] || cards[0];
 
@@ -112,10 +155,9 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
     return new Date(year, monthIdx + 1, 0).getDate();
   }, [year, monthIdx]);
 
-  // First day of month (0 = Sunday, 1 = Monday, etc.)
+  // Monday-first offset (0 = Monday, 6 = Sunday)
   const firstDayOffset = useMemo(() => {
     const day = new Date(year, monthIdx, 1).getDay();
-    // Adjust to Monday-first (0 = Monday, 6 = Sunday)
     return day === 0 ? 6 : day - 1;
   }, [year, monthIdx]);
 
@@ -146,7 +188,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
         : `₹${customAmount || '1,000'}.00`;
 
     const chosenDate = `${selectedDay} ${MONTH_NAMES[monthIdx].slice(0, 3)} ${year}`;
-    const chosenSource = SOURCES.find((s) => s.id === selectedSourceId)?.name || 'Primary Bank A/C';
+    const chosenSource = SOURCES.find((s) => s.id === selectedSourceId)?.full || 'UPI AutoPay Mandate';
 
     onSuccess({
       cardName: currentCard.name,
@@ -154,6 +196,12 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
       date: chosenDate,
       source: chosenSource,
     });
+  };
+
+  const renderCardLogo = (bankType?: string, size = 28) => {
+    if (bankType === 'icici') return <IciciBankLogo size={size} />;
+    if (bankType === 'axis') return <AxisBankLogo size={size} />;
+    return <HdfcBankLogo size={size} />;
   };
 
   if (!visible) return null;
@@ -174,16 +222,18 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               activeOpacity={0.8}
               onPress={() => setCardDropdownOpen(!cardDropdownOpen)}
             >
-              <View style={[styles.cardLogoIcon, { backgroundColor: currentCard.bankColor || '#004c8f' }]}>
-                <Text style={styles.cardLogoText}>{currentCard.name.slice(0, 4)}</Text>
-              </View>
+              {renderCardLogo(currentCard.bankType, 30)}
               <View style={styles.cardInfoCol}>
                 <View style={styles.cardTitleRow}>
-                  <Text style={styles.cardTitle}>{currentCard.name} •••• {currentCard.last}</Text>
-                  <CikkaIcon name={cardDropdownOpen ? 'ChevronUp' : 'ChevronDown'} size={14} color="#64748b" />
+                  <Text style={styles.cardTitle}>
+                    {currentCard.name.split(' ')[0]} Bank •••• {currentCard.last.slice(0, 1)}...
+                  </Text>
+                  <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points={cardDropdownOpen ? "18 15 12 9 6 15" : "6 9 12 15 18 9"} />
+                  </Svg>
                 </View>
-                <Text style={styles.cardSubtitle}>
-                  Due Date: {currentCard.dueDate} • {currentCard.dueAmount}
+                <Text style={styles.cardSubtitle} numberOfLines={1}>
+                  Due Date: {currentCard.dueDate} • ...
                 </Text>
               </View>
               <View style={styles.switchBadge}>
@@ -192,7 +242,10 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={onClose}>
-              <CikkaIcon name="X" size={16} color="#475569" />
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="18" y1="6" x2="6" y2="18" />
+                <Line x1="6" y1="6" x2="18" y2="18" />
+              </Svg>
             </TouchableOpacity>
           </View>
 
@@ -214,9 +267,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                       setCardDropdownOpen(false);
                     }}
                   >
-                    <View style={[styles.cardPillBadge, { backgroundColor: c.bankColor || '#004c8f' }]}>
-                      <Text style={styles.cardPillBadgeText}>{c.name.slice(0, 4)}</Text>
-                    </View>
+                    {renderCardLogo(c.bankType, 24)}
                     <View>
                       <Text style={styles.cardPillTitle}>{c.name} •••• {c.last}</Text>
                       <Text style={styles.cardPillDue}>{c.dueAmount}</Text>
@@ -227,11 +278,12 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
             </View>
           )}
 
-          <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
-            {/* 1. Select Payment Amount */}
+          <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false} bounces={false}>
+            {/* 1. SELECT PAYMENT AMOUNT */}
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>1. SELECT PAYMENT AMOUNT</Text>
               <View style={styles.amountGrid}>
+                {/* Total Dues */}
                 <TouchableOpacity
                   style={[styles.amountChip, amountType === 'total' && styles.amountChipActive]}
                   activeOpacity={0.7}
@@ -241,10 +293,11 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                     TOTAL DUES
                   </Text>
                   <Text style={[styles.amountChipVal, amountType === 'total' && styles.amountChipValActive]}>
-                    {currentCard.dueAmount}
+                    {currentCard.dueAmount.slice(0, 8)}...
                   </Text>
                 </TouchableOpacity>
 
+                {/* Minimum */}
                 <TouchableOpacity
                   style={[styles.amountChip, amountType === 'min' && styles.amountChipActive]}
                   activeOpacity={0.7}
@@ -258,6 +311,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                   </Text>
                 </TouchableOpacity>
 
+                {/* Custom */}
                 <TouchableOpacity
                   style={[styles.amountChip, amountType === 'custom' && styles.amountChipActive]}
                   activeOpacity={0.7}
@@ -287,19 +341,23 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               )}
             </View>
 
-            {/* 2. Select AutoPay Date */}
+            {/* 2. SELECT AUTOPAY DATE */}
             <View style={styles.section}>
               <View style={styles.calendarHeaderRow}>
                 <Text style={styles.sectionLabel}>2. SELECT AUTOPAY DATE</Text>
                 <View style={styles.monthControls}>
                   <TouchableOpacity onPress={handlePrevMonth} style={styles.monthNavBtn}>
-                    <CikkaIcon name="ChevronLeft" size={14} color="#334155" />
+                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="15 18 9 12 15 6" />
+                    </Svg>
                   </TouchableOpacity>
                   <Text style={styles.monthLabel}>
                     {MONTH_NAMES[monthIdx]} {year}
                   </Text>
                   <TouchableOpacity onPress={handleNextMonth} style={styles.monthNavBtn}>
-                    <CikkaIcon name="ChevronRight" size={14} color="#334155" />
+                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -307,7 +365,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               <View style={styles.calendarBox}>
                 {/* Day of Week Headers */}
                 <View style={styles.dayNamesRow}>
-                  {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => (
+                  {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
                     <Text key={d} style={styles.dayNameText}>{d}</Text>
                   ))}
                 </View>
@@ -321,6 +379,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                     const day = i + 1;
                     const isSelected = selectedDay === day;
                     const isDueDay = currentCard.dueDay === day && currentCard.dueMonthIdx === monthIdx;
+                    const isPast = day <= 20;
 
                     return (
                       <TouchableOpacity
@@ -332,7 +391,15 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                         activeOpacity={0.7}
                         onPress={() => setSelectedDay(day)}
                       >
-                        <Text style={[styles.dayText, isSelected && styles.dayTextSelected]}>
+                        <Text
+                          style={[
+                            styles.dayText,
+                            isPast && styles.dayTextPast,
+                            !isPast && styles.dayTextActive,
+                            isDueDay && styles.dayTextDue,
+                            isSelected && styles.dayTextSelected,
+                          ]}
+                        >
                           {day}
                         </Text>
                         {isDueDay && <View style={styles.dueDot} />}
@@ -343,27 +410,27 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               </View>
             </View>
 
-            {/* 3. Payment Source Priority */}
+            {/* 3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY) */}
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY)</Text>
-              <View style={styles.sourcesCol}>
+              <View style={styles.sourcesRow}>
                 {SOURCES.map((s) => {
                   const isSelected = selectedSourceId === s.id;
                   return (
                     <TouchableOpacity
                       key={s.id}
-                      style={[styles.sourceCard, isSelected && styles.sourceCardActive]}
-                      activeOpacity={0.7}
+                      style={[styles.sourceCardItem, isSelected && styles.sourceCardItemActive]}
+                      activeOpacity={0.75}
                       onPress={() => setSelectedSourceId(s.id)}
                     >
-                      <View style={styles.sourceRadio}>
-                        {isSelected && <View style={styles.sourceRadioInner} />}
-                      </View>
-                      <View style={styles.sourceInfo}>
-                        <Text style={[styles.sourceName, isSelected && styles.sourceNameActive]}>
+                      {s.type === 'upi' && <UpiLogo size={26} />}
+                      {s.type === 'icici' && <IciciBankLogo size={26} />}
+                      {s.type === 'axis' && <AxisBankLogo size={26} />}
+                      <View style={styles.sourceTextCol}>
+                        <Text style={[styles.sourceName, isSelected && styles.sourceNameActive]} numberOfLines={1}>
                           {s.name}
                         </Text>
-                        <Text style={styles.sourceSub}>{s.sub}</Text>
+                        <Text style={styles.sourceSub} numberOfLines={1}>{s.sub}</Text>
                       </View>
                     </TouchableOpacity>
                   );
@@ -371,22 +438,26 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               </View>
             </View>
 
-            {/* Status Summary Banner */}
-            <View style={styles.statusBanner}>
-              <CikkaIcon name="Shield" size={14} color="#10b981" />
-              <Text style={styles.statusBannerText}>
-                RBI Auto-Debit Protection • Cancel or edit anytime with zero fees
+            {/* Scheduled Confirmation Summary Banner */}
+            <View style={styles.scheduleSummaryBanner}>
+              <Text style={styles.scheduleSummaryText}>
+                Scheduled for <Text style={styles.scheduleSummaryBold}>{selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)} {year}</Text> ({Math.max(0, currentCard.dueDay - selectedDay)} days before Due Date)
               </Text>
             </View>
 
             {/* Confirm CTA Button */}
             <TouchableOpacity
-              style={styles.confirmBtn}
+              style={[styles.confirmBtn, selectedSourceId ? styles.confirmBtnActive : styles.confirmBtnDisabled]}
               activeOpacity={0.85}
               onPress={handleConfirm}
             >
-              <Text style={styles.confirmBtnText}>Confirm AutoPay Schedule</Text>
-              <CikkaIcon name="ArrowRight" size={16} color="#ffffff" />
+              <Text style={[styles.confirmBtnText, selectedSourceId ? styles.confirmBtnTextActive : styles.confirmBtnTextDisabled]}>
+                {selectedSourceId ? 'Schedule AutoPay' : 'Select Priority Source to Schedule'}
+              </Text>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={selectedSourceId ? "#ffffff" : "#8a99ad"} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="5" y1="12" x2="19" y2="12" />
+                <Polyline points="12 5 19 12 12 19" />
+              </Svg>
             </TouchableOpacity>
           </ScrollView>
         </View>
@@ -453,13 +524,13 @@ const styles = StyleSheet.create({
   },
   sheetContainer: {
     width: '100%',
-    maxHeight: SCREEN_HEIGHT * 0.90,
+    maxHeight: SCREEN_HEIGHT * 0.92,
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderTopLeftRadius: 36,
+    borderTopRightRadius: 36,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.25,
@@ -467,7 +538,7 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   dragHandle: {
-    width: 40,
+    width: 44,
     height: 4,
     borderRadius: 2,
     backgroundColor: '#cbd5e1',
@@ -487,26 +558,20 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 16,
-    paddingHorizontal: 12,
+    backgroundColor: '#f3f6fa',
+    borderRadius: 18,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 10,
   },
-  cardLogoIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
+  bankLogoWrap: {
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardLogoText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '800',
-  },
   cardInfoCol: {
     flex: 1,
+    gap: 1,
   },
   cardTitleRow: {
     flexDirection: 'row',
@@ -515,8 +580,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontWeight: '800',
+    color: '#000000',
   },
   cardSubtitle: {
     fontSize: 11,
@@ -525,21 +590,21 @@ const styles = StyleSheet.create({
   },
   switchBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 3.5,
     borderRadius: 12,
-    backgroundColor: '#f3e8ff',
+    backgroundColor: '#faf5ff',
     borderWidth: 1,
     borderColor: '#e9d5ff',
   },
   switchBadgeText: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
-    color: '#7e22ce',
+    color: '#9333ea',
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
@@ -575,18 +640,6 @@ const styles = StyleSheet.create({
     borderColor: '#7e22ce',
     backgroundColor: '#faf5ff',
   },
-  cardPillBadge: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardPillBadgeText: {
-    color: '#ffffff',
-    fontSize: 8,
-    fontWeight: '800',
-  },
   cardPillTitle: {
     fontSize: 12,
     fontWeight: '700',
@@ -600,14 +653,15 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   section: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#94a3b8',
-    letterSpacing: 0.5,
+    color: '#7c8ba0',
+    letterSpacing: 0.6,
     marginBottom: 8,
+    textTransform: 'uppercase',
   },
   amountGrid: {
     flexDirection: 'row',
@@ -615,33 +669,35 @@ const styles = StyleSheet.create({
   },
   amountChip: {
     flex: 1,
-    padding: 10,
-    borderRadius: 14,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: '#f5f8fc',
+    borderWidth: 1.2,
     borderColor: '#e2e8f0',
   },
   amountChipActive: {
-    borderColor: '#0f172a',
+    borderColor: '#000000',
     backgroundColor: '#ffffff',
     borderWidth: 2,
   },
   amountChipTag: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: '800',
-    color: '#94a3b8',
-    marginBottom: 3,
+    color: '#64748b',
+    marginBottom: 4,
   },
   amountChipTagActive: {
-    color: '#7e22ce',
+    color: '#9333ea',
   },
   amountChipVal: {
-    fontSize: 12.5,
+    fontSize: 13.5,
     fontWeight: '800',
-    color: '#334155',
+    color: '#1e293b',
   },
   amountChipValActive: {
-    color: '#0f172a',
+    color: '#000000',
+    fontWeight: '900',
   },
   customInputWrap: {
     flexDirection: 'row',
@@ -676,37 +732,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f1f5f9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
     gap: 6,
   },
   monthNavBtn: {
     padding: 2,
   },
   monthLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#1e293b',
   },
   calendarBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 10,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    padding: 12,
   },
   dayNamesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   dayNameText: {
     width: `${100 / 7}%`,
     textAlign: 'center',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#94a3b8',
+    color: '#8a99ad',
   },
   daysGrid: {
     flexDirection: 'row',
@@ -714,26 +770,40 @@ const styles = StyleSheet.create({
   },
   dayCellEmpty: {
     width: `${100 / 7}%`,
-    height: 32,
+    height: 36,
   },
   dayCell: {
     width: `${100 / 7}%`,
-    height: 32,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 10,
   },
   dayCellSelected: {
-    backgroundColor: '#0f172a',
+    borderWidth: 2,
+    borderColor: '#000000',
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
   },
   dayText: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '600',
-    color: '#334155',
+  },
+  dayTextPast: {
+    color: '#cbd5e1',
+    fontWeight: '500',
+  },
+  dayTextActive: {
+    color: '#1e293b',
+    fontWeight: '600',
+  },
+  dayTextDue: {
+    color: '#9333ea',
+    fontWeight: '800',
   },
   dayTextSelected: {
-    color: '#ffffff',
-    fontWeight: '800',
+    color: '#000000',
+    fontWeight: '900',
   },
   dueDot: {
     position: 'absolute',
@@ -741,94 +811,94 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#a855f7',
+    backgroundColor: '#9333ea',
   },
-  sourcesCol: {
+  sourcesRow: {
+    flexDirection: 'row',
     gap: 8,
   },
-  sourceCard: {
+  sourceCardItem: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: '#f6f9fc',
+    borderWidth: 1.2,
     borderColor: '#e2e8f0',
-    gap: 12,
+    gap: 6,
   },
-  sourceCardActive: {
-    borderColor: '#7e22ce',
-    backgroundColor: '#faf5ff',
-  },
-  sourceRadio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+  sourceCardItemActive: {
+    borderColor: '#000000',
+    backgroundColor: '#ffffff',
     borderWidth: 2,
-    borderColor: '#cbd5e1',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  sourceRadioInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#7e22ce',
-  },
-  sourceInfo: {
+  sourceTextCol: {
     flex: 1,
   },
   sourceName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1e293b',
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#000000',
   },
   sourceNameActive: {
-    fontWeight: '700',
-    color: '#0f172a',
+    color: '#000000',
   },
   sourceSub: {
-    fontSize: 11,
-    color: '#64748b',
+    fontSize: 9.5,
+    fontWeight: '500',
+    color: '#8a99ad',
     marginTop: 1,
   },
-  statusBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#dcfce7',
-    borderRadius: 12,
+  scheduleSummaryBanner: {
+    width: '100%',
+    paddingVertical: 10,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-    marginBottom: 14,
+    borderRadius: 14,
+    backgroundColor: '#f3f6fa',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
   },
-  statusBannerText: {
-    fontSize: 11,
-    color: '#15803d',
+  scheduleSummaryText: {
+    fontSize: 12,
     fontWeight: '500',
-    flex: 1,
+    color: '#64748b',
+    textAlign: 'center',
+  },
+  scheduleSummaryBold: {
+    fontWeight: '800',
+    color: '#000000',
   },
   confirmBtn: {
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: '#0f172a',
+    height: 52,
+    borderRadius: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
     marginBottom: 10,
   },
+  confirmBtnActive: {
+    backgroundColor: '#1c1a27',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  confirmBtnDisabled: {
+    backgroundColor: '#eef2f7',
+  },
   confirmBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  confirmBtnTextActive: {
     color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
+  },
+  confirmBtnTextDisabled: {
+    color: '#8a99ad',
   },
   /* ── Success Modal ── */
   successOverlay: {

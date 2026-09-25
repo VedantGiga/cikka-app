@@ -1,46 +1,66 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  Platform,
-  Modal,
-  Image,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
+import '@/utils/applyGlobalFont';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
-import { AddCardStage } from '@/components/home/AddCardStage';
 import {
   AutoPayScheduleModal,
-  AutoPaySuccessModal,
   AutoPaySuccessDetails,
+  AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
+import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
+import NotificationsScreen from '@/screens/NotificationsScreen';
 import { useAuth } from '@/context/AuthContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const CARD_WIDTH = Math.min(296, SCREEN_WIDTH - 44);
+const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // ISO/IEC 7810 ID-1 standard ratio
+
+const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface HomeScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   showBottomNav?: boolean;
+  isActive?: boolean;
+  isAddCardOpen?: boolean;
+  onToggleAddCard?: (isOpen: boolean) => void;
 }
 
 function getGreeting() {
   const h = new Date().getHours();
-  if (h < 12) return 'Good morning,';
+  if (h < 12) return 'Good afternoon,';
   if (h < 17) return 'Good afternoon,';
   return 'Good evening,';
 }
 
-export default function HomeScreen({ onNavigate, showBottomNav = false }: HomeScreenProps) {
+export default function HomeScreen({
+  onNavigate,
+  showBottomNav = false,
+  isActive = true,
+  isAddCardOpen = false,
+  onToggleAddCard,
+}: HomeScreenProps) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
-  const [addCardMode, setAddCardMode] = useState(false);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
   // AutoPay Modal State
@@ -48,295 +68,799 @@ export default function HomeScreen({ onNavigate, showBottomNav = false }: HomeSc
   const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
   const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
 
+  // Add Card In-Place Mode State & Form Fields
+  const [isAddCardMode, setIsAddCardMode] = useState(false);
+  const [isAddCardMounted, setIsAddCardMounted] = useState(false);
+  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
+  const [showBankPicker, setShowBankPicker] = useState(false);
+  const [last4, setLast4] = useState('4820');
+  const [expiry, setExpiry] = useState('12/28');
+  const [cvv, setCvv] = useState('');
+  const [cardholder, setCardholder] = useState('SUJAL P');
+
+  // Animation drivers for In-Place Add Card Mode
+  const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
+  const cardFloatAnim = useRef(new Animated.Value(0)).current;
+  const cardSheenAnim = useRef(new Animated.Value(0)).current;
+
+  // Staged HTML-matching Entrance & Exit Animations
+  // blackStage0 entrance: delay 0.04s, 0.48s cubic-bezier(0.16, 1, 0.3, 1), translateY 18->0, scale 0.99->1, opacity 0->1
+  // tabView0 (butterTabIn): 0.42s cubic-bezier(0.16, 1, 0.3, 1), translateY 16->0, scale 0.985->1, opacity 0->1
+  // Exit: 0.3s cubic-bezier(0.16, 1, 0.3, 1), translateY 0->-10, scale 1->0.99, opacity 1->0
+  const isFirstRender = useRef(true);
+  const prevActiveRef = useRef(isActive);
+  const sheetScrollRef = useRef<ScrollView>(null);
+
+  const enterHeaderAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const enterSheetAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const exitAnim = useRef(new Animated.Value(0)).current;
+
+  // Sync with external isAddCardOpen prop
+  useEffect(() => {
+    if (isAddCardOpen && !isAddCardMode) {
+      openAddCard();
+    } else if (!isAddCardOpen && isAddCardMode) {
+      closeAddCard();
+    }
+  }, [isAddCardOpen]);
+
+  // Interactive Live Card continuous float and periodic metallic sheen sweep
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(cardFloatAnim, {
+          toValue: 1,
+          duration: 2700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(cardFloatAnim, {
+          toValue: 0,
+          duration: 2900,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    Animated.loop(
+      Animated.sequence([
+        Animated.delay(1400),
+        Animated.timing(cardSheenAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+        Animated.delay(2600),
+      ])
+    ).start();
+  }, []);
+
+  const openAddCard = () => {
+    setIsAddCardMounted(true);
+    setIsAddCardMode(true);
+    onToggleAddCard?.(true);
+    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+    Animated.timing(addCardTransitionAnim, {
+      toValue: 1,
+      duration: 480,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeAddCard = () => {
+    onToggleAddCard?.(false);
+    Animated.timing(addCardTransitionAnim, {
+      toValue: 0,
+      duration: 420,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start(() => {
+      setIsAddCardMode(false);
+      setIsAddCardMounted(false);
+    });
+  };
+
+  const handleLinkCardSubmit = () => {
+    try {
+      Vibration.vibrate([25, 30, 25]);
+    } catch (e) { }
+    closeAddCard();
+    if (onNavigate) {
+      onNavigate('pay', {
+        newCard: {
+          name: selectedBank.name,
+          last4: last4 || '4820',
+          expiry: expiry || '12/28',
+          cardholder: cardholder || 'SUJAL P',
+          network: selectedBank.network.toLowerCase(),
+        },
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    if (prevActiveRef.current === isActive) return;
+    prevActiveRef.current = isActive;
+
+    if (isActive) {
+      // Entering Home (returning from Pay)
+      exitAnim.setValue(0);
+      enterHeaderAnim.setValue(0);
+      enterSheetAnim.setValue(0);
+      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
+
+      Animated.parallel([
+        // Header entrance (.stage-active): delay 40ms, duration 480ms
+        Animated.sequence([
+          Animated.delay(40),
+          Animated.timing(enterHeaderAnim, {
+            toValue: 1,
+            duration: 480,
+            easing: CUBIC_BEZIER,
+            useNativeDriver: true,
+          }),
+        ]),
+        // White sheet entrance (butterTabIn): duration 420ms
+        Animated.timing(enterSheetAnim, {
+          toValue: 1,
+          duration: 420,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      // Exiting Home to Pay (.stage-exiting / .tab-hidden): duration 300ms
+      Animated.timing(exitAnim, {
+        toValue: 1,
+        duration: 300,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [isActive]);
+
+  const headerOpacity = Animated.multiply(
+    enterHeaderAnim,
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+  );
+  const headerTranslateY = Animated.add(
+    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
+  );
+  const headerScale = Animated.multiply(
+    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
+  );
+
+  const sheetOpacity = Animated.multiply(
+    enterSheetAnim,
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+  );
+  const sheetTranslateY = Animated.add(
+    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
+  );
+  const sheetScale = Animated.multiply(
+    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
+  );
+
+  // Live Card transforms
+  const cardFloatY = cardFloatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -6],
+  });
+  const cardTilt = cardFloatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '0.6deg'],
+  });
+  const sheenTranslateX = cardSheenAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
+  });
+  const sheenOpacity = cardSheenAnim.interpolate({
+    inputRange: [0, 0.2, 0.7, 1],
+    outputRange: [0, 0.16, 0.12, 0],
+  });
+
+  // Stage 0 vs Stage Add Card transitions
+  const stage0Opacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.4, 1],
+    outputRange: [1, 0, 0],
+  });
+  const stage0TranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -20],
+  });
+  const stageAddCardOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.4, 1],
+  });
+  const stageAddCardTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [16, 0],
+  });
+  const stageAddCardScale = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.94, 1],
+  });
+
+  // Explore Tab vs Add Card Tab transitions inside white sheet
+  const tab0Opacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.4, 1],
+    outputRange: [1, 0, 0],
+  });
+  const tab0TranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -18],
+  });
+  const tabAddCardOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.35, 1],
+  });
+  const tabAddCardTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [36, 0],
+  });
+
   const handleActionSelect = (action: string) => {
     if (action === 'Cards') {
-      setAddCardMode(true);
-    } else if (action === 'Support' || action === 'Help Center' || action === 'About Cikka' || action === 'Terms' || action === 'History') {
+      openAddCard();
+    } else if (
+      action === 'Support' ||
+      action === 'Help Center' ||
+      action === 'About Cikka' ||
+      action === 'Terms' ||
+      action === 'History'
+    ) {
       onNavigate?.('profile');
     } else if (action === 'Track Order') {
       onNavigate?.('mall');
     }
   };
 
+  const topPadding = Platform.select({
+    ios: insets.top > 0 ? Math.max(insets.top - 14, 20) : 20,
+    android: insets.top > 0 ? Math.max(insets.top - 6, 8) : 8,
+    default: 12,
+  }) ?? 12;
+
   return (
     <View style={styles.container}>
-      {/* ── TOP BLACK SECTION (#home-black-section from reference HTML) ── */}
-      <View style={[styles.blackSection, addCardMode && styles.blackSectionAddCard]}>
-        {/* Ambient Subtle Violet Glow */}
-        <View style={styles.ambientGlow} pointerEvents="none">
-          <LinearGradient
-            colors={['rgba(139, 92, 246, 0.16)', 'rgba(9, 9, 11, 0.98)']}
-            style={styles.glowBlob}
-            start={{ x: 0.5, y: 0.18 }}
-            end={{ x: 0.5, y: 0.72 }}
-          />
-        </View>
+      {/* ── TOP SECTION WITH NATURAL SUBTLE VIOLET-OBSIDIAN GRADIENT ── */}
+      <Animated.View
+        style={[
+          styles.blackSection,
+          {
+            paddingTop: topPadding,
+            opacity: headerOpacity,
+            transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
+          },
+        ]}
+      >
+        {/* Seamless smooth gradient matching All V.1.0.0. html white.html */}
+        <LinearGradient
+          colors={['#1c1333', '#140e24', '#0d0a17', '#08070e', '#06050a']}
+          locations={[0, 0.22, 0.48, 0.75, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={['rgba(139, 92, 246, 0.20)', 'rgba(124, 58, 237, 0.08)', 'transparent']}
+          locations={[0, 0.38, 0.85]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
 
-        {/* Dedicated Notch Clearance (32px) */}
-        <View style={styles.notchClearance} />
+        {/* HOME STAGE VIEW 0 (Dues, Greeting, Action Pills) */}
+        <Animated.View
+          style={[
+            styles.stageView0,
+            {
+              opacity: stage0Opacity,
+              transform: [{ translateY: stage0TranslateY }],
+            },
+          ]}
+          pointerEvents={isAddCardMode ? 'none' : 'auto'}
+        >
+          {/* Header: Greeting & Name + 3 Top Right Action Buttons */}
+          <View style={styles.headerRow}>
+            <View style={styles.greetingWrap}>
+              <Text style={styles.greetingText}>{getGreeting()}</Text>
+              <Text style={styles.userNameText}>{userName}</Text>
+            </View>
 
-        {addCardMode ? (
-          /* Add Card Header */
-          <View style={styles.stageAddCardHeader}>
-            <TouchableOpacity onPress={() => setAddCardMode(false)} style={styles.backBtn} activeOpacity={0.7}>
-              <CikkaIcon name="ChevronLeft" size={18} color="#fff" />
-              <Text style={styles.backBtnText}>Back</Text>
-            </TouchableOpacity>
-            <Text style={styles.stageHeaderTitle}>Link Credit Card</Text>
-            <View style={styles.securityTag}>
-              <View style={styles.securityDot} />
-              <Text style={styles.securityTagText}>256-Bit SSL</Text>
+            {/* Top Right Action Pills */}
+            <View style={styles.topRightActions}>
+              {/* 1. Notification Bell Button (Squircle with purple dot & black border) */}
+              <TouchableOpacity
+                style={styles.notifBtn}
+                onPress={() => setNotificationsVisible(true)}
+                activeOpacity={0.75}
+                accessibilityLabel="Notifications"
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </Svg>
+                {/* Purple Notification Dot with dark ring on top-right */}
+                <View style={styles.purpleNotifDot} />
+              </TouchableOpacity>
+
+              {/* 2. Card / Wallet Button (Squircle with card & dot icon) */}
+              <TouchableOpacity
+                style={styles.walletBtn}
+                onPress={() => onNavigate?.('rewards')}
+                activeOpacity={0.75}
+                accessibilityLabel="Cards"
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="2" y="5" width="20" height="14" rx="3.5" />
+                  <Line x1="2" y1="10" x2="22" y2="10" />
+                  <Circle cx="16" cy="14" r="1.5" fill="#ffffff" />
+                </Svg>
+              </TouchableOpacity>
+
+              {/* 3. Profile Avatar */}
+              <TouchableOpacity
+                style={styles.profileAvatarBtn}
+                onPress={() => onNavigate?.('profile')}
+                activeOpacity={0.75}
+                accessibilityLabel="Profile"
+              >
+                <Image
+                  source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80' }}
+                  style={styles.profileAvatarImg}
+                />
+              </TouchableOpacity>
             </View>
           </View>
-        ) : (
-          /* STAGE VIEW 0: HOME TOTAL DUES STAGE */
-          <View style={styles.stageView0}>
-            {/* Header: Greeting & Docked User Name + Top Right Actions */}
-            <View style={styles.headerRow}>
-              <View style={styles.greetingWrap}>
-                <Text style={styles.greetingText}>{getGreeting()}</Text>
-                <Text style={styles.userNameText}>{userName}</Text>
-              </View>
 
-              {/* Top Right Actions */}
-              <View style={styles.topRightActions}>
-                {/* 1. Notification Button */}
-                <TouchableOpacity
-                  style={styles.notifBtn}
-                  onPress={() => setNotificationsVisible(true)}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Notifications"
-                >
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                    <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                  </Svg>
-                  {/* Purple Dot with ring */}
-                  <View style={styles.purpleNotifDot} />
-                </TouchableOpacity>
-
-                {/* 2. Rewards Wallet Button */}
-                <TouchableOpacity
-                  style={styles.walletBtn}
-                  onPress={() => onNavigate?.('rewards')}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Rewards Wallet"
-                >
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="2" y="5" width="20" height="14" rx="3" />
-                    <Line x1="2" y1="10" x2="22" y2="10" />
-                    <Circle cx="16" cy="14" r="1.5" fill="rgba(255,255,255,0.85)" />
-                  </Svg>
-                </TouchableOpacity>
-
-                {/* 3. Profile Avatar Button */}
-                <TouchableOpacity
-                  style={styles.profileAvatarBtn}
-                  onPress={() => onNavigate?.('profile')}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Profile"
-                >
-                  <Image
-                    source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80' }}
-                    style={styles.profileAvatarImg}
-                  />
-                </TouchableOpacity>
+          {/* Total Dues Showcase Block */}
+          <View style={styles.duesCardWrap}>
+            {/* Line 1: Header + Due countdown */}
+            <View style={styles.duesLine1}>
+              <Text style={styles.duesLabel}>TOTAL DUES</Text>
+              <View style={styles.dueCountdownRow}>
+                <View style={styles.purplePulseDot} />
+                <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
               </View>
             </View>
 
-            {/* Total Dues Showcase Block */}
-            <View style={styles.duesCardWrap}>
-              {/* Line 1: Header + Due countdown */}
-              <View style={styles.duesLine1}>
-                <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                <View style={styles.dueCountdownRow}>
-                  <View style={styles.purplePulseDot} />
-                  <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
-                </View>
+            {/* Line 2: Amount + Linked Cards */}
+            <View style={styles.duesLine2}>
+              <View style={styles.amountWrap}>
+                <Text style={styles.duesAmount}>
+                  ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
+                </Text>
               </View>
+              <TouchableOpacity onPress={openAddCard} activeOpacity={0.75}>
+                <Text style={styles.linkedCardsLink}>Linked Cards</Text>
+              </TouchableOpacity>
+            </View>
 
-              {/* Line 2: Amount + Linked Cards */}
-              <View style={styles.duesLine2}>
-                <View style={styles.amountWrap}>
-                  <Text style={styles.duesAmount}>
-                    ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
+            {/* Line 3: Pay Now, Schedule, Cards */}
+            <View style={styles.actionPillsRow}>
+              {/* 1. Pay Now (Solid White Pill CTA) */}
+              <TouchableOpacity
+                style={styles.payNowBtn}
+                activeOpacity={0.88}
+                onPress={() => onNavigate?.('payment-options', { amount: '₹48,250.00', bank: 'HDFC Bank', dueText: 'Due in 4 days • 19 Sep 2026' })}
+              >
+                <Text style={styles.payNowBtnText}>Pay Now</Text>
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                  <Polyline points="12 5 19 12 12 19" />
+                </Svg>
+              </TouchableOpacity>
+
+              {/* 2. Schedule */}
+              <TouchableOpacity
+                style={styles.scheduleBtn}
+                activeOpacity={0.85}
+                onPress={() => setAutoPayModalVisible(true)}
+              >
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="3" y="4" width="18" height="18" rx="2" />
+                  <Line x1="16" y1="2" x2="16" y2="6" />
+                  <Line x1="8" y1="2" x2="8" y2="6" />
+                  <Line x1="3" y1="10" x2="21" y2="10" />
+                </Svg>
+                <Text style={styles.scheduleBtnText}>Schedule</Text>
+              </TouchableOpacity>
+
+              {/* 3. Cards */}
+              <TouchableOpacity
+                style={styles.cardsBtn}
+                activeOpacity={0.85}
+                onPress={openAddCard}
+              >
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="2" y="7" width="18" height="13" rx="2.5" />
+                  <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
+                  <Line x1="2" y1="12" x2="20" y2="12" />
+                </Svg>
+                <Text style={styles.cardsBtnText}>Cards</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* ADD CARD STAGE VIEW (Title + Floating Live Card - NO Circle Glow, NO 256-bit SSL pill) */}
+        {(isAddCardMode || isAddCardMounted) && (
+          <Animated.View
+            style={[
+              styles.stageViewAddCard,
+              {
+                paddingTop: topPadding + 4,
+                opacity: stageAddCardOpacity,
+                transform: [
+                  { translateY: stageAddCardTranslateY },
+                  { scale: stageAddCardScale },
+                ],
+              },
+            ]}
+            pointerEvents={isAddCardMode ? 'auto' : 'none'}
+          >
+            {/* Top Bar: Clean Centered Title matching All V.1.0.0. html white.html */}
+            <View style={styles.addCardTopBar}>
+              <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
+            </View>
+
+            {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) */}
+            <View style={styles.addCardLiveCardWrap}>
+              <Animated.View
+                style={[
+                  styles.liveCardPreview,
+                  {
+                    width: CARD_WIDTH,
+                    height: CARD_HEIGHT,
+                    transform: [{ translateY: cardFloatY }, { rotateZ: cardTilt }],
+                  },
+                ]}
+              >
+                {/* Brushed Titanium Surface */}
+                <LinearGradient
+                  colors={['#1c1c24', '#0f0f14', '#181820']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+
+                {/* Metallic Sheen Sweep (Straight specular reflection) */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.cardSheenSweep,
+                    {
+                      opacity: sheenOpacity,
+                      transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
+                    },
+                  ]}
+                />
+
+                {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
+                <View style={styles.cardRow1}>
+                  <View style={styles.cardBankWrap}>
+                    <View style={styles.cardLogoBox}>{selectedBank.logoComponent}</View>
+                    <Text style={styles.cardBankName} numberOfLines={1}>
+                      {selectedBank.name}
+                    </Text>
+                  </View>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
+                    <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                    <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                    <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+                  </Svg>
+                </View>
+
+                {/* Card Row 2: Authentic EMV Brass Smart Chip */}
+                <View style={styles.cardChipRow}>
+                  <LinearGradient
+                    colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.emvChip}
+                  >
+                    <View style={styles.chipInner}>
+                      <View style={styles.chipLineH} />
+                      <View style={styles.chipLineV1} />
+                      <View style={styles.chipLineV2} />
+                      <View style={styles.chipCenterCircle} />
+                    </View>
+                  </LinearGradient>
+                </View>
+
+                {/* Card Row 3: Embossed Monospace Card Number */}
+                <View style={styles.cardNumberRow}>
+                  <Text style={styles.cardNumberText}>
+                    •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setAddCardMode(true)} activeOpacity={0.75}>
-                  <Text style={styles.linkedCardsLink}>Linked Cards</Text>
+
+                {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
+                <View style={styles.cardRow4}>
+                  <View>
+                    <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                    <Text style={styles.cardMetaValue}>{cardholder || 'SUJAL P'}</Text>
+                  </View>
+                  <View style={{ alignItems: 'center' }}>
+                    <Text style={styles.cardMetaLabel}>EXPIRES</Text>
+                    <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
+                  </View>
+                </View>
+              </Animated.View>
+            </View>
+          </Animated.View>
+        )}
+      </Animated.View>
+
+      {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */}
+      <Animated.View
+        style={[
+          styles.whiteSheet,
+          {
+            opacity: sheetOpacity,
+            transform: [{ translateY: sheetTranslateY }, { scale: sheetScale }],
+          },
+        ]}
+      >
+        <ScrollView
+          ref={sheetScrollRef}
+          style={styles.sheetScroll}
+          contentContainerStyle={styles.sheetScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={{ position: 'relative', width: '100%', minHeight: 460 }}>
+            {/* TAB VIEW 0: EXPLORE HUB */}
+            <Animated.View
+              style={{
+                width: '100%',
+                opacity: tab0Opacity,
+                transform: [{ translateY: tab0TranslateY }],
+              }}
+              pointerEvents={isAddCardMode ? 'none' : 'auto'}
+            >
+              {/* Section Heading: EXPLORE */}
+              <View style={styles.sectionHeadingRow}>
+                <Text style={styles.sectionHeadingText}>EXPLORE</Text>
+              </View>
+
+              {/* 3 Explore Service Cards */}
+              <View style={styles.serviceStack}>
+                {/* 1. Cikka Pay */}
+                <TouchableOpacity
+                  style={styles.serviceCard}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('pay')}
+                >
+                  <View style={styles.serviceLeft}>
+                    <View style={styles.serviceIconBox}>
+                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="2" y="5" width="20" height="14" rx="3" />
+                        <Line x1="2" y1="10" x2="22" y2="10" />
+                        <Circle cx="6.5" cy="14.5" r="1.5" fill="#7c3aed" />
+                        <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
+                        <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
+                      </Svg>
+                    </View>
+                    <View style={styles.serviceTextWrap}>
+                      <Text style={styles.serviceTitle}>Cikka Pay</Text>
+                      <Text style={styles.serviceSub}>Pay bills &amp; earn rewards</Text>
+                    </View>
+                  </View>
+                  <View style={styles.serviceChevronBox}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </View>
+                </TouchableOpacity>
+
+                {/* 2. Cikka Mall */}
+                <TouchableOpacity
+                  style={styles.serviceCard}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('mall')}
+                >
+                  <View style={styles.serviceLeft}>
+                    <View style={styles.serviceIconBox}>
+                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M6 8h12l1.5 12H4.5L6 8z" />
+                        <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
+                        <Circle cx="12" cy="14" r="1.5" fill="#db2777" />
+                      </Svg>
+                    </View>
+                    <View style={styles.serviceTextWrap}>
+                      <Text style={styles.serviceTitle}>Cikka Mall</Text>
+                      <Text style={styles.serviceSub}>Exclusive deals for you</Text>
+                    </View>
+                  </View>
+                  <View style={styles.serviceChevronBox}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </View>
+                </TouchableOpacity>
+
+                {/* 3. Reward Store */}
+                <TouchableOpacity
+                  style={styles.serviceCard}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('rewards')}
+                >
+                  <View style={styles.serviceLeft}>
+                    <View style={styles.serviceIconBox}>
+                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 12 20 22 4 22 4 12" />
+                        <Rect x="2" y="7" width="20" height="5" />
+                        <Line x1="12" y1="22" x2="12" y2="7" />
+                        <Path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
+                        <Path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
+                      </Svg>
+                    </View>
+                    <View style={styles.serviceTextWrap}>
+                      <Text style={styles.serviceTitle}>Reward Store</Text>
+                      <Text style={styles.serviceSub}>Redeem your CI points</Text>
+                    </View>
+                  </View>
+                  <View style={styles.serviceChevronBox}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </View>
                 </TouchableOpacity>
               </View>
 
-              {/* Line 3: Pay Now, Schedule and Cards */}
-              <View style={styles.actionPillsRow}>
-                {/* 1. Pay Now (Primary Solid White CTA) */}
+              {/* Dedicated "+ Add New Card" CTA Button */}
+              <TouchableOpacity
+                style={styles.addCardBtn}
+                onPress={openAddCard}
+                activeOpacity={0.88}
+              >
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="12" y1="5" x2="12" y2="19" />
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                </Svg>
+                <Text style={styles.addCardBtnText}>Add New Card</Text>
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
+            {(isAddCardMode || isAddCardMounted) && (
+              <Animated.View
+                style={[
+                  styles.addCardTabContainer,
+                  {
+                    opacity: tabAddCardOpacity,
+                    transform: [{ translateY: tabAddCardTranslateY }],
+                  },
+                ]}
+                pointerEvents={isAddCardMode ? 'auto' : 'none'}
+              >
+                {/* Header: Card Credentials + Close 'X' button */}
+                <View style={styles.addCardHeaderBar}>
+                  <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
+                  <TouchableOpacity onPress={closeAddCard} style={styles.addCardCloseBtn} activeOpacity={0.75}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Line x1="18" y1="6" x2="6" y2="18" />
+                      <Line x1="6" y1="6" x2="18" y2="18" />
+                    </Svg>
+                  </TouchableOpacity>
+                </View>
+
+                {/* 1. Bank Issuer Selector */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>SELECT BANK ISSUER</Text>
+                  <TouchableOpacity
+                    style={styles.bankPickerBtn}
+                    activeOpacity={0.8}
+                    onPress={() => setShowBankPicker(true)}
+                  >
+                    <View style={styles.bankPickerLeft}>
+                      <View style={styles.bankPickerLogoBox}>{selectedBank.logoComponent}</View>
+                      <Text style={styles.bankPickerName}>{selectedBank.name}</Text>
+                    </View>
+                    <View style={styles.bankPickerRight}>
+                      <Text style={styles.bankPickerChangeText}>Change</Text>
+                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
+                        <Polyline points="6 9 12 15 18 9" />
+                      </Svg>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+
+                {/* 2. Last 4 Digits of Card */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
+                  <View style={styles.last4InputWrap}>
+                    <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
+                    <TextInput
+                      style={styles.last4TextInput}
+                      value={last4}
+                      onChangeText={(val) => setLast4(val.replace(/\D/g, '').slice(0, 4))}
+                      keyboardType="number-pad"
+                      maxLength={4}
+                      placeholder="4820"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                </View>
+
+                {/* 3. Expiry Date & CVV */}
+                <View style={styles.formRowGrid}>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.formLabel}>EXPIRY DATE</Text>
+                    <TextInput
+                      style={styles.formInput}
+                      value={expiry}
+                      onChangeText={(val) => {
+                        let cleaned = val.replace(/\D/g, '').slice(0, 4);
+                        if (cleaned.length >= 3) cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
+                        setExpiry(cleaned);
+                      }}
+                      keyboardType="number-pad"
+                      maxLength={5}
+                      placeholder="MM/YY"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.formLabel}>CVV</Text>
+                    <TextInput
+                      style={[styles.formInput, { letterSpacing: 4 }]}
+                      value={cvv}
+                      onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
+                      keyboardType="number-pad"
+                      maxLength={4}
+                      secureTextEntry
+                      placeholder="•••"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                </View>
+
+                {/* 4. Cardholder Name */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    value={cardholder}
+                    onChangeText={(v) => setCardholder(v.toUpperCase())}
+                    placeholder="NAME ON CARD"
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="characters"
+                  />
+                </View>
+
+                {/* 5. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
-                  style={styles.payNowBtn}
+                  style={styles.submitCardBtn}
+                  onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
-                  onPress={() => onNavigate?.('payment-processing', { amount: '₹48,250.00' })}
                 >
-                  <Text style={styles.payNowBtnText}>Pay Now</Text>
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
                 </TouchableOpacity>
-
-                {/* 2. Schedule */}
-                <TouchableOpacity
-                  style={styles.scheduleBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setAutoPayModalVisible(true)}
-                >
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="3" y="4" width="18" height="18" rx="2" />
-                    <Line x1="16" y1="2" x2="16" y2="6" />
-                    <Line x1="8" y1="2" x2="8" y2="6" />
-                    <Line x1="3" y1="10" x2="21" y2="10" />
-                  </Svg>
-                  <Text style={styles.scheduleBtnText}>Schedule</Text>
-                </TouchableOpacity>
-
-                {/* 3. Cards */}
-                <TouchableOpacity
-                  style={styles.cardsBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setAddCardMode(true)}
-                >
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="2" y="7" width="18" height="13" rx="2.5" />
-                    <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
-                    <Line x1="2" y1="12" x2="20" y2="12" />
-                  </Svg>
-                  <Text style={styles.cardsBtnText}>Cards</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+              </Animated.View>
+            )}
           </View>
-        )}
-      </View>
-
-      {/* ── LOWER WHITE SHEET (#home-white-sheet from reference HTML) ── */}
-      <View style={[styles.whiteSheet, addCardMode && styles.whiteSheetAddCard]}>
-        {addCardMode ? (
-          <AddCardStage
-            onBack={() => setAddCardMode(false)}
-            onSuccess={() => {
-              setAddCardMode(false);
-              onNavigate?.('pay');
-            }}
-          />
-        ) : (
-          <ScrollView
-            style={styles.sheetScroll}
-            contentContainerStyle={styles.sheetScrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Section Heading: EXPLORE */}
-            <View style={styles.sectionHeadingRow}>
-              <Text style={styles.sectionHeadingText}>EXPLORE</Text>
-            </View>
-
-            {/* 3 Service Rows Stack */}
-            <View style={styles.serviceStack}>
-              {/* 1. Cikka Pay */}
-              <TouchableOpacity
-                style={styles.serviceRow}
-                activeOpacity={0.85}
-                onPress={() => onNavigate?.('pay')}
-              >
-                <View style={styles.serviceLeft}>
-                  <View style={styles.serviceIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="3" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                      <Circle cx="6.5" cy="14.5" r="1.5" fill="#7c3aed" />
-                      <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
-                      <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
-                    </Svg>
-                  </View>
-                  <View style={styles.serviceTextWrap}>
-                    <Text style={styles.serviceTitle}>Cikka Pay</Text>
-                    <Text style={styles.serviceSub}>Pay bills &amp; earn rewards</Text>
-                  </View>
-                </View>
-                <View style={styles.chevronCircle}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#737373" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="9 18 15 12 9 6" />
-                  </Svg>
-                </View>
-              </TouchableOpacity>
-
-              {/* 2. Cikka Mall */}
-              <TouchableOpacity
-                style={styles.serviceRow}
-                activeOpacity={0.85}
-                onPress={() => onNavigate?.('mall')}
-              >
-                <View style={styles.serviceLeft}>
-                  <View style={styles.serviceIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M6 8h12l1.5 12H4.5L6 8z" />
-                      <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                      <Circle cx="12" cy="14" r="1.5" fill="#db2777" />
-                    </Svg>
-                  </View>
-                  <View style={styles.serviceTextWrap}>
-                    <Text style={styles.serviceTitle}>Cikka Mall</Text>
-                    <Text style={styles.serviceSub}>Exclusive deals for you</Text>
-                  </View>
-                </View>
-                <View style={styles.chevronCircle}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#737373" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="9 18 15 12 9 6" />
-                  </Svg>
-                </View>
-              </TouchableOpacity>
-
-              {/* 3. Reward Store */}
-              <TouchableOpacity
-                style={styles.serviceRow}
-                activeOpacity={0.85}
-                onPress={() => onNavigate?.('rewards')}
-              >
-                <View style={styles.serviceLeft}>
-                  <View style={styles.serviceIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="20 12 20 22 4 22 4 12" />
-                      <Rect x="2" y="7" width="20" height="5" />
-                      <Line x1="12" y1="22" x2="12" y2="7" />
-                      <Path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
-                      <Path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
-                    </Svg>
-                  </View>
-                  <View style={styles.serviceTextWrap}>
-                    <Text style={styles.serviceTitle}>Reward Store</Text>
-                    <Text style={styles.serviceSub}>Redeem your CI points</Text>
-                  </View>
-                </View>
-                <View style={styles.chevronCircle}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#737373" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="9 18 15 12 9 6" />
-                  </Svg>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            {/* Dedicated Add New Card CTA Button */}
-            <TouchableOpacity
-              style={styles.addCardBtn}
-              onPress={() => setAddCardMode(true)}
-              activeOpacity={0.88}
-            >
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="12" y1="5" x2="12" y2="19" />
-                <Line x1="5" y1="12" x2="19" y2="12" />
-              </Svg>
-              <Text style={styles.addCardBtnText}>Add New Card</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        )}
-      </View>
+        </ScrollView>
+      </Animated.View>
 
       {/* Floating Bottom Navigation Bar (if rendered directly) */}
       {showBottomNav && (
@@ -351,88 +875,21 @@ export default function HomeScreen({ onNavigate, showBottomNav = false }: HomeSc
         />
       )}
 
-      {/* ── NOTIFICATIONS MODAL DRAWER ── */}
-      <Modal
+      {/* ── NOTIFICATIONS SLIDE-IN RIGHT DRAWER SCREEN ── */}
+      <NotificationsScreen
         visible={notificationsVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setNotificationsVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={styles.modalSheetTitle}>Notifications</Text>
-                <View style={styles.newBadge}>
-                  <Text style={styles.newBadgeText}>2 New</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => setNotificationsVisible(false)}
-                style={styles.modalCloseBtn}
-              >
-                <CikkaIcon name="X" size={16} color="#666" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
-              {/* Notif 1 */}
-              <View style={styles.notifItem}>
-                <View style={[styles.notifIconBox, { backgroundColor: '#ede9fe' }]}>
-                  <CikkaIcon name="CreditCard" size={18} color="#7c3aed" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={styles.notifTitle}>Upcoming Bill Due</Text>
-                    <Text style={styles.notifTime}>10m ago</Text>
-                  </View>
-                  <Text style={styles.notifDesc}>
-                    HDFC Regalia bill of ₹48,250.00 is due in 4 days (19 Sep). Pay today to unlock 450 CI coins.
-                  </Text>
-                </View>
-              </View>
-
-              {/* Notif 2 */}
-              <View style={styles.notifItem}>
-                <View style={[styles.notifIconBox, { backgroundColor: '#fef3c7' }]}>
-                  <CikkaIcon name="Sparkles" size={18} color="#d97706" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={styles.notifTitle}>1,250 CI Coins Credited</Text>
-                    <Text style={styles.notifTime}>2h ago</Text>
-                  </View>
-                  <Text style={styles.notifDesc}>
-                    Your rewards from the recent luxury dining transaction have been credited to your wallet.
-                  </Text>
-                </View>
-              </View>
-
-              {/* Notif 3 */}
-              <View style={styles.notifItem}>
-                <View style={[styles.notifIconBox, { backgroundColor: '#ecfdf5' }]}>
-                  <CikkaIcon name="ShieldCheck" size={18} color="#059669" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={styles.notifTitle}>Security Verified</Text>
-                    <Text style={styles.notifTime}>Yesterday</Text>
-                  </View>
-                  <Text style={styles.notifDesc}>
-                    256-bit bank encrypted card verification channel is active and protected.
-                  </Text>
-                </View>
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setNotificationsVisible(false)}
+        onNavigate={(screen, data) => {
+          setNotificationsVisible(false);
+          onNavigate?.(screen, data);
+        }}
+      />
 
       {/* AutoPay Schedule Modal */}
       <AutoPayScheduleModal
         visible={autoPayModalVisible}
         onClose={() => setAutoPayModalVisible(false)}
-        onSuccess={(details) => {
+        onSuccess={(details: AutoPaySuccessDetails) => {
           setAutoPayModalVisible(false);
           setAutoPaySuccessDetails(details);
           setAutoPaySuccessModalVisible(true);
@@ -442,8 +899,16 @@ export default function HomeScreen({ onNavigate, showBottomNav = false }: HomeSc
       {/* AutoPay Success Modal */}
       <AutoPaySuccessModal
         visible={autoPaySuccessModalVisible}
-        onClose={() => setAutoPaySuccessModalVisible(false)}
         details={autoPaySuccessDetails}
+        onClose={() => setAutoPaySuccessModalVisible(false)}
+      />
+
+      {/* Bank Picker Modal */}
+      <BankPickerModal
+        visible={showBankPicker}
+        selectedBankId={selectedBank.id}
+        onClose={() => setShowBankPicker(false)}
+        onSelectBank={(b) => setSelectedBank(b)}
       />
     </View>
   );
@@ -452,145 +917,475 @@ export default function HomeScreen({ onNavigate, showBottomNav = false }: HomeSc
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#09090b',
+    backgroundColor: '#06050a',
   },
-  /* ── TOP BLACK SECTION ── */
+  /* ── TOP SECTION: LUXURY OBSIDIAN PORTION (38% VIEWPORT) ── */
   blackSection: {
+    height: Math.round(SCREEN_HEIGHT * 0.38),
     width: '100%',
-    height: SCREEN_HEIGHT * 0.38,
-    minHeight: 285,
-    backgroundColor: '#09090b',
+    backgroundColor: '#06050a',
     paddingHorizontal: 20,
-    paddingTop: 0,
-    paddingBottom: 12,
+    paddingBottom: 20,
     position: 'relative',
     overflow: 'hidden',
-    justifyContent: 'flex-start',
   },
   blackSectionAddCard: {
-    height: SCREEN_HEIGHT * 0.40,
+    paddingBottom: 24,
   },
-  ambientGlow: {
+  /* Add Card Mode Upper Black Stage */
+  stageViewAddCard: {
     position: 'absolute',
-    top: -40,
-    left: '50%',
-    marginLeft: -140,
-    width: 280,
-    height: 280,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  glowBlob: {
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-  },
-  notchClearance: {
+  addCardTopBar: {
     width: '100%',
-    height: Platform.OS === 'ios' ? 44 : 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 4,
+    paddingBottom: 6,
+    marginBottom: 8,
+  },
+  addCardStageTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+  addCardLiveCardWrap: {
+    width: '100%',
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveCardPreview: {
+    borderRadius: 18,
+    padding: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.65,
+    shadowRadius: 32,
+    elevation: 12,
+    justifyContent: 'space-between',
+  },
+  cardSheenSweep: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: '50%',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  cardRow1: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  cardBankWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 10,
+  },
+  cardLogoBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardBankName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  cardChipRow: {
+    marginVertical: 1,
+    zIndex: 10,
+  },
+  emvChip: {
+    width: 34,
+    height: 25,
+    borderRadius: 5,
+    padding: 1.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  chipInner: {
+    flex: 1,
+    borderRadius: 3.5,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.25)',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  chipLineH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    transform: [{ translateY: -0.5 }],
+  },
+  chipLineV1: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '33%',
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  chipLineV2: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: '33%',
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  chipCenterCircle: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.3)',
+    transform: [{ translateX: -4.5 }, { translateY: -4.5 }],
+  },
+  cardNumberRow: {
+    marginVertical: 2,
+    zIndex: 10,
+  },
+  cardNumberText: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#ffffff',
+    letterSpacing: 3,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 3,
+  },
+  cardRow4: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    zIndex: 10,
+    paddingTop: 1,
+  },
+  cardMetaLabel: {
+    fontSize: 7.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  cardMetaValue: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.5,
+  },
+  cardNetworkText: {
+    fontSize: 13,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    color: 'rgba(255, 255, 255, 0.95)',
+    letterSpacing: 0.5,
+  },
+
+  /* Add Card Tab Container inside White Sheet */
+  addCardTabContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingBottom: 24,
+  },
+  addCardHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  addCardHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#09090b',
+    letterSpacing: -0.3,
+  },
+  addCardCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  formGroup: {
+    marginBottom: 12,
+  },
+  formLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748b',
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  bankPickerBtn: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#f2f3f7',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  bankPickerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  bankPickerLogoBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    overflow: 'hidden',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bankPickerName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  bankPickerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  bankPickerChangeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+  last4InputWrap: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.09)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  maskedDigitsPrefix: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 14.5,
+    color: '#94a3b8',
+    letterSpacing: 2,
+  },
+  last4TextInput: {
+    flex: 1,
+    height: '100%',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#09090b',
+    letterSpacing: 2,
+    padding: 0,
+  },
+  formRowGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  formInput: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.09)',
+    paddingHorizontal: 16,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#09090b',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  submitCardBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 18,
+    backgroundColor: '#09090b',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  submitCardBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
   },
   stageView0: {
+    width: '100%',
     flex: 1,
-    justifyContent: 'space-between',
-    paddingVertical: 4,
+    justifyContent: 'flex-start',
+    gap: 40,
+    paddingBottom: 0,
   },
   headerRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 2,
+    paddingTop: 16,
+    marginBottom: 0,
   },
   greetingWrap: {
     alignItems: 'flex-start',
   },
   greetingText: {
-    fontSize: 12,
-    fontWeight: '400',
-    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#948ea5',
     marginBottom: 2,
   },
   userNameText: {
-    fontSize: 26,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
+    lineHeight: 33,
   },
   topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
   },
   notifBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    width: 40,
+    height: 40,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
-    shadowRadius: 2,
+    shadowRadius: 4,
     elevation: 2,
   },
   purpleNotifDot: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    top: 4,
+    right: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
     backgroundColor: '#c084fc',
+    borderWidth: 2,
+    borderColor: '#06050a',
     shadowColor: '#c084fc',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOpacity: 0.9,
+    shadowRadius: 5,
   },
   walletBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    width: 40,
+    height: 40,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
   },
   profileAvatarBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   profileAvatarImg: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
   },
   /* Dues Card */
   duesCardWrap: {
     width: '100%',
-    paddingBottom: 2,
+    paddingTop: 0,
+    marginTop: 18,
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 8,
   },
   duesLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.5)',
-    letterSpacing: 1,
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: 0.8,
   },
   dueCountdownRow: {
     flexDirection: 'row',
@@ -598,105 +1393,113 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   purplePulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#c084fc',
-    shadowColor: '#c084fc',
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#a855f7',
+    shadowColor: '#a855f7',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.85,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
   },
   dueCountdownText: {
-    fontSize: 11.5,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '600',
     color: '#ddd6fe',
   },
   duesLine2: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   amountWrap: {
     flexDirection: 'row',
     alignItems: 'baseline',
   },
   duesAmount: {
-    fontSize: 34,
-    fontWeight: '700',
+    fontSize: 40,
+    fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: -0.5,
-    lineHeight: 38,
+    letterSpacing: -1,
+    lineHeight: 44,
   },
   duesAmountDecimal: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'rgba(255, 255, 255, 0.50)',
   },
   linkedCardsLink: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'rgba(255, 255, 255, 0.55)',
   },
-  /* Line 3: Action Pills */
+  /* Action Pills */
   actionPillsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
+    marginTop: 36,
   },
   payNowBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 19,
+    flex: 1.15,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#ffffff',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
     shadowColor: '#ffffff',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 3,
   },
   payNowBtnText: {
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     color: '#000000',
   },
   scheduleBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 19,
+    flex: 1.1,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
   },
   scheduleBtnText: {
-    fontSize: 12.5,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
     color: '#ffffff',
   },
   cardsBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 19,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
   },
   cardsBtnText: {
-    fontSize: 12.5,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
     color: '#ffffff',
   },
   /* Add Card Header */
@@ -705,7 +1508,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     width: '100%',
-    paddingTop: 10,
+    paddingTop: 8,
   },
   backBtn: {
     flexDirection: 'row',
@@ -713,12 +1516,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   backBtnText: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: '#cccccc',
     fontWeight: '600',
   },
   stageHeaderTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
   },
@@ -741,16 +1544,14 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
+    borderTopLeftRadius: 50,
+    borderTopRightRadius: 50,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -16 },
-    shadowOpacity: 0.35,
-    shadowRadius: 36,
-    elevation: 20,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 0, 0, 0.03)',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.25,
+    shadowRadius: 28,
+    elevation: 16,
   },
   whiteSheetAddCard: {
     flex: 1,
@@ -760,37 +1561,40 @@ const styles = StyleSheet.create({
   },
   sheetScrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 110,
+    paddingTop: 22,
+    paddingBottom: 120,
   },
   sectionHeadingRow: {
+    marginTop: 4,
     marginBottom: 10,
     paddingHorizontal: 2,
   },
   sectionHeadingText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#a3a3a3',
-    letterSpacing: 1.5,
+    color: '#a1a1aa',
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
   serviceStack: {
-    gap: 10,
+    gap: 12,
   },
-  serviceRow: {
+  serviceCard: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: 20,
-    backgroundColor: '#dbe0e8',
+    paddingVertical: 15,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: '#D1D7E2',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.09)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
+    shadowOpacity: 0.04,
     shadowRadius: 8,
-    elevation: 1,
+    elevation: 2,
   },
   serviceLeft: {
     flexDirection: 'row',
@@ -798,8 +1602,8 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   serviceIconBox: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 16,
     backgroundColor: '#ffffff',
     borderWidth: 1,
@@ -812,48 +1616,51 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  serviceChevronBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   serviceTextWrap: {
     flexDirection: 'column',
   },
   serviceTitle: {
-    fontSize: 14,
+    fontSize: 15.5,
     fontWeight: '700',
     color: '#09090b',
     letterSpacing: -0.2,
   },
   serviceSub: {
-    fontSize: 11.5,
-    color: '#525252',
-    marginTop: 2,
-  },
-  chevronCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+    fontSize: 12.5,
+    color: '#52525b',
+    marginTop: 3,
+    fontWeight: '400',
+    lineHeight: 16,
   },
   addCardBtn: {
     width: '100%',
-    height: 50,
-    borderRadius: 16,
+    height: 56,
+    borderRadius: 18,
     backgroundColor: '#252430',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginTop: 14,
+    gap: 9,
+    marginTop: 16,
+    marginBottom: 110,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.16,
     shadowRadius: 24,
     elevation: 4,
   },
   addCardBtnText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#ffffff',
   },
   /* ── NOTIFICATIONS MODAL ── */

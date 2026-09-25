@@ -2,7 +2,17 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import HomeScreen from '../../../screens/HomeScreen';
 
-export default function HomeRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
+export default function HomeRoute({
+  onSelectTab,
+  isActive = true,
+  isAddCardOpen,
+  onToggleAddCard,
+}: {
+  onSelectTab?: (tab: string) => void;
+  isActive?: boolean;
+  isAddCardOpen?: boolean;
+  onToggleAddCard?: (isOpen: boolean) => void;
+}) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {
@@ -29,19 +39,26 @@ export default function HomeRoute({ onSelectTab }: { onSelectTab?: (tab: string)
         if (onSelectTab) onSelectTab('rewards');
         else router.push('/(main)/(tabs)/rewards');
         break;
-      case 'payment-processing':
-        router.push({ pathname: '/(main)/payment-processing' as any, params: data } as any);
-        break;
-      case 'schedule-options':
-        router.push('/(main)/schedule-options');
-        break;
       case 'add-card':
-        router.push('/(main)/add-card');
+        if (onToggleAddCard) {
+          onToggleAddCard(true);
+        } else {
+          router.push('/(main)/add-card');
+        }
         break;
       default:
+        router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
         break;
     }
   };
 
-  return <HomeScreen onNavigate={handleNavigate} showBottomNav={!onSelectTab} />;
+  return (
+    <HomeScreen
+      onNavigate={handleNavigate}
+      showBottomNav={!onSelectTab}
+      isActive={isActive}
+      isAddCardOpen={isAddCardOpen}
+      onToggleAddCard={onToggleAddCard}
+    />
+  );
 }

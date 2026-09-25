@@ -8,10 +8,11 @@ export default function MallRoute({ onSelectTab }: { onSelectTab?: (tab: string)
   const handleNavigate = (screen: string, data?: any) => {
     switch (screen) {
       case 'cart':
-        router.push('/(main)/cart');
+      case 'mall-cart':
+        router.push('/(main)/cart' as any);
         break;
       case 'favorites':
-        router.push('/(main)/favorites');
+        router.push('/(main)/favorites' as any);
         break;
       case 'mall-category':
         router.push({ pathname: '/(main)/mall-category' as any, params: data } as any);
@@ -19,10 +20,13 @@ export default function MallRoute({ onSelectTab }: { onSelectTab?: (tab: string)
       case 'mall-product':
         router.push({ pathname: '/(main)/mall-product' as any, params: data } as any);
         break;
+      case 'mall-checkout':
+        router.push({ pathname: '/(main)/mall-checkout' as any, params: data } as any);
+        break;
       default:
         break;
     }
   };
 
-  return <MallScreen onNavigate={handleNavigate} onBack={() => router.back()} />;
+  return <MallScreen onNavigate={handleNavigate} onSelectTab={onSelectTab} onBack={() => router.back()} />;
 }

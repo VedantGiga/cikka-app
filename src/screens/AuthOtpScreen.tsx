@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
+  Keyboard,
+  Animated,
+  Easing,
   Platform,
   ScrollView,
 } from 'react-native';
@@ -26,6 +28,9 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
   const [canResend, setCanResend] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  // Keyboard elevation animation for Continue button
+  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
 
   const phone = data?.phone || '9876543210';
   const maskedPhone =
@@ -50,6 +55,45 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     return () => clearInterval(timer);
   }, [countdown]);
 
+  useEffect(() => {
+    const handleKeyboardShow = (e: any) => {
+      const keyboardHeight = e?.endCoordinates?.height || 280;
+      // Lift cleanly directly above the keyboard
+      const lift = Math.max(keyboardHeight - insets.bottom + 4, 0);
+      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 220;
+
+      Animated.timing(keyboardShiftAnim, {
+        toValue: lift,
+        duration,
+        easing: Easing.bezier(0.2, 0.9, 0.3, 1),
+        useNativeDriver: false,
+      }).start();
+    };
+
+    const handleKeyboardHide = (e: any) => {
+      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 200;
+
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration,
+        easing: Easing.bezier(0.2, 0.9, 0.3, 1),
+        useNativeDriver: false,
+      }).start();
+    };
+
+    const showSubWill = Keyboard.addListener('keyboardWillShow', handleKeyboardShow);
+    const showSubDid = Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
+    const hideSubWill = Keyboard.addListener('keyboardWillHide', handleKeyboardHide);
+    const hideSubDid = Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
+
+    return () => {
+      showSubWill.remove();
+      showSubDid.remove();
+      hideSubWill.remove();
+      hideSubDid.remove();
+    };
+  }, [insets.bottom]);
+
   const handleResend = () => {
     setCountdown(30);
     setCanResend(false);
@@ -69,11 +113,10 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     onNavigate?.('auth-pan', { phone, otp });
   };
 
+  const baseBottomPadding = Math.max(insets.bottom, 12) + 14;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.container}>
       {/* Dark Radial Background */}
       <View style={styles.bgGlow} pointerEvents="none">
         <LinearGradient
@@ -83,11 +126,12 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
       </View>
 
       <ScrollView
+        style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContent,
           {
             paddingTop: insets.top + 16,
-            paddingBottom: Math.max(insets.bottom + 16, 32),
+            paddingBottom: 20,
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -109,7 +153,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
             We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
           </Text>
 
-          {/* Singular Floating Typography OTP (Zero Partitions, Zero Lines, Zero Frames) */}
+          {/* Singular Floating Typography OTP (Zero Blinking Cursor, Zero Partitions) */}
           <View style={styles.floatingOtpWrap}>
             <TextInput
               style={styles.floatingOtpInput}
@@ -121,6 +165,9 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
               placeholderTextColor="rgba(255, 255, 255, 0.2)"
               autoFocus
               autoComplete="one-time-code"
+              caretHidden={true}
+              cursorColor="transparent"
+              selectionColor="transparent"
             />
           </View>
 
@@ -140,29 +187,36 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
             )}
           </View>
         </View>
-
-        {/* Bottom Area: Continue Button */}
-        <View style={styles.bottomArea}>
-          <TouchableOpacity
-            style={[
-              styles.continueBtn,
-              !isCompleteOtp && styles.continueBtnDisabled,
-            ]}
-            onPress={handleSubmit}
-            disabled={!isCompleteOtp}
-            activeOpacity={0.85}
-          >
-            <Text
-              style={[
-                styles.continueBtnText,
-                !isCompleteOtp && styles.continueBtnTextDisabled,
-              ]}
-            >
-              Continue
-            </Text>
-          </TouchableOpacity>
-        </View>
       </ScrollView>
+
+      {/* Bottom Area: Continue Button floating cleanly above keyboard */}
+      <Animated.View
+        style={[
+          styles.bottomArea,
+          {
+            paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.continueBtn,
+            !isCompleteOtp && styles.continueBtnDisabled,
+          ]}
+          onPress={handleSubmit}
+          disabled={!isCompleteOtp}
+          activeOpacity={0.85}
+        >
+          <Text
+            style={[
+              styles.continueBtnText,
+              !isCompleteOtp && styles.continueBtnTextDisabled,
+            ]}
+          >
+            Continue
+          </Text>
+        </TouchableOpacity>
+      </Animated.View>
 
       {/* Toast Alert */}
       <CikkaToastAlert
@@ -171,7 +225,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
         type="error"
         onDismiss={() => setToastVisible(false)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -183,13 +237,14 @@ const styles = StyleSheet.create({
   bgGlow: {
     ...StyleSheet.absoluteFillObject,
   },
+  scrollArea: {
+    flex: 1,
+  },
   scrollContent: {
-    flexGrow: 1,
     paddingHorizontal: 24,
-    justifyContent: 'space-between',
   },
   topArea: {
-    flex: 1,
+    width: '100%',
   },
   circleBackBtn: {
     width: 40,
@@ -265,7 +320,9 @@ const styles = StyleSheet.create({
   },
   bottomArea: {
     width: '100%',
-    marginTop: 24,
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    backgroundColor: 'transparent',
   },
   continueBtn: {
     width: '100%',

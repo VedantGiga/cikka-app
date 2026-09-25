@@ -46,6 +46,15 @@ export const CikkaTheme = {
     cardPurpleStart: '#7417F8',
     cardPurpleEnd: '#12003A',
   },
+  fonts: {
+    light: 'Inter_300Light',
+    regular: 'Inter_400Regular',
+    medium: 'Inter_500Medium',
+    semiBold: 'Inter_600SemiBold',
+    bold: 'Inter_700Bold',
+    extraBold: 'Inter_800ExtraBold',
+    black: 'Inter_900Black',
+  },
   radii: {
     xs: 5,
     sm: 10,

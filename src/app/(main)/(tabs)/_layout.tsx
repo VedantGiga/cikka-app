@@ -1,3 +1,4 @@
+import '../../../utils/applyGlobalFont';
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -41,6 +42,7 @@ export default function TabsLayout() {
     const fromPath = getTabFromPath(pathname);
     return fromPath || globalLastActiveTab || 'home';
   });
+  const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
   useEffect(() => {
     const currentTab = getTabFromPath(pathname);
@@ -53,44 +55,99 @@ export default function TabsLayout() {
   }, [pathname]);
 
   const handleTabPress = (tabName: string) => {
+    if (activeTab === tabName) {
+      if (tabName === 'home' && isAddCardOpen) {
+        setIsAddCardOpen(false);
+      }
+      return;
+    }
     globalLastActiveTab = tabName;
     setActiveTab(tabName);
   };
 
   return (
     <View style={styles.container}>
-      {/* Active Screen Container — Zero Flicker */}
+      {/* Active Screen Container — Zero Flicker Coordinated Stages */}
       <View style={styles.screenContainer}>
-        {activeTab === 'home' && <HomeRoute onSelectTab={handleTabPress} />}
-        {activeTab === 'pay' && <PayRoute onSelectTab={handleTabPress} />}
-        {activeTab === 'mall' && <MallRoute onSelectTab={handleTabPress} />}
-        {activeTab === 'rewards' && <RewardsRoute onSelectTab={handleTabPress} />}
-        {activeTab === 'profile' && (
-          <ProfileScreen
-            onNavigate={(screen, data) => {
-              if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
-                handleTabPress(screen);
-              } else {
-                router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
-              }
-            }}
-            onBack={() => handleTabPress('home')}
+        {/* Layer 0: Home Screen (kept mounted for seamless crossfade/slide with Pay) */}
+        <View
+          style={[
+            styles.stageLayer,
+            { zIndex: activeTab === 'home' ? 2 : 1 },
+          ]}
+          pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
+        >
+          <HomeRoute
+            onSelectTab={handleTabPress}
+            isActive={activeTab === 'home'}
+            isAddCardOpen={isAddCardOpen}
+            onToggleAddCard={setIsAddCardOpen}
           />
+        </View>
+
+        {/* Layer 1: Pay Screen (kept mounted for seamless crossfade/slide with Home) */}
+        <View
+          style={[
+            styles.stageLayer,
+            { zIndex: activeTab === 'pay' ? 2 : 1 },
+          ]}
+          pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
+        >
+          <PayRoute onSelectTab={handleTabPress} isActive={activeTab === 'pay'} />
+        </View>
+
+        {/* Layer 2: Mall Subpage */}
+        {activeTab === 'mall' && (
+          <View style={[styles.stageLayer, { zIndex: 10 }]}>
+            <MallRoute onSelectTab={handleTabPress} />
+          </View>
+        )}
+
+        {/* Layer 3: Rewards Subpage */}
+        {activeTab === 'rewards' && (
+          <View style={[styles.stageLayer, { zIndex: 10 }]}>
+            <RewardsRoute onSelectTab={handleTabPress} />
+          </View>
+        )}
+
+        {/* Layer 4: Profile Subpage */}
+        {activeTab === 'profile' && (
+          <View style={[styles.stageLayer, { zIndex: 10 }]}>
+            <ProfileScreen
+              onNavigate={(screen, data) => {
+                if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
+                  handleTabPress(screen);
+                } else {
+                  router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
+                }
+              }}
+              onBack={() => handleTabPress('home')}
+            />
+          </View>
         )}
       </View>
 
       {/* Global Floating Bottom Navigation Dock Bar */}
       {activeTab !== 'profile' && (
         <FloatingBottomNav
+          visible={!isAddCardOpen}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
           onTabPress={(idx) => handleTabPress(INDEX_TAB_MAP[idx] || 'home')}
           onActionSelect={(action) => {
-            if (action === 'Cards') {
-              router.push('/(main)/add-card');
-            } else if (action === 'Support' || action === 'About Cikka' || action === 'Terms' || action === 'History') {
+            const act = action.toLowerCase();
+            if (act === 'cards') {
+              handleTabPress('home');
+              setIsAddCardOpen(true);
+            } else if (act === 'support' || act === 'help center' || act === 'about cikka' || act === 'terms' || act === 'history') {
               handleTabPress('profile');
-            } else if (action === 'Track Order') {
+            } else if (act === 'track order' || act === 'track-order' || act === 'cart' || act === 'favourites') {
               handleTabPress('mall');
+            } else if (act === 'due' || act === 'card-art') {
+              handleTabPress('pay');
+            } else if (act === 'products' || act === 'real-products' || act === 'coupons') {
+              handleTabPress('rewards');
+            } else if (act === 'overview' || act === 'insights') {
+              handleTabPress('home');
             }
           }}
         />
@@ -107,5 +164,8 @@ const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
     backgroundColor: '#09070c',
+  },
+  stageLayer: {
+    ...StyleSheet.absoluteFillObject,
   },
 });

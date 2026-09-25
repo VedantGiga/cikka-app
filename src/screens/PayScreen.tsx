@@ -1,572 +1,709 @@
-import React, { useState, useRef } from 'react';
+import '@/utils/applyGlobalFont';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
-  Text,
   View,
+  Text,
   TouchableOpacity,
   ScrollView,
   Dimensions,
-  Modal,
   Animated,
-  TextInput,
   Platform,
+  Easing,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, {
+  Rect,
+  Line,
+  Circle,
+  Polygon,
+  Polyline,
+  Path,
+} from 'react-native-svg';
+import { CikkaPayDeck3D, CardItem } from '@/components/pay/CikkaPayDeck3D';
+import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
+import {
+  AutoPayScheduleModal,
+  AutoPaySuccessModal,
+  AutoPaySuccessDetails,
+} from '@/components/home/AutoPayScheduleModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const CARD_W = SCREEN_WIDTH * 0.72;
-const CARD_H = 154;
 
-/* ── Mock Data ── */
-const CARDS = [
+const USER_CARDS: CardItem[] = [
   {
     id: 'hdfc',
-    name: 'HDFC Regalia Gold',
-    bankLabel: 'HDFC BANK',
-    bankColor: '#F59E0B',
+    name: 'HDFC Regalia',
     last4: '4821',
-    due: 48250,
-    dueFormatted: '₹48,250',
-    minDue: 2450,
-    minDueFormatted: '₹2,450',
-    daysLabel: 'Due in 4 days',
-    daysUrgent: true,
-    networkName: 'MC',
-    networkLabel: 'REGALIA',
-    networkColor: '#F59E0B',
-    bgColors: ['#1e1b4b', '#0f172a'] as const,
-    hasArcs: true,
+    dueText: 'Due in 4 days',
+    balance: '₹28,450.00',
+    gradient: ['#1e1b4b', '#0f172a'],
+    network: 'mastercard',
   },
   {
     id: 'icici',
-    name: 'ICICI Sapphiro Visa',
-    bankLabel: 'ICICI BANK',
-    bankColor: '#FFFFFF',
-    last4: '9104',
-    due: 3019.5,
-    dueFormatted: '₹3,020',
-    minDue: 500,
-    minDueFormatted: '₹500',
-    daysLabel: 'Due in 9 days',
-    daysUrgent: false,
-    networkName: 'VISA',
-    networkLabel: 'SAPPHIRO',
-    networkColor: '#FFFFFF',
-    bgColors: ['#0284c7', '#0369a1'] as const,
-    hasArcs: false,
-  },
-];
-
-const RECHARGE_BILLS = [
-  { id: 'mobile', title: 'Mobile\nRecharge', icon: 'PhoneCall' },
-  { id: 'electricity', title: 'Electricity', icon: 'Zap' },
-  { id: 'dth', title: 'DTH', icon: 'Tv' },
-  { id: 'cable', title: 'Cable TV', icon: 'Monitor' },
-  { id: 'fastag', title: 'FASTag', icon: 'Tag' },
-  { id: 'gas', title: 'Piped Gas', icon: 'Flame' },
-  { id: 'water', title: 'Water', icon: 'Droplets' },
-  { id: 'cylinder', title: 'Book\nCylinder', icon: 'ShoppingBag' },
-];
-
-const INSURANCE_ITEMS = [
-  { id: 'insurance', title: 'Insurance', icon: 'ShieldCheck' },
-];
-
-const EMI_ITEMS = [
-  { id: 'loan', title: 'Loan\nRepayment', icon: 'FileText' },
-  { id: 'taxes', title: 'Taxes &\nServices', icon: 'BookOpen' },
-  { id: 'gst', title: 'GST\nPayment', icon: 'FileCheck' },
-];
-
-const HISTORY_DATA = [
-  {
-    id: 1,
-    icon: 'CreditCard',
-    title: 'HDFC Regalia Bill',
-    sub: '14 Sep · Credit Card',
-    amount: '₹45,230.00',
+    name: 'ICICI Sapphiro',
+    last4: '9012',
+    dueText: 'Due in 12 days',
+    balance: '₹14,200.00',
+    gradient: ['#31103f', '#0c0814'],
+    network: 'visa',
   },
   {
-    id: 2,
-    icon: 'Zap',
-    title: 'Tata Power Electricity',
-    sub: '10 Sep · Electricity',
-    amount: '₹3,420.00',
-  },
-  {
-    id: 3,
-    icon: 'Smartphone',
-    title: 'Airtel Mobile Recharge',
-    sub: '02 Sep · Mobile',
-    amount: '₹999.00',
+    id: 'axis',
+    name: 'Axis Magnus',
+    last4: '3341',
+    dueText: 'Due in 18 days',
+    balance: '₹8,900.00',
+    gradient: ['#1f1b2e', '#0d111a'],
+    network: 'mastercard',
   },
 ];
 
-const SUPPORT_ITEMS = [
-  { id: 'raise-ticket', title: 'Raise a Ticket', sub: 'Report a payment issue', icon: 'MessageSquare' },
-  { id: 'track-ticket', title: 'Track your Ticket', sub: 'View status of your complaints', icon: 'ClipboardList' },
-];
+const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface PayScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  isActive?: boolean;
 }
 
-export default function PayScreen({ onNavigate, onBack }: PayScreenProps) {
-  const [selectedCard, setSelectedCard] = useState<typeof CARDS[0] | null>(null);
-  const [paySheet, setPaySheet] = useState(false);
-  const [amountMode, setAmountMode] = useState<'total' | 'min' | 'custom'>('total');
-  const [customAmount, setCustomAmount] = useState('');
-  const [selectedUpi, setSelectedUpi] = useState('gpay');
-  const sheetAnim = useRef(new Animated.Value(600)).current;
+export default function PayScreen({ onNavigate, onBack, isActive = true }: PayScreenProps) {
+  const insets = useSafeAreaInsets();
+  const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const openPaySheet = (card: typeof CARDS[0]) => {
-    setSelectedCard(card);
-    setAmountMode('total');
-    setSelectedUpi('gpay');
-    setPaySheet(true);
-    Animated.spring(sheetAnim, {
-      toValue: 0,
+  const [cards] = useState<CardItem[]>(USER_CARDS);
+  const [currentCardIdx, setCurrentCardIdx] = useState(0);
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  // AutoPay Modal State
+  const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
+  const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
+  const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
+
+  const mainScrollViewRef = useRef<ScrollView>(null);
+  const isFirstRender = useRef(true);
+  const prevActiveRef = useRef(isActive);
+
+  // Choreographed Entrance Animation matching HTML:
+  // blackSection: 0.44s cubic-bezier(0.16, 1, 0.3, 1), translateY -18->0, opacity 0->1
+  // whiteSheet: delay 0.06s, 0.52s cubic-bezier(0.16, 1, 0.3, 1), translateY 24->0, opacity 0->1
+  // deckWrapper: delay 0.10s, 0.56s cubic-bezier(0.16, 1, 0.3, 1), translateY 20->0, scale 0.94->1, opacity 0->1
+  // Child items stagger: delays 0.10s, 0.16s, 0.22s, 0.28s, 0.5s cubic-bezier(0.16, 1, 0.3, 1), translateY 14->0, opacity 0->1
+  const headerAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const sheetAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const deckAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+
+  // Stagger items anim
+  const item1Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const item2Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const item3Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const item4Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+
+  // Exit Animation (when returning from Pay to Home):
+  // blackStage1 & deck (.stage-exiting): 0.3s cubic-bezier(0.16, 1, 0.3, 1), translateY 0->-10, scale 1->0.99, opacity 1->0
+  // whiteSheet (.tab-hidden): 0.28s cubic-bezier(0.16, 1, 0.3, 1), translateY 0->-10, opacity 1->0
+  const exitAnim = useRef(new Animated.Value(0)).current;
+
+  const runEntrance = () => {
+    exitAnim.setValue(0);
+    headerAnim.setValue(0);
+    sheetAnim.setValue(0);
+    deckAnim.setValue(0);
+    item1Anim.setValue(0);
+    item2Anim.setValue(0);
+    item3Anim.setValue(0);
+    item4Anim.setValue(0);
+    mainScrollViewRef.current?.scrollTo({ y: 0, animated: false });
+
+    // 1. Header springs down (0.44s)
+    Animated.timing(headerAnim, {
+      toValue: 1,
+      duration: 440,
+      easing: CUBIC_BEZIER,
       useNativeDriver: true,
-      tension: 65,
-      friction: 11,
+    }).start();
+
+    // 2. White sheet springs up (0.52s, delay 60ms)
+    Animated.sequence([
+      Animated.delay(60),
+      Animated.timing(sheetAnim, {
+        toValue: 1,
+        duration: 520,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // 3. 3D Card Deck springs up (0.56s, delay 100ms)
+    Animated.sequence([
+      Animated.delay(100),
+      Animated.timing(deckAnim, {
+        toValue: 1,
+        duration: 560,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // 4. Staggered cascade of content items (delays: 100ms, 160ms, 220ms, 280ms)
+    const runItem = (anim: Animated.Value, delayMs: number) => {
+      Animated.sequence([
+        Animated.delay(delayMs),
+        Animated.timing(anim, {
+          toValue: 1,
+          duration: 500,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    };
+
+    runItem(item1Anim, 100);
+    runItem(item2Anim, 160);
+    runItem(item3Anim, 220);
+    runItem(item4Anim, 280);
+  };
+
+  const runExit = () => {
+    Animated.timing(exitAnim, {
+      toValue: 1,
+      duration: 300,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
     }).start();
   };
 
-  const closePaySheet = () => {
-    Animated.timing(sheetAnim, {
-      toValue: 600,
-      duration: 260,
-      useNativeDriver: true,
-    }).start(() => setPaySheet(false));
-  };
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      if (isActive) {
+        runEntrance();
+      }
+      return;
+    }
+    if (prevActiveRef.current === isActive) return;
+    prevActiveRef.current = isActive;
 
-  const handleTapToSecurePay = () => {
-    closePaySheet();
-    setTimeout(() => {
-      onNavigate?.('payment-processing', {
-        amount:
-          amountMode === 'total'
-            ? selectedCard?.dueFormatted
-            : amountMode === 'min'
-            ? selectedCard?.minDueFormatted
-            : `₹${customAmount}`,
-        bank: selectedCard ? selectedCard.bankLabel : '',
-      });
-    }, 320);
-  };
+    if (isActive) {
+      runEntrance();
+    } else {
+      runExit();
+    }
+  }, [isActive]);
 
-  const renderCategoryGrid = (items: Array<{ id: string; title: string; icon: string }>) => (
-    <View style={styles.categoryGrid}>
-      {items.map((item) => (
-        <TouchableOpacity
-          key={item.id}
-          style={styles.categoryItem}
-          activeOpacity={0.75}
-          onPress={() => onNavigate?.('biller-select', { category: item.id, title: item.title })}
-        >
-          <View style={styles.categoryTile}>
-            <CikkaIcon name={item.icon} color="#09090b" size={20} />
-          </View>
-          <Text style={styles.categoryLabel}>{item.title}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
+  const headerOpacity = Animated.multiply(
+    headerAnim,
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
   );
+  const headerTranslateY = Animated.add(
+    headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
+  );
+  const headerScale = exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] });
+
+  const deckOpacity = Animated.multiply(
+    deckAnim,
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+  );
+  const deckTranslateY = Animated.add(
+    deckAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
+  );
+  const deckScale = Animated.multiply(
+    deckAnim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
+  );
+
+  const sheetOpacity = Animated.multiply(
+    sheetAnim,
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+  );
+  const sheetTranslateY = Animated.add(
+    sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }),
+    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
+  );
+
+  const currentCard = cards[currentCardIdx];
+
+  const handlePayBill = () => {
+    onNavigate?.('payment-options', {
+      amount: currentCard.balance,
+      cardName: currentCard.name,
+      dueText: currentCard.dueText,
+    });
+  };
+
+  const handleServicePress = (serviceName: string) => {
+    onNavigate?.('payment-options', { service: serviceName });
+  };
 
   return (
     <View style={styles.container}>
-      {/* ── TOP BLACK STAGE ── */}
-      <View style={styles.blackStage}>
-        {/* Subtle Ambient Violet Glow */}
-        <View style={styles.ambientGlow} pointerEvents="none">
-          <LinearGradient
-            colors={['rgba(139, 92, 246, 0.2)', 'rgba(9, 9, 11, 0.98)']}
-            style={styles.glowBlob}
-            start={{ x: 0.5, y: 0.1 }}
-            end={{ x: 0.5, y: 0.8 }}
-          />
-        </View>
-
-        {/* Header Row */}
-        <View style={styles.stageHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {onBack && (
-              <TouchableOpacity onPress={onBack} style={styles.backCircleBtn} activeOpacity={0.7}>
-                <CikkaIcon name="ChevronLeft" size={18} color="#fff" />
-              </TouchableOpacity>
-            )}
-            <View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.headerTitle}>Cikka Pay</Text>
-                <View style={styles.purpleGlowDot} />
-              </View>
-              <Text style={styles.headerSub}>Your Cards ({CARDS.length})</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => onNavigate?.('add-card')}
-            activeOpacity={0.85}
-          >
-            <CikkaIcon name="Plus" color="#fff" size={14} />
-            <Text style={styles.addBtnText}>Add</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* 3D Card Carousel */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.carousel}
-          decelerationRate="fast"
-          snapToInterval={CARD_W + 14}
-        >
-          {CARDS.map((card) => (
-            <TouchableOpacity
-              key={card.id}
-              activeOpacity={0.9}
-              onPress={() => openPaySheet(card)}
-              style={styles.cardTouch}
-            >
-              <LinearGradient
-                colors={card.bgColors}
-                style={styles.creditCard}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                {card.hasArcs && (
-                  <>
-                    <View style={styles.cardArc1} />
-                    <View style={styles.cardArc2} />
-                  </>
-                )}
-
-                {/* Top Row: Bank Label + Due Tag Pill */}
-                <View style={styles.cardTop}>
-                  <Text style={[styles.cardBankLabel, { color: card.bankColor }]}>
-                    {card.bankLabel}
-                  </Text>
-                  <View
-                    style={[
-                      styles.duePill,
-                      card.daysUrgent ? styles.duePillRed : styles.duePillAmber,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.dueDot,
-                        { backgroundColor: card.daysUrgent ? '#f43f5e' : '#fbbf24' },
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.duePillText,
-                        { color: card.daysUrgent ? '#fda4af' : '#fcd34d' },
-                      ]}
-                    >
-                      {card.daysLabel}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Chip & Contactless */}
-                <View style={styles.cardMidRow}>
-                  <View style={styles.chip}>
-                    <View style={styles.chipH} />
-                    <View style={styles.chipV} />
-                  </View>
-                  <Text style={styles.cardNumber}>•••• {card.last4}</Text>
-                </View>
-
-                {/* Bottom: Total Due + Network */}
-                <View style={styles.cardBottom}>
-                  <View>
-                    <Text style={styles.cardDueLabel}>TOTAL DUE</Text>
-                    <Text style={styles.cardDueAmount}>{card.dueFormatted}</Text>
-                  </View>
-                  <View style={styles.cardNetworkBlock}>
-                    {card.networkName === 'MC' ? (
-                      <View style={styles.mcWrap}>
-                        <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
-                        <View
-                          style={[
-                            styles.mcCircle,
-                            styles.mcCircleRight,
-                            { backgroundColor: '#f79e1b' },
-                          ]}
-                        />
-                      </View>
-                    ) : (
-                      <Text style={styles.visaText}>VISA</Text>
-                    )}
-                    <Text style={[styles.cardNetworkLabel, { color: card.networkColor }]}>
-                      {card.networkLabel}
-                    </Text>
-                  </View>
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* ── LOWER WHITE SHEET ── */}
-      <View style={styles.whiteSheet}>
-        <ScrollView
-          style={styles.sheetScroll}
-          contentContainerStyle={styles.sheetScrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Helper Italic line */}
-          <Text style={styles.tapHint}>Tap on a card for detail &amp; action</Text>
-
-          {/* Upcoming Payment Premium Card Widget */}
-          <TouchableOpacity
-            style={styles.upcomingCard}
-            activeOpacity={0.85}
-            onPress={() => openPaySheet(CARDS[0])}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.upcomingTag}>UPCOMING · DUE SOON</Text>
-              <View style={styles.upcomingRow}>
-                <Text style={styles.upcomingAmount}>₹24,890</Text>
-                <Text style={styles.upcomingBank}>HDFC Bank</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.upcomingPayBtn}
-              onPress={() => openPaySheet(CARDS[0])}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.upcomingPayBtnText}>Pay Now</Text>
-              <CikkaIcon name="ChevronRight" color="#fff" size={14} />
-            </TouchableOpacity>
-          </TouchableOpacity>
-
-          {/* ── SEGMENT 1: RECHARGE & BILLS ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>RECHARGE &amp; BILLS</Text>
-          </View>
-          {renderCategoryGrid(RECHARGE_BILLS)}
-
-          {/* ── SEGMENT 2: INSURANCE ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>INSURANCE</Text>
-          </View>
-          {renderCategoryGrid(INSURANCE_ITEMS)}
-
-          {/* ── SEGMENT 3: EMI & TAXES ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>EMI &amp; TAXES</Text>
-          </View>
-          {renderCategoryGrid(EMI_ITEMS)}
-
-          {/* ── SEGMENT 4: RECENT HISTORY ── */}
-          <View style={styles.sectionHeaderRowWithAction}>
-            <Text style={styles.sectionHeaderTitle}>RECENT HISTORY</Text>
-            <TouchableOpacity onPress={() => onNavigate?.('transactions')} style={styles.seeMoreBtn}>
-              <Text style={styles.txSeeMore}>See More</Text>
-              <CikkaIcon name="ChevronRight" color="#7c3aed" size={14} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.historyList}>
-            {HISTORY_DATA.map((tx) => (
-              <TouchableOpacity
-                key={tx.id}
-                style={styles.historyCard}
-                activeOpacity={0.88}
-                onPress={() => onNavigate?.('transactions')}
-              >
-                <View style={styles.historyLeft}>
-                  <View style={styles.historyIconBox}>
-                    <CikkaIcon name={tx.icon} color="#09090b" size={16} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.historyTitle} numberOfLines={1}>{tx.title}</Text>
-                    <Text style={styles.historySub}>{tx.sub}</Text>
-                  </View>
-                </View>
-                <Text style={styles.historyAmount}>{tx.amount}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* ── SEGMENT 5: SUPPORT ── */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>SUPPORT &amp; CONCIERGE</Text>
-          </View>
-          <View style={styles.supportListContainer}>
-            {SUPPORT_ITEMS.map((sup, idx) => (
-              <React.Fragment key={sup.id}>
-                {idx > 0 && <View style={styles.txDivider} />}
-                <TouchableOpacity
-                  style={styles.supportRow}
-                  activeOpacity={0.7}
-                  onPress={() => onNavigate?.('support')}
-                >
-                  <View style={styles.supportIconBox}>
-                    <CikkaIcon name={sup.icon} color="#7c3aed" size={18} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.supportTitle}>{sup.title}</Text>
-                    <Text style={styles.supportSub}>{sup.sub}</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" color="#94a3b8" size={16} />
-                </TouchableOpacity>
-              </React.Fragment>
-            ))}
-          </View>
-        </ScrollView>
-      </View>
-
-      {/* ── PAYMENT BOTTOM SHEET MODAL ── */}
-      <Modal
-        visible={paySheet}
-        transparent
-        animationType="none"
-        statusBarTranslucent
-        onRequestClose={closePaySheet}
+      <ScrollView
+        ref={mainScrollViewRef}
+        style={styles.mainScrollView}
+        contentContainerStyle={styles.mainScrollContent}
+        showsVerticalScrollIndicator={false}
+        bounces={true}
+        scrollEventThrottle={16}
       >
-        <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={closePaySheet} />
+        {/* ── 1. UPPER BLACK STAGE (Height adjusted to shift white sheet further upwards) ── */}
+        <Animated.View
+          style={[
+            styles.blackSection,
+            {
+              paddingTop: topPadding,
+              height: 245 + topPadding,
+              opacity: Animated.multiply(
+                deckAnim.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.65, 1] }),
+                exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
+              ),
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={['#181028', '#0e0a1b', '#06050a']}
+            start={{ x: 0.65, y: 0 }}
+            end={{ x: 0.35, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={['rgba(168, 85, 247, 0.16)', 'rgba(99, 102, 241, 0.05)', 'transparent']}
+            start={{ x: 0.85, y: 0 }}
+            end={{ x: 0.15, y: 0.8 }}
+            style={StyleSheet.absoluteFill}
+          />
 
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
-          <View style={styles.sheetHandle} />
-
-          <View style={styles.sheetTopRow}>
-            <View>
-              <Text style={styles.sheetCardName}>{selectedCard?.name}</Text>
-              <Text style={styles.sheetCardLast}>•••• {selectedCard?.last4}</Text>
+          {/* Top Header Row with entrance animation */}
+          <Animated.View
+            style={[
+              styles.headerRow,
+              {
+                opacity: headerOpacity,
+                transform: [
+                  { translateY: headerTranslateY },
+                  { scale: headerScale },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.headerLeft}>
+              <View style={styles.titleRow}>
+                <Text style={styles.headerTitleText}>Cikka Pay</Text>
+                <View style={styles.purpleDot} />
+              </View>
+              <Text style={styles.cardsCountText}>Your Cards ({cards.length})</Text>
             </View>
-            <TouchableOpacity onPress={closePaySheet} style={styles.sheetCloseBtn}>
-              <CikkaIcon name="X" size={16} color="#64748b" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Amount selector */}
-          <Text style={styles.sheetSectionLabel}>SELECT AMOUNT</Text>
-          <View style={styles.amountToggleRow}>
-            <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'total' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('total')}
-            >
-              <Text
-                style={[
-                  styles.amountToggleLabel,
-                  amountMode === 'total' && styles.amountToggleLabelActive,
-                ]}
-              >
-                Total Due
-              </Text>
-              <Text
-                style={[
-                  styles.amountToggleValue,
-                  amountMode === 'total' && styles.amountToggleValueActive,
-                ]}
-              >
-                {selectedCard?.dueFormatted}
-              </Text>
-            </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'min' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('min')}
+              style={styles.addCardBtn}
+              activeOpacity={0.8}
+              onPress={() => onNavigate?.('add-card')}
             >
-              <Text
-                style={[
-                  styles.amountToggleLabel,
-                  amountMode === 'min' && styles.amountToggleLabelActive,
-                ]}
-              >
-                Min Due
-              </Text>
-              <Text
-                style={[
-                  styles.amountToggleValue,
-                  amountMode === 'min' && styles.amountToggleValueActive,
-                ]}
-              >
-                {selectedCard?.minDueFormatted}
-              </Text>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="12" y1="5" x2="12" y2="19" />
+                <Line x1="5" y1="12" x2="19" y2="12" />
+              </Svg>
+              <Text style={styles.addCardBtnText}>Add</Text>
             </TouchableOpacity>
+          </Animated.View>
 
-            <TouchableOpacity
-              style={[styles.amountToggle, amountMode === 'custom' && styles.amountToggleActive]}
-              onPress={() => setAmountMode('custom')}
-            >
-              <Text
+          {/* ── 2. 3D HORIZONTAL ARC CAROUSEL DECK (Overlaps bottom boundary) ── */}
+          <Animated.View
+            pointerEvents="box-none"
+            style={[
+              styles.deckAnimatedWrapper,
+              {
+                opacity: deckOpacity,
+                transform: [
+                  { translateY: deckTranslateY },
+                  { scale: deckScale },
+                ],
+              },
+            ]}
+          >
+            <CikkaPayDeck3D
+              cards={cards}
+              currentIndex={currentCardIdx}
+              onCardChange={setCurrentCardIdx}
+              isExpanded={isExpanded}
+              onToggleExpand={() => setIsExpanded(!isExpanded)}
+            />
+          </Animated.View>
+        </Animated.View>
+
+        {/* ── 3. LOWER WHITE SHEET (Curved 36px Canvas) ── */}
+        <Animated.View
+          style={[
+            styles.whiteSheet,
+            {
+              opacity: sheetOpacity,
+              transform: [
+                { translateY: sheetTranslateY },
+              ],
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.sheetContent,
+              isExpanded && styles.sheetContentExpanded,
+            ]}
+          >
+            {isExpanded ? (
+              /* ── EXPANDED CARD FLIGHT CONTROLS ── */
+              <CikkaPayFlightControls
+              onPayBill={handlePayBill}
+              onSchedule={() => setAutoPayModalVisible(true)}
+              onViewDetails={() => onNavigate?.('payment-options')}
+              onCreditLimit={() => onNavigate?.('payment-options')}
+              onStatement={() => onNavigate?.('payment-options')}
+              onCardArt={() => onNavigate?.('payment-options')}
+              onRemoveCard={() => onNavigate?.('saved-cards')}
+              onClose={() => setIsExpanded(false)}
+            />
+          ) : (
+            /* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */
+            <View style={styles.defaultContentWrap}>
+              {/* Italic helper instruction */}
+              <View style={styles.instructionWrap}>
+                <Text style={styles.instructionText}>
+                  Tap on a card for detail &amp; action
+                </Text>
+              </View>
+
+              {/* High-Contrast Executive Quick-Pay Card Widget */}
+              <Animated.View
                 style={[
-                  styles.amountToggleLabel,
-                  amountMode === 'custom' && styles.amountToggleLabelActive,
+                  styles.quickPayCard,
+                  {
+                    opacity: item1Anim,
+                    transform: [
+                      {
+                        translateY: item1Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [14, 0],
+                        }),
+                      },
+                    ],
+                  },
                 ]}
               >
-                Custom
-              </Text>
-              <Text
+                <TouchableOpacity
+                  style={styles.quickPayInner}
+                  activeOpacity={0.88}
+                  onPress={handlePayBill}
+                >
+                  <View style={styles.quickPayLeft}>
+                    <Text style={styles.quickPayTag}>
+                      UPCOMING · {currentCard?.dueText ? currentCard.dueText.toUpperCase() : 'DUE IN 4D'}
+                    </Text>
+                    <View style={styles.quickPayAmountRow}>
+                      <Text style={styles.quickPayAmount}>{currentCard?.balance || '₹28,450'}</Text>
+                      <Text style={styles.quickPayBankName}>{currentCard?.name || 'HDFC Bank'}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.quickPayNowBtn} pointerEvents="none">
+                    <Text style={styles.quickPayNowBtnText}>Pay Now</Text>
+                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
+
+              {/* SEGMENT 1: RECHARGE & BILLS (4-Column Grid) */}
+              <Animated.View
                 style={[
-                  styles.amountToggleValue,
-                  amountMode === 'custom' && styles.amountToggleValueActive,
+                  styles.segmentWrap,
+                  {
+                    opacity: item2Anim,
+                    transform: [
+                      {
+                        translateY: item2Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [14, 0],
+                        }),
+                      },
+                    ],
+                  },
                 ]}
               >
-                Enter
-              </Text>
-            </TouchableOpacity>
-          </View>
+                <Text style={styles.segmentHeading}>RECHARGE &amp; BILLS</Text>
+                <View style={styles.grid4}>
+                  {/* 1. Mobile Recharge */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Mobile Recharge')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="6" y="2" width="12" height="20" rx="3" />
+                        <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Mobile{'\n'}Recharge</Text>
+                  </TouchableOpacity>
 
-          {amountMode === 'custom' && (
-            <View style={styles.customAmountBox}>
-              <Text style={styles.customAmountPrefix}>₹</Text>
-              <TextInput
-                style={styles.customAmountInput}
-                value={customAmount}
-                onChangeText={setCustomAmount}
-                placeholder="Enter amount"
-                placeholderTextColor="#94a3b8"
-                keyboardType="number-pad"
-                autoFocus
-              />
+                  {/* 2. Electricity */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Electricity')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Polygon points="13 2 4 13 11 13 10 22 20 11 13 11 14 2" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Electricity</Text>
+                  </TouchableOpacity>
+
+                  {/* 3. DTH */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('DTH')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M4 11a9 9 0 0 1 9 9" />
+                        <Path d="M4 4a16 16 0 0 1 16 16" />
+                        <Circle cx="5" cy="19" r="1.2" fill="#000000" stroke="#000000" strokeWidth={1} />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>DTH</Text>
+                  </TouchableOpacity>
+
+                  {/* 4. Cable TV */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Cable TV')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="3" y="7" width="18" height="14" rx="3" />
+                        <Polyline points="8 2 12 7 16 2" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Cable TV</Text>
+                  </TouchableOpacity>
+
+                  {/* 5. FASTag */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('FASTag')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="4" y="4" width="16" height="16" rx="3" />
+                        <Line x1="8" y1="9" x2="16" y2="9" />
+                        <Line x1="8" y1="13" x2="13" y2="13" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>FASTag</Text>
+                  </TouchableOpacity>
+
+                  {/* 6. Piped Gas */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Piped Gas')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M12 3.5c-2.4 3.8-4.2 6.2-4.2 9a4.2 4.2 0 0 0 8.4 0c0-2.8-1.8-5.2-4.2-9z" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Piped Gas</Text>
+                  </TouchableOpacity>
+
+                  {/* 7. Water */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Water')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Water</Text>
+                  </TouchableOpacity>
+
+                  {/* 8. Book Cylinder */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Book Cylinder')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="7.5" y="6" width="9" height="15" rx="3.5" />
+                        <Path d="M9.5 6V3.5h5V6" />
+                        <Line x1="10" y1="3.5" x2="14" y2="3.5" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Book{'\n'}Cylinder</Text>
+                  </TouchableOpacity>
+                </View>
+              </Animated.View>
+
+              {/* SEGMENT 2: INSURANCE */}
+              <Animated.View
+                style={[
+                  styles.segmentWrap,
+                  {
+                    opacity: item3Anim,
+                    transform: [
+                      {
+                        translateY: item3Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [14, 0],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Text style={styles.segmentHeading}>INSURANCE</Text>
+                <View style={styles.grid4}>
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Insurance')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Insurance</Text>
+                  </TouchableOpacity>
+                </View>
+              </Animated.View>
+
+              {/* SEGMENT 3: EMI & TAXES */}
+              <Animated.View
+                style={[
+                  styles.segmentWrap,
+                  {
+                    opacity: item3Anim,
+                    transform: [
+                      {
+                        translateY: item3Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [14, 0],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Text style={styles.segmentHeading}>EMI &amp; TAXES</Text>
+                <View style={styles.grid4}>
+                  {/* 1. Loan Repayment */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Loan Repayment')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Rect x="2" y="6" width="20" height="12" rx="2.5" />
+                        <Circle cx="12" cy="12" r="2" />
+                        <Line x1="6" y1="12" x2="6.01" y2="12" strokeWidth={2.5} />
+                        <Line x1="18" y1="12" x2="18.01" y2="12" strokeWidth={2.5} />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Loan{'\n'}Repayment</Text>
+                  </TouchableOpacity>
+
+                  {/* 2. Taxes & Services */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Taxes')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <Polyline points="14 2 14 8 20 8" />
+                        <Line x1="9" y1="12" x2="15" y2="12" />
+                        <Line x1="9" y1="15.5" x2="15" y2="15.5" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>Taxes &amp;{'\n'}Services</Text>
+                  </TouchableOpacity>
+
+                  {/* 3. GST Payment */}
+                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('GST Payment')}>
+                    <View style={styles.serviceIconSquircle}>
+                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Path d="M7 20V10a5 5 0 0 1 10 0v10" />
+                        <Line x1="4" y1="20" x2="20" y2="20" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.serviceItemLabel}>GST Payment</Text>
+                  </TouchableOpacity>
+                </View>
+              </Animated.View>
+
+              {/* SEGMENT 4: RECENT HISTORY */}
+              <Animated.View
+                style={[
+                  styles.segmentWrap,
+                  {
+                    opacity: item4Anim,
+                    transform: [
+                      {
+                        translateY: item4Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [14, 0],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.historyHeaderRow}>
+                  <Text style={styles.segmentHeading}>RECENT HISTORY</Text>
+                  <TouchableOpacity style={styles.seeMoreBtn} activeOpacity={0.7} onPress={() => onNavigate?.('profile')}>
+                    <Text style={styles.seeMoreLink}>See More</Text>
+                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </TouchableOpacity>
+                </View>
+
+                {/* 1. HDFC Regalia Bill */}
+                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={handlePayBill}>
+                  <View style={styles.historyIconBox}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="2" y="5" width="20" height="14" rx="3" />
+                      <Line x1="2" y1="10" x2="22" y2="10" />
+                    </Svg>
+                  </View>
+                  <View style={styles.historyCenter}>
+                    <Text style={styles.historyTitleText}>HDFC Regalia Bill</Text>
+                    <Text style={styles.historyDateText}>14 Sep • Credit Card</Text>
+                  </View>
+                  <Text style={styles.historyAmountText}>₹45,230.00</Text>
+                </TouchableOpacity>
+
+                {/* 2. Tata Power */}
+                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Electricity')}>
+                  <View style={styles.historyIconBox}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polygon points="13 2 4 13 11 13 10 22 20 11 13 11 14 2" />
+                    </Svg>
+                  </View>
+                  <View style={styles.historyCenter}>
+                    <Text style={styles.historyTitleText}>Tata Power Electricity</Text>
+                    <Text style={styles.historyDateText}>10 Sep • Electricity</Text>
+                  </View>
+                  <Text style={styles.historyAmountText}>₹3,420.00</Text>
+                </TouchableOpacity>
+
+                {/* 3. Airtel Mobile Recharge */}
+                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Mobile Recharge')}>
+                  <View style={styles.historyIconBox}>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="6" y="2" width="12" height="20" rx="3" />
+                      <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
+                    </Svg>
+                  </View>
+                  <View style={styles.historyCenter}>
+                    <Text style={styles.historyTitleText}>Airtel Mobile Recharge</Text>
+                    <Text style={styles.historyDateText}>02 Sep • Mobile</Text>
+                  </View>
+                  <Text style={styles.historyAmountText}>₹999.00</Text>
+                </TouchableOpacity>
+              </Animated.View>
             </View>
           )}
-
-          {/* UPI app selector */}
-          <Text style={styles.sheetSectionLabel}>PAY VIA UPI</Text>
-          <View style={styles.upiList}>
-            {[
-              { id: 'gpay', label: 'Google Pay', icon: 'gpay' },
-              { id: 'phonepe', label: 'PhonePe', icon: 'phonepe' },
-              { id: 'paytm', label: 'Paytm UPI', icon: 'paytm' },
-            ].map((app) => (
-              <TouchableOpacity
-                key={app.id}
-                style={[styles.upiRow, selectedUpi === app.id && styles.upiRowActive]}
-                onPress={() => setSelectedUpi(app.id)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.upiIconPlaceholder}>
-                  <CikkaIcon name="CreditCard" size={16} color="#7c3aed" />
-                </View>
-                <Text style={styles.upiLabel}>{app.label}</Text>
-                <View style={[styles.radioOuter, selectedUpi === app.id && styles.radioOuterActive]}>
-                  {selectedUpi === app.id && <View style={styles.radioInner} />}
-                </View>
-              </TouchableOpacity>
-            ))}
           </View>
-
-          {/* Tap to Pay CTA */}
-          <TouchableOpacity
-            style={styles.tapPayBtn}
-            onPress={handleTapToSecurePay}
-            activeOpacity={0.85}
-          >
-            <CikkaIcon name="Lock" color="#ffffff" size={16} />
-            <Text style={styles.tapPayBtnText}>Tap to Secure Pay</Text>
-          </TouchableOpacity>
-          <Text style={styles.tapPayFooter}>🔒 256-Bit Encrypted Direct Bank Settlement</Text>
         </Animated.View>
-      </Modal>
+      </ScrollView>
+
+      {/* AutoPay Modals */}
+      <AutoPayScheduleModal
+        visible={autoPayModalVisible}
+        onClose={() => setAutoPayModalVisible(false)}
+        onSuccess={(details: AutoPaySuccessDetails) => {
+          setAutoPayModalVisible(false);
+          setAutoPaySuccessDetails(details);
+          setAutoPaySuccessModalVisible(true);
+        }}
+      />
+
+      <AutoPaySuccessModal
+        visible={autoPaySuccessModalVisible}
+        details={autoPaySuccessDetails}
+        onClose={() => setAutoPaySuccessModalVisible(false)}
+      />
     </View>
   );
 }
@@ -574,691 +711,301 @@ export default function PayScreen({ onNavigate, onBack }: PayScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#09090b',
+    backgroundColor: 'transparent',
   },
-  /* Top Black Stage */
-  blackStage: {
-    height: Platform.OS === 'ios' ? 295 : 275,
-    backgroundColor: '#09090b',
-    paddingTop: Platform.OS === 'ios' ? 48 : 26,
+  mainScrollView: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  mainScrollContent: {
+    flexGrow: 1,
+    backgroundColor: 'transparent',
+  },
+  /* ── UPPER BLACK STAGE ── */
+  blackSection: {
+    width: '100%',
+    backgroundColor: 'transparent',
     paddingHorizontal: 20,
-    overflow: 'hidden',
     position: 'relative',
-    justifyContent: 'space-between',
+    overflow: 'visible',
+    zIndex: 40,
   },
-  ambientGlow: {
+  deckAnimatedWrapper: {
     position: 'absolute',
-    top: -50,
-    left: '50%',
-    marginLeft: -140,
-    width: 280,
-    height: 280,
+    left: -20,
+    right: -20,
+    bottom: -56,
+    height: 164,
+    zIndex: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
   },
-  glowBlob: {
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-  },
-  stageHeader: {
+  headerRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    zIndex: 10,
-    marginBottom: 8,
+    paddingTop: 12,
   },
-  backCircleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+  headerLeft: {
+    alignItems: 'flex-start',
+  },
+  titleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
   },
-  headerTitle: {
-    fontSize: 22,
+  headerTitleText: {
+    fontSize: 26,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.5,
   },
-  purpleGlowDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  purpleDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
     backgroundColor: '#c084fc',
     shadowColor: '#c084fc',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowRadius: 8,
   },
-  headerSub: {
-    fontSize: 12.5,
-    color: 'rgba(255,255,255,0.6)',
-    marginTop: 1,
+  cardsCountText: {
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.65)',
+    marginTop: 3,
   },
-  addBtn: {
+  addCardBtn: {
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    justifyContent: 'center',
+    gap: 7,
   },
-  addBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  /* Carousel */
-  carousel: {
-    gap: 14,
-    paddingBottom: 14,
-  },
-  cardTouch: {
-    borderRadius: 22,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
-    elevation: 8,
-  },
-  creditCard: {
-    width: CARD_W,
-    height: CARD_H,
-    borderRadius: 22,
-    padding: 16,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    justifyContent: 'space-between',
-    position: 'relative',
-  },
-  cardArc1: {
-    position: 'absolute',
-    top: -50,
-    right: -50,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.25)',
-  },
-  cardArc2: {
-    position: 'absolute',
-    top: -20,
-    right: -20,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.18)',
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    zIndex: 2,
-  },
-  cardBankLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  duePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  duePillRed: {
-    backgroundColor: 'rgba(244,63,94,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.4)',
-  },
-  duePillAmber: {
-    backgroundColor: 'rgba(251,191,36,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(251,191,36,0.4)',
-  },
-  dueDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-  },
-  duePillText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  cardMidRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    zIndex: 2,
-  },
-  chip: {
-    width: 32,
-    height: 22,
-    borderRadius: 5,
-    backgroundColor: '#fbbf24',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  chipH: {
-    position: 'absolute',
-    top: '35%',
-    width: '100%',
-    height: 1,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  chipV: {
-    position: 'absolute',
-    left: '40%',
-    height: '100%',
-    width: 1,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  cardNumber: {
+  addCardBtnText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.85)',
-    letterSpacing: 2,
-  },
-  cardBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    zIndex: 2,
-  },
-  cardDueLabel: {
-    fontSize: 9,
-    color: 'rgba(255,255,255,0.6)',
-    letterSpacing: 1.5,
-    marginBottom: 2,
-  },
-  cardDueAmount: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#ffffff',
   },
-  cardNetworkBlock: {
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  mcWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  mcCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-  },
-  mcCircleRight: {
-    marginLeft: -8,
-    opacity: 0.85,
-  },
-  visaText: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#ffffff',
-    fontStyle: 'italic',
-  },
-  cardNetworkLabel: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-  },
-  /* Lower White Sheet */
+
+  /* ── LOWER WHITE SHEET ── */
   whiteSheet: {
     flex: 1,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 36,
     borderTopRightRadius: 36,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(255, 255, 255, 0.9)',
+    overflow: 'hidden',
+    shadowColor: '#8b5cf6',
+    shadowOffset: { width: 0, height: -18 },
+    shadowOpacity: 0.22,
+    shadowRadius: 45,
+    elevation: 16,
+    zIndex: 30,
+  },
+  sheetContent: {
+    paddingHorizontal: 20,
+    paddingTop: 58,
+    paddingBottom: 130,
+  },
+  sheetContentExpanded: {
+    paddingTop: 78,
+  },
+  defaultContentWrap: {
+    width: '100%',
+    gap: 16,
+  },
+
+  /* Italic instruction */
+  instructionWrap: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  instructionText: {
+    fontSize: 12.5,
+    fontStyle: 'italic',
+    fontWeight: '600',
+    color: '#475569',
+  },
+
+  /* Quick-Pay Card */
+  quickPayCard: {
+    width: '100%',
+    borderRadius: 20,
+    backgroundColor: '#ebf1fa',
+    borderWidth: 1.2,
+    borderColor: '#d8e2f0',
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 16,
-  },
-  sheetScroll: {
-    flex: 1,
-  },
-  sheetScrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 80,
-  },
-  tapHint: {
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#64748b',
-    fontStyle: 'italic',
-    marginBottom: 14,
-  },
-  /* Upcoming Payment Card */
-  upcomingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: '#f0f4fa',
-    borderWidth: 1,
-    borderColor: '#dbe3f0',
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1,
   },
-  upcomingTag: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#94a3b8',
-    letterSpacing: 1,
-  },
-  upcomingRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-    marginTop: 3,
-  },
-  upcomingAmount: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  upcomingBank: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  upcomingPayBtn: {
-    height: 32,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    backgroundColor: '#0f172a',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  upcomingPayBtnText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  /* Grid */
-  sectionHeaderRow: {
-    marginTop: 12,
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  sectionHeaderRowWithAction: {
+  quickPayInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 16,
-    marginBottom: 10,
-    paddingHorizontal: 2,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
   },
-  sectionHeaderTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
-    letterSpacing: 1.5,
+  quickPayLeft: {
+    gap: 3,
+  },
+  quickPayTag: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#7c8ba0',
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
+  },
+  dueSoonText: {
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  quickPayAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    marginTop: 2,
+  },
+  quickPayAmount: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#000000',
+    letterSpacing: -0.4,
+  },
+  quickPayBankName: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#5b6b80',
+  },
+  quickPayNowBtn: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: '#000000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  quickPayNowBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+
+  /* Segments */
+  segmentWrap: {
+    width: '100%',
+    gap: 12,
+    marginTop: 10,
+  },
+  segmentHeading: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#50647e',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  grid4: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 18,
+    justifyContent: 'space-between',
+  },
+  gridItem: {
+    width: (SCREEN_WIDTH - 40 - 24) / 4,
+    alignItems: 'center',
+  },
+  serviceIconSquircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    backgroundColor: '#e6edf7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceItemLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#09090b',
+    textAlign: 'center',
+    marginTop: 7,
+    lineHeight: 15,
+  },
+
+  /* History */
+  historyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
   },
   seeMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
-  txSeeMore: {
-    fontSize: 12,
+  seeMoreLink: {
+    fontSize: 13,
     fontWeight: '700',
     color: '#7c3aed',
   },
-  categoryGrid: {
+  historyCard: {
+    width: '100%',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 16,
-    paddingHorizontal: 2,
-  },
-  categoryItem: {
-    width: (SCREEN_WIDTH - 40 - 36) / 4,
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    marginBottom: 8,
   },
-  categoryTile: {
+  historyIconBox: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: 'rgba(226,232,240,0.9)',
-    borderWidth: 1,
-    borderColor: 'rgba(203,213,225,0.8)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  categoryLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#09090b',
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 14,
-  },
-  /* History (Recent Payments) */
-  historyList: {
-    gap: 8,
-    marginBottom: 16,
-  },
-  historyCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: 'rgba(226,232,240,0.8)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  historyLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-    paddingRight: 8,
-    minWidth: 0,
-  },
-  historyIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: 'rgba(226,232,240,0.9)',
-    borderWidth: 1,
-    borderColor: 'rgba(203,213,225,0.8)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  historyTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#09090b',
-    letterSpacing: -0.2,
-  },
-  historySub: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#64748b',
-    marginTop: 2,
-  },
-  historyAmount: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#09090b',
-    letterSpacing: -0.2,
-    flexShrink: 0,
-  },
-  /* Support */
-  supportListContainer: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    marginBottom: 20,
-  },
-  supportRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    gap: 12,
-  },
-  supportIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: '#f3e8ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  supportTitle: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  supportSub: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  /* Payment Sheet Modal */
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-  },
-  sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    borderTopWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 20,
-  },
-  sheetHandle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  sheetTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    marginBottom: 16,
-  },
-  sheetCardName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  sheetCardLast: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  sheetCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetSectionLabel: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#94a3b8',
-    letterSpacing: 1,
-    marginBottom: 10,
-  },
-  amountToggleRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  amountToggle: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    borderRadius: 16,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    alignItems: 'center',
-  },
-  amountToggleActive: {
-    backgroundColor: '#0f172a',
-    borderColor: '#0f172a',
-  },
-  amountToggleLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748b',
-    marginBottom: 4,
-  },
-  amountToggleLabelActive: {
-    color: 'rgba(255,255,255,0.7)',
-  },
-  amountToggleValue: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  amountToggleValueActive: {
-    color: '#ffffff',
-  },
-  customAmountBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 16,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingHorizontal: 14,
-    height: 48,
-    marginBottom: 16,
-  },
-  customAmountPrefix: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginRight: 6,
-  },
-  customAmountInput: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  upiList: {
-    gap: 8,
-    marginBottom: 20,
-  },
-  upiRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  upiRowActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
-  },
-  upiIconPlaceholder: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#f3e8ff',
+    backgroundColor: '#e6edf7',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  upiLabel: {
+  historyCenter: {
     flex: 1,
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#0f172a',
+    gap: 3,
   },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#cbd5e1',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOuterActive: {
-    borderColor: '#7c3aed',
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#7c3aed',
-  },
-  tapPayBtn: {
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: '#0f172a',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  tapPayBtnText: {
-    color: '#ffffff',
+  historyTitleText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
+    color: '#000000',
+    letterSpacing: -0.2,
   },
-  tapPayFooter: {
-    textAlign: 'center',
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 12,
+  historyDateText: {
+    fontSize: 12,
     fontWeight: '500',
+    color: '#6b7a90',
   },
-  txDivider: {
-    height: 1,
-    backgroundColor: '#f1f5f9',
-    marginHorizontal: 16,
+  historyAmountText: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#000000',
+    letterSpacing: -0.3,
   },
 });

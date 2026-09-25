@@ -1,3 +1,4 @@
+import '@/utils/applyGlobalFont';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import { LinearGradient } from 'expo-linear-gradient';
