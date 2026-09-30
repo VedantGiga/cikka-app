@@ -79,30 +79,37 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
       {/* 1. Fixed Header (Reward Store Title + CI Points + Cart + Tab Bar + Search Bar) */}
       <View style={styles.stickyHeader}>
         <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Reward store</Text>
+          <Text style={styles.headerTitle}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
-            <View style={styles.ciPointsPill}>
-              <CikkaIcon name="Star" color="#FBBF24" size={14} />
-              <Text style={styles.ciPointsText}>100,000 pts</Text>
+            <View style={styles.balanceSummaryWrap}>
+              <Text style={styles.headerBalanceRupee}>₹ 450</Text>
+              <Text style={styles.headerDot}>•</Text>
+              <CikkaIcon name="Star" color="#FBBF24" size={13} style={{ marginRight: 3 }} />
+              <Text style={styles.headerBalancePoints}>1,250</Text>
             </View>
             <TouchableOpacity style={styles.cartBtn} onPress={() => onNavigate?.('reward-cart')}>
-              <CikkaIcon name="ShoppingBag" color="#8B5CF6" size={16} />
+              <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>0</Text>
+              </View>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Tab toggle (Rewards vs Coupons) */}
+        {/* Tab toggle (Products vs Coupons) matching screenshot */}
         <View style={styles.tabBar}>
           <TouchableOpacity
             style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
             onPress={() => setTab('real')}
           >
-            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Rewards</Text>
+            <CikkaIcon name="Box" color={tab === 'real' ? '#0F172A' : '#A78BFA'} size={16} />
+            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
             onPress={() => setTab('coupons')}
           >
+            <CikkaIcon name="Gift" color={tab === 'coupons' ? '#0F172A' : '#A78BFA'} size={16} />
             <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
           </TouchableOpacity>
         </View>
@@ -217,6 +224,7 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
             userPhone="9876543210"
             userName="Cikka Customer"
             searchQuery={search}
+            onNavigate={onNavigate}
             onOrderSuccess={(order) => {
               console.log('Hubble Order Success:', order);
             }}
@@ -238,41 +246,84 @@ const styles = StyleSheet.create({
   headerRightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
   },
-  ciPointsPill: {
+  balanceSummaryWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    height: 40,
     gap: 6,
   },
-  ciPointsText: {
-    color: '#E5E7EB',
-    fontSize: 13,
+  headerBalanceRupee: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  headerDot: {
+    color: '#6B7280',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  headerBalancePoints: {
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '800',
   },
   cartBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#1E1B2A',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center', justifyContent: 'center',
+    borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  cartBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#A855F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cartBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
   },
 
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 12, padding: 4, marginBottom: 16,
+    backgroundColor: '#161522',
+    borderRadius: 24,
+    padding: 4,
+    marginBottom: 16,
+    height: 48,
   },
-  tabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  tabBtnActive: { backgroundColor: '#6D28D9' },
-  tabText: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.5)' },
-  tabTextActive: { color: '#fff' },
+  tabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 20,
+  },
+  tabBtnActive: {
+    backgroundColor: '#D8E2ED',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  tabTextActive: {
+    color: '#0F172A',
+    fontWeight: '800',
+  },
 
   couponsTabWrap: {
     flex: 1,

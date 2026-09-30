@@ -39,8 +39,17 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push(activeBaseUrl);
   }
 
-  // 3. Direct Wi-Fi LAN IP to port 4000
-  candidates.push('http://192.168.31.141:4000/api');
+  // 3. For Web, prioritize same-origin proxy (Metro) or local port 4000
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      candidates.push(`${window.location.origin}/api`);
+    }
+    candidates.push('http://localhost:4000/api');
+  }
+
+  // 4. Direct Wi-Fi LAN IP to port 4000
+  candidates.push('http://10.21.45.144:4000/api');
+  candidates.push('http://127.0.0.1:4000/api');
 
   // 4. Metro Reverse Proxy (LAN Wi-Fi or Emulators)
   const metroUrl = getMetroApiUrl();
@@ -87,7 +96,13 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
       const url = `${baseUrl}${cleanPath}`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => {
+        try {
+          controller.abort(new Error('Request timed out.'));
+        } catch (_) {
+          controller.abort();
+        }
+      }, 5000);
 
       const response = await fetch(url, {
         ...options,
@@ -130,11 +145,18 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
     }
   }
 
-  // If all failed
+  // If all failed, provide a clear, helpful error message
+  if (
+    lastError?.name === 'AbortError' ||
+    lastError?.message?.includes('aborted') ||
+    lastError?.message?.includes('Failed to fetch') ||
+    lastError?.message?.includes('Network request failed')
+  ) {
+    throw new Error('Backend server is not running on port 4000. Please run "npm run dev" inside cikka-backend.');
+  }
+
   throw (
     lastError ||
-    new Error(
-      `Unable to reach backend at port 4000. Please ensure both devices are on the same Wi-Fi network (192.168.31.141).`
-    )
+    new Error('Unable to reach backend at port 4000. Please ensure "npm run dev" is running in cikka-backend.')
   );
 };
