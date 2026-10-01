@@ -28,13 +28,15 @@ export class HubbleAppService {
       return cachedSSOResponse.data;
     }
 
+    const webOrigin = typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api` : null;
     const candidateBaseUrls = Array.from(new Set([
       'http://localhost:4000/api',
-      'http://192.168.31.141:4000/api',
-      'http://10.0.2.2:4000/api',
-      'https://3276-2409-40c4-11e3-feb1-adc2-acdd-9eaa-6483.ngrok-free.app/api',
+      'http://127.0.0.1:4000/api',
+      webOrigin,
       API_BASE_URL,
-    ]));
+      'http://10.21.45.144:4000/api',
+      'http://10.0.2.2:4000/api',
+    ].filter(Boolean) as string[]));
 
     let lastError: any = null;
 
