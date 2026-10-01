@@ -396,12 +396,12 @@ export default function HomeScreen({
                 <View style={styles.purpleNotifDot} />
               </TouchableOpacity>
 
-              {/* 2. Card / Wallet Button (Squircle with card & dot icon) */}
+              {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
               <TouchableOpacity
                 style={styles.walletBtn}
-                onPress={() => onNavigate?.('rewards')}
+                onPress={() => onNavigate?.('wallet')}
                 activeOpacity={0.75}
-                accessibilityLabel="Cards"
+                accessibilityLabel="Rewards Wallet"
               >
                 <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="2" y="5" width="20" height="14" rx="3.5" />
@@ -1079,9 +1079,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardNumberText: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 15,
-    fontWeight: '600',
     color: '#ffffff',
     letterSpacing: 3,
     textShadowColor: 'rgba(0, 0, 0, 0.85)',
@@ -1103,9 +1102,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   cardMetaValue: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 11,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 0.5,
   },
@@ -1212,7 +1210,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   maskedDigitsPrefix: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_500Medium',
     fontSize: 14.5,
     color: '#94a3b8',
     letterSpacing: 2,
@@ -1220,9 +1218,8 @@ const styles = StyleSheet.create({
   last4TextInput: {
     flex: 1,
     height: '100%',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 15.5,
-    fontWeight: '700',
     color: '#09090b',
     letterSpacing: 2,
     padding: 0,
@@ -1240,9 +1237,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 0, 0, 0.09)',
     paddingHorizontal: 16,
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   submitCardBtn: {
     width: '100%',

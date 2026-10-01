@@ -38,19 +38,28 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
       }
     }, [onPageChange, onStartAuth, onReady]);
 
+    const sendGoToPage = useCallback((index: number) => {
+      const payload = JSON.stringify({ type: 'GO_TO_PAGE', index });
+      if (Platform.OS === 'web') {
+        if (iframeRef.current && iframeRef.current.contentWindow) {
+          iframeRef.current.contentWindow.postMessage(payload, '*');
+        }
+      } else {
+        webViewRef.current?.postMessage(payload);
+      }
+    }, []);
+
     // Expose imperative API
     useImperativeHandle(ref, () => ({
       goToPage: (index: number) => {
-        const payload = JSON.stringify({ type: 'GO_TO_PAGE', index });
-        if (Platform.OS === 'web') {
-          if (iframeRef.current && iframeRef.current.contentWindow) {
-            iframeRef.current.contentWindow.postMessage(payload, '*');
-          }
-        } else {
-          webViewRef.current?.postMessage(payload);
-        }
+        sendGoToPage(index);
       },
-    }), []);
+    }), [sendGoToPage]);
+
+    // Keep currentPage in sync
+    useEffect(() => {
+      sendGoToPage(currentPage);
+    }, [currentPage, sendGoToPage]);
 
     // Listen for Web postMessage events
     useEffect(() => {

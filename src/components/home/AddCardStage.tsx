@@ -372,8 +372,7 @@ const styles = StyleSheet.create({
   },
   cardNumText: {
     fontSize: 16,
-    fontFamily: 'monospace',
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#fff',
     letterSpacing: 2.5,
   },
@@ -391,8 +390,7 @@ const styles = StyleSheet.create({
   },
   cardMetaVal: {
     fontSize: 11.5,
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: 'Inter_700Bold',
     color: '#fff',
   },
   cardNetworkText: {
@@ -467,14 +465,13 @@ const styles = StyleSheet.create({
   dotsPrefix: {
     fontSize: 14,
     color: '#888',
-    fontFamily: 'monospace',
+    fontFamily: 'Inter_500Medium',
     letterSpacing: 2,
   },
   last4Input: {
     flex: 1,
     fontSize: 15,
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: 'Inter_700Bold',
     color: '#111',
     letterSpacing: 2,
   },

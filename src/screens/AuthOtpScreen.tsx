@@ -309,8 +309,7 @@ const styles = StyleSheet.create({
   },
   timerNumber: {
     color: '#FFFFFF',
-    fontFamily: 'monospace',
-    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
   },
   resendActionText: {
     fontSize: 13,

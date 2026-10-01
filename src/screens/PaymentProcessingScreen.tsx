@@ -748,10 +748,9 @@ const styles = StyleSheet.create({
   },
   telemetryValueMono: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#ffffff',
     letterSpacing: 0.8,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
   telemetryValueText: {
     fontSize: 12.5,

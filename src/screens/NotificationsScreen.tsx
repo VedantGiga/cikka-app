@@ -13,6 +13,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
@@ -47,7 +48,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'n2',
     category: 'rewards',
-    title: '1,250 CI Coins Credited',
+    title: '1,250 CI Points Credited',
     time: '2h ago',
     desc: 'Your rewards from the recent luxury dining transaction have been credited to your wallet.',
     read: false,
@@ -78,7 +79,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
-/* ── Custom Animated Purple Toggle Switch matching exact design ── */
+/* ── Custom Animated Purple Toggle Switch matching exact Profile Menu design ── */
 interface CustomPurpleSwitchProps {
   value: boolean;
   onValueChange: (v: boolean) => void;
@@ -208,8 +209,8 @@ export default function NotificationsScreen({
     switch (category) {
       case 'bills':
         return (
-          <View style={[styles.itemIconBox, { backgroundColor: '#faf5ff', borderColor: '#f3e8ff' }]}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={styles.itemIconBox}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </Svg>
@@ -217,8 +218,8 @@ export default function NotificationsScreen({
         );
       case 'rewards':
         return (
-          <View style={[styles.itemIconBox, { backgroundColor: '#fffbeb', borderColor: '#fef3c7' }]}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={styles.itemIconBox}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Circle cx="12" cy="12" r="10" />
               <Polyline points="9 12 11 14 15 10" />
             </Svg>
@@ -226,8 +227,8 @@ export default function NotificationsScreen({
         );
       case 'security':
         return (
-          <View style={[styles.itemIconBox, { backgroundColor: '#ecfdf5', borderColor: '#d1fae5' }]}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={styles.itemIconBox}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </Svg>
@@ -235,8 +236,8 @@ export default function NotificationsScreen({
         );
       default:
         return (
-          <View style={[styles.itemIconBox, { backgroundColor: '#eff6ff', borderColor: '#dbeafe' }]}>
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={styles.itemIconBox}>
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Circle cx="12" cy="12" r="10" />
               <Polyline points="12 6 12 12 16 14" />
             </Svg>
@@ -254,8 +255,27 @@ export default function NotificationsScreen({
         },
       ]}
     >
-      {/* ── Fixed Top Navigation Bar (Pure Seamless White) ── */}
-      <View style={[styles.headerBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 20) }]}>
+      {/* Ambient Soft Purple Radial Highlight */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 320,
+        }}
+      >
+        <LinearGradient
+          colors={['rgba(216, 180, 254, 0.22)', 'rgba(255, 255, 255, 0)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
+
+      {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
+      <View style={[styles.headerBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
         <View style={styles.headerInner}>
           <Text style={styles.headerTitle}>Notifications</Text>
           <TouchableOpacity
@@ -264,7 +284,7 @@ export default function NotificationsScreen({
             activeOpacity={0.75}
             accessibilityLabel="Close"
           >
-            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
               <Line x1="18" y1="6" x2="6" y2="18" />
               <Line x1="6" y1="6" x2="18" y2="18" />
             </Svg>
@@ -480,7 +500,9 @@ const styles = StyleSheet.create({
     elevation: 25,
   },
   headerBar: {
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
     zIndex: 20,
   },
   headerInner: {
@@ -489,18 +511,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 14,
+    paddingBottom: 12,
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#09090b',
-    letterSpacing: -0.4,
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.3,
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#f1f5f9',
     borderWidth: 1,
     borderColor: '#e2e8f0',
@@ -509,25 +531,24 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'transparent',
   },
   scrollContent: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 40,
-    backgroundColor: '#ffffff',
   },
   filterTabsRow: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   filterTabsContent: {
-    gap: 8,
+    gap: 6,
     paddingRight: 10,
   },
   filterTabBtn: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
     backgroundColor: '#f1f5f9',
     borderWidth: 1,
     borderColor: '#e2e8f0',
@@ -537,9 +558,10 @@ const styles = StyleSheet.create({
     borderColor: '#09090b',
   },
   filterTabText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#475569',
+    color: '#334155',
+    letterSpacing: -0.1,
   },
   filterTabTextActive: {
     color: '#ffffff',
@@ -547,14 +569,14 @@ const styles = StyleSheet.create({
   alertPrefCard: {
     borderRadius: 24,
     backgroundColor: '#ffffff',
-    borderWidth: 1.2,
-    borderColor: '#e8edf6',
-    padding: 18,
-    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 20,
+    marginBottom: 16,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
-    shadowRadius: 6,
+    shadowRadius: 4,
     elevation: 1,
   },
   alertPrefHeader: {
@@ -564,26 +586,27 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
-    marginBottom: 12,
+    marginBottom: 6,
   },
   alertPrefTitle: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 12.5,
+    fontWeight: '700',
     color: '#0f172a',
     letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   liveControlsBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 12,
-    backgroundColor: '#faf5ff',
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+    backgroundColor: '#f1f5f9',
     borderWidth: 1,
-    borderColor: '#e9d5ff',
+    borderColor: '#e2e8f0',
   },
   liveControlsText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#7e22ce',
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1e293b',
   },
   toggleRow: {
     flexDirection: 'row',
@@ -595,21 +618,23 @@ const styles = StyleSheet.create({
   toggleDivider: {
     height: 1,
     backgroundColor: '#f1f5f9',
-    marginVertical: 4,
+    marginVertical: 2,
   },
   toggleTextCol: {
     flex: 1,
-    gap: 2,
   },
   toggleMainTitle: {
     fontSize: 13.5,
     fontWeight: '700',
     color: '#0f172a',
+    lineHeight: 18,
   },
   toggleSubtitle: {
     fontSize: 11.5,
     color: '#64748b',
     lineHeight: 16,
+    marginTop: 2,
+    fontWeight: '500',
   },
   /* ── Custom Switch Styles ── */
   switchTouchWrap: {
@@ -638,18 +663,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
+    paddingTop: 4,
     paddingHorizontal: 2,
   },
   feedHeaderTitle: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0f172a',
     letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   markAllReadText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#7c3aed',
+    color: '#1e293b',
   },
   feedList: {
     gap: 10,
@@ -657,35 +684,34 @@ const styles = StyleSheet.create({
   feedCard: {
     borderRadius: 20,
     backgroundColor: '#ffffff',
-    borderWidth: 1.2,
-    borderColor: '#e8edf6',
-    padding: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
-    shadowRadius: 5,
+    shadowRadius: 3,
     elevation: 1,
   },
   itemIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    borderWidth: 1,
+    width: 24,
+    height: 24,
+    marginTop: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   feedContentCol: {
     flex: 1,
-    gap: 3,
   },
   feedCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    marginBottom: 2,
   },
   feedCardTitle: {
     fontSize: 13.5,
@@ -695,12 +721,13 @@ const styles = StyleSheet.create({
   },
   feedCardTime: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#94a3b8',
   },
   feedCardDesc: {
-    fontSize: 12,
-    color: '#64748b',
-    lineHeight: 17,
+    fontSize: 12.5,
+    color: '#475569',
+    lineHeight: 18,
+    fontWeight: '500',
   },
 });

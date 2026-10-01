@@ -628,9 +628,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardNumberText: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 16.5,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 3.5,
     textShadowColor: 'rgba(0, 0, 0, 0.85)',
@@ -661,9 +660,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   cardMetaValue: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 11.5,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 1.2,
   },
@@ -807,7 +805,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dotsMask: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_500Medium',
     fontSize: 14.5,
     color: '#94a3b8',
     letterSpacing: 2,
@@ -816,9 +814,8 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     fontSize: 15.5,
-    fontWeight: '700',
     color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     letterSpacing: 2,
   },
 

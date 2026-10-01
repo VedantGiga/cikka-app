@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   cardName: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
   cardType: { fontSize: 16, fontWeight: '900', color: '#3B82F6', fontStyle: 'italic' },
   cardBottomRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  cardNumber: { fontFamily: 'monospace', fontSize: 13, color: 'rgba(255,255,255,0.8)', letterSpacing: 2 },
+  cardNumber: { fontFamily: 'Inter_600SemiBold', fontSize: 13, color: 'rgba(255,255,255,0.8)', letterSpacing: 2 },
   cardExpiry: { fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '600' },
 
   bottomBar: {

@@ -360,8 +360,7 @@ const styles = StyleSheet.create({
   panTextInput: {
     flex: 1,
     fontSize: 19,
-    fontWeight: '700',
-    fontFamily: 'monospace',
+    fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
     letterSpacing: 3,
   },

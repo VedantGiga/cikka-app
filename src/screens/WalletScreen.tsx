@@ -1,13 +1,35 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity,
-  ScrollView, Modal, Animated, TextInput,
-  TouchableWithoutFeedback, KeyboardAvoidingView, Platform
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  Animated,
+  TextInput,
+  TouchableWithoutFeedback,
+  KeyboardAvoidingView,
+  Platform,
+  Dimensions,
 } from 'react-native';
+import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, {
+  Path,
+  Rect,
+  Circle,
+  Polygon,
+  Line,
+  Defs,
+  RadialGradient,
+  LinearGradient as SvgLinearGradient,
+  Stop,
+} from 'react-native-svg';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface WalletScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -15,74 +37,329 @@ export interface WalletScreenProps {
   data?: any;
 }
 
-type Tab = 'cashback' | 'points';
+type TabType = 'cashback' | 'points';
 
-let lastSelectedWalletTab: Tab = 'points';
+// ─── AUTHENTIC SVG RADIAL GRADIENT BLOOMS (MATCHING SCREENS.HTML) ───
+
+// Cashback Mode: Luminous White Ambient Central & Corner Bloom
+function CashbackRadialGradientBg() {
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        {/* Center Luminous Radial Bloom (circle at 50% 35% as in Screens.html) */}
+        <RadialGradient
+          id="cashbackCenterGlow"
+          cx="50%"
+          cy="38%"
+          rx="80%"
+          ry="60%"
+          fx="50%"
+          fy="38%"
+        >
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.28} />
+          <Stop offset="25%" stopColor="#FFFFFF" stopOpacity={0.14} />
+          <Stop offset="55%" stopColor="#FFFFFF" stopOpacity={0.04} />
+          <Stop offset="80%" stopColor="#FFFFFF" stopOpacity={0.01} />
+          <Stop offset="100%" stopColor="#0d0d12" stopOpacity={0} />
+        </RadialGradient>
+
+        {/* Top-Right Ambient Corner Bloom */}
+        <RadialGradient
+          id="cashbackCornerGlow"
+          cx="98%"
+          cy="2%"
+          rx="65%"
+          ry="60%"
+        >
+          <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.16} />
+          <Stop offset="50%" stopColor="#FFFFFF" stopOpacity={0.04} />
+          <Stop offset="100%" stopColor="#0d0d12" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#cashbackCenterGlow)" />
+      <Rect width="100%" height="100%" fill="url(#cashbackCornerGlow)" />
+    </Svg>
+  );
+}
+
+// CI Points Mode: Royal Violet & Purple Ambient Central & Corner Bloom
+function PointsRadialGradientBg() {
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        {/* Center Rich Purple Radial Bloom (circle at 50% 35% as in Screens.html) */}
+        <RadialGradient
+          id="pointsCenterGlow"
+          cx="50%"
+          cy="38%"
+          rx="85%"
+          ry="65%"
+          fx="50%"
+          fy="38%"
+        >
+          <Stop offset="0%" stopColor="#D8B4FE" stopOpacity={0.55} />
+          <Stop offset="25%" stopColor="#A855F7" stopOpacity={0.36} />
+          <Stop offset="55%" stopColor="#7E22CE" stopOpacity={0.16} />
+          <Stop offset="80%" stopColor="#581C87" stopOpacity={0.04} />
+          <Stop offset="100%" stopColor="#0b0314" stopOpacity={0} />
+        </RadialGradient>
+
+        {/* Top-Right Violet Corner Bloom */}
+        <RadialGradient
+          id="pointsCornerGlow"
+          cx="98%"
+          cy="2%"
+          rx="70%"
+          ry="65%"
+        >
+          <Stop offset="0%" stopColor="#C084FC" stopOpacity={0.38} />
+          <Stop offset="50%" stopColor="#9333EA" stopOpacity={0.12} />
+          <Stop offset="100%" stopColor="#0b0314" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#pointsCenterGlow)" />
+      <Rect width="100%" height="100%" fill="url(#pointsCornerGlow)" />
+    </Svg>
+  );
+}
+
+// ─── AUTHENTIC SVG ICONS (EXACT AS PER SCREENS.HTML) ───
+
+// Enlarged Wrong / Close (✕) Icon
+function CloseIcon({ size = 20, color = '#FFFFFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Line x1="18" y1="6" x2="6" y2="18" />
+      <Line x1="6" y1="6" x2="18" y2="18" />
+    </Svg>
+  );
+}
+
+// Green Banknote Cash Icon for Cashback Tab
+function CashIcon({ size = 20, color = '#059669' }: { size?: number; color?: string }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Rect x="2" y="6" width="20" height="12" rx="2.5" />
+      <Circle cx="12" cy="12" r="2.5" />
+      <Path d="M6 12h.01M18 12h.01" />
+    </Svg>
+  );
+}
+
+// Multi-layered Royal Gold & Violet CI Coin Icon (Exact SVG from Screens.html)
+function CiCoinIcon({ size = 22 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      <Defs>
+        <SvgLinearGradient id="ciCoinGoldRimTab" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor="#fff099" />
+          <Stop offset="25%" stopColor="#f59e0b" />
+          <Stop offset="70%" stopColor="#d97706" />
+          <Stop offset="100%" stopColor="#78350f" />
+        </SvgLinearGradient>
+        <SvgLinearGradient id="ciCoinPurpleBgTab" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor="#a78bfa" />
+          <Stop offset="40%" stopColor="#8b5cf6" />
+          <Stop offset="100%" stopColor="#6d28d9" />
+        </SvgLinearGradient>
+        <SvgLinearGradient id="ciCoinGoldEmblemTab" x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor="#fffbeb" />
+          <Stop offset="30%" stopColor="#fde047" />
+          <Stop offset="75%" stopColor="#eab308" />
+          <Stop offset="100%" stopColor="#b45309" />
+        </SvgLinearGradient>
+      </Defs>
+      <Circle cx="50" cy="50" r="48" fill="url(#ciCoinGoldRimTab)" />
+      <Circle cx="50" cy="50" r="43.5" fill="#3b0764" opacity={0.6} />
+      <Circle cx="50" cy="50" r="41.5" fill="url(#ciCoinGoldRimTab)" />
+      <Circle cx="50" cy="50" r="37.5" fill="url(#ciCoinPurpleBgTab)" />
+      <Circle cx="35.5" cy="40.9" r="5.2" fill="url(#ciCoinGoldEmblemTab)" />
+      <Polygon points="55.8,26.3 77.5,26.3 56.5,49.2 45.2,49.2 45.2,37.7" fill="url(#ciCoinGoldEmblemTab)" />
+      <Polygon points="22.5,49.4 45.1,49.4 58.2,62.5 58.2,73.7 46.8,73.7" fill="url(#ciCoinGoldEmblemTab)" />
+    </Svg>
+  );
+}
+
+// Up-Arrow Icon for Withdraw Button
+function UpArrowIcon({ size = 20, color = '#09090b' }: { size?: number; color?: string }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Line x1="12" y1="19" x2="12" y2="5" />
+      <Polygon points="5 12 12 5 19 12" stroke={color} strokeWidth={2.8} />
+    </Svg>
+  );
+}
+
+// ─── BRAND ICONS FOR REWARD TRANSACTION CARDS ───
+
+function HdfcLogoIcon({ size = 48 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      <Rect width="100" height="100" rx="50" fill="#004C8F" />
+      <Rect x="16" y="16" width="68" height="68" rx="4" fill="#ED1C24" />
+      <Rect x="24" y="24" width="52" height="52" rx="2" fill="#FFFFFF" />
+      <Rect x="26" y="26" width="20" height="20" rx="1" fill="#004C8F" />
+      <Rect x="54" y="26" width="20" height="20" rx="1" fill="#004C8F" />
+      <Rect x="26" y="54" width="20" height="20" rx="1" fill="#004C8F" />
+      <Rect x="54" y="54" width="20" height="20" rx="1" fill="#004C8F" />
+    </Svg>
+  );
+}
+
+function IciciLogoIcon({ size = 48 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      <Rect width="100" height="100" rx="50" fill="#002E6D" />
+      <Path d="M 50 16 A 34 34 0 1 0 84 50 L 68 50 A 18 18 0 1 1 50 32 Z" fill="#F37021" />
+      <Circle cx="50" cy="40" r="7.5" fill="#F37021" />
+      <Rect x="42.5" y="52" width="15" height="24" rx="3" fill="#F37021" />
+    </Svg>
+  );
+}
+
+function HeadphonesLogoIcon({ size = 48 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      <Rect width="100" height="100" rx="50" fill="#FDE047" />
+      <Path
+        d="M 28 54 C 28 30 72 30 72 54"
+        stroke="#18181B"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Rect x="21" y="48" width="14" height="28" rx="7" fill="#18181B" />
+      <Rect x="24.5" y="53" width="4.5" height="18" rx="2" fill="#EAB308" />
+      <Rect x="65" y="48" width="14" height="28" rx="7" fill="#18181B" />
+      <Rect x="71" y="53" width="4.5" height="18" rx="2" fill="#EAB308" />
+    </Svg>
+  );
+}
+
+function PhoneLogoIcon({ size = 48 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+      <Rect width="100" height="100" rx="50" fill="#18181B" />
+      <Rect
+        x="30"
+        y="15"
+        width="40"
+        height="70"
+        rx="9"
+        fill="#27272A"
+        stroke="#71717A"
+        strokeWidth="2.4"
+      />
+      <Rect x="33.5" y="19" width="33" height="62" rx="6" fill="#09090B" />
+      <Rect x="43" y="23" width="14" height="3.5" rx="1.75" fill="#52525B" />
+      <Circle cx="41" cy="33" r="3.8" fill="#3F3F46" />
+      <Circle cx="51" cy="33" r="3.8" fill="#3F3F46" />
+      <Circle cx="46" cy="41" r="3.8" fill="#3F3F46" />
+    </Svg>
+  );
+}
+
+// ─── MAIN REWARDS WALLET SCREEN COMPONENT ───
 
 export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
-  const [tab, setTabState] = useState<Tab>(data?.initialTab || lastSelectedWalletTab);
+  const insets = useSafeAreaInsets();
+  const [activeTab, setActiveTab] = useState<TabType>(data?.initialTab || 'cashback');
 
-  useEffect(() => {
-    if (data?.initialTab) {
-      setTabState(data.initialTab as Tab);
-      lastSelectedWalletTab = data.initialTab as Tab;
-      return;
-    }
-    AsyncStorage.getItem('@cikka_last_wallet_tab')
-      .then((saved) => {
-        if (saved === 'cashback' || saved === 'points') {
-          lastSelectedWalletTab = saved as Tab;
-          setTabState(saved as Tab);
-        }
-      })
-      .catch(() => {});
-  }, [data?.initialTab]);
+  // Hero Card 700ms dynamic color & gradient bloom crossfade
+  const fadeAnim = useRef(new Animated.Value(activeTab === 'points' ? 1 : 0)).current;
 
-  const setTab = (newTab: Tab) => {
-    lastSelectedWalletTab = newTab;
-    setTabState(newTab);
-    AsyncStorage.setItem('@cikka_last_wallet_tab', newTab).catch(() => {});
-  };
+  // Micro scale bounce on balance value change
+  const textScaleAnim = useRef(new Animated.Value(1)).current;
 
-  // Withdraw bottom sheet state
-  const [withdrawMode, setWithdrawMode] = useState<'cashback' | 'points'>('points');
+  // Withdraw Sheet Modal State
   const [withdrawVisible, setWithdrawVisible] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState('0');
-  const sheetAnim = useRef(new Animated.Value(500)).current;
+  const [withdrawAmount, setWithdrawAmount] = useState('2,300');
+  const sheetTranslateY = useRef(new Animated.Value(600)).current;
 
-  // Success Modal state & staggered entrance animations
+  // Success Modal State & Staggered Animations
   const [successVisible, setSuccessVisible] = useState(false);
-  const [confirmedAmount, setConfirmedAmount] = useState('1,000');
-  const [confirmedMode, setConfirmedMode] = useState<'cashback' | 'points'>('cashback');
+  const [confirmedAmount, setConfirmedAmount] = useState('2,300');
+  const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
 
   const checkPopAnim = useRef(new Animated.Value(0)).current;
   const titleSlideAnim = useRef(new Animated.Value(0)).current;
   const descSlideAnim = useRef(new Animated.Value(0)).current;
   const buttonPopAnim = useRef(new Animated.Value(0)).current;
 
-  const triggerSuccessSequence = () => {
-    checkPopAnim.setValue(0);
-    titleSlideAnim.setValue(0);
-    descSlideAnim.setValue(0);
-    buttonPopAnim.setValue(0);
+  const handleTabSwitch = useCallback(
+    (tab: TabType) => {
+      if (tab === activeTab) return;
+      setActiveTab(tab);
+      setWithdrawAmount(tab === 'cashback' ? '2,300' : '5,500');
 
-    Animated.stagger(100, [
-      Animated.spring(checkPopAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 6 }),
-      Animated.timing(titleSlideAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
-      Animated.timing(descSlideAnim, { toValue: 1, duration: 280, useNativeDriver: true }),
-      Animated.spring(buttonPopAnim, { toValue: 1, useNativeDriver: true, tension: 85, friction: 8 }),
-    ]).start();
-  };
+      // 700ms exact smooth background bloom transition
+      Animated.timing(fadeAnim, {
+        toValue: tab === 'points' ? 1 : 0,
+        duration: 700,
+        useNativeDriver: false,
+      }).start();
 
-  const openWithdraw = (mode: 'cashback' | 'points' = 'cashback') => {
-    setWithdrawMode(mode);
-    setWithdrawAmount('0');
+      // Subtle micro-scale pop on balance value
+      Animated.sequence([
+        Animated.timing(textScaleAnim, {
+          toValue: 0.94,
+          duration: 100,
+          useNativeDriver: true,
+        }),
+        Animated.spring(textScaleAnim, {
+          toValue: 1,
+          tension: 80,
+          friction: 7,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    },
+    [activeTab, fadeAnim, textScaleAnim]
+  );
+
+  const openWithdrawSheet = () => {
     setWithdrawVisible(true);
-    Animated.spring(sheetAnim, { toValue: 0, useNativeDriver: true, tension: 65, friction: 11 }).start();
+    Animated.spring(sheetTranslateY, {
+      toValue: 0,
+      tension: 65,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
   };
 
-  const closeWithdraw = () => {
-    Animated.timing(sheetAnim, { toValue: 500, duration: 250, useNativeDriver: true }).start(() => {
+  const closeWithdrawSheet = () => {
+    Animated.timing(sheetTranslateY, {
+      toValue: 600,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(() => {
       setWithdrawVisible(false);
     });
   };
@@ -91,367 +368,444 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     setWithdrawAmount(val);
   };
 
-  const handleConfirmWithdraw = () => {
-    const amt = withdrawAmount && withdrawAmount !== '0' ? withdrawAmount : '1,000';
-    setConfirmedAmount(amt);
-    setConfirmedMode(withdrawMode);
+  const triggerSuccessSequence = () => {
+    checkPopAnim.setValue(0);
+    titleSlideAnim.setValue(0);
+    descSlideAnim.setValue(0);
+    buttonPopAnim.setValue(0);
 
-    closeWithdraw();
+    Animated.stagger(90, [
+      Animated.spring(checkPopAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 6 }),
+      Animated.timing(titleSlideAnim, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.timing(descSlideAnim, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.spring(buttonPopAnim, { toValue: 1, useNativeDriver: true, tension: 85, friction: 8 }),
+    ]).start();
+  };
+
+  const handleConfirmWithdraw = () => {
+    const finalAmount = withdrawAmount.trim() || (activeTab === 'cashback' ? '2,300' : '5,500');
+    setConfirmedAmount(finalAmount);
+    setConfirmedMode(activeTab);
+
+    closeWithdrawSheet();
     setTimeout(() => {
       setSuccessVisible(true);
       triggerSuccessSequence();
-    }, 220);
+    }, 240);
   };
 
-  const closeSuccess = () => {
+  const handleCloseSuccess = () => {
     setSuccessVisible(false);
+  };
+
+  const handleClose = () => {
+    if (onBack) {
+      onBack();
+    } else if (onNavigate) {
+      onNavigate('home');
+    }
   };
 
   return (
     <View style={styles.container}>
-      {/* ── Ambient Background Glow Gradient (Pitch Dark Bottom) ── */}
-      <LinearGradient
-        colors={['#1F103A', '#120922', '#07040C', '#000000']}
-        locations={[0, 0.2, 0.48, 0.95]}
-        style={StyleSheet.absoluteFill}
-      />
-
       <ScrollView
-        style={styles.scroll}
+        style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        bounces={false}
       >
-        {/* ── Header ── */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Rewards Wallet</Text>
-          <View style={{ width: 40 }} />
+        {/* ─── TOP HERO LUXURY DARK CARD WITH CURVED BOTTOM & DISTINCT SEPARATION ─── */}
+        <View style={styles.heroCardOuter}>
+          <View style={styles.heroCardInner}>
+            {/* 1. Cashback Dark Zinc Gradient Background with Luminous Radial Bloom */}
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  opacity: fadeAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 0],
+                  }),
+                },
+              ]}
+              pointerEvents="none"
+            >
+              <LinearGradient
+                colors={['#27272e', '#1a1a20', '#0d0d12']}
+                locations={[0, 0.45, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <CashbackRadialGradientBg />
+            </Animated.View>
+
+            {/* 2. CI Points Royal Violet Gradient Background with Purple Radial Bloom */}
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  opacity: fadeAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 1],
+                  }),
+                },
+              ]}
+              pointerEvents="none"
+            >
+              <LinearGradient
+                colors={['#2e104d', '#1a082e', '#0b0314']}
+                locations={[0, 0.45, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+              <PointsRadialGradientBg />
+            </Animated.View>
+
+            {/* Top Notch Hardware Clearance */}
+            <View style={{ height: insets.top + 8 }} />
+
+            {/* Top Header Navigation Row: Title & Wrong (✕) Close Button */}
+            <View style={styles.headerRow}>
+              <Text style={styles.headerTitle}>Rewards Wallet</Text>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={handleClose}
+                activeOpacity={0.7}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityLabel="Close Rewards Wallet"
+              >
+                <CloseIcon size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* 1. Switcher Pill: Cashback & CI Points */}
+            <View style={styles.tabPillWrapper}>
+              <View style={styles.tabPillContainer}>
+                {/* Cashback Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.tabPillBtn,
+                    activeTab === 'cashback' ? styles.tabPillBtnActive : styles.tabPillBtnInactive,
+                  ]}
+                  onPress={() => handleTabSwitch('cashback')}
+                  activeOpacity={0.85}
+                >
+                  <CashIcon size={19} color={activeTab === 'cashback' ? '#059669' : '#10B981'} />
+                  <Text
+                    style={[
+                      styles.tabPillText,
+                      activeTab === 'cashback' ? styles.tabPillTextActive : styles.tabPillTextInactive,
+                    ]}
+                  >
+                    Cashback
+                  </Text>
+                </TouchableOpacity>
+
+                {/* CI Points Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.tabPillBtn,
+                    activeTab === 'points' ? styles.tabPillBtnActive : styles.tabPillBtnInactive,
+                  ]}
+                  onPress={() => handleTabSwitch('points')}
+                  activeOpacity={0.85}
+                >
+                  <CiCoinIcon size={21} />
+                  <Text
+                    style={[
+                      styles.tabPillText,
+                      activeTab === 'points' ? styles.tabPillTextActive : styles.tabPillTextInactive,
+                    ]}
+                  >
+                    CI Points
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* 2. Main Balance Display: Subtitle + Hero Large Typography Value */}
+            <View style={styles.balanceDisplayWrap}>
+              <Text style={styles.balanceSubtitle}>
+                {activeTab === 'cashback' ? 'Available Cashback' : 'Available CI Points'}
+              </Text>
+              <Animated.Text
+                style={[
+                  styles.balanceHeroValue,
+                  activeTab === 'points' && styles.balanceHeroValuePoints,
+                  {
+                    transform: [{ scale: textScaleAnim }],
+                  },
+                ]}
+              >
+                {activeTab === 'cashback' ? '₹2,300.00' : '5,500 pts'}
+              </Animated.Text>
+            </View>
+
+            {/* 3. Bottom Date Update Note */}
+            <View style={styles.dateUpdateWrap}>
+              <Text style={styles.dateUpdateText}>Updates 2/12/2026</Text>
+            </View>
+          </View>
         </View>
 
-        {/* ── Tab Toggle Bar (Dynamic Color Theme) ── */}
-        <View style={styles.tabBar}>
-          {/* Cashback Tab */}
+        {/* ─── MIDDLE SECTION: FULL-WIDTH WITHDRAW BUTTON ─── */}
+        <View style={styles.withdrawButtonWrap}>
           <TouchableOpacity
-            style={[styles.tabBtn]}
-            onPress={() => setTab('cashback')}
-            activeOpacity={0.85}
+            style={styles.withdrawMainBtn}
+            onPress={openWithdrawSheet}
+            activeOpacity={0.88}
           >
-            {tab === 'cashback' ? (
-              <LinearGradient
-                colors={['#8B5CF6', '#6D28D9']}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                style={styles.tabBtnActiveGradient}
-              >
-                <Text style={styles.tabBtnTextActive}>Cashback</Text>
-              </LinearGradient>
-            ) : (
-              <Text style={styles.tabBtnText}>Cashback</Text>
-            )}
-          </TouchableOpacity>
-
-          {/* CI Points Tab */}
-          <TouchableOpacity
-            style={[styles.tabBtn]}
-            onPress={() => setTab('points')}
-            activeOpacity={0.85}
-          >
-            {tab === 'points' ? (
-              <LinearGradient
-                colors={['#F59E0B', '#B45309']}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                style={[styles.tabBtnActiveGradient, styles.goldGlowShadow]}
-              >
-                <Text style={styles.tabBtnTextActive}>CI Points</Text>
-              </LinearGradient>
-            ) : (
-              <Text style={styles.tabBtnText}>CI Points</Text>
-            )}
+            <UpArrowIcon size={20} color="#09090b" />
+            <Text style={styles.withdrawMainBtnText}>Withdraw!</Text>
           </TouchableOpacity>
         </View>
 
-        {tab === 'cashback' ? (
-          <>
-            {/* ── Cashback Balance Card (Smooth Full Gradient - Matching CI Points) ── */}
-            <LinearGradient
-              colors={['#1B1230', '#130C24', '#0E081A']}
-              locations={[0, 0.5, 1]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.cardContainerExact}
-            >
-              {/* Full Card Ambient Top-Right Purple Glow Overlay */}
-              <LinearGradient
-                colors={['rgba(139, 92, 246, 0.35)', 'rgba(109, 40, 217, 0.18)', 'rgba(76, 29, 149, 0.05)', 'transparent']}
-                locations={[0, 0.3, 0.65, 1]}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0.2, y: 0.9 }}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
+        {/* ─── BOTTOM SECTION: BIGGER RECENT REWARDS CARDS & HISTORY LIST ─── */}
+        <View style={styles.historySection}>
+          <Text style={styles.historySectionTitle}>
+            {activeTab === 'cashback' ? 'Recent Rewards & Cashback' : 'Recent Rewards & CI Points'}
+          </Text>
 
-              <View style={styles.balanceLabelRow}>
-                <View style={styles.purpleStarIconWrap}>
-                  <CikkaIcon name="Wallet" color="#A78BFA" size={14} />
+          <View style={styles.historyList}>
+            {/* Item 1: HDFC Regalia Credit Card */}
+            <TouchableOpacity activeOpacity={0.7} style={styles.historyRow}>
+              <View style={styles.historyLeft}>
+                <HdfcLogoIcon size={48} />
+                <View style={styles.historyInfo}>
+                  <Text style={styles.historyTitle} numberOfLines={1}>
+                    HDFC Regalia Credit Card
+                  </Text>
+                  <Text style={styles.historySubtitle}>Bill Payment • 10 Feb 2026</Text>
                 </View>
-                <Text style={styles.balanceLabelPurple}>CASHBACK BALANCE</Text>
               </View>
-
-              <Text style={styles.balanceAmountText}>₹12,450</Text>
-            </LinearGradient>
-
-            {/* ── Withdraw to Bank Button (Smooth Purple Gradient Match) ── */}
-            <TouchableOpacity onPress={() => openWithdraw('cashback')} activeOpacity={0.85} style={styles.redeemTouchWrap}>
-              <LinearGradient
-                colors={['rgba(139, 92, 246, 0.35)', 'rgba(76, 29, 149, 0.25)', 'rgba(20, 12, 32, 0.40)']}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.withdrawBtnPurpleGradient}
+              <Text
+                style={[
+                  styles.historyAmount,
+                  activeTab === 'points' ? styles.historyAmountGold : styles.historyAmountWhite,
+                ]}
               >
-                <Text style={styles.withdrawBtnTextPurple}>Withdraw to Bank</Text>
-              </LinearGradient>
+                {activeTab === 'cashback' ? '+₹452.30' : '+4,523 pts'}
+              </Text>
             </TouchableOpacity>
 
-            {/* ── Recent Operations ── */}
-            <Text style={styles.sectionLabel}>RECENT OPERATIONS</Text>
-            <View style={styles.txList}>
-              <View style={styles.txRow}>
-                <View style={[styles.txIcon, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
-                  <CikkaIcon name="TrendingUp" color="#22C55E" size={18} />
-                </View>
-                <View style={styles.txInfo}>
-                  <Text style={styles.txTitle}>Cashback Earned</Text>
-                  <Text style={styles.txSub}>Electricity Bill Payment</Text>
-                </View>
-                <Text style={[styles.txAmount, { color: '#22C55E' }]}>+₹25</Text>
-              </View>
-
-              <View style={styles.txRow}>
-                <View style={[styles.txIcon, { backgroundColor: 'rgba(124,58,237,0.15)' }]}>
-                  <CikkaIcon name="ArrowUpRight" color="#A78BFA" size={18} />
-                </View>
-                <View style={styles.txInfo}>
-                  <Text style={styles.txTitle}>Withdrawal</Text>
-                  <Text style={styles.txSub}>To HDFC Bank **** 4291</Text>
-                </View>
-                <Text style={styles.txAmount}>-₹1,200</Text>
-              </View>
-            </View>
-
-            {/* ── Offers For You ── */}
-            <Text style={styles.sectionLabel}>OFFERS FOR YOU</Text>
-            <View style={styles.offersGrid}>
-              <View style={styles.offerCard}>
-                <View style={[styles.offerBar, { backgroundColor: '#F97316' }]} />
-                <View style={styles.offerIconArea}>
-                  <CikkaIcon name="Gift" color="#F97316" size={32} />
-                </View>
-                <View style={styles.offerInfo}>
-                  <Text style={styles.offerTitle}>Amazon Gift Card</Text>
-                  <Text style={styles.offerSub}>₹500 cashback</Text>
+            {/* Item 2: Sony WH-1000XM5 */}
+            <TouchableOpacity activeOpacity={0.7} style={styles.historyRow}>
+              <View style={styles.historyLeft}>
+                <HeadphonesLogoIcon size={48} />
+                <View style={styles.historyInfo}>
+                  <Text style={styles.historyTitle} numberOfLines={1}>
+                    Sony WH-1000XM5
+                  </Text>
+                  <Text style={styles.historySubtitle}>Cikka Mall • 05 Feb 2026</Text>
                 </View>
               </View>
-
-              <View style={styles.offerCard}>
-                <View style={[styles.offerBar, { backgroundColor: '#22C55E' }]} />
-                <View style={styles.offerIconArea}>
-                  <CikkaIcon name="Trophy" color="#22C55E" size={32} />
-                </View>
-                <View style={styles.offerInfo}>
-                  <Text style={styles.offerTitle}>Starbucks Card</Text>
-                  <Text style={styles.offerSub}>₹200 cashback</Text>
-                </View>
-              </View>
-            </View>
-          </>
-        ) : (
-          <>
-            {/* ── CI Points Balance Card (Smooth Full Gradient - Exact 1:1 Match) ── */}
-            <LinearGradient
-              colors={['#1B1230', '#130C24', '#0E081A']}
-              locations={[0, 0.5, 1]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.cardContainerExact}
-            >
-              {/* Full Card Ambient Top-Right Gold Glow Overlay */}
-              <LinearGradient
-                colors={['rgba(234, 138, 30, 0.35)', 'rgba(217, 119, 6, 0.18)', 'rgba(180, 83, 9, 0.05)', 'transparent']}
-                locations={[0, 0.3, 0.65, 1]}
-                start={{ x: 1, y: 0 }}
-                end={{ x: 0.2, y: 0.9 }}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-              />
-
-              <View style={styles.balanceLabelRow}>
-                <View style={styles.goldStarIconWrap}>
-                  <CikkaIcon name="Star" color="#000" size={12} />
-                </View>
-                <Text style={styles.balanceLabelGold}>CI POINTS BALANCE</Text>
-              </View>
-
-              <View style={styles.amountRow}>
-                <Text style={styles.balanceAmountText}>100,000</Text>
-                <Text style={styles.balancePtsText}>pts</Text>
-              </View>
-            </LinearGradient>
-
-            {/* ── Redeem Button (Opens Withdraw CI Points Bottom Sheet) ── */}
-            <TouchableOpacity onPress={() => openWithdraw('points')} activeOpacity={0.85} style={styles.redeemTouchWrap}>
-              <LinearGradient
-                colors={['rgba(180, 110, 10, 0.35)', 'rgba(80, 45, 15, 0.25)', 'rgba(25, 15, 38, 0.40)']}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={styles.redeemBtnGoldGradient}
+              <Text
+                style={[
+                  styles.historyAmount,
+                  activeTab === 'points' ? styles.historyAmountGold : styles.historyAmountWhite,
+                ]}
               >
-                <Text style={styles.redeemBtnTextGold}>Redeem in Reward Store</Text>
-              </LinearGradient>
+                {activeTab === 'cashback' ? '+₹1,250.00' : '+2,500 pts'}
+              </Text>
             </TouchableOpacity>
 
-            {/* ── Recent Operations (1:1 Match to media__1787624748110.png) ── */}
-            <Text style={styles.sectionLabelGold}>RECENT OPERATIONS</Text>
-            <View style={styles.txList}>
-              {/* Item 1 */}
-              <View style={styles.txRow}>
-                <View style={[styles.txIcon, { backgroundColor: '#281E0C' }]}>
-                  <CikkaIcon name="Star" color="#F59E0B" size={18} />
+            {/* Item 3: ICICI Sapphiro Card */}
+            <TouchableOpacity activeOpacity={0.7} style={styles.historyRow}>
+              <View style={styles.historyLeft}>
+                <IciciLogoIcon size={48} />
+                <View style={styles.historyInfo}>
+                  <Text style={styles.historyTitle} numberOfLines={1}>
+                    ICICI Sapphiro Card
+                  </Text>
+                  <Text style={styles.historySubtitle}>Bill Payment • 28 Jan 2026</Text>
                 </View>
-                <View style={styles.txInfo}>
-                  <Text style={styles.txTitle}>Points Earned</Text>
-                  <Text style={styles.txSub}>Zomato Order (HDFC)</Text>
-                </View>
-                <Text style={[styles.txAmount, { color: '#F59E0B' }]}>+120 pts</Text>
               </View>
+              <Text
+                style={[
+                  styles.historyAmount,
+                  activeTab === 'points' ? styles.historyAmountGold : styles.historyAmountWhite,
+                ]}
+              >
+                {activeTab === 'cashback' ? '+₹285.00' : '+2,850 pts'}
+              </Text>
+            </TouchableOpacity>
 
-              {/* Item 2 */}
-              <View style={styles.txRow}>
-                <View style={[styles.txIcon, { backgroundColor: '#1A1624' }]}>
-                  <CikkaIcon name="ShoppingBag" color="#888" size={18} />
+            {/* Item 4: iPhone 16 Pro 256GB */}
+            <TouchableOpacity activeOpacity={0.7} style={[styles.historyRow, styles.historyRowLast]}>
+              <View style={styles.historyLeft}>
+                <PhoneLogoIcon size={48} />
+                <View style={styles.historyInfo}>
+                  <Text style={styles.historyTitle} numberOfLines={1}>
+                    iPhone 16 Pro 256GB
+                  </Text>
+                  <Text style={styles.historySubtitle}>Cikka Mall • 20 Jan 2026</Text>
                 </View>
-                <View style={styles.txInfo}>
-                  <Text style={styles.txTitle}>Redeemed</Text>
-                  <Text style={styles.txSub}>Sony Headphones (Reward Store)</Text>
-                </View>
-                <Text style={styles.txAmountPts}>-4,500 pts</Text>
               </View>
-            </View>
-          </>
-        )}
+              <Text
+                style={[
+                  styles.historyAmount,
+                  activeTab === 'points' ? styles.historyAmountGold : styles.historyAmountWhite,
+                ]}
+              >
+                {activeTab === 'cashback' ? '+₹2,450.00' : '+14,490 pts'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={{ height: Math.max(insets.bottom + 24, 40) }} />
       </ScrollView>
 
-      {/* ── DYNAMIC WITHDRAW BOTTOM SHEET (Cashback vs CI Points 1:1 Match) ── */}
-      <Modal visible={withdrawVisible} transparent animationType="fade" onRequestClose={closeWithdraw}>
-        <TouchableWithoutFeedback onPress={closeWithdraw}>
-          <View style={StyleSheet.absoluteFill}>
-            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-            <View style={styles.modalOverlay} />
+      {/* ─── WITHDRAW BOTTOM SHEET MODAL ─── */}
+      <Modal
+        visible={withdrawVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeWithdrawSheet}
+      >
+        <TouchableWithoutFeedback onPress={closeWithdrawSheet}>
+          <View style={styles.modalBackdrop}>
+            <BlurView
+              intensity={45}
+              tint="dark"
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
           </View>
         </TouchableWithoutFeedback>
 
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
-          {/* Continuous Ultra-Smooth Spotlight Overlay */}
+        <Animated.View
+          style={[
+            styles.bottomSheet,
+            {
+              paddingBottom: Math.max(insets.bottom + 24, 36),
+              transform: [{ translateY: sheetTranslateY }],
+            },
+          ]}
+        >
+          {/* Ambient Radial Overlay inside Drawer */}
           <LinearGradient
             colors={
-              withdrawMode === 'points'
-                ? ['rgba(234, 138, 30, 0.40)', 'rgba(217, 119, 6, 0.22)', 'rgba(180, 83, 9, 0.08)', 'rgba(15, 9, 26, 0.01)', 'transparent']
-                : ['rgba(139, 92, 246, 0.40)', 'rgba(91, 33, 182, 0.22)', 'rgba(30, 10, 60, 0.08)', 'rgba(15, 9, 26, 0.01)', 'transparent']
+              activeTab === 'points'
+                ? ['rgba(147, 51, 234, 0.35)', 'rgba(88, 28, 135, 0.12)', 'transparent']
+                : ['rgba(255, 255, 255, 0.18)', 'rgba(255, 255, 255, 0.04)', 'transparent']
             }
-            locations={[0, 0.25, 0.55, 0.85, 1]}
-            start={{ x: 1, y: 0 }}
-            end={{ x: 0.1, y: 0.9 }}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
 
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            {/* Handle bar */}
-            <View style={styles.sheetHandle} />
+            {/* Sheet Handle */}
+            <View style={styles.sheetHandleBar} />
 
-            {/* Header row */}
+            {/* Header: Title + Subtitle + Cancel Button */}
             <View style={styles.sheetHeaderRow}>
-              <View style={[styles.sheetIconWrap, withdrawMode === 'points' && { backgroundColor: '#261D0C' }]}>
-                <CikkaIcon name="Wallet" color={withdrawMode === 'points' ? '#F59E0B' : '#A78BFA'} size={20} />
+              <View style={styles.sheetIconCircle}>
+                {activeTab === 'points' ? <CiCoinIcon size={26} /> : <CashIcon size={24} color="#10B981" />}
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.sheetTitle}>
-                  {withdrawMode === 'points' ? 'Withdraw CI Points' : 'Withdraw Cashback'}
+                  {activeTab === 'points' ? 'Withdraw CI Points' : 'Withdraw Cashback'}
                 </Text>
-                <Text style={styles.sheetSub}>
-                  {withdrawMode === 'points' ? 'Available: 31,906 pts' : 'Available: ₹12,728'}
-                </Text>
+                <Text style={styles.sheetSubtitle}>Instant transfer to your verified account</Text>
               </View>
-              <TouchableOpacity onPress={closeWithdraw} activeOpacity={0.7}>
+              <TouchableOpacity onPress={closeWithdrawSheet} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Text style={styles.sheetCancelText}>Cancel</Text>
               </TouchableOpacity>
             </View>
 
-            {/* Input card */}
-            <View style={styles.sheetInputBox}>
-              {withdrawMode === 'cashback' && <Text style={styles.sheetCurrencySymbol}>₹</Text>}
+            {/* Amount Input Box */}
+            <View style={styles.sheetInputContainer}>
+              <Text style={styles.sheetCurrencyPrefix}>
+                {activeTab === 'cashback' ? '₹' : ''}
+              </Text>
               <TextInput
-                style={styles.sheetInputText}
+                style={styles.sheetTextInput}
                 value={withdrawAmount}
                 onChangeText={setWithdrawAmount}
-                keyboardType="number-pad"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor="rgba(255, 255, 255, 0.3)"
+                selectionColor="#A78BFA"
+                autoFocus
               />
+              {activeTab === 'points' && <Text style={styles.sheetUnitSuffix}>pts</Text>}
             </View>
 
-            {/* Presets row */}
-            <View style={styles.presetsRow}>
-              {['500', '1000', '2000', '5000'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={[
-                    styles.presetChip,
-                    withdrawMode === 'points' && styles.presetChipGold,
-                    withdrawAmount === p && (withdrawMode === 'points' ? styles.presetChipActiveGold : styles.presetChipActive)
-                  ]}
-                  onPress={() => handlePresetSelect(p)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.presetChipText, withdrawAmount === p && styles.presetChipTextActive]}>
-                    {p}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+            {/* Fast Preset Amount Chips */}
+            <View style={styles.presetChipsRow}>
+              {(activeTab === 'cashback' ? ['500', '1,000', '2,300'] : ['1,000', '2,500', '5,500']).map((preset) => {
+                const isSelected = withdrawAmount === preset;
+                return (
+                  <TouchableOpacity
+                    key={preset}
+                    style={[
+                      styles.presetChip,
+                      isSelected && (activeTab === 'points' ? styles.presetChipActiveGold : styles.presetChipActiveWhite),
+                    ]}
+                    onPress={() => handlePresetSelect(preset)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.presetChipText,
+                        isSelected && (activeTab === 'points' ? styles.presetChipTextActiveGold : styles.presetChipTextActiveWhite),
+                      ]}
+                    >
+                      {activeTab === 'cashback' ? `₹${preset}` : `${preset} pts`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {/* Confirm button */}
-            {withdrawMode === 'points' ? (
-              <TouchableOpacity onPress={handleConfirmWithdraw} activeOpacity={0.85} style={{ width: '100%', borderRadius: 20, overflow: 'hidden' }}>
-                <LinearGradient
-                  colors={['#EAB308', '#D97706']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.confirmBtnGold}
-                >
-                  <Text style={styles.confirmBtnTextGold}>Confirm Withdraw</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirmWithdraw} activeOpacity={0.85}>
-                <Text style={styles.confirmBtnText}>Confirm Withdraw</Text>
-              </TouchableOpacity>
-            )}
+            {/* Confirm Withdraw CTA Button */}
+            <TouchableOpacity
+              style={styles.confirmWithdrawBtn}
+              onPress={handleConfirmWithdraw}
+              activeOpacity={0.88}
+            >
+              <LinearGradient
+                colors={activeTab === 'points' ? ['#F59E0B', '#D97706'] : ['#FFFFFF', '#F0F2F5']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text
+                style={[
+                  styles.confirmWithdrawBtnText,
+                  { color: activeTab === 'points' ? '#09090b' : '#09090b' },
+                ]}
+              >
+                Confirm Withdraw
+              </Text>
+            </TouchableOpacity>
           </KeyboardAvoidingView>
         </Animated.View>
       </Modal>
 
-      {/* ── TRANSACTION SUCCESS STATE TRANSITION MODAL (1:1 Match to media__1787626689693.png) ── */}
-      <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeSuccess}>
-        <View style={styles.successModalContainer}>
-          {/* Dimmed & Blurred Background Overlay */}
-          <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-          <View style={styles.successBackdropDim} />
+      {/* ─── SUCCESS CELEBRATION MODAL ─── */}
+      <Modal
+        visible={successVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCloseSuccess}
+      >
+        <View style={styles.successModalWrapper}>
+          <TouchableWithoutFeedback onPress={handleCloseSuccess}>
+            <View style={styles.successBackdrop}>
+              <BlurView
+                intensity={65}
+                tint="dark"
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFill}
+              />
+            </View>
+          </TouchableWithoutFeedback>
 
-          <View style={styles.successCardContent}>
-            {/* 1. Green Checkmark Spring Scale-Pop Icon */}
+          <View style={styles.successCard}>
+            {/* Animated Spring Green Checkmark */}
             <Animated.View
               style={[
-                styles.successCheckBadgeOuter,
+                styles.successBadgeOuter,
                 {
                   transform: [
                     {
@@ -465,42 +819,44 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 },
               ]}
             >
-              <View style={styles.successCheckBadgeInner}>
-                <CikkaIcon name="Check" color="#FFFFFF" size={20} />
+              <View style={styles.successBadgeInner}>
+                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                  <Polygon points="20 6 9 17 4 12" stroke="#FFFFFF" strokeWidth={3} />
+                </Svg>
               </View>
             </Animated.View>
 
-            {/* 2. Success! Title Staggered Slide-Up */}
+            {/* Animated Staggered Title */}
             <Animated.Text
               style={[
-                styles.successTitleText,
+                styles.successTitle,
                 {
                   opacity: titleSlideAnim,
                   transform: [
                     {
                       translateY: titleSlideAnim.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [18, 0],
+                        outputRange: [14, 0],
                       }),
                     },
                   ],
                 },
               ]}
             >
-              Success!
+              Withdrawal Initiated!
             </Animated.Text>
 
-            {/* 3. Description Staggered Slide-Up */}
+            {/* Animated Description */}
             <Animated.Text
               style={[
-                styles.successDescText,
+                styles.successDesc,
                 {
                   opacity: descSlideAnim,
                   transform: [
                     {
                       translateY: descSlideAnim.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [18, 0],
+                        outputRange: [14, 0],
                       }),
                     },
                   ],
@@ -512,19 +868,13 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 : `Your ${confirmedAmount} CI Points have been\nwithdrawn to your Main Account`}
             </Animated.Text>
 
-            {/* 4. Awesome! Button Staggered Pop */}
+            {/* Awesome Done CTA Button */}
             <Animated.View
               style={[
-                styles.awesomeBtnWrap,
+                styles.awesomeBtnContainer,
                 {
                   opacity: buttonPopAnim,
                   transform: [
-                    {
-                      translateY: buttonPopAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [22, 0],
-                      }),
-                    },
                     {
                       scale: buttonPopAnim.interpolate({
                         inputRange: [0, 1],
@@ -535,8 +885,12 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 },
               ]}
             >
-              <TouchableOpacity style={styles.awesomeBtn} onPress={closeSuccess} activeOpacity={0.85}>
-                <Text style={styles.awesomeBtnText}>Awesome!</Text>
+              <TouchableOpacity
+                style={styles.awesomeBtn}
+                onPress={handleCloseSuccess}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.awesomeBtnText}>Awesome</Text>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -546,277 +900,503 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   );
 }
 
+// ─── STYLESHEET (PIXEL-PERFECT AS PER SCREENS.HTML) ───
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07050E' },
-  scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 40 },
-
-  /* Header */
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24,
-  },
-  backBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff', letterSpacing: -0.3 },
-
-  /* Tab Bar */
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#0E091B',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20, padding: 4, gap: 4, marginBottom: 22,
-  },
-  tabBtn: {
-    flex: 1, height: 44, borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-  },
-  tabBtnActiveGradient: {
-    width: '100%', height: '100%', borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  goldGlowShadow: {
-    shadowColor: '#F59E0B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 10, elevation: 6,
-  },
-  tabBtnText: { fontSize: 14, fontWeight: '700', color: 'rgba(255,255,255,0.45)' },
-  tabBtnTextActive: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-
-  /* Balance Card */
-  balanceCard: {
-    borderRadius: 24, padding: 24, marginBottom: 18, overflow: 'hidden', position: 'relative',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-  },
-  cardContainerExact: {
-    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 26, padding: 24, paddingBottom: 28,
-    marginBottom: 20, overflow: 'hidden', position: 'relative',
-  },
-  cardSpotlightWrap: {
-    position: 'absolute', top: -35, right: -35,
-    width: 250, height: 180, borderRadius: 125, overflow: 'hidden',
-  },
-  amountRow: {
-    flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 4,
-  },
-  balanceAmountText: {
-    fontSize: 42, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5,
-  },
-  balancePtsText: {
-    fontSize: 22, fontWeight: '600', color: 'rgba(255, 255, 255, 0.4)',
-  },
-  cardInternalSpotlight: {
-    position: 'absolute', top: 0, right: 0,
-    width: 220, height: 140, borderTopRightRadius: 24,
-  },
-  balanceLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  goldStarIconWrap: {
-    width: 22, height: 22, borderRadius: 11,
-    backgroundColor: '#EAB308', alignItems: 'center', justifyContent: 'center',
-  },
-  purpleStarIconWrap: {
-    width: 22, height: 22, borderRadius: 11,
-    backgroundColor: 'rgba(124,58,237,0.25)', alignItems: 'center', justifyContent: 'center',
-  },
-  balanceLabelGold: {
-    fontSize: 12, color: '#EAB308', fontWeight: '800',
-    textTransform: 'uppercase', letterSpacing: 0.8,
-  },
-  balanceLabelPurple: {
-    fontSize: 12, color: '#A78BFA', fontWeight: '800',
-    textTransform: 'uppercase', letterSpacing: 0.8,
-  },
-  balanceAmount: {
-    fontSize: 38, fontWeight: '900', color: '#fff', letterSpacing: -0.5,
-  },
-  balancePts: { fontSize: 20, color: 'rgba(255,255,255,0.45)', fontWeight: '600' },
-
-  /* Buttons */
-  withdrawBtnPurpleGradient: {
-    width: '100%', height: 56, borderRadius: 16,
-    borderWidth: 1.5, borderColor: '#7C3AED',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  withdrawBtnTextPurple: { color: '#C4B5FD', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
-
-  redeemTouchWrap: {
-    width: '100%', marginBottom: 28, borderRadius: 16, overflow: 'hidden',
-  },
-  redeemBtnGoldGradient: {
-    width: '100%', height: 56, borderRadius: 16,
-    borderWidth: 1.5, borderColor: '#D97706',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  redeemBtnTextGold: { color: '#FBBF24', fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
-
-  /* Section Label */
-  sectionLabel: {
-    fontSize: 11, color: 'rgba(255,255,255,0.35)',
-    fontWeight: '800', letterSpacing: 1,
-    textTransform: 'uppercase', marginBottom: 14,
-  },
-  sectionLabelGold: {
-    fontSize: 11, color: 'rgba(255,255,255,0.4)',
-    fontWeight: '800', letterSpacing: 1,
-    textTransform: 'uppercase', marginBottom: 14,
-  },
-
-  /* Transactions */
-  txList: { gap: 12, marginBottom: 28 },
-  txRow: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#110D1E',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    padding: 16, borderRadius: 20,
-  },
-  txIcon: {
-    width: 44, height: 44, borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', marginRight: 14,
-  },
-  txInfo: { flex: 1 },
-  txTitle: { fontSize: 15, fontWeight: '700', color: '#fff', marginBottom: 3 },
-  txSub: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
-  txAmount: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  txAmountPts: { fontSize: 15, fontWeight: '700', color: '#fff', textAlign: 'right', lineHeight: 20 },
-
-  /* Offers Grid */
-  offersGrid: { flexDirection: 'row', gap: 12 },
-  offerCard: {
-    flex: 1, backgroundColor: '#13111A',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 18, overflow: 'hidden',
-  },
-  offerBar: { height: 2, width: '100%' },
-  offerIconArea: {
-    height: 70, alignItems: 'center', justifyContent: 'center',
-  },
-  offerInfo: { padding: 12, backgroundColor: 'rgba(0,0,0,0.2)' },
-  offerTitle: { fontSize: 13, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  offerSub: { fontSize: 11, color: '#A78BFA', fontWeight: '500' },
-
-  /* Modal & Bottom Sheet (1:1 Match to media__1787625616335.png) */
-  modalOverlay: {
+  container: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.18)',
-    ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(8px)',
-      WebkitBackdropFilter: 'blur(8px)',
-    } as any) : {}),
+    backgroundColor: '#000000',
   },
-  sheet: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#0F091A',
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 20, paddingBottom: 38, paddingTop: 12,
+  scrollView: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  scrollContent: {
+    paddingBottom: 24,
+  },
+
+  /* ── Upper Hero Card (Outer Container with Curved Bottom & Heavy Elevation) ── */
+  heroCardOuter: {
+    width: '100%',
+    borderBottomLeftRadius: 40,
+    borderBottomRightRadius: 40,
+    borderBottomWidth: 1.5,
+    borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: '#0d0d12',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.95,
+    shadowRadius: 28,
+    elevation: 20,
     overflow: 'hidden',
   },
-  sheetHandle: {
-    width: 44, height: 4.5, borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignSelf: 'center', marginBottom: 22,
+  heroCardInner: {
+    width: '100%',
+    minHeight: 335,
+    paddingHorizontal: 22,
+    paddingBottom: 24,
+    position: 'relative',
+    justifyContent: 'space-between',
+  },
+
+  /* Top Navigation Row */
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 4,
+    paddingBottom: 10,
+    zIndex: 20,
+  },
+  headerTitle: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 17.5,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.98)',
+    letterSpacing: -0.2,
+  },
+  /* Enlarged Wrong / Close (✕) Button */
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+
+  /* Switcher Pill */
+  tabPillWrapper: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    zIndex: 10,
+  },
+  tabPillContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 300,
+    padding: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  tabPillBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+  },
+  tabPillBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  tabPillBtnInactive: {
+    backgroundColor: 'transparent',
+  },
+  tabPillText: {
+    fontSize: 14,
+    letterSpacing: -0.1,
+  },
+  tabPillTextActive: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  tabPillTextInactive: {
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.72)',
+  },
+
+  /* Main Balance Display with Rich Typography */
+  balanceDisplayWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    zIndex: 10,
+  },
+  balanceSubtitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.72)',
+    letterSpacing: 0.2,
+    marginBottom: 6,
+  },
+  balanceHeroValue: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 50,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -1.4,
+    textAlign: 'center',
+    textShadowColor: 'rgba(255, 255, 255, 0.38)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 28,
+  },
+  balanceHeroValuePoints: {
+    textShadowColor: 'rgba(192, 132, 252, 0.50)',
+  },
+
+  /* Date Update Note */
+  dateUpdateWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 4,
+    zIndex: 10,
+  },
+  dateUpdateText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.50)',
+  },
+
+  /* ── Middle Section: Withdraw Button ── */
+  withdrawButtonWrap: {
+    paddingHorizontal: 20,
+    marginTop: 26,
+    marginBottom: 24,
+  },
+  withdrawMainBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 22,
+    backgroundColor: '#f0f2f5',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.32)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  withdrawMainBtnText: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.2,
+  },
+
+  /* ── Lower Section: Recent Rewards & Cashback List ── */
+  historySection: {
+    paddingHorizontal: 20,
+  },
+  historySectionTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    marginBottom: 10,
+  },
+  historyList: {
+    width: '100%',
+  },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 18,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    marginVertical: 1,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  historyRowLast: {
+    borderBottomWidth: 0,
+  },
+  historyLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    flex: 1,
+    minWidth: 0,
+  },
+  historyInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historyTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.1,
+  },
+  historySubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12.5,
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.50)',
+    marginTop: 4,
+  },
+  historyAmount: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'right',
+  },
+  historyAmountWhite: {
+    color: 'rgba(255, 255, 255, 0.95)',
+  },
+  historyAmountGold: {
+    color: '#FCD34D',
+  },
+
+  /* ── Bottom Sheet Modal ── */
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  bottomSheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#0F091A',
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -14 },
+    shadowOpacity: 0.65,
+    shadowRadius: 26,
+    elevation: 20,
+  },
+  sheetHandleBar: {
+    width: 44,
+    height: 4.5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    alignSelf: 'center',
+    marginBottom: 20,
   },
   sheetHeaderRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 22,
   },
-  sheetIconWrap: {
-    width: 44, height: 44, borderRadius: 14,
-    backgroundColor: '#211738',
-    alignItems: 'center', justifyContent: 'center',
+  sheetIconCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sheetTitle: { fontSize: 18.5, fontWeight: '800', color: '#fff', marginBottom: 2 },
-  sheetSub: { fontSize: 13, color: 'rgba(255,255,255,0.5)' },
-  sheetCancelText: { fontSize: 14, fontWeight: '600', color: '#A78BFA' },
-
-  sheetInputBox: {
-    flexDirection: 'row', alignItems: 'center',
+  sheetTitle: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 18.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  sheetSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.52)',
+    marginTop: 2,
+  },
+  sheetCancelText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#A78BFA',
+  },
+  sheetInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#07040C',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)',
-    borderRadius: 20, height: 64, paddingHorizontal: 20, marginBottom: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    borderRadius: 22,
+    height: 66,
+    paddingHorizontal: 20,
+    marginBottom: 16,
   },
-  sheetCurrencySymbol: { fontSize: 24, fontWeight: '700', color: '#fff', marginRight: 12 },
-  sheetInputText: { flex: 1, fontSize: 28, fontWeight: '700', color: '#fff' },
-
-  presetsRow: { flexDirection: 'row', gap: 10, marginBottom: 26 },
+  sheetCurrencyPrefix: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginRight: 10,
+  },
+  sheetTextInput: {
+    flex: 1,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 30,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  sheetUnitSuffix: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 19,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.40)',
+    marginLeft: 10,
+  },
+  presetChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 24,
+  },
   presetChip: {
-    flex: 1, height: 48, borderRadius: 18,
-    backgroundColor: '#130B22',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center', justifyContent: 'center',
+    flex: 1,
+    height: 46,
+    borderRadius: 18,
+    backgroundColor: '#160F24',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  presetChipActive: {
-    backgroundColor: 'rgba(124,58,237,0.22)',
-    borderColor: '#7C3AED',
-  },
-  presetChipGold: {
-    backgroundColor: '#140E05',
-    borderColor: 'rgba(234, 179, 8, 0.30)',
+  presetChipActiveWhite: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
   },
   presetChipActiveGold: {
-    backgroundColor: 'rgba(234, 179, 8, 0.22)',
-    borderColor: '#EAB308',
+    backgroundColor: 'rgba(245, 158, 11, 0.20)',
+    borderColor: '#F59E0B',
   },
-  presetChipText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
-  presetChipTextActive: { color: '#fff' },
+  presetChipText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  presetChipTextActiveWhite: {
+    fontFamily: 'Inter_700Bold',
+    color: '#09090b',
+  },
+  presetChipTextActiveGold: {
+    fontFamily: 'Inter_700Bold',
+    color: '#FCD34D',
+  },
+  confirmWithdrawBtn: {
+    width: '100%',
+    height: 56,
+    borderRadius: 22,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmWithdrawBtnText: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 16.5,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
 
-  confirmBtn: {
-    height: 56, borderRadius: 20,
-    backgroundColor: '#6046EC',
-    alignItems: 'center', justifyContent: 'center',
+  /* ── Success Modal ── */
+  successModalWrapper: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
   },
-  confirmBtnText: { fontSize: 16.5, fontWeight: '800', color: '#fff' },
-  confirmBtnGold: {
-    height: 56, borderRadius: 20,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  confirmBtnTextGold: { fontSize: 16.5, fontWeight: '800', color: '#FFFFFF' },
-
-  /* Transaction Success Modal (1:1 Match to media__1787626689693.png) */
-  successModalContainer: {
-    flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32,
-  },
-  successBackdropDim: {
+  successBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
-    ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(8px)',
-      WebkitBackdropFilter: 'blur(8px)',
-    } as any) : {}),
+    backgroundColor: 'rgba(0, 0, 0, 0.40)',
   },
-  successCardContent: {
-    alignItems: 'center', justifyContent: 'center', maxWidth: 320, width: '100%',
+  successCard: {
+    width: '100%',
+    maxWidth: 320,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  successCheckBadgeOuter: {
-    width: 68, height: 68, borderRadius: 34,
-    backgroundColor: 'rgba(34, 197, 94, 0.15)',
-    borderWidth: 1, borderColor: 'rgba(34, 197, 94, 0.3)',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 24,
+  successBadgeOuter: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: 'rgba(34, 197, 94, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 197, 94, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
   },
-  successCheckBadgeInner: {
-    width: 38, height: 38, borderRadius: 19,
+  successBadgeInner: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: '#22C55E',
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#22C55E', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 8, elevation: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#22C55E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  successTitleText: {
-    fontSize: 34, fontWeight: '900', color: '#FFFFFF',
-    letterSpacing: -0.5, marginBottom: 12, textAlign: 'center',
+  successTitle: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+    marginBottom: 10,
+    textAlign: 'center',
   },
-  successDescText: {
-    fontSize: 15, fontWeight: '500', color: 'rgba(255, 255, 255, 0.65)',
-    textAlign: 'center', lineHeight: 22, marginBottom: 32,
+  successDesc: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 14.5,
+    fontWeight: '400',
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 26,
   },
-  awesomeBtnWrap: {
-    width: '100%', alignItems: 'center',
+  awesomeBtnContainer: {
+    width: '100%',
   },
   awesomeBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
-    height: 54, borderRadius: 27, paddingHorizontal: 48,
-    alignItems: 'center', justifyContent: 'center',
-    minWidth: 200,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 5,
   },
   awesomeBtnText: {
-    fontSize: 16, fontWeight: '800', color: '#000000', letterSpacing: -0.2,
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
   },
 });

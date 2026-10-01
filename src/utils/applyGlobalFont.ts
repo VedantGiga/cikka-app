@@ -3,28 +3,46 @@ import { Text as RNText, TextInput as RNTextInput, StyleSheet } from 'react-nati
 import * as jsxDevRuntime from 'react/jsx-dev-runtime';
 import * as jsxRuntime from 'react/jsx-runtime';
 
+/**
+ * Universal font family resolver for Inter.
+ * Ensures system fonts (Roboto, San Francisco, monospace, Courier, Menlo, Arial, etc.)
+ * are completely eliminated and mapped to their exact Inter font weight counterpart.
+ */
 export const resolveInterFont = (fontWeight?: string | number, currentFont?: string): string => {
-  if (currentFont && (currentFont.startsWith('Inter') || currentFont.includes('Inter'))) {
-    return currentFont;
+  if (currentFont) {
+    const fontLower = currentFont.toLowerCase();
+    if (fontLower.includes('300') || fontLower.includes('light')) return 'Inter_300Light';
+    if (fontLower.includes('500') || fontLower.includes('medium')) return 'Inter_500Medium';
+    if (fontLower.includes('600') || fontLower.includes('semibold') || fontLower.includes('semi-bold')) return 'Inter_600SemiBold';
+    if (fontLower.includes('800') || fontLower.includes('extrabold') || fontLower.includes('extra-bold')) return 'Inter_800ExtraBold';
+    if (fontLower.includes('900') || fontLower.includes('black')) return 'Inter_900Black';
+    if (fontLower.includes('700') || fontLower.includes('bold')) return 'Inter_700Bold';
+    if (fontLower.includes('regular') || fontLower.includes('400')) return 'Inter_400Regular';
   }
-  const weight = String(fontWeight || '400').toLowerCase();
+
+  const weight = String(fontWeight || '400').toLowerCase().trim();
   switch (weight) {
     case '100':
     case '200':
     case '300':
     case 'light':
+    case 'ultralight':
+    case 'thin':
       return 'Inter_300Light';
     case '500':
     case 'medium':
       return 'Inter_500Medium';
     case '600':
     case 'semibold':
+    case 'semi-bold':
       return 'Inter_600SemiBold';
     case '700':
     case 'bold':
       return 'Inter_700Bold';
     case '800':
     case 'extrabold':
+    case 'extra-bold':
+    case 'heavy':
       return 'Inter_800ExtraBold';
     case '900':
     case 'black':
@@ -34,10 +52,15 @@ export const resolveInterFont = (fontWeight?: string | number, currentFont?: str
   }
 };
 
-export const patchStyle = (style: any) => {
+/**
+ * Normalizes style objects to guarantee Inter font family and remove redundant fontWeight
+ * which causes Android native font lookup fallback to system Roboto.
+ */
+export const patchStyle = (style: any): any => {
   if (!style) {
     return { fontFamily: 'Inter_400Regular' };
   }
+
   const flattened = StyleSheet.flatten(style);
   if (!flattened || typeof flattened !== 'object') {
     return { fontFamily: 'Inter_400Regular' };
@@ -45,13 +68,14 @@ export const patchStyle = (style: any) => {
 
   const targetFont = resolveInterFont(flattened.fontWeight, flattened.fontFamily);
   const { fontWeight, ...cleanStyle } = flattened;
+
   return {
     ...cleanStyle,
     fontFamily: targetFont,
   };
 };
 
-// 1. Patch StyleSheet.create so all static styles automatically get Inter font
+// 1. Patch StyleSheet.create so all static and nested styles automatically get the exact Inter font
 const originalStyleSheetCreate = StyleSheet.create;
 (StyleSheet as any).create = function <T extends StyleSheet.NamedStyles<T> | StyleSheet.NamedStyles<any>>(styles: T): T {
   if (!styles || typeof styles !== 'object') {
@@ -71,7 +95,9 @@ const originalStyleSheetCreate = StyleSheet.create;
           rule.textAlign !== undefined ||
           rule.fontWeight !== undefined ||
           rule.fontFamily !== undefined ||
-          rule.fontStyle !== undefined;
+          rule.fontStyle !== undefined ||
+          rule.textTransform !== undefined ||
+          rule.textDecorationLine !== undefined;
 
         if (hasTextProp) {
           const font = resolveInterFont(rule.fontWeight, rule.fontFamily);
@@ -93,18 +119,24 @@ const originalStyleSheetCreate = StyleSheet.create;
 };
 
 // 2. Patch modern JSX runtimes (React 17/18/19 dev & prod)
+const isTextComponent = (type: any): boolean => {
+  if (!type) return false;
+  return (
+    type === RNText ||
+    type === RNTextInput ||
+    type?.displayName === 'Text' ||
+    type?.name === 'Text' ||
+    type?.displayName === 'TextInput' ||
+    type?.name === 'TextInput' ||
+    type?.render?.displayName === 'Text' ||
+    type?.render?.displayName === 'TextInput'
+  );
+};
+
 const patchJsx = (origFn: any) => {
   if (typeof origFn !== 'function') return origFn;
   return function (this: any, type: any, props: any, key: any, isStaticChildren: any, source: any, self: any) {
-    if (
-      props &&
-      (type === RNText ||
-        type === RNTextInput ||
-        type?.displayName === 'Text' ||
-        type?.name === 'Text' ||
-        type?.displayName === 'TextInput' ||
-        type?.name === 'TextInput')
-    ) {
+    if (props && isTextComponent(type)) {
       const patchedProps = {
         ...props,
         style: patchStyle(props.style),
@@ -135,13 +167,7 @@ try {
   const origCreateElement = (React as any).createElement;
   if (origCreateElement) {
     (React as any).createElement = function (this: any, type: any, props: any, ...children: any[]) {
-      if (
-        props &&
-        (type === RNText ||
-          type === RNTextInput ||
-          type?.displayName === 'Text' ||
-          type?.name === 'Text')
-      ) {
+      if (props && isTextComponent(type)) {
         const patchedProps = {
           ...props,
           style: patchStyle(props.style),
@@ -170,5 +196,27 @@ try {
     (RNTextInput as any).defaultProps = { style: { fontFamily: 'Inter_400Regular' } };
   }
 } catch (_) {}
+
+// 4. Inject global Inter font for Web DOM to eradicate system font fallbacks
+if (typeof document !== 'undefined') {
+  try {
+    const fontStyle = document.createElement('style');
+    fontStyle.type = 'text/css';
+    fontStyle.appendChild(
+      document.createTextNode(`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+        *, *::before, *::after {
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+        }
+        input, textarea, button, select {
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }
+      `)
+    );
+    document.head.appendChild(fontStyle);
+  } catch (_) {}
+}
 
 export default resolveInterFont;

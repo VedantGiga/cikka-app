@@ -16,16 +16,19 @@ import {
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Inject global Inter font for web rendering matching All V.1.0.0. html white.html
+// Inject global Inter font for web rendering matching design system
 if (typeof document !== 'undefined') {
   const fontStyle = document.createElement('style');
   fontStyle.type = 'text/css';
   fontStyle.appendChild(document.createTextNode(`
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-    * {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    *, *::before, *::after {
+      font-family: 'Inter', sans-serif !important;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+    }
+    input, textarea, button, select {
+      font-family: 'Inter', sans-serif !important;
     }
   `));
   document.head.appendChild(fontStyle);

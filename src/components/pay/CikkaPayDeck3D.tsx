@@ -457,10 +457,9 @@ const styles = StyleSheet.create({
   },
   cardNumberText: {
     fontSize: 14,
-    fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.9)',
     letterSpacing: 1.6,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_600SemiBold',
   },
   networkLogoWrap: {
     alignItems: 'center',
