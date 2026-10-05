@@ -40,7 +40,7 @@ function validatePanCharacterFormat(val: string): boolean {
 
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
   const insets = useSafeAreaInsets();
-  const [pan, setPan] = useState('ABCDE1234F');
+  const [pan, setPan] = useState(data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : '');
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -262,7 +262,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
           <View style={styles.securityRow}>
             <CikkaIcon name="ShieldCheck" size={18} color="#FFFFFF" />
             <Text style={styles.securityText}>
-              Encrypted with 256-bit SSL &amp; verified directly with RBI-authorized bureaus
+              Encrypted with 256-bit SSL & verified directly with RBI-authorized bureaus
             </Text>
           </View>
         </View>
@@ -296,7 +296,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                   !isComplete && styles.verifyBtnTextDisabled,
                 ]}
               >
-                Verify &amp; Continue
+                Verify & Continue
               </Text>
               <CikkaIcon
                 name="ArrowRight"
@@ -435,11 +435,13 @@ const styles = StyleSheet.create({
   },
   bottomArea: {
     width: '100%',
+    paddingHorizontal: 24,
     marginTop: 24,
+    alignItems: 'center',
   },
   verifyBtn: {
     width: '100%',
-    height: 52,
+    height: 56,
     borderRadius: 16,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
@@ -458,7 +460,7 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   verifyBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
   },

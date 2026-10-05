@@ -31,14 +31,9 @@ interface GenieItem {
 }
 
 const GENIE_CONFIG: Record<number, GenieItem[]> = {
-  0: [
-    { id: 'overview', label: 'Overview', icon: 'overview' },
-    { id: 'insights', label: 'Insights', icon: 'insights' },
-  ],
   1: [
     { id: 'due', label: 'Dues', icon: 'due' },
     { id: 'cards', label: 'Cards', icon: 'cards' },
-    { id: 'card-art', label: 'Card Art', icon: 'card-art' },
   ],
   2: [
     { id: 'track-order', label: 'Track Order', icon: 'track-order' },
@@ -281,6 +276,8 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 
   // --- Genie Capsule Menu Open / Close ---
   const openGenieCapsule = (tabIndex: number) => {
+    const items = GENIE_CONFIG[tabIndex] || [];
+    if (items.length === 0) return;
     if (quickMenuOpen) toggleQuickMenu(false);
 
     setGenieTab(tabIndex);
@@ -439,12 +436,15 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         }
 
         if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-        holdTimerRef.current = setTimeout(() => {
-          holdTimerRef.current = null;
-          didLongPressRef.current = true;
-          try { Vibration.vibrate(14); } catch (_) {}
-          callbacksRef.current.openGenieCapsule(tabIndex);
-        }, 220);
+        const hasGenieItems = (GENIE_CONFIG[tabIndex] || []).length > 0;
+        if (hasGenieItems) {
+          holdTimerRef.current = setTimeout(() => {
+            holdTimerRef.current = null;
+            didLongPressRef.current = true;
+            try { Vibration.vibrate(14); } catch (_) {}
+            callbacksRef.current.openGenieCapsule(tabIndex);
+          }, 220);
+        }
       },
       onPanResponderMove: (evt, gestureState) => {
         if (!didLongPressRef.current) {
@@ -480,10 +480,12 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           }).start();
         }
 
-        // Tap detected: hold timer was still pending (<220ms) -> Switch tab immediately!
-        if (holdTimerRef.current) {
-          clearTimeout(holdTimerRef.current);
-          holdTimerRef.current = null;
+        // Tap detected or tab without hold options -> Switch tab immediately!
+        if (holdTimerRef.current || !didLongPressRef.current) {
+          if (holdTimerRef.current) {
+            clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = null;
+          }
           didLongPressRef.current = false;
           if (callbacksRef.current.quickMenuOpen) callbacksRef.current.toggleQuickMenu(false);
           if (callbacksRef.current.genieOpen) callbacksRef.current.closeGenieCapsule();
@@ -598,7 +600,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           <TouchableWithoutFeedback onPress={dismissAll}>
             <View style={StyleSheet.absoluteFillObject}>
               <BlurView
-                intensity={Platform.OS === 'ios' ? 24 : 32}
+                intensity={Platform.OS === 'ios' ? 12 : 16}
                 tint="dark"
                 experimentalBlurMethod="dimezisBlurView"
                 style={StyleSheet.absoluteFillObject}
@@ -606,7 +608,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
               <View
                 style={[
                   StyleSheet.absoluteFillObject,
-                  { backgroundColor: 'rgba(15, 23, 42, 0.40)' },
+                  { backgroundColor: 'rgba(15, 23, 42, 0.22)' },
                 ]}
               />
             </View>

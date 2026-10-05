@@ -186,13 +186,10 @@ export default function PayScreen({
   const item3Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
   const item4Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
 
-  // Exit Animation (when returning from Pay to Home):
-  // blackStage1 & deck (.stage-exiting): 0.3s cubic-bezier(0.16, 1, 0.3, 1), translateY 0->-10, scale 1->0.99, opacity 1->0
-  // whiteSheet (.tab-hidden): 0.28s cubic-bezier(0.16, 1, 0.3, 1), translateY 0->-10, opacity 1->0
-  const exitAnim = useRef(new Animated.Value(0)).current;
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const runEntrance = () => {
-    exitAnim.setValue(0);
+    activeAnimRef.current?.stop();
     headerAnim.setValue(0);
     sheetAnim.setValue(0);
     deckAnim.setValue(0);
@@ -202,62 +199,89 @@ export default function PayScreen({
     item4Anim.setValue(0);
     mainScrollViewRef.current?.scrollTo({ y: 0, animated: false });
 
-    // 1. Header springs down (0.44s)
-    Animated.timing(headerAnim, {
-      toValue: 1,
-      duration: 440,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
-
-    // 2. White sheet springs up (0.52s, delay 60ms)
-    Animated.sequence([
-      Animated.delay(60),
-      Animated.timing(sheetAnim, {
+    // Staggered cascade matching Screens.html luxury spring physics
+    const anim = Animated.parallel([
+      // 1. Header springs down (0.44s)
+      Animated.timing(headerAnim, {
         toValue: 1,
-        duration: 520,
+        duration: 440,
         easing: CUBIC_BEZIER,
         useNativeDriver: true,
       }),
-    ]).start();
-
-    // 3. 3D Card Deck springs up (0.56s, delay 100ms)
-    Animated.sequence([
-      Animated.delay(100),
-      Animated.timing(deckAnim, {
-        toValue: 1,
-        duration: 560,
-        easing: CUBIC_BEZIER,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    // 4. Staggered cascade of content items (delays: 100ms, 160ms, 220ms, 280ms)
-    const runItem = (anim: Animated.Value, delayMs: number) => {
+      // 2. White sheet springs up (0.52s, delay 40ms)
       Animated.sequence([
-        Animated.delay(delayMs),
-        Animated.timing(anim, {
+        Animated.delay(40),
+        Animated.timing(sheetAnim, {
           toValue: 1,
-          duration: 500,
+          duration: 520,
           easing: CUBIC_BEZIER,
           useNativeDriver: true,
         }),
-      ]).start();
-    };
+      ]),
+      // 3. 3D Card Deck springs up (0.56s, delay 80ms)
+      Animated.sequence([
+        Animated.delay(80),
+        Animated.timing(deckAnim, {
+          toValue: 1,
+          duration: 560,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]),
+      // 4. Staggered cascade of content items (delays: 80ms, 140ms, 200ms, 260ms)
+      Animated.sequence([
+        Animated.delay(80),
+        Animated.timing(item1Anim, {
+          toValue: 1,
+          duration: 480,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(140),
+        Animated.timing(item2Anim, {
+          toValue: 1,
+          duration: 480,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(200),
+        Animated.timing(item3Anim, {
+          toValue: 1,
+          duration: 480,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(260),
+        Animated.timing(item4Anim, {
+          toValue: 1,
+          duration: 480,
+          easing: CUBIC_BEZIER,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
 
-    runItem(item1Anim, 100);
-    runItem(item2Anim, 160);
-    runItem(item3Anim, 220);
-    runItem(item4Anim, 280);
+    activeAnimRef.current = anim;
+    anim.start(() => {
+      activeAnimRef.current = null;
+    });
   };
 
   const runExit = () => {
-    Animated.timing(exitAnim, {
-      toValue: 1,
-      duration: 300,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
+    activeAnimRef.current?.stop();
+    headerAnim.setValue(1);
+    sheetAnim.setValue(1);
+    deckAnim.setValue(1);
+    item1Anim.setValue(1);
+    item2Anim.setValue(1);
+    item3Anim.setValue(1);
+    item4Anim.setValue(1);
   };
 
   useEffect(() => {
@@ -278,37 +302,34 @@ export default function PayScreen({
     }
   }, [isActive]);
 
-  const headerOpacity = Animated.multiply(
-    headerAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const headerTranslateY = Animated.add(
-    headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-18, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const headerScale = exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] });
+  const headerOpacity = headerAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.8, 1],
+  });
+  const headerTranslateY = headerAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-18, 0],
+  });
+  const headerScale = 1;
 
-  const deckOpacity = Animated.multiply(
-    deckAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const deckTranslateY = Animated.add(
-    deckAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const deckScale = Animated.multiply(
-    deckAnim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
-  );
+  const deckOpacity = deckAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.4, 1],
+  });
+  const deckTranslateY = deckAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [22, 0],
+  });
+  const deckScale = deckAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.94, 1],
+  });
 
-  const sheetOpacity = Animated.multiply(
-    sheetAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const sheetTranslateY = Animated.add(
-    sheetAnim.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
+  const sheetOpacity = 1; // Solid white canvas remains visible to prevent black screen!
+  const sheetTranslateY = sheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [24, 0],
+  });
 
   const currentCard = cards[currentCardIdx];
 
@@ -341,10 +362,8 @@ export default function PayScreen({
             {
               paddingTop: topPadding,
               height: 245 + topPadding,
-              opacity: Animated.multiply(
-                deckAnim.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.65, 1] }),
-                exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-              ),
+              opacity: headerOpacity,
+              transform: [{ translateY: headerTranslateY }],
             },
           ]}
         >

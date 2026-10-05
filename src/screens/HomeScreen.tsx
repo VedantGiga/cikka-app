@@ -181,6 +181,8 @@ export default function HomeScreen({
     }
   };
 
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -189,20 +191,20 @@ export default function HomeScreen({
     if (prevActiveRef.current === isActive) return;
     prevActiveRef.current = isActive;
 
+    activeAnimRef.current?.stop();
+
     if (isActive) {
-      // Entering Home (returning from Pay)
-      exitAnim.setValue(0);
+      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
       enterHeaderAnim.setValue(0);
       enterSheetAnim.setValue(0);
-      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
 
-      Animated.parallel([
-        // Header entrance (.stage-active): delay 40ms, duration 480ms
+      const anim = Animated.parallel([
+        // Header entrance (.stage-active): delay 30ms, duration 440ms
         Animated.sequence([
-          Animated.delay(40),
+          Animated.delay(30),
           Animated.timing(enterHeaderAnim, {
             toValue: 1,
-            duration: 480,
+            duration: 440,
             easing: CUBIC_BEZIER,
             useNativeDriver: true,
           }),
@@ -214,43 +216,40 @@ export default function HomeScreen({
           easing: CUBIC_BEZIER,
           useNativeDriver: true,
         }),
-      ]).start();
+      ]);
+
+      activeAnimRef.current = anim;
+      anim.start(() => {
+        activeAnimRef.current = null;
+      });
     } else {
-      // Exiting Home to Pay (.stage-exiting / .tab-hidden): duration 300ms
-      Animated.timing(exitAnim, {
-        toValue: 1,
-        duration: 300,
-        easing: CUBIC_BEZIER,
-        useNativeDriver: true,
-      }).start();
+      enterHeaderAnim.setValue(1);
+      enterSheetAnim.setValue(1);
     }
   }, [isActive]);
 
-  const headerOpacity = Animated.multiply(
-    enterHeaderAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const headerTranslateY = Animated.add(
-    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const headerScale = Animated.multiply(
-    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
-  );
+  const headerOpacity = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.8, 1],
+  });
+  const headerTranslateY = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+  const headerScale = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.99, 1],
+  });
 
-  const sheetOpacity = Animated.multiply(
-    enterSheetAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const sheetTranslateY = Animated.add(
-    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const sheetScale = Animated.multiply(
-    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
-  );
+  const sheetOpacity = 1; // Solid white canvas remains visible to prevent black screen!
+  const sheetTranslateY = enterSheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [16, 0],
+  });
+  const sheetScale = enterSheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.985, 1],
+  });
 
   // Live Card transforms
   const cardFloatY = cardFloatAnim.interpolate({
