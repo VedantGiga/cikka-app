@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import '@/utils/applyGlobalFont';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,11 +10,19 @@ import {
   Image,
   StatusBar,
   Platform,
+  Animated,
+  Modal,
+  Share,
+  Vibration,
+  Easing,
 } from 'react-native';
-import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
+import { BlurView } from 'expo-blur';
+import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 
-const { width: SCREEN_W } = Dimensions.get('window');
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 export interface MallCategoryScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -34,6 +43,20 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const [wishlist, setWishlist] = useState<Set<string>>(new Set(['p1', 'p6']));
+
+  // Hold / Long Press Preview Modal State
+  interface OriginLayout {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
+  const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
+  const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
+  const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
+  const animProgress = useRef(new Animated.Value(0)).current;
+  const shareMorphAnim = useRef(new Animated.Value(0)).current;
+  const cardRefs = useRef<Record<string, View | null>>({});
 
   const isWishlistMode =
     selectedCategory.toLowerCase() === 'wishlist' ||
@@ -82,6 +105,82 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p) });
   };
 
+  const handleProductHold = (product: MallProduct, productId?: string) => {
+    try {
+      Vibration.vibrate(25);
+    } catch (_) {}
+
+    const key = productId || product.id;
+    const targetRef = cardRefs.current[key];
+
+    const triggerOpen = (layout: OriginLayout | null) => {
+      setOriginLayout(layout);
+      setModalMode('preview');
+      setPreviewProduct(product);
+      animProgress.setValue(0);
+      shareMorphAnim.setValue(0);
+
+      Animated.spring(animProgress, {
+        toValue: 1,
+        damping: 20,
+        mass: 0.8,
+        stiffness: 155,
+        useNativeDriver: true,
+      }).start();
+    };
+
+    if (targetRef && targetRef.measureInWindow) {
+      targetRef.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          triggerOpen({ x, y, width, height });
+        } else {
+          triggerOpen(null);
+        }
+      });
+    } else {
+      triggerOpen(null);
+    }
+  };
+
+  const handleOpenShareDirect = () => {
+    try {
+      Vibration.vibrate(20);
+    } catch (_) {}
+    setModalMode('share');
+    shareMorphAnim.setValue(0);
+    Animated.spring(shareMorphAnim, {
+      toValue: 1,
+      damping: 20,
+      mass: 0.8,
+      stiffness: 160,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closePreview = () => {
+    Animated.timing(animProgress, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.bezier(0.2, 0, 0, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setPreviewProduct(null);
+      setOriginLayout(null);
+      setModalMode('preview');
+      shareMorphAnim.setValue(0);
+    });
+  };
+
+  const triggerNativeShare = async (prod: MallProduct) => {
+    try {
+      const ciPts = getCIPointsForPrice(prod.price, 1);
+      await Share.share({
+        title: `${prod.title} • Cikka Mall`,
+        message: `🛍️ Check out ${prod.title} on Cikka Mall!\n💰 Price: ₹${prod.price.toLocaleString('en-IN')}\n🎁 Earn +${ciPts} CI Points!\n\n🔗 https://cikka.club/cikkamall/${prod.id}`,
+      });
+    } catch (_) {}
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
@@ -119,23 +218,20 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
                 onPress={() => setSelectedCategory(cat)}
               >
                 <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
-                  {cat === 'Wishlist' ? '❤️ Saved Items' : cat}
+                  {cat}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
 
-        {/* Sorting & Count Row */}
-        <View style={styles.sortRow}>
+        {/* Sort & Count Header */}
+        <View style={styles.sortHeaderWrap}>
           <Text style={styles.itemsCountText}>
-            {isWishlistMode
-              ? `Wishlist Favorites (${filteredProducts.length})`
-              : `${filteredProducts.length} Items Found`}
+            {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
           </Text>
 
-          <View style={styles.sortOptionsWrap}>
-            <Text style={styles.sortLabel}>Sort:</Text>
+          <View style={styles.sortRow}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChipsRow}>
               {SORT_OPTIONS.map((opt) => {
                 const isSelected = selectedSort === opt.id;
@@ -143,8 +239,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
                   <TouchableOpacity
                     key={opt.id}
                     style={[styles.sortChip, isSelected && styles.sortChipActive]}
-                    onPress={() => setSelectedSort(opt.id)}
                     activeOpacity={0.8}
+                    onPress={() => setSelectedSort(opt.id)}
                   >
                     <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
                       {opt.label}
@@ -163,53 +259,60 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
               const isFav = wishlist.has(p.id);
               const ciPts = getCIPointsForPrice(p.price, 1);
               return (
-                <TouchableOpacity
+                <View
                   key={p.id}
-                  style={styles.cardContainer}
-                  activeOpacity={0.88}
-                  onPress={() => handleProductPress(p)}
+                  ref={(el) => {
+                    cardRefs.current[p.id] = el;
+                  }}
+                  collapsable={false}
+                  style={styles.cardContainerWrapper}
                 >
-                  <View style={styles.cardInnerTop}>
-                    <View style={styles.cardImageWrap}>
-                      <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
-                      <TouchableOpacity
-                        style={styles.cardHeartBtn}
-                        activeOpacity={0.8}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          toggleWishlist(p.id);
-                        }}
-                      >
-                        <Svg width={14} height={14} viewBox="0 0 24 24" fill={isFav ? '#f43f5e' : 'none'} stroke={isFav ? '#f43f5e' : '#475569'} strokeWidth={2}>
-                          <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                        </Svg>
-                      </TouchableOpacity>
-                    </View>
+                  <TouchableOpacity
+                    style={styles.cardContainer}
+                    activeOpacity={0.88}
+                    onPress={() => handleProductPress(p)}
+                    onLongPress={() => handleProductHold(p, p.id)}
+                    delayLongPress={240}
+                  >
+                    <View style={styles.cardInnerTop}>
+                      <View style={styles.cardImageWrap}>
+                        <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
+                        {/* Animated Wishlist Button */}
+                        <AnimatedHeartButton
+                          isFav={isFav}
+                          onPress={() => toggleWishlist(p.id)}
+                          size={14}
+                          buttonSize={30}
+                          style={styles.cardHeartBtn}
+                          backgroundColor="rgba(255, 255, 255, 0.85)"
+                        />
+                      </View>
 
-                    <Text style={styles.cardTitle} numberOfLines={2}>
-                      {p.title}
-                    </Text>
-
-                    <View style={styles.cardBrandRow}>
-                      <Text style={styles.cardBrandText} numberOfLines={1}>
-                        {p.brand || 'Official Partner'}
+                      <Text style={styles.cardTitle} numberOfLines={2}>
+                        {p.title}
                       </Text>
-                      <View style={styles.cardRatingWrap}>
-                        <Text style={styles.cardStar}>★</Text>
-                        <Text style={styles.cardRatingScore}>{p.rating || '4.8'}</Text>
+
+                      <View style={styles.cardBrandRow}>
+                        <Text style={styles.cardBrandText} numberOfLines={1}>
+                          {p.brand || 'Official Partner'}
+                        </Text>
+                        <View style={styles.cardRatingWrap}>
+                          <Text style={styles.cardStar}>★</Text>
+                          <Text style={styles.cardRatingScore}>{p.rating || '4.8'}</Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
 
-                  <View style={styles.cardPriceRow}>
-                    <Text style={styles.cardPriceText}>
-                      ₹{p.price.toLocaleString('en-IN')}
-                    </Text>
-                    <Text style={styles.cardPointsText}>
-                      +{ciPts} CI Pts
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+                    <View style={styles.cardPriceRow}>
+                      <Text style={styles.cardPriceText}>
+                        ₹{p.price.toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={styles.cardPointsText}>
+                        +{ciPts} CI Pts
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
               );
             })}
           </View>
@@ -240,6 +343,231 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
         <View style={{ height: 60 }} />
       </ScrollView>
+
+      {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL (Profile Blur & Smooth Origin Morph Animation) ── */}
+      {previewProduct && (() => {
+        const TARGET_CARD_W = Math.min(SCREEN_W - 40, 360);
+        const targetCenterX = SCREEN_W / 2;
+        const targetCenterY = SCREEN_H / 2;
+
+        const originCenterX = originLayout ? originLayout.x + originLayout.width / 2 : targetCenterX;
+        const originCenterY = originLayout ? originLayout.y + originLayout.height / 2 : targetCenterY + 40;
+        const deltaX = originCenterX - targetCenterX;
+        const deltaY = originCenterY - targetCenterY;
+        const initialScale = originLayout
+          ? Math.max(0.35, Math.min(0.85, originLayout.width / TARGET_CARD_W))
+          : 0.88;
+
+        const cardScale = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [initialScale, 1],
+        });
+
+        const cardTranslateX = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [deltaX, 0],
+        });
+
+        const cardTranslateY = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [deltaY, 0],
+        });
+
+        const cardOpacity = animProgress.interpolate({
+          inputRange: [0, 0.15, 1],
+          outputRange: [0, 0.95, 1],
+        });
+
+        const backdropOpacity = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 1],
+        });
+
+        return (
+          <Modal
+            visible={!!previewProduct}
+            transparent
+            animationType="none"
+            onRequestClose={closePreview}
+            statusBarTranslucent
+          >
+            <View style={styles.previewModalContainer}>
+              {/* Stationary Ambient Blur Backdrop (Exact Profile Screen Blur Effect) */}
+              <Animated.View
+                style={[
+                  StyleSheet.absoluteFill,
+                  { opacity: backdropOpacity },
+                ]}
+              >
+                <BlurView
+                  intensity={Platform.OS === 'ios' ? 18 : 22}
+                  tint="dark"
+                  experimentalBlurMethod="dimezisBlurView"
+                  style={StyleSheet.absoluteFill}
+                />
+                <TouchableOpacity
+                  style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.40)' }]}
+                  activeOpacity={1}
+                  onPress={closePreview}
+                />
+              </Animated.View>
+
+              {/* Mode 1: Product Preview Card with Origin-Based Scale and Fly-Back Animation */}
+              {modalMode === 'preview' && (
+                <Animated.View
+                  style={[
+                    styles.previewCardOuter,
+                    {
+                      opacity: cardOpacity,
+                      transform: [
+                        { translateX: cardTranslateX },
+                        { translateY: cardTranslateY },
+                        { scale: cardScale },
+                      ],
+                    },
+                  ]}
+                  pointerEvents="box-none"
+                >
+                  <TouchableOpacity
+                    style={styles.previewCardTouchable}
+                    activeOpacity={0.96}
+                    onPress={closePreview}
+                  >
+                    {/* Main Card */}
+                    <View style={styles.previewCard}>
+                      {/* Top Product Image Container */}
+                      <View style={styles.previewImageWrap}>
+                        <Image
+                          key={`preview-img-${previewProduct.id}`}
+                          source={{
+                            uri:
+                              previewProduct.image ||
+                              (previewProduct as any).imageUrl ||
+                              (previewProduct as any).img ||
+                              'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+                          }}
+                          style={styles.previewImage}
+                          resizeMode="cover"
+                        />
+
+                        {/* Wishlist Button floating top-right */}
+                        <AnimatedHeartButton
+                          isFav={wishlist.has(previewProduct.id)}
+                          onPress={() => toggleWishlist(previewProduct.id)}
+                          size={18}
+                          buttonSize={38}
+                          style={styles.previewHeartBtn}
+                          backgroundColor="rgba(255, 255, 255, 0.92)"
+                        />
+                      </View>
+
+                      {/* Card Body */}
+                      <View style={styles.previewBody}>
+                        {/* Brand & Star Rating Row */}
+                        <View style={styles.previewBrandRow}>
+                          <Text style={styles.previewBrandText}>
+                            {previewProduct.brand?.toUpperCase() || 'OFFICIAL STORE'}
+                          </Text>
+                          <View style={styles.previewRatingWrap}>
+                            <Text style={styles.previewStar}>★</Text>
+                            <Text style={styles.previewRatingScore}>
+                              {previewProduct.rating ? previewProduct.rating.toFixed(1) : '4.9'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Full Product Title */}
+                        <Text style={styles.previewTitle} numberOfLines={2}>
+                          {previewProduct.title}
+                        </Text>
+
+                        {/* Specs / Subtitle */}
+                        <Text style={styles.previewSubtitle} numberOfLines={1}>
+                          {previewProduct.specs?.join(' • ') || 'Premium Quality • Official Cikka Mall'}
+                        </Text>
+
+                        {/* Price and CI Points Offer Row */}
+                        <View style={styles.previewPriceRow}>
+                          <View>
+                            <Text style={styles.previewPriceLabel}>EXCLUSIVE PRICE</Text>
+                            <Text style={styles.previewPriceValue}>
+                              ₹{previewProduct.price.toLocaleString('en-IN')}
+                            </Text>
+                          </View>
+
+                          <View style={styles.previewOfferPill}>
+                            <Text style={styles.previewOfferPillText}>
+                              +{getCIPointsForPrice(previewProduct.price, 1)} CI Pts
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Circular Share Button Centered in Middle Below Card */}
+                    <View style={styles.previewShareCenterWrap}>
+                      <TouchableOpacity
+                        style={styles.previewShareCircleBtn}
+                        activeOpacity={0.8}
+                        onPress={handleOpenShareDirect}
+                      >
+                        <Svg
+                          width={22}
+                          height={22}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                          <Polyline points="16 6 12 2 8 6" />
+                          <Line x1="12" y1="2" x2="12" y2="15" />
+                        </Svg>
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                </Animated.View>
+              )}
+
+              {/* Mode 2: Direct Share Modal (Seamlessly mounted in same blur backdrop) */}
+              {modalMode === 'share' && (
+                <Animated.View
+                  style={[
+                    styles.previewCardOuter,
+                    {
+                      opacity: shareMorphAnim,
+                      transform: [
+                        {
+                          scale: shareMorphAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.92, 1],
+                          }),
+                        },
+                        {
+                          translateY: shareMorphAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [16, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                  pointerEvents="box-none"
+                >
+                  <MallShareModal
+                    visible={true}
+                    product={previewProduct}
+                    onClose={closePreview}
+                    isDirectContent={true}
+                  />
+                </Animated.View>
+              )}
+            </View>
+          </Modal>
+        );
+      })()}
     </View>
   );
 }
@@ -258,7 +586,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
   },
@@ -266,13 +594,15 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   headerTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#09090b',
     letterSpacing: -0.3,
   },
@@ -281,49 +611,46 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    gap: 14,
+    paddingTop: 16,
+    paddingBottom: 40,
   },
   filterPillsRow: {
     gap: 8,
-    paddingVertical: 2,
+    paddingBottom: 16,
   },
   filterPill: {
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   filterPillActive: {
     backgroundColor: '#09090b',
+    borderColor: '#09090b',
   },
   filterPillText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#334155',
   },
   filterPillTextActive: {
     color: '#ffffff',
   },
-  sortRow: {
-    gap: 6,
+  sortHeaderWrap: {
+    marginBottom: 16,
+    gap: 8,
   },
   itemsCountText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#64748b',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  sortOptionsWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sortLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#94a3b8',
+  sortRow: {
+    gap: 6,
   },
   sortChipsRow: {
     gap: 6,
@@ -342,7 +669,7 @@ const styles = StyleSheet.create({
   },
   sortChipText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
     color: '#475569',
   },
   sortChipTextActive: {
@@ -354,8 +681,11 @@ const styles = StyleSheet.create({
     gap: 10,
     justifyContent: 'space-between',
   },
-  cardContainer: {
+  cardContainerWrapper: {
     width: (SCREEN_W - 32 - 10) / 2,
+  },
+  cardContainer: {
+    width: '100%',
     borderRadius: 16,
     backgroundColor: 'rgba(226, 232, 240, 0.6)',
     borderWidth: 1,
@@ -392,7 +722,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#0f172a',
     lineHeight: 16,
   },
@@ -404,7 +734,7 @@ const styles = StyleSheet.create({
   },
   cardBrandText: {
     fontSize: 10,
-    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
     color: '#94a3b8',
     flex: 1,
   },
@@ -419,7 +749,7 @@ const styles = StyleSheet.create({
   },
   cardRatingScore: {
     fontSize: 9.5,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#475569',
   },
   cardPriceRow: {
@@ -433,12 +763,12 @@ const styles = StyleSheet.create({
   },
   cardPriceText: {
     fontSize: 12,
-    fontWeight: '900',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#0f172a',
   },
   cardPointsText: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#7c3aed',
     letterSpacing: -0.2,
   },
@@ -465,11 +795,12 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#09090b',
   },
   emptySub: {
     fontSize: 12,
+    fontFamily: 'Inter_400Regular',
     color: '#64748b',
     textAlign: 'center',
     maxWidth: 240,
@@ -484,7 +815,154 @@ const styles = StyleSheet.create({
   },
   emptyCTAText: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#ffffff',
+  },
+
+  /* ── HOLD / LONG-PRESS POP-UP (Exact Profile Blur Effect & Premium Card) ── */
+  previewModalContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    backgroundColor: 'transparent',
+  },
+  previewCardOuter: {
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+  },
+  previewCardTouchable: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  previewCard: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    elevation: 18,
+  },
+  previewImageWrap: {
+    width: '100%',
+    height: 250,
+    backgroundColor: '#F1F5F9',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  previewHeartBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  previewBody: {
+    padding: 18,
+  },
+  previewBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  previewBrandText: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748B',
+    letterSpacing: 0.8,
+  },
+  previewRatingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  previewStar: {
+    color: '#F59E0B',
+    fontSize: 13,
+  },
+  previewRatingScore: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#09090B',
+  },
+  previewTitle: {
+    fontSize: 17,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#09090B',
+    lineHeight: 22,
+    marginBottom: 6,
+  },
+  previewSubtitle: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748B',
+    marginBottom: 16,
+  },
+  previewPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  previewPriceLabel: {
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#94A3B8',
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  previewPriceValue: {
+    fontSize: 20,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#09090B',
+  },
+  previewOfferPill: {
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  previewOfferPillText: {
+    color: '#7E22CE',
+    fontSize: 12,
+    fontFamily: 'Inter_800ExtraBold',
+  },
+  previewShareCenterWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    width: '100%',
+  },
+  previewShareCircleBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
   },
 });

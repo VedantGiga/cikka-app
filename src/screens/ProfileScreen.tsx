@@ -25,8 +25,10 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
+import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { CikkaLogo } from '@/components/auth/CikkaLogo';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -69,6 +71,7 @@ interface DeliveryAddressItem {
 
 interface UserOrderItem {
   id: string;
+  type?: 'PRODUCT' | 'PAYMENT' | 'REWARD';
   title: string;
   brand: string;
   variant: string;
@@ -77,7 +80,7 @@ interface UserOrderItem {
   cashPaid: string;
   date: string;
   deliveredDate?: string;
-  status: 'IN_TRANSIT' | 'DELIVERED' | 'EXCHANGE_IN_PROGRESS' | 'CANCELLED';
+  status: 'IN_TRANSIT' | 'DELIVERED' | 'EXCHANGE_IN_PROGRESS' | 'CANCELLED' | 'SUCCESS';
   statusText: string;
   statusSubtext: string;
   rewardWithdrawn: boolean;
@@ -85,7 +88,14 @@ interface UserOrderItem {
   rating?: number;
   reviewText?: string;
   exchangeAddress?: string;
-  trackingHistory: { step: string; date: string; done: boolean; current?: boolean }[];
+  trackingHistory?: { step: string; date: string; done: boolean; current?: boolean }[];
+  // Payment specific fields:
+  paymentAmount?: string;
+  paymentBank?: string;
+  pointsEarned?: string;
+  txRef?: string;
+  // Reward specific fields:
+  withdrawalDestination?: string;
 }
 
 interface SupportFaqItem {
@@ -283,18 +293,116 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
   const userName = user?.name || 'Sujal P';
   const userPhone = user?.phone ? `+91 ${user.phone}` : '+91 98765 43210';
 
-  // Profile photo state
-  const [photoUri, setPhotoUri] = useState<string | null>(
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'
-  );
+  // Profile photo state (persisted with 2MB limit validation)
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
+  const [cardToRemove, setCardToRemove] = useState<{ id: string; name: string } | null>(null);
 
-  // Saved Cards State
+  // Load persisted profile photo on startup
+  useEffect(() => {
+    (async () => {
+      try {
+        const savedPic = await AsyncStorage.getItem('@cikka_user_profile_pic');
+        if (savedPic) {
+          setPhotoUri(savedPic);
+        } else {
+          setPhotoUri('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80');
+        }
+      } catch (e) {}
+    })();
+  }, []);
+
+  const handlePickProfileImage = () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = async (e: any) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          showToast('⚠️ Image limit exceeded (Max 2MB allowed)');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          const base64Uri = event.target?.result as string;
+          setPhotoUri(base64Uri);
+          await AsyncStorage.setItem('@cikka_user_profile_pic', base64Uri);
+          setPhotoSheetVisible(false);
+          showToast('✓ Profile picture updated!');
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    } else {
+      try {
+        let ImagePicker: any = null;
+        try {
+          ImagePicker = require('expo-image-picker');
+        } catch (e) {}
+
+        if (ImagePicker && ImagePicker.launchImageLibraryAsync) {
+          ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.8,
+          }).then(async (result: any) => {
+            if (!result.canceled && result.assets && result.assets[0]) {
+              const asset = result.assets[0];
+              if (asset.fileSize && asset.fileSize > 2 * 1024 * 1024) {
+                showToast('⚠️ Image limit exceeded (Max 2MB allowed)');
+                return;
+              }
+              setPhotoUri(asset.uri);
+              await AsyncStorage.setItem('@cikka_user_profile_pic', asset.uri);
+              setPhotoSheetVisible(false);
+              showToast('✓ Profile picture updated!');
+            }
+          }).catch(() => {
+            showToast('⚠️ Could not pick image');
+          });
+        } else {
+          showToast('✓ Photo updated!');
+          setPhotoSheetVisible(false);
+        }
+      } catch (err) {
+        showToast('⚠️ Could not open photo picker');
+      }
+    }
+  };
+
+  const handleRemoveProfileImage = async () => {
+    setPhotoUri(null);
+    await AsyncStorage.removeItem('@cikka_user_profile_pic');
+    setPhotoSheetVisible(false);
+    showToast('✓ Photo removed. Initials restored.');
+  };
+
+  // Saved Cards State (Synchronized with global CardContext)
+  const { cards, removeCard } = useCards();
   const [userCards, setUserCards] = useState<SavedCardItem[]>([
     { id: '1', name: 'HDFC BANK', last: '4821', limit: '1,50,000', used: '28,450', balance: '₹28,450.00', dueText: 'Due in 4 days', color: '#093a74', network: 'mastercard', cardholder: 'SUJAL P' },
     { id: '2', name: 'ICICI BANK', last: '9012', limit: '2,00,000', used: '14,200', balance: '₹14,200.00', dueText: 'Due in 12 days', color: '#7c2d12', network: 'visa', cardholder: 'SUJAL P' },
     { id: '3', name: 'AXIS BANK', last: '3341', limit: '3,00,000', used: '8,900', balance: '₹8,900.00', dueText: 'Due in 18 days', color: '#861f41', network: 'rupay', cardholder: 'SUJAL P' },
   ]);
+
+  const displayCards: SavedCardItem[] =
+    cards && cards.length > 0
+      ? cards.map((c) => ({
+          id: c.id,
+          name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
+          last: c.last4 || '4821',
+          limit: c.limit || '1,50,000',
+          used: c.used || '28,450',
+          balance: c.balance || c.dueAmount || '₹28,450.00',
+          dueText: c.dueText || 'Due in 4 days',
+          color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
+          network: (c.network as any) || 'mastercard',
+          cardholder: c.cardholder || 'SUJAL P',
+        }))
+      : userCards;
 
   // Delivery Addresses State
   const [savedAddresses, setSavedAddresses] = useState<DeliveryAddressItem[]>([
@@ -302,10 +410,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     { id: 'addr_2', tag: 'OFFICE', tagLabel: 'Office', isDefault: false, name: 'Sujal Patel (Cikka HQ)', phone: '+91 98765 43210', flatNo: 'Suite 1204, Tower 3', street: 'One International Center, Lower Parel', city: 'Mumbai', state: 'Maharashtra', pincode: '400013' },
   ]);
 
-  // Orders State
+  // Orders State (Mall Purchases, Card Bill Payments & Reward Withdrawals)
   const [userOrders, setUserOrders] = useState<UserOrderItem[]>([
     {
       id: 'CK-984210',
+      type: 'PRODUCT',
       title: 'Sony WH-1000XM5 Wireless Headphones',
       brand: 'Sony Audio',
       variant: 'Silver • Over-Ear Noise-Cancelling',
@@ -327,7 +436,28 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       ],
     },
     {
+      id: 'TX-892401',
+      type: 'PAYMENT',
+      title: 'HDFC Regalia Statement Settlement',
+      brand: 'HDFC Bank',
+      variant: 'Card Bill Payment ••••• 4821',
+      image: '',
+      price: '₹45,230.50',
+      cashPaid: '₹45,230.50',
+      date: '28 Sep 2026',
+      status: 'SUCCESS',
+      statusText: 'Payment Successful',
+      statusSubtext: 'Settled via HDFC NetBanking • Ref #01KWVGNR6RXK',
+      rewardWithdrawn: false,
+      courier: 'RBI Tokenized Direct Settlement',
+      paymentAmount: '₹45,230.50',
+      paymentBank: 'HDFC Regalia Credit Card (•••• 4821)',
+      pointsEarned: '+452 CI Points',
+      txRef: '01KWVGNR6RXKN19YKVR3Q5TZBH',
+    },
+    {
       id: 'CK-973054',
+      type: 'PRODUCT',
       title: 'Apple AirPods Max Headphones',
       brand: 'Apple Luxe',
       variant: 'Space Grey • Smart Case Included',
@@ -340,6 +470,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       statusText: 'Delivered',
       statusSubtext: 'Delivered on Sep 28, 2026 to Home A/c',
       rewardWithdrawn: true,
+      withdrawalDestination: 'Credited to HDFC Bank A/c •••• 4912',
       courier: 'Delhivery Surface (AWB #910283712)',
       trackingHistory: [
         { step: 'Order Confirmed', date: '25 Sep, 09:10 AM', done: true },
@@ -349,7 +480,46 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       ],
     },
     {
+      id: 'TX-883109',
+      type: 'PAYMENT',
+      title: 'ICICI Platinum Statement Settlement',
+      brand: 'ICICI Bank',
+      variant: 'Card Bill Payment ••••• 9012',
+      image: '',
+      price: '₹14,200.00',
+      cashPaid: '₹14,200.00',
+      date: '20 Sep 2026',
+      status: 'SUCCESS',
+      statusText: 'Payment Successful',
+      statusSubtext: 'Settled via UPI AutoPay • Ref #01KWVGNRBQ27',
+      rewardWithdrawn: false,
+      courier: 'RBI Tokenized Direct Settlement',
+      paymentAmount: '₹14,200.00',
+      paymentBank: 'ICICI Platinum Credit Card (•••• 9012)',
+      pointsEarned: '+142 CI Points',
+      txRef: '01KWVGNRBQ273JK4PG48TZXQHE',
+    },
+    {
+      id: 'RW-771920',
+      type: 'REWARD',
+      title: 'Taj Hotels Luxury Stay Privilege (₹5,000)',
+      brand: 'Taj InnerCircle',
+      variant: 'Instant Digital Voucher • ₹5,000 Value',
+      image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80',
+      price: '5,000 CI Points',
+      cashPaid: '₹0.00',
+      date: '18 Sep 2026',
+      deliveredDate: '18 Sep 2026',
+      status: 'DELIVERED',
+      statusText: 'Reward Withdrawn',
+      statusSubtext: 'Claimed & Transferred to Taj InnerCircle #TC-99412',
+      rewardWithdrawn: true,
+      withdrawalDestination: 'Taj InnerCircle Membership #TC-99412',
+      courier: 'Instant Digital Voucher Dispatch',
+    },
+    {
       id: 'CK-852109',
+      type: 'PRODUCT',
       title: 'Nespresso Vertuo Next Coffee Machine',
       brand: 'Nespresso Luxe',
       variant: 'Matte Black • Aeroccino Milk Frother',
@@ -391,11 +561,13 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     | 'returnOrder'
     | 'cancelOrder'
     | 'rateOrder'
+    | 'editExchangeAddress'
+    | 'rewardLockInfo'
   >('none');
 
   // Sub-states
   const [bankSegment, setBankSegment] = useState<'accounts' | 'autopay'>('accounts');
-  const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'transit' | 'delivered'>('all');
+  const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'payments' | 'rewards' | 'transit' | 'delivered'>('all');
   const [stmtFilterCategory, setStmtFilterCategory] = useState<'all' | 'monthly' | 'card' | 'annual'>('all');
   const [autoEmailStmt, setAutoEmailStmt] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<UserOrderItem | null>(null);
@@ -407,11 +579,13 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
   const [exchangeCause, setExchangeCause] = useState('SIZE');
   const [returnReason, setReturnReason] = useState('QUALITY');
   const [customExchangeAddr, setCustomExchangeAddr] = useState('Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai');
+  const [customAddressInput, setCustomAddressInput] = useState('');
   const [targetEmailStmt, setTargetEmailStmt] = useState('sujal.mehta@gmail.com');
   const [alwaysSendEmail, setAlwaysSendEmail] = useState(true);
   const [currentStmtDocTitle, setCurrentStmtDocTitle] = useState('');
 
-  // Add address form state
+  // Address form & editing state
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [newAddrTag, setNewAddrTag] = useState<'HOME' | 'OFFICE' | 'OTHER'>('HOME');
   const [newAddrName, setNewAddrName] = useState('Sujal Patel');
   const [newAddrPhone, setNewAddrPhone] = useState('+91 98765 43210');
@@ -509,7 +683,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
-      openStatementsPage();
+      handleDismiss();
+      setTimeout(() => onNavigate?.('pay', { scrollTo: 'history' }), 120);
     } else if (itemKey === 'BankAccounts') {
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
@@ -593,11 +768,13 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
   };
 
   const handleRemoveSavedCard = (id: string) => {
+    removeCard(id);
     setUserCards((prev) => prev.filter((c) => c.id !== id));
     showToast('✓ Card removed from saved cards');
   };
 
   const openAddAddressModal = () => {
+    setEditingAddressId(null);
     setNewAddrTag('HOME');
     setNewAddrName(userName || 'Sujal Patel');
     setNewAddrPhone(userPhone || '+91 98765 43210');
@@ -610,12 +787,54 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     setActiveDrawer('addAddress');
   };
 
+  const openEditAddressModal = (addr: DeliveryAddressItem) => {
+    setEditingAddressId(addr.id);
+    setNewAddrTag(addr.tag);
+    setNewAddrName(addr.name);
+    setNewAddrPhone(addr.phone);
+    setNewAddrFlat(addr.flatNo);
+    setNewAddrStreet(addr.street);
+    setNewAddrCity(addr.city);
+    setNewAddrState(addr.state);
+    setNewAddrPincode(addr.pincode);
+    setNewAddrDefault(addr.isDefault);
+    setActiveDrawer('addAddress');
+  };
+
   const handleSaveNewAddress = () => {
     if (!newAddrFlat.trim() || !newAddrStreet.trim()) {
       showToast('⚠️ Please enter flat and street address');
       return;
     }
     const tagMap = { HOME: 'Home', OFFICE: 'Office', OTHER: 'Other' };
+
+    if (editingAddressId) {
+      setSavedAddresses((prev) =>
+        prev.map((a) => {
+          if (a.id === editingAddressId) {
+            return {
+              ...a,
+              tag: newAddrTag,
+              tagLabel: tagMap[newAddrTag],
+              isDefault: newAddrDefault,
+              name: newAddrName.trim() || 'Sujal Patel',
+              phone: newAddrPhone.trim() || '+91 98765 43210',
+              flatNo: newAddrFlat.trim(),
+              street: newAddrStreet.trim(),
+              city: newAddrCity.trim() || 'Mumbai',
+              state: newAddrState.trim() || 'Maharashtra',
+              pincode: newAddrPincode.trim() || '400050',
+            };
+          }
+          return newAddrDefault ? { ...a, isDefault: false } : a;
+        })
+      );
+      showToast('✓ Delivery address updated successfully!');
+      setEditingAddressId(null);
+      setActiveDrawer('addresses');
+      return;
+    }
+
     const newAddr: DeliveryAddressItem = {
       id: `addr_${Date.now()}`,
       tag: newAddrTag,
@@ -1078,7 +1297,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           >
             <View style={styles.menuLeft}>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </Svg>
               <Text style={styles.menuTitle}>Rate Cikka</Text>
             </View>
@@ -1119,11 +1338,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             onPress={() => handleProfileItem('About')}
           >
             <View style={styles.bigCardIconWrap}>
-              <Svg viewBox="71 66 360 360" width={22} height={22} fill="#7c3aed">
-                <Polygon points="285,106 413,106 289,241 223,241 223,173" />
-                <Polygon points="89,242 222,242 299,319 299,385 232,385" />
-                <Circle cx="166" cy="192" r="28.5" />
-              </Svg>
+              <CikkaLogo size={22} variant="purple" />
             </View>
             <Text style={styles.bigCardTitle}>About Cikka</Text>
             <Text style={styles.bigCardSub}>The Platform</Text>
@@ -1193,10 +1408,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           <TouchableOpacity
             style={styles.sheetOptionBtn}
             activeOpacity={0.8}
-            onPress={() => {
-              setPhotoSheetVisible(false);
-              showToast('✓ Photo updated successfully!');
-            }}
+            onPress={handlePickProfileImage}
           >
             <View style={styles.optionIconBox}>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2}>
@@ -1207,7 +1419,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>{photoUri ? 'Add New Image' : 'Add Image'}</Text>
-              <Text style={styles.optionSub}>Choose from device gallery or camera</Text>
+              <Text style={styles.optionSub}>Upload photo (Max 2MB)</Text>
             </View>
             <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
               <Polyline points="9 18 15 12 9 6" />
@@ -1240,11 +1452,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             <TouchableOpacity
               style={styles.sheetOptionBtn}
               activeOpacity={0.8}
-              onPress={() => {
-                setPhotoUri(null);
-                setPhotoSheetVisible(false);
-                showToast('✓ Photo deleted. Initials restored.');
-              }}
+              onPress={handleRemoveProfileImage}
             >
               <View style={[styles.optionIconBox, { backgroundColor: '#fee2e2' }]}>
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2}>
@@ -1281,7 +1489,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       >
         {/* Header: Saved Cards (count) on left, +Add pill button on right */}
         <View style={styles.cardsDrawerHeader}>
-          <Text style={styles.savedCardsHeaderTitle}>Saved Cards ({userCards.length})</Text>
+          <Text style={styles.savedCardsHeaderTitle}>Saved Cards ({displayCards.length})</Text>
           <TouchableOpacity
             style={styles.addCardCapsuleBtn}
             activeOpacity={0.85}
@@ -1295,7 +1503,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           </TouchableOpacity>
         </View>
 
-        {userCards.length === 0 ? (
+        {displayCards.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No Cards Saved</Text>
             <Text style={styles.emptySub}>Link your credit cards to track dues and earn rewards.</Text>
@@ -1314,7 +1522,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               { paddingHorizontal: CARD_SIDE_INSET },
             ]}
           >
-            {userCards.map((c, i) => (
+            {displayCards.map((c, i) => (
               <View
                 key={c.id}
                 style={[
@@ -1409,7 +1617,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                   <TouchableOpacity
                     style={styles.cardRemoveBtn}
                     activeOpacity={0.8}
-                    onPress={() => handleRemoveSavedCard(c.id)}
+                    onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
                   >
                     <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2}>
                       <Polyline points="3 6 5 6 21 6" />
@@ -1597,6 +1805,15 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             </View>
           )}
         </ScrollView>
+
+        {/* Bottom Sticky Done Button */}
+        <TouchableOpacity
+          style={styles.cardsDoneBtn}
+          activeOpacity={0.88}
+          onPress={() => setActiveDrawer('none')}
+        >
+          <Text style={styles.cardsDoneBtnText}>Done</Text>
+        </TouchableOpacity>
       </SmoothDrawerModal>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -1737,35 +1954,43 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           </TouchableOpacity>
         </View>
 
-        {/* Filter Tabs */}
-        <View style={styles.orderFilterTabsRow}>
-          {[
-            { id: 'all', label: `All Orders (${userOrders.length})` },
-            { id: 'transit', label: `In Transit (${userOrders.filter((o) => o.status === 'IN_TRANSIT').length})` },
-            { id: 'delivered', label: `Delivered (${userOrders.filter((o) => o.status === 'DELIVERED').length})` },
-          ].map((tab) => {
-            const isActive = orderFilterTab === tab.id;
-            return (
-              <TouchableOpacity
-                key={tab.id}
-                style={[
-                  styles.orderFilterPill,
-                  isActive && styles.orderFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setOrderFilterTab(tab.id as any)}
-              >
-                <Text
+        {/* Filter Tabs Bar */}
+        <View style={{ marginBottom: 16 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.orderFilterTabsRow}
+          >
+            {[
+              { id: 'all', label: `All Orders (${userOrders.length})` },
+              { id: 'payments', label: `Payments (${userOrders.filter((o) => o.type === 'PAYMENT').length})` },
+              { id: 'rewards', label: `Reward Withdrawn (${userOrders.filter((o) => o.rewardWithdrawn || o.type === 'REWARD').length})` },
+              { id: 'transit', label: `In Transit (${userOrders.filter((o) => o.status === 'IN_TRANSIT').length})` },
+              { id: 'delivered', label: `Delivered (${userOrders.filter((o) => o.status === 'DELIVERED' && o.type !== 'PAYMENT').length})` },
+            ].map((tab) => {
+              const isActive = orderFilterTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
                   style={[
-                    styles.orderFilterPillText,
-                    isActive && styles.orderFilterPillTextActive,
+                    styles.orderFilterPill,
+                    isActive && styles.orderFilterPillActive,
                   ]}
+                  activeOpacity={0.8}
+                  onPress={() => setOrderFilterTab(tab.id as any)}
                 >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+                  <Text
+                    style={[
+                      styles.orderFilterPillText,
+                      isActive && styles.orderFilterPillTextActive,
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         {/* Orders Scrollable List */}
@@ -1777,13 +2002,86 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           <View style={{ gap: 14 }}>
             {userOrders
               .filter((o) => {
+                if (orderFilterTab === 'payments') return o.type === 'PAYMENT';
+                if (orderFilterTab === 'rewards') return o.rewardWithdrawn || o.type === 'REWARD';
                 if (orderFilterTab === 'transit') return o.status === 'IN_TRANSIT';
-                if (orderFilterTab === 'delivered') return o.status === 'DELIVERED';
+                if (orderFilterTab === 'delivered') return o.status === 'DELIVERED' && o.type !== 'PAYMENT';
                 return true;
               })
               .map((order) => {
+                const isPayment = order.type === 'PAYMENT';
                 const isInTransit = order.status === 'IN_TRANSIT';
-                const isDelivered = order.status === 'DELIVERED';
+                const isDelivered = order.status === 'DELIVERED' || order.status === 'SUCCESS';
+
+                if (isPayment) {
+                  return (
+                    <View key={order.id} style={styles.exactOrderCard}>
+                      <View style={styles.orderCardHeaderRow}>
+                        <Text style={styles.orderCardIdDateText}>
+                          <Text style={styles.orderCardIdBold}>{order.id}</Text>
+                          <Text style={{ color: '#94a3b8' }}>  •  </Text>
+                          <Text style={styles.orderCardDateText}>{order.date}</Text>
+                        </Text>
+                        <View style={styles.orderStatusBadge}>
+                          <View style={[styles.orderStatusDot, { backgroundColor: '#059669' }]} />
+                          <Text style={[styles.orderStatusBadgeText, { color: '#059669' }]}>
+                            PAYMENT SUCCESSFUL
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Payment Details Box */}
+                      <View style={styles.exactPaymentBox}>
+                        <View style={styles.paymentBankRow}>
+                          <View style={{ flex: 1, paddingRight: 8 }}>
+                            <Text style={styles.paymentBankTitle}>{order.title}</Text>
+                            <Text style={styles.paymentBankSub}>{order.paymentBank || order.variant}</Text>
+                          </View>
+                          <Text style={styles.paymentAmountText}>{order.paymentAmount || order.price}</Text>
+                        </View>
+                        <View style={styles.paymentPointsEarnedRow}>
+                          <View style={styles.paymentPointsBadge}>
+                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                              <Polyline points="20 6 9 17 4 12" />
+                            </Svg>
+                            <Text style={styles.paymentPointsText}>{order.pointsEarned || '+452 CI Points Earned'}</Text>
+                          </View>
+                          <Text style={{ fontSize: 11.5, color: '#64748b', fontWeight: '500' }}>Instant Credit</Text>
+                        </View>
+                      </View>
+
+                      <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
+
+                      <View style={styles.exactOrderActionsRow}>
+                        <TouchableOpacity
+                          style={styles.orderSecondaryBtn}
+                          activeOpacity={0.8}
+                          onPress={() => showToast(`📥 Downloading Payment Receipt for ${order.id}...`)}
+                        >
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <Polyline points="14 2 14 8 20 8" />
+                          </Svg>
+                          <Text style={styles.orderSecondaryBtnText}>Payment Receipt</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[styles.orderSecondaryBtn, { backgroundColor: '#f5f3ff', borderColor: '#e9d5ff' }]}
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            setActiveDrawer('cards');
+                          }}
+                        >
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Rect x="2" y="5" width="20" height="14" rx="2" />
+                            <Line x1="2" y1="10" x2="22" y2="10" />
+                          </Svg>
+                          <Text style={[styles.orderSecondaryBtnText, { color: '#7c3aed' }]}>Manage Card</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                }
 
                 return (
                   <View key={order.id} style={styles.exactOrderCard}>
@@ -1814,14 +2112,22 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                             order.status === 'EXCHANGE_IN_PROGRESS' && { color: '#9333ea' },
                           ]}
                         >
-                          {isInTransit ? 'IN TRANSIT' : isDelivered ? 'DELIVERED' : order.statusText.toUpperCase()}
+                          {isInTransit ? 'IN TRANSIT' : isDelivered ? (order.rewardWithdrawn ? 'REWARD WITHDRAWN' : 'DELIVERED') : order.statusText.toUpperCase()}
                         </Text>
                       </View>
                     </View>
 
                     {/* Product Details White Box */}
                     <View style={styles.exactOrderProductBox}>
-                      <Image source={{ uri: order.image }} style={styles.exactOrderProductImg} />
+                      {order.image ? (
+                        <Image source={{ uri: order.image }} style={styles.exactOrderProductImg} />
+                      ) : (
+                        <View style={[styles.exactOrderProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
+                          <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                            <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                          </Svg>
+                        </View>
+                      )}
                       <View style={{ flex: 1, justifyContent: 'center' }}>
                         <Text style={styles.exactOrderBrandTag}>{order.brand.toUpperCase()}</Text>
                         <Text style={styles.exactOrderTitleText} numberOfLines={1}>
@@ -1839,19 +2145,44 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                     {isInTransit ? (
                       <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
                     ) : (
-                      <View style={styles.exactOrderDeliveredInfoRow}>
-                        <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
-                          {order.statusSubtext}
-                        </Text>
-                        {order.rewardWithdrawn && (
-                          <View style={styles.exactOrderWithdrawnBadge}>
-                            <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
-                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                              <Circle cx="12" cy="12" r="10" />
-                              <Line x1="12" y1="16" x2="12" y2="12" />
-                              <Line x1="12" y1="8" x2="12.01" y2="8" />
+                      <View style={{ marginTop: 10 }}>
+                        <View style={styles.exactOrderDeliveredInfoRow}>
+                          <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
+                            {order.statusSubtext}
+                          </Text>
+                          {order.rewardWithdrawn && (
+                            <TouchableOpacity
+                              style={styles.exactOrderWithdrawnBadge}
+                              activeOpacity={0.7}
+                              onPress={() => {
+                                setSelectedOrder(order);
+                                setActiveDrawer('rewardLockInfo');
+                              }}
+                            >
+                              <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
+                              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                                <Polyline points="20 6 9 17 4 12" />
+                              </Svg>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                        {order.withdrawalDestination && (
+                          <TouchableOpacity
+                            style={styles.rewardDestinationBox}
+                            activeOpacity={0.75}
+                            onPress={() => {
+                              setSelectedOrder(order);
+                              setActiveDrawer('rewardLockInfo');
+                            }}
+                          >
+                            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                              <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                              <Polyline points="22 4 12 14.01 9 11.01" />
                             </Svg>
-                          </View>
+                            <Text style={styles.rewardDestinationText}>
+                              {order.withdrawalDestination}
+                            </Text>
+                          </TouchableOpacity>
                         )}
                       </View>
                     )}
@@ -1869,7 +2200,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                         >
                           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                             <Rect x="1" y="3" width="15" height="13" />
-                            <Polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                            <Path d="M16 8h4l3 3v5h-7V8z" />
                             <Circle cx="5.5" cy="18.5" r="2.5" />
                             <Circle cx="18.5" cy="18.5" r="2.5" />
                           </Svg>
@@ -2055,8 +2386,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             {/* Stepper Timeline */}
             <Text style={styles.dialogSectionLabel}>DELIVERY PROGRESS TIMELINE</Text>
             <View style={styles.trackingTimelineContainer}>
-              {selectedOrder.trackingHistory.map((step, idx) => {
-                const isLast = idx === selectedOrder.trackingHistory.length - 1;
+              {selectedOrder.trackingHistory?.map((step, idx) => {
+                const isLast = idx === (selectedOrder.trackingHistory?.length || 1) - 1;
                 return (
                   <View key={idx} style={styles.trackingTimelineItem}>
                     <View style={styles.trackingTimelineLeft}>
@@ -2149,6 +2480,16 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               </View>
             </View>
 
+            {/* Early Withdrawal Caution if applicable */}
+            {selectedOrder.rewardWithdrawn && (
+              <View style={[styles.dialogCourierCard, { backgroundColor: '#fff1f2', borderColor: '#fecdd3', marginVertical: 8 }]}>
+                <Text style={[styles.dialogCourierHeaderText, { color: '#e11d48' }]}>CANCELLATION &amp; RETURN LOCKED</Text>
+                <Text style={[styles.dialogCourierNoteText, { color: '#9f1239', marginTop: 4 }]}>
+                  Early withdrawal locks Return &amp; Cancellation for in-transit orders to prevent reward gaming. Replacement &amp; Warranty remains 100% active.
+                </Text>
+              </View>
+            )}
+
             {/* Reasons Section */}
             <Text style={styles.dialogSectionLabel}>WHAT IS THE REASON FOR CANCELLATION?</Text>
             {[
@@ -2162,16 +2503,22 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               return (
                 <TouchableOpacity
                   key={r.id}
-                  style={[styles.dialogRadioCard, isSelected && styles.dialogRadioCardActive]}
-                  activeOpacity={0.8}
+                  style={[styles.luxurySelectCard, isSelected && styles.luxurySelectCardActive]}
+                  activeOpacity={0.82}
                   onPress={() => setCancelReason(r.id)}
                 >
-                  <View style={[styles.dialogRadioOuter, isSelected && styles.dialogRadioOuterActive]}>
-                    <View style={[styles.dialogRadioInner, isSelected && styles.dialogRadioInnerActive]} />
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={[styles.luxurySelectTitle, isSelected && styles.luxurySelectTitleActive]}>{r.label}</Text>
+                    <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.dialogRadioTitle}>{r.label}</Text>
-                    <Text style={styles.dialogRadioSub}>{r.sub}</Text>
+                  <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
+                    {isSelected ? (
+                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    ) : (
+                      <View style={styles.luxurySelectUncheckedDot} />
+                    )}
                   </View>
                 </TouchableOpacity>
               );
@@ -2258,16 +2605,22 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               return (
                 <TouchableOpacity
                   key={c.id}
-                  style={[styles.dialogRadioCard, isSelected && styles.dialogRadioCardActive]}
-                  activeOpacity={0.8}
+                  style={[styles.luxurySelectCard, isSelected && styles.luxurySelectCardActive]}
+                  activeOpacity={0.82}
                   onPress={() => setExchangeCause(c.id)}
                 >
-                  <View style={[styles.dialogRadioOuter, isSelected && styles.dialogRadioOuterActive]}>
-                    <View style={[styles.dialogRadioInner, isSelected && styles.dialogRadioInnerActive]} />
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={[styles.luxurySelectTitle, isSelected && styles.luxurySelectTitleActive]}>{c.label}</Text>
+                    <Text style={styles.luxurySelectSub}>{c.sub}</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.dialogRadioTitle}>{c.label}</Text>
-                    <Text style={styles.dialogRadioSub}>{c.sub}</Text>
+                  <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
+                    {isSelected ? (
+                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    ) : (
+                      <View style={styles.luxurySelectUncheckedDot} />
+                    )}
                   </View>
                 </TouchableOpacity>
               );
@@ -2280,7 +2633,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                 <TouchableOpacity
                   style={styles.dialogEditBtn}
                   activeOpacity={0.7}
-                  onPress={handleTogglePickupAddress}
+                  onPress={() => setActiveDrawer('editExchangeAddress')}
                 >
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                     <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -2355,6 +2708,23 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               </View>
             </View>
 
+            {/* Return Item Warning Banner */}
+            <View style={styles.returnWarningCard}>
+              <View style={styles.returnWarningIconWrap}>
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                  <Line x1="12" y1="9" x2="12" y2="13" />
+                  <Line x1="12" y1="17" x2="12.01" y2="17" />
+                </Svg>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.returnWarningTitle}>Important Return &amp; Verification Policy</Text>
+                <Text style={styles.returnWarningDesc}>
+                  Please ensure original luxury packaging, warranty card, security tags, and bundled accessories are intact. The pickup agent will perform a physical verification before authorizing your instant 100% CI Points restoration.
+                </Text>
+              </View>
+            </View>
+
             {/* Reason for Return Section */}
             <Text style={styles.dialogSectionLabel}>WHAT IS THE REASON FOR RETURN?</Text>
             {[
@@ -2368,16 +2738,22 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               return (
                 <TouchableOpacity
                   key={r.id}
-                  style={[styles.dialogRadioCard, isSelected && styles.dialogRadioCardActive]}
-                  activeOpacity={0.8}
+                  style={[styles.luxurySelectCard, isSelected && styles.luxurySelectCardActive]}
+                  activeOpacity={0.82}
                   onPress={() => setReturnReason(r.id)}
                 >
-                  <View style={[styles.dialogRadioOuter, isSelected && styles.dialogRadioOuterActive]}>
-                    <View style={[styles.dialogRadioInner, isSelected && styles.dialogRadioInnerActive]} />
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={[styles.luxurySelectTitle, isSelected && styles.luxurySelectTitleActive]}>{r.label}</Text>
+                    <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.dialogRadioTitle}>{r.label}</Text>
-                    <Text style={styles.dialogRadioSub}>{r.sub}</Text>
+                  <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
+                    {isSelected ? (
+                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    ) : (
+                      <View style={styles.luxurySelectUncheckedDot} />
+                    )}
                   </View>
                 </TouchableOpacity>
               );
@@ -2390,7 +2766,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                 <TouchableOpacity
                   style={styles.dialogEditBtn}
                   activeOpacity={0.7}
-                  onPress={handleTogglePickupAddress}
+                  onPress={() => setActiveDrawer('editExchangeAddress')}
                 >
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                     <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -2533,6 +2909,184 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           }}
         >
           <Text style={styles.dialogPrimaryBtnText}>Submit Rating &amp; Review</Text>
+        </TouchableOpacity>
+      </SmoothDrawerModal>
+
+      {/* ══════════════════════════════════════════════════════════════════════ */}
+      {/* ── CHANGE PICKUP ADDRESS MODAL (Matching Profile Menu.html) ── */}
+      {/* ══════════════════════════════════════════════════════════════════════ */}
+      <SmoothDrawerModal
+        visible={activeDrawer === 'editExchangeAddress'}
+        onClose={() => setActiveDrawer(returnReason ? 'returnOrder' : 'exchangeOrder')}
+        containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.88, 680) }}
+      >
+        <View style={styles.ordersDrawerHeader}>
+          <Text style={styles.ordersSheetTitle}>Change Pickup Address</Text>
+          <TouchableOpacity
+            onPress={() => setActiveDrawer(returnReason ? 'returnOrder' : 'exchangeOrder')}
+            style={styles.ordersCloseCircleBtn}
+            activeOpacity={0.7}
+          >
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.60, 460) }}>
+          <Text style={styles.dialogCourierNoteText}>
+            Select or redress the delivery address for courier pickup and replacement delivery.
+          </Text>
+
+          <Text style={[styles.dialogSectionLabel, { marginTop: 14 }]}>SELECT SAVED ADDRESS</Text>
+          <View style={{ gap: 10 }}>
+            {savedAddresses.map((a) => {
+              const fullStr = `${a.tagLabel || a.tag}: ${a.flatNo}, ${a.street}, ${a.city} – ${a.pincode}`;
+              const isSelected = customExchangeAddr === fullStr;
+              return (
+                <TouchableOpacity
+                  key={a.id}
+                  style={[styles.luxurySelectCard, isSelected && styles.luxurySelectCardActive]}
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    setCustomExchangeAddr(fullStr);
+                    showToast('✓ Address updated for pickup & delivery');
+                  }}
+                >
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                      <View style={styles.exactTagPill}>
+                        <Text style={styles.exactTagText}>{a.tag}</Text>
+                      </View>
+                      {a.isDefault && (
+                        <View style={styles.exactDefaultPill}>
+                          <Text style={styles.exactDefaultText}>DEFAULT</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.exactAddressName}>{a.name} ({a.phone})</Text>
+                    <Text style={styles.exactAddressLine}>{a.flatNo}, {a.street}, {a.city}</Text>
+                  </View>
+                  <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
+                    {isSelected ? (
+                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    ) : (
+                      <View style={styles.luxurySelectUncheckedDot} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.dialogSectionLabel, { marginTop: 16 }]}>OR REDRESS CUSTOM ADDRESS</Text>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+            <TextInput
+              style={[styles.addTextInput, { flex: 1 }]}
+              placeholder="e.g. Office: Plot 12, BKC, Bandra East, Mumbai"
+              placeholderTextColor="#94a3b8"
+              value={customAddressInput}
+              onChangeText={setCustomAddressInput}
+            />
+            <TouchableOpacity
+              style={[styles.dialogPrimaryBtn, { width: 'auto', paddingHorizontal: 16, height: 44, marginTop: 0 }]}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (customAddressInput.trim()) {
+                  setCustomExchangeAddr(customAddressInput.trim());
+                  showToast('✓ Address updated for pickup & delivery');
+                }
+              }}
+            >
+              <Text style={styles.dialogPrimaryBtnText}>Use This</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+
+        <TouchableOpacity
+          style={styles.dialogPrimaryBtn}
+          activeOpacity={0.88}
+          onPress={() => setActiveDrawer(returnReason ? 'returnOrder' : 'exchangeOrder')}
+        >
+          <Text style={styles.dialogPrimaryBtnText}>Done</Text>
+        </TouchableOpacity>
+      </SmoothDrawerModal>
+
+      {/* ══════════════════════════════════════════════════════════════════════ */}
+      {/* ── REWARD LOCK POLICY MODAL (Exact 1:1 Match to Screenshot & HTML) ── */}
+      {/* ══════════════════════════════════════════════════════════════════════ */}
+      <SmoothDrawerModal
+        visible={activeDrawer === 'rewardLockInfo'}
+        onClose={() => setActiveDrawer('orders')}
+        containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.76, 560) }}
+      >
+        <View style={styles.ordersDrawerHeader}>
+          <Text style={styles.ordersSheetTitle}>Reward Lock Policy</Text>
+          <TouchableOpacity
+            onPress={() => setActiveDrawer('orders')}
+            style={styles.ordersCloseCircleBtn}
+            activeOpacity={0.7}
+          >
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.52, 400) }}>
+          <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 4 }}>
+            {/* Centered Outline Lock Icon */}
+            <View style={{ alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </Svg>
+            </View>
+
+            {/* Title */}
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a', textAlign: 'center', letterSpacing: -0.3 }}>
+              Reward Sovereignty Lock
+            </Text>
+
+            {/* Subtitle */}
+            <Text style={{ fontSize: 12.5, color: '#475569', textAlign: 'center', lineHeight: 18, marginTop: 6, marginHorizontal: 12 }}>
+              Early withdrawal of Cashback or CI Points for Order <Text style={{ fontWeight: '800', color: '#0f172a' }}>#{selectedOrder?.id || 'CK-973054'}</Text> locks Return &amp; Cancellation services.
+            </Text>
+          </View>
+
+          {/* Card 1: Anti-Fraud Policy Notice */}
+          <View style={{ backgroundColor: '#f0f4f8', borderRadius: 16, padding: 14, marginTop: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#0f172a', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '900', fontStyle: 'italic' }}>i</Text>
+              </View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>Anti-Fraud Policy Notice:</Text>
+            </View>
+            <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18 }}>
+              To prevent reward gaming (withdrawing &amp; spending cashback while returning items), early withdrawal from your <Text style={{ fontWeight: '700', color: '#0f172a' }}>Rewards Wallet</Text> locks order returns and cancellations.
+            </Text>
+          </View>
+
+          {/* Card 2: Item Exchange Window Active */}
+          <View style={{ backgroundColor: '#f0f4f8', borderRadius: 16, padding: 14, marginTop: 10, borderWidth: 1, borderColor: '#e2e8f0', gap: 4 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>Item Exchange Window Active:</Text>
+            <Text style={{ fontSize: 12, color: '#64748b', lineHeight: 17 }}>
+              You can still exchange this product for a replacement or size adjustment if eligible.
+            </Text>
+          </View>
+        </ScrollView>
+
+        {/* Bottom CTA: Understood */}
+        <TouchableOpacity
+          style={[styles.dialogPrimaryBtn, { backgroundColor: '#09090b', height: 50, borderRadius: 16, marginTop: 14 }]}
+          activeOpacity={0.88}
+          onPress={() => setActiveDrawer('orders')}
+        >
+          <Text style={[styles.dialogPrimaryBtnText, { color: '#ffffff', fontSize: 15, fontWeight: '700' }]}>Understood</Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
 
@@ -2751,18 +3305,32 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
                       )}
                     </View>
 
-                    {/* Remove Action */}
-                    <TouchableOpacity
-                      style={styles.exactRemovePill}
-                      activeOpacity={0.7}
-                      onPress={() => handleRemoveAddress(a.id)}
-                    >
-                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="3 6 5 6 21 6" />
-                        <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </Svg>
-                      <Text style={styles.exactRemoveText}>Remove</Text>
-                    </TouchableOpacity>
+                    {/* Actions: Edit & Remove */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        style={styles.exactEditPill}
+                        activeOpacity={0.7}
+                        onPress={() => openEditAddressModal(a)}
+                      >
+                        <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </Svg>
+                        <Text style={styles.exactEditText}>Edit</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.exactRemovePill}
+                        activeOpacity={0.7}
+                        onPress={() => handleRemoveAddress(a.id)}
+                      >
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="3 6 5 6 21 6" />
+                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </Svg>
+                        <Text style={styles.exactRemoveText}>Remove</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
                   {/* Name & Phone */}
@@ -2811,7 +3379,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
       </SmoothDrawerModal>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
-      {/* ── ADD NEW DELIVERY ADDRESS FORM MODAL (Exact match to Reference Screenshot) ── */}
+      {/* ── ADD NEW / EDIT DELIVERY ADDRESS FORM MODAL ── */}
       {/* ══════════════════════════════════════════════════════════════════════ */}
       <SmoothDrawerModal
         visible={activeDrawer === 'addAddress'}
@@ -2819,7 +3387,9 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.78, 620) }}
       >
         <View style={styles.addAddressHeader}>
-          <Text style={styles.addAddressTitle}>Add New Delivery Address</Text>
+          <Text style={styles.addAddressTitle}>
+            {editingAddressId ? 'Edit Delivery Address' : 'Add New Delivery Address'}
+          </Text>
           <TouchableOpacity
             style={styles.addAddressBackBtn}
             activeOpacity={0.7}
@@ -2974,7 +3544,9 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           activeOpacity={0.88}
           onPress={handleSaveNewAddress}
         >
-          <Text style={styles.primaryCtaBtnText}>Save Delivery Address</Text>
+          <Text style={styles.primaryCtaBtnText}>
+            {editingAddressId ? 'Update Delivery Address' : 'Save Delivery Address'}
+          </Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
 
@@ -3464,11 +4036,143 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           </ScrollView>
         </Animated.View>
       )}
+
+      {/* ── CARD REMOVAL BLURRED WARNING POPUP ── */}
+      <Modal
+        visible={!!cardToRemove}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCardToRemove(null)}
+      >
+        <View style={styles.blurModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
+            <BlurView
+              intensity={Platform.OS === 'ios' ? 45 : 30}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          </TouchableWithoutFeedback>
+
+          <View style={styles.warningCardSheet}>
+            <View style={styles.warningIconCircle}>
+              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <Line x1="12" y1="9" x2="12" y2="13" />
+                <Line x1="12" y1="17" x2="12.01" y2="17" />
+              </Svg>
+            </View>
+
+            <Text style={styles.warningSheetTitle}>Remove Card</Text>
+            <Text style={styles.warningSheetDesc}>
+              Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
+            </Text>
+
+            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+              <TouchableOpacity
+                style={styles.warningConfirmBtn}
+                activeOpacity={0.88}
+                onPress={() => {
+                  if (cardToRemove) {
+                    handleRemoveSavedCard(cardToRemove.id);
+                    setCardToRemove(null);
+                  }
+                }}
+              >
+                <Text style={styles.warningConfirmBtnText}>OK, understand</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.warningCancelBtn}
+                activeOpacity={0.7}
+                onPress={() => setCardToRemove(null)}
+              >
+                <Text style={styles.warningCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  blurModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  warningCardSheet: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 28,
+    backgroundColor: '#ffffff',
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 30,
+    elevation: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.8)',
+  },
+  warningIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fee2e2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  warningSheetTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  warningSheetDesc: {
+    fontSize: 14,
+    color: '#4b5563',
+    lineHeight: 20,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  warningConfirmBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  warningConfirmBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  warningCancelBtn: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  warningCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
@@ -5664,20 +6368,200 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: 4,
   },
+  /* ── Luxury Selectable Cards (Replaces circular radios) ── */
+  luxurySelectCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  luxurySelectCardActive: {
+    borderColor: '#7c3aed',
+    backgroundColor: '#faf5ff',
+  },
+  luxurySelectTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  luxurySelectTitleActive: {
+    color: '#6d28d9',
+  },
+  luxurySelectSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2.5,
+    lineHeight: 16,
+  },
+  luxurySelectCheckWrap: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+  },
+  luxurySelectCheckWrapActive: {
+    borderColor: '#7c3aed',
+    backgroundColor: '#7c3aed',
+  },
+  luxurySelectUncheckedDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#cbd5e1',
+  },
+
+  /* ── Return Warning Notice Box ── */
+  returnWarningCard: {
+    flexDirection: 'row',
+    gap: 12,
+    backgroundColor: '#fff1f2',
+    borderWidth: 1.5,
+    borderColor: '#fecdd3',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    alignItems: 'flex-start',
+  },
+  returnWarningIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#ffe4e6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  returnWarningTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#e11d48',
+    marginBottom: 3,
+  },
+  returnWarningDesc: {
+    fontSize: 11.5,
+    color: '#9f1239',
+    lineHeight: 16.5,
+    fontWeight: '500',
+  },
+
+  /* ── Edit Address Action Pill ── */
+  exactEditPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  exactEditText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+
+  /* ── Orders: Payment Transaction & Reward Withdrawn Boxes ── */
+  exactPaymentBox: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#f1f5f9',
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 12,
+  },
+  paymentBankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  paymentBankTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  paymentBankSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  paymentAmountText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  paymentPointsEarnedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  paymentPointsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+  },
+  paymentPointsText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  rewardDestinationBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rewardDestinationText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+
+  /* ── Backward Compatibility ── */
   dialogRadioCard: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
-    backgroundColor: '#f8fafc',
-    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
     borderWidth: 1.5,
     borderColor: '#e2e8f0',
     marginBottom: 10,
-    gap: 14,
   },
   dialogRadioCardActive: {
-    borderColor: '#93c5fd',
-    backgroundColor: '#f0f7ff',
+    borderColor: '#7c3aed',
+    backgroundColor: '#faf5ff',
   },
   dialogRadioOuter: {
     width: 22,
@@ -5690,7 +6574,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   dialogRadioOuterActive: {
-    borderColor: '#2563eb',
+    borderColor: '#7c3aed',
   },
   dialogRadioInner: {
     width: 12,
@@ -5699,7 +6583,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   dialogRadioInnerActive: {
-    backgroundColor: '#2563eb',
+    backgroundColor: '#7c3aed',
   },
   dialogRadioTitle: {
     fontSize: 13.5,

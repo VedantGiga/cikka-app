@@ -8,11 +8,18 @@ export default function OtpRoute() {
   const params = useLocalSearchParams();
   const { verifyOtp } = useAuth();
 
+  const isSignIn = params.isSignIn === 'true';
+
   const handleVerifyOtp = async (phone: string, otp: string) => {
     try {
       await verifyOtp(phone, otp);
-      // Navigate to Identity Check screen on success
-      router.push('/(auth)/pan');
+      if (isSignIn) {
+        // Existing user: direct access to main dashboard
+        router.replace('/(main)/(tabs)/home');
+      } else {
+        // New user: verify details via PAN
+        router.push('/(auth)/pan');
+      }
     } catch (err: any) {
       alert(err.message || 'OTP verification failed. Please try again.');
     }

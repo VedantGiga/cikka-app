@@ -34,6 +34,8 @@ if (typeof document !== 'undefined') {
   document.head.appendChild(fontStyle);
 }
 
+import { CardProvider } from '../context/CardContext';
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Inter: Inter_400Regular,
@@ -65,9 +67,11 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c' } }}>
-        <Stack.Screen name="index" />
-      </Stack>
+      <CardProvider>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c' } }}>
+          <Stack.Screen name="index" />
+        </Stack>
+      </CardProvider>
     </AuthProvider>
   );
 }

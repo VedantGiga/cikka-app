@@ -1452,21 +1452,14 @@
             pointer-events: auto;
         }
         #genie-backdrop {
-            background: rgba(0, 0, 0, 0.38);
-            -webkit-backdrop-filter: blur(6px);
-            backdrop-filter: blur(6px);
+            background: rgba(15, 23, 42, 0.42);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            backdrop-filter: blur(16px) saturate(180%);
             opacity: 0;
-            transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         }
         #genie-overlay.genie-active #genie-backdrop {
             opacity: 1;
-        }
-        #genie-backdrop {
-            background: rgba(0, 0, 0, 0.20);
-            backdrop-filter: blur(2px);
-            -webkit-backdrop-filter: blur(2px);
-            opacity: 0;
-            transition: opacity 0.25s ease;
         }
         .genie-capsule-pill {
             background: rgba(18, 17, 25, 0.88);
@@ -1524,20 +1517,21 @@
         }
         .genie-capsule-item:hover,
         .genie-capsule-item.is-hovered {
-            background: rgba(255, 255, 255, 0.08);
-            transform: scale(0.96);
+            background: rgba(255, 255, 255, 0.16);
+            transform: scale(1.08);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
         }
         .genie-capsule-item:active {
-            transform: scale(0.92);
+            transform: scale(0.96);
         }
         .genie-capsule-item .genie-item-svg {
             color: rgba(255, 255, 255, 0.80);
-            transition: color 0.2s ease, transform 0.2s ease;
+            transition: color 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .genie-capsule-item:hover .genie-item-svg,
         .genie-capsule-item.is-hovered .genie-item-svg {
             color: #ffffff;
-            transform: scale(1.06);
+            transform: scale(1.12);
         }
         .genie-capsule-item .genie-item-txt {
             font-size: 11px;
@@ -10891,6 +10885,10 @@ window.createRewardProductCardHTML = function(p) {
 
         // ── Config: items per nav tab ──
         const GENIE_CONFIG = {
+            0: [  // Home
+                { id: 'overview', label: 'Overview', icon: `<svg class="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>` },
+                { id: 'insights', label: 'Insights', icon: `<svg class="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>` }
+            ],
             1: [  // Cikka Pay
                 { id: 'due',      label: 'Due',      icon: `<svg class="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg>` },
                 { id: 'cards',    label: 'Cards',    icon: `<svg class="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M7 15h2"/><path d="M13 15h4"/></svg>` },
@@ -13513,26 +13511,30 @@ window.createRewardProductCardHTML = function(p) {
         let genieTab = null;
         let genieItemEls = [];
         let hoveredIdx = -1;
-        const LONG_PRESS_MS = 380;
+        let hoveredIdx = -1;
+        const LONG_PRESS_MS = 240;
 
         function openGenieMenu(tabIndex, btnEl) {
             if (genieOpen) return;
             genieOpen = true;
             genieTab = tabIndex;
+            hoveredIdx = -1;
 
             // Haptic feedback
-            if (navigator.vibrate) { try { navigator.vibrate(12); } catch(e){} }
+            if (navigator.vibrate) { try { navigator.vibrate(14); } catch(e){} }
 
             const overlay = document.getElementById('genie-overlay');
             overlay.innerHTML = '<div id="genie-backdrop" class="absolute inset-0"></div>';
             overlay.classList.remove('hidden');
             overlay.classList.add('genie-active');
 
-            // Close on backdrop tap
-            overlay.addEventListener('pointerdown', onGeniePointerDown);
-            overlay.addEventListener('pointermove', onGeniePointerMove);
-            overlay.addEventListener('pointerup', onGeniePointerUp);
-            overlay.addEventListener('pointercancel', closeGenieMenu);
+            // Global window listeners for drag & release tracking
+            window.addEventListener('pointermove', onGeniePointerMove, { passive: false });
+            window.addEventListener('pointerup', onGeniePointerUp, { passive: false });
+            window.addEventListener('pointercancel', closeGenieMenu, { passive: false });
+            window.addEventListener('touchmove', onGeniePointerMove, { passive: false });
+            window.addEventListener('touchend', onGeniePointerUp, { passive: false });
+            window.addEventListener('touchcancel', closeGenieMenu, { passive: false });
 
             const items = GENIE_CONFIG[tabIndex] || [];
             const count = items.length;
@@ -13606,28 +13608,38 @@ window.createRewardProductCardHTML = function(p) {
             if (!genieOpen) return;
             genieOpen = false;
             hoveredIdx = -1;
+
+            window.removeEventListener('pointermove', onGeniePointerMove);
+            window.removeEventListener('pointerup', onGeniePointerUp);
+            window.removeEventListener('pointercancel', closeGenieMenu);
+            window.removeEventListener('touchmove', onGeniePointerMove);
+            window.removeEventListener('touchend', onGeniePointerUp);
+            window.removeEventListener('touchcancel', closeGenieMenu);
+
             const overlay = document.getElementById('genie-overlay');
             const pill = document.getElementById('genie-active-capsule');
             if (pill) {
                 pill.classList.remove('is-open');
                 pill.classList.add('is-closing');
             }
-            overlay.classList.remove('genie-active');
-            overlay.removeEventListener('pointerdown', onGeniePointerDown);
-            overlay.removeEventListener('pointermove', onGeniePointerMove);
-            overlay.removeEventListener('pointerup', onGeniePointerUp);
-            overlay.removeEventListener('pointercancel', closeGenieMenu);
+            if (overlay) {
+                overlay.classList.remove('genie-active');
+            }
             setTimeout(() => {
-                overlay.classList.add('hidden');
-                overlay.innerHTML = '<div id="genie-backdrop" class="absolute inset-0"></div>';
-                genieItemEls = [];
+                if (!genieOpen && overlay) {
+                    overlay.classList.add('hidden');
+                    overlay.innerHTML = '<div id="genie-backdrop" class="absolute inset-0"></div>';
+                    genieItemEls = [];
+                }
             }, 260);
         }
 
         function getHoveredItem(clientX, clientY) {
             for (let i = 0; i < genieItemEls.length; i++) {
                 const r = genieItemEls[i].el.getBoundingClientRect();
-                if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+                const padX = 6;
+                const padY = 16;
+                if (clientX >= (r.left - padX) && clientX <= (r.right + padX) && clientY >= (r.top - padY) && clientY <= (r.bottom + padY)) {
                     return i;
                 }
             }
@@ -13638,8 +13650,8 @@ window.createRewardProductCardHTML = function(p) {
 
         function onGeniePointerMove(e) {
             if (!genieOpen) return;
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const clientX = e.touches && e.touches.length > 0 ? e.touches[0].clientX : (e.clientX !== undefined ? e.clientX : (e.changedTouches ? e.changedTouches[0].clientX : 0));
+            const clientY = e.touches && e.touches.length > 0 ? e.touches[0].clientY : (e.clientY !== undefined ? e.clientY : (e.changedTouches ? e.changedTouches[0].clientY : 0));
             const idx = getHoveredItem(clientX, clientY);
             if (idx !== hoveredIdx) {
                 if (hoveredIdx >= 0 && genieItemEls[hoveredIdx]) genieItemEls[hoveredIdx].el.classList.remove('is-hovered');
@@ -13652,19 +13664,21 @@ window.createRewardProductCardHTML = function(p) {
         }
 
         function onGeniePointerUp(e) {
-            const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
-            const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+            if (!genieOpen) return;
+            const clientX = e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientX : (e.clientX !== undefined ? e.clientX : 0);
+            const clientY = e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientY : (e.clientY !== undefined ? e.clientY : 0);
             const idx = getHoveredItem(clientX, clientY);
             const currentTab = genieTab;
+            const targetItem = idx >= 0 && genieItemEls[idx] ? genieItemEls[idx].item : null;
+            
             closeGenieMenu();
-            if (idx >= 0 && genieItemEls[idx]) {
-                const item = genieItemEls[idx].item;
-                if (item) {
-                    setTimeout(() => {
-                        window.switchNavTab(currentTab);
-                        openGenieSubpage(item.id);
-                    }, 160);
-                }
+
+            if (targetItem && targetItem.id) {
+                if (navigator.vibrate) { try { navigator.vibrate(10); } catch(e){} }
+                setTimeout(() => {
+                    window.switchNavTab(currentTab);
+                    openGenieSubpage(targetItem.id);
+                }, 140);
             }
         }
 
@@ -15120,33 +15134,77 @@ window.createRewardProductCardHTML = function(p) {
             }
         };
 
-        // ── Attach long-press to nav buttons 1, 2, 3 ──
+        // ── Attach long-press to nav buttons 0, 1, 2, 3 ──
         function attachGenieLongPress(tabIndex) {
             const btn = document.getElementById(`nav-tab-${tabIndex}`);
-            if (!btn) return;
+            if (!btn || btn._genieAttached) return;
+            btn._genieAttached = true;
+
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let didLongPress = false;
 
             function startPress(e) {
+                if (genieOpen) return;
+                const touch = e.touches ? e.touches[0] : e;
+                touchStartX = touch.clientX;
+                touchStartY = touch.clientY;
+                didLongPress = false;
+
+                if (genieTimer) clearTimeout(genieTimer);
                 genieTimer = setTimeout(() => {
                     genieTimer = null;
+                    didLongPress = true;
                     openGenieMenu(tabIndex, btn);
                 }, LONG_PRESS_MS);
             }
-            function cancelPress() {
-                if (genieTimer) { clearTimeout(genieTimer); genieTimer = null; }
+
+            function movePress(e) {
+                if (!genieTimer) return;
+                const touch = e.touches ? e.touches[0] : e;
+                const dx = Math.abs(touch.clientX - touchStartX);
+                const dy = Math.abs(touch.clientY - touchStartY);
+                if (dx > 14 || dy > 14) {
+                    clearTimeout(genieTimer);
+                    genieTimer = null;
+                }
             }
 
+            function cancelPress(e) {
+                if (genieTimer) {
+                    clearTimeout(genieTimer);
+                    genieTimer = null;
+                }
+            }
+
+            // Suppress click event if a long-press opened the capsule menu
+            btn.addEventListener('click', function(e) {
+                if (didLongPress) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    didLongPress = false;
+                    return false;
+                }
+            }, true);
+
             btn.addEventListener('mousedown', startPress);
+            btn.addEventListener('mousemove', movePress);
             btn.addEventListener('touchstart', startPress, { passive: true });
+            btn.addEventListener('touchmove', movePress, { passive: true });
             btn.addEventListener('mouseup', cancelPress);
             btn.addEventListener('mouseleave', cancelPress);
             btn.addEventListener('touchend', cancelPress);
             btn.addEventListener('touchcancel', cancelPress);
         }
 
-        // Attach after DOM is ready
-        document.addEventListener('DOMContentLoaded', function() {
-            [1, 2, 3].forEach(attachGenieLongPress);
-        });
+        // Attach safely whether document is loading or already interactive/complete
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function() {
+                [0, 1, 2, 3].forEach(attachGenieLongPress);
+            });
+        } else {
+            [0, 1, 2, 3].forEach(attachGenieLongPress);
+        }
 
         // ── Checkout & Payment Subpage Controller ──
         window.selectedPayMethod = 'Google Pay';

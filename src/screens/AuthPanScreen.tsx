@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,13 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Animated,
+  Easing,
+  Keyboard,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { API_BASE_URL, LOCAL_BACKEND_FALLBACK } from '@/config/api.config';
+import { apiRequest } from '@/api/client';
 import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 
 export interface AuthPanScreenProps {
@@ -72,45 +75,24 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     try {
       setLoading(true);
 
-      const candidateBaseUrls = Array.from(
-        new Set([
-          API_BASE_URL,
-          'http://localhost:4000/api',
-          'http://10.0.2.2:4000/api',
-          LOCAL_BACKEND_FALLBACK,
-        ])
-      );
-
-      let lastError = 'Unable to connect to verification server.';
       let verificationSuccess = false;
       let resData: any = null;
+      let lastError = 'Unable to connect to verification server.';
 
-      for (const baseUrl of candidateBaseUrls) {
-        try {
-          const endpoint = `${baseUrl}/kyc/verify-pan`;
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        const json = await apiRequest('/kyc/verify-pan', {
+          method: 'POST',
+          body: JSON.stringify({ pan: formattedPan }),
+        });
 
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pan: formattedPan }),
-            signal: controller.signal,
-          });
-
-          clearTimeout(timeoutId);
-          const json = await response.json();
-
-          if (response.ok && json.success) {
-            verificationSuccess = true;
-            resData = json.data;
-            break;
-          } else {
-            lastError = json.message || json.error || 'PAN verification failed.';
-          }
-        } catch (err: any) {
-          lastError = err.message || 'Network request failed.';
+        if (json?.success) {
+          verificationSuccess = true;
+          resData = json.data;
+        } else {
+          lastError = json?.message || json?.error || 'PAN verification failed.';
         }
+      } catch (err: any) {
+        lastError = err.message || 'Network request failed.';
       }
 
       // If dev bypass or success, proceed to verify screen
@@ -139,11 +121,51 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     }
   };
 
+  // Keyboard elevation animation for Verify button
+  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const handleKeyboardShow = (e: any) => {
+      const keyboardHeight = e?.endCoordinates?.height || 280;
+      const lift = Math.max(keyboardHeight - (Platform.OS === 'android' ? 0 : insets.bottom) + 8, 0);
+      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
+
+      Animated.timing(keyboardShiftAnim, {
+        toValue: lift,
+        duration,
+        easing: Easing.bezier(0.2, 0.9, 0.3, 1),
+        useNativeDriver: false,
+      }).start();
+    };
+
+    const handleKeyboardHide = (e: any) => {
+      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 180;
+
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration,
+        easing: Easing.bezier(0.2, 0.9, 0.3, 1),
+        useNativeDriver: false,
+      }).start();
+    };
+
+    const showSubWill = Keyboard.addListener('keyboardWillShow', handleKeyboardShow);
+    const showSubDid = Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
+    const hideSubWill = Keyboard.addListener('keyboardWillHide', handleKeyboardHide);
+    const hideSubDid = Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
+
+    return () => {
+      showSubWill.remove();
+      showSubDid.remove();
+      hideSubWill.remove();
+      hideSubDid.remove();
+    };
+  }, [insets.bottom]);
+
+  const baseBottomPadding = Math.max(insets.bottom, 12) + 14;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.container}>
       {/* Dark Radial Background */}
       <View style={styles.bgGlow} pointerEvents="none">
         <LinearGradient
@@ -153,11 +175,12 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       </View>
 
       <ScrollView
+        style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContent,
           {
             paddingTop: insets.top + 16,
-            paddingBottom: Math.max(insets.bottom + 16, 32),
+            paddingBottom: 20,
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -243,40 +266,47 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
             </Text>
           </View>
         </View>
-
-        {/* Bottom Area: Verify PAN Button */}
-        <View style={styles.bottomArea}>
-          <TouchableOpacity
-            style={[
-              styles.verifyBtn,
-              (!isComplete || loading) && styles.verifyBtnDisabled,
-            ]}
-            onPress={handleVerify}
-            disabled={!isComplete || loading}
-            activeOpacity={0.85}
-          >
-            {loading ? (
-              <ActivityIndicator color="#000000" size="small" />
-            ) : (
-              <>
-                <Text
-                  style={[
-                    styles.verifyBtnText,
-                    !isComplete && styles.verifyBtnTextDisabled,
-                  ]}
-                >
-                  Verify &amp; Continue
-                </Text>
-                <CikkaIcon
-                  name="ArrowRight"
-                  size={18}
-                  color={isComplete ? '#000000' : '#71717a'}
-                />
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
       </ScrollView>
+
+      {/* Bottom Area: Verify PAN Button floating cleanly above keyboard */}
+      <Animated.View
+        style={[
+          styles.bottomArea,
+          {
+            paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.verifyBtn,
+            (!isComplete || loading) && styles.verifyBtnDisabled,
+          ]}
+          onPress={handleVerify}
+          disabled={!isComplete || loading}
+          activeOpacity={0.85}
+        >
+          {loading ? (
+            <ActivityIndicator color="#000000" size="small" />
+          ) : (
+            <>
+              <Text
+                style={[
+                  styles.verifyBtnText,
+                  !isComplete && styles.verifyBtnTextDisabled,
+                ]}
+              >
+                Verify &amp; Continue
+              </Text>
+              <CikkaIcon
+                name="ArrowRight"
+                size={18}
+                color={isComplete ? '#000000' : '#71717a'}
+              />
+            </>
+          )}
+        </TouchableOpacity>
+      </Animated.View>
 
       {/* Toast Alert */}
       <CikkaToastAlert
@@ -285,7 +315,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         type="error"
         onDismiss={() => setToastVisible(false)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -296,6 +326,9 @@ const styles = StyleSheet.create({
   },
   bgGlow: {
     ...StyleSheet.absoluteFillObject,
+  },
+  scrollArea: {
+    flex: 1,
   },
   scrollContent: {
     flexGrow: 1,

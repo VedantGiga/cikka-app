@@ -54,6 +54,8 @@ export default function TabsLayout() {
     }
   }, [pathname]);
 
+  const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
+
   const handleTabPress = (tabName: string) => {
     if (activeTab === tabName) {
       if (tabName === 'home' && isAddCardOpen) {
@@ -93,7 +95,12 @@ export default function TabsLayout() {
           ]}
           pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
         >
-          <PayRoute onSelectTab={handleTabPress} isActive={activeTab === 'pay'} />
+          <PayRoute
+            onSelectTab={handleTabPress}
+            isActive={activeTab === 'pay'}
+            action={payInitialAction}
+            onClearAction={() => setPayInitialAction(null)}
+          />
         </View>
 
         {/* Layer 2: Mall Subpage */}
@@ -136,14 +143,18 @@ export default function TabsLayout() {
           onActionSelect={(action) => {
             const act = action.toLowerCase();
             if (act === 'cards') {
-              handleTabPress('home');
-              setIsAddCardOpen(true);
+              handleTabPress('pay');
+              setPayInitialAction('cards');
+            } else if (act === 'due' || act === 'dues') {
+              handleTabPress('pay');
+              setPayInitialAction('due');
+            } else if (act === 'card-art' || act === 'card art') {
+              handleTabPress('pay');
+              setPayInitialAction('card-art');
             } else if (act === 'support' || act === 'help center' || act === 'about cikka' || act === 'terms' || act === 'history') {
               handleTabPress('profile');
             } else if (act === 'track order' || act === 'track-order' || act === 'cart' || act === 'favourites') {
               handleTabPress('mall');
-            } else if (act === 'due' || act === 'card-art') {
-              handleTabPress('pay');
             } else if (act === 'products' || act === 'real-products' || act === 'coupons') {
               handleTabPress('rewards');
             } else if (act === 'overview' || act === 'insights') {

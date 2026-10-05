@@ -14,6 +14,8 @@ import {
 import Svg, { Path, Line, Circle, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -51,13 +53,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const ciPts = getCIPointsForPrice(product.price, 1);
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        title: `${product.title} • Cikka Mall`,
-        message: `🛍️ Check out ${product.title} on Cikka Mall!\n💰 Price: ₹${product.price.toLocaleString('en-IN')}\n🎁 Earn +${ciPts} CI Points!\n\n🔗 https://cikka.club/cikkamall/${product.id}`,
-      });
-    } catch (_) {}
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+
+  const handleShare = () => {
+    setIsShareModalOpen(true);
   };
 
   const handleAddToCart = () => {
@@ -115,23 +114,14 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   </Svg>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={styles.floatingGlassBtn}
-                  activeOpacity={0.8}
+                <AnimatedHeartButton
+                  isFav={isFav}
                   onPress={() => setIsFav(!isFav)}
-                  accessibilityLabel="Wishlist"
-                >
-                  <Svg
-                    width={18}
-                    height={18}
-                    fill={isFav ? '#e11d48' : 'none'}
-                    stroke={isFav ? '#e11d48' : '#334155'}
-                    strokeWidth={2}
-                    viewBox="0 0 24 24"
-                  >
-                    <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                  </Svg>
-                </TouchableOpacity>
+                  size={18}
+                  buttonSize={40}
+                  style={styles.floatingGlassBtn}
+                  backgroundColor="rgba(255, 255, 255, 0.72)"
+                />
               </View>
             </View>
 
@@ -408,6 +398,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           )}
         </View>
       </View>
+
+      {/* ── CUSTOM SHARE PRIVILEGE PRODUCT MODAL (Exact match to Screens.html) ── */}
+      <MallShareModal
+        visible={isShareModalOpen}
+        product={product}
+        onClose={() => setIsShareModalOpen(false)}
+      />
     </View>
   );
 }

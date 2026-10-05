@@ -140,22 +140,29 @@ export default function NotificationsScreen({
   const [campaignOffers, setCampaignOffers] = useState(true);
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
 
-  // Slide-in from Right Animation
-  const slideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
+  // Slide-in from Right Animation (0 immediately for standalone, animated for modal)
+  const isModal = Boolean(onClose);
+  const slideAnim = useRef(new Animated.Value(isModal ? SCREEN_WIDTH : 0)).current;
+  const backdropAnim = useRef(new Animated.Value(isModal ? 0 : 1)).current;
 
   useEffect(() => {
+    if (!isModal) {
+      slideAnim.setValue(0);
+      backdropAnim.setValue(1);
+      return;
+    }
+
     if (visible) {
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: 0,
-          duration: 380,
+          duration: 340,
           easing: CUBIC_BEZIER,
           useNativeDriver: true,
         }),
         Animated.timing(backdropAnim, {
           toValue: 1,
-          duration: 320,
+          duration: 300,
           easing: CUBIC_BEZIER,
           useNativeDriver: true,
         }),
@@ -164,18 +171,18 @@ export default function NotificationsScreen({
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: SCREEN_WIDTH,
-          duration: 300,
+          duration: 260,
           easing: Easing.bezier(0.25, 1, 0.5, 1),
           useNativeDriver: true,
         }),
         Animated.timing(backdropAnim, {
           toValue: 0,
-          duration: 260,
+          duration: 220,
           useNativeDriver: true,
         }),
       ]).start();
     }
-  }, [visible]);
+  }, [visible, isModal]);
 
   const handleDismiss = () => {
     Animated.parallel([
@@ -487,7 +494,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#09090b',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
   },
   drawerContainer: {
     width: '100%',

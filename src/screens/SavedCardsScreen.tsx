@@ -1,21 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView
+  StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, TouchableWithoutFeedback, Platform
 } from 'react-native';
+import { BlurView } from 'expo-blur';
+import Svg, { Path, Line } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { useCards, AppCardItem } from '@/context/CardContext';
 
 export interface SavedCardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
 }
 
-const SAVED_CARDS = [
-  { id: '1', bank: 'HDFC Bank', name: 'Regalia Credit Card', number: '•••• •••• •••• 4291', expiry: '12/28', type: 'VISA', bg: ['#1E1B4B', '#0F172A'] as const },
-  { id: '2', bank: 'SBI Card', name: 'SimplyCLICK Credit Card', number: '•••• •••• •••• 7823', expiry: '09/27', type: 'VISA', bg: ['#0C4A6E', '#0369A1'] as const },
-  { id: '3', bank: 'ICICI Bank', name: 'Sapphiro Credit Card', number: '•••• •••• •••• 1044', expiry: '05/29', type: 'MC', bg: ['#4C1D95', '#1E1B4B'] as const },
-];
-
 export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScreenProps) {
+  const { cards, removeCard } = useCards();
+  const [cardToRemove, setCardToRemove] = useState<AppCardItem | null>(null);
+
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -23,24 +23,30 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
         <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
           <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Saved Cards</Text>
+        <Text style={styles.headerTitle}>Saved Cards ({cards.length})</Text>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.cardList}>
-          {SAVED_CARDS.map((card) => (
+          {cards.map((card) => (
             <View key={card.id} style={styles.cardItem}>
               <View style={styles.cardTopRow}>
                 <View style={styles.cardBankWrap}>
-                  <Text style={styles.bankName}>{card.bank}</Text>
+                  <Text style={styles.bankName}>{card.bankName || card.name}</Text>
                   <Text style={styles.cardName}>{card.name}</Text>
                 </View>
-                <Text style={styles.cardType}>{card.type}</Text>
+                <TouchableOpacity
+                  onPress={() => setCardToRemove(card)}
+                  style={styles.deleteCardBtn}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="Trash2" color="#ef4444" size={16} />
+                </TouchableOpacity>
               </View>
 
               <View style={styles.cardBottomRow}>
-                <Text style={styles.cardNumber}>{card.number}</Text>
+                <Text style={styles.cardNumber}>•••• •••• •••• {card.last4}</Text>
                 <Text style={styles.cardExpiry}>EXP {card.expiry}</Text>
               </View>
             </View>
@@ -59,6 +65,62 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
           <Text style={styles.addCardBtnText}>Add card</Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── CARD REMOVAL BLURRED WARNING POPUP ── */}
+      <Modal
+        visible={!!cardToRemove}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCardToRemove(null)}
+      >
+        <View style={styles.blurModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
+            <BlurView
+              intensity={Platform.OS === 'ios' ? 45 : 30}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          </TouchableWithoutFeedback>
+
+          <View style={styles.warningCardSheet}>
+            <View style={styles.warningIconCircle}>
+              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <Line x1="12" y1="9" x2="12" y2="13" />
+                <Line x1="12" y1="17" x2="12.01" y2="17" />
+              </Svg>
+            </View>
+
+            <Text style={styles.warningSheetTitle}>Remove Card</Text>
+            <Text style={styles.warningSheetDesc}>
+              Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
+            </Text>
+
+            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+              <TouchableOpacity
+                style={styles.warningConfirmBtn}
+                activeOpacity={0.88}
+                onPress={async () => {
+                  if (cardToRemove) {
+                    await removeCard(cardToRemove.id);
+                    setCardToRemove(null);
+                  }
+                }}
+              >
+                <Text style={styles.warningConfirmBtnText}>OK, understand</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.warningCancelBtn}
+                activeOpacity={0.7}
+                onPress={() => setCardToRemove(null)}
+              >
+                <Text style={styles.warningCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -98,10 +160,92 @@ const styles = StyleSheet.create({
     position: 'absolute', bottom: 28, left: 0, right: 0,
     alignItems: 'center', paddingHorizontal: 20,
   },
+  deleteCardBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   addCardBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 28, paddingVertical: 14, borderRadius: 50,
     backgroundColor: '#7C3AED', elevation: 8, shadowColor: '#7C3AED', shadowOpacity: 0.4, shadowRadius: 10,
   },
   addCardBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  blurModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  warningCardSheet: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 28,
+    backgroundColor: '#ffffff',
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 30,
+    elevation: 24,
+  },
+  warningIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fee2e2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  warningSheetTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  warningSheetDesc: {
+    fontSize: 14,
+    color: '#4b5563',
+    lineHeight: 20,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  warningConfirmBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  warningConfirmBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  warningCancelBtn: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  warningCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
 });

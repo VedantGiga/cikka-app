@@ -10,7 +10,11 @@ import {
   Animated,
   Platform,
   Easing,
+  Modal,
+  TouchableWithoutFeedback,
+  Vibration,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -61,19 +65,74 @@ const USER_CARDS: CardItem[] = [
   },
 ];
 
+import { useCards, AppCardItem } from '@/context/CardContext';
+
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface PayScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   isActive?: boolean;
+  data?: any;
+  action?: string | null;
+  onClearAction?: () => void;
 }
 
-export default function PayScreen({ onNavigate, onBack, isActive = true }: PayScreenProps) {
+export default function PayScreen({
+  onNavigate,
+  onBack,
+  isActive = true,
+  data,
+  action,
+  onClearAction,
+}: PayScreenProps) {
+  // Card Art Modal State
+  const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
+  const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
+
+  useEffect(() => {
+    if (!action) return;
+    const act = action.toLowerCase();
+    if (act === 'cards') {
+      setIsExpanded(true);
+      onClearAction?.();
+    } else if (act === 'due' || act === 'dues') {
+      setIsExpanded(false);
+      handlePayBill();
+      onClearAction?.();
+    } else if (act === 'card-art' || act === 'card art') {
+      setCardArtModalVisible(true);
+      onClearAction?.();
+    }
+  }, [action]);
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const [cards] = useState<CardItem[]>(USER_CARDS);
+  const { cards: globalCards, removeCard: removeGlobalCard } = useCards();
+
+  const cards: CardItem[] = globalCards.map((c) => ({
+    id: c.id,
+    name: c.name,
+    last4: c.last4,
+    dueText: c.dueText,
+    balance: c.balance,
+    gradient: c.gradient,
+    network: c.network,
+  }));
+
+  const autoPayCards = globalCards.map((c, idx) => ({
+    id: idx,
+    name: c.name,
+    last: c.last4,
+    dueAmount: c.dueAmount || c.balance,
+    minDue: c.minDue || '₹1,000.00',
+    dueDate: c.dueDate,
+    dueDay: c.dueDay,
+    dueMonthIdx: c.dueMonthIdx,
+    dueYear: c.dueYear,
+    bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
+  }));
+
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -81,6 +140,32 @@ export default function PayScreen({ onNavigate, onBack, isActive = true }: PaySc
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
   const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
   const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
+
+  // Dedicated Payment History Subpage Modal State
+  const [paymentHistoryVisible, setPaymentHistoryVisible] = useState(false);
+
+  // Card Removal Blurred Confirmation Popup State
+  const [cardToRemove, setCardToRemove] = useState<CardItem | null>(null);
+
+  const prevCardsLenRef = useRef(cards.length);
+  useEffect(() => {
+    if (cards.length > prevCardsLenRef.current) {
+      // New card added! Auto-focus on rightmost (last) card
+      setCurrentCardIdx(cards.length - 1);
+    } else if (currentCardIdx >= cards.length && cards.length > 0) {
+      setCurrentCardIdx(cards.length - 1);
+    }
+    prevCardsLenRef.current = cards.length;
+  }, [cards.length]);
+
+  // Scroll to history when requested
+  useEffect(() => {
+    if (data?.scrollTo === 'history' || data?.tab === 'history') {
+      setTimeout(() => {
+        mainScrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 350);
+    }
+  }, [data]);
 
   const mainScrollViewRef = useRef<ScrollView>(null);
   const isFirstRender = useRef(true);
@@ -360,8 +445,8 @@ export default function PayScreen({ onNavigate, onBack, isActive = true }: PaySc
               onViewDetails={() => onNavigate?.('payment-options')}
               onCreditLimit={() => onNavigate?.('payment-options')}
               onStatement={() => onNavigate?.('payment-options')}
-              onCardArt={() => onNavigate?.('payment-options')}
-              onRemoveCard={() => onNavigate?.('saved-cards')}
+              onCardArt={() => setCardArtModalVisible(true)}
+              onRemoveCard={() => setCardToRemove(currentCard)}
               onClose={() => setIsExpanded(false)}
             />
           ) : (
@@ -630,7 +715,7 @@ export default function PayScreen({ onNavigate, onBack, isActive = true }: PaySc
               >
                 <View style={styles.historyHeaderRow}>
                   <Text style={styles.segmentHeading}>RECENT HISTORY</Text>
-                  <TouchableOpacity style={styles.seeMoreBtn} activeOpacity={0.7} onPress={() => onNavigate?.('profile')}>
+                  <TouchableOpacity style={styles.seeMoreBtn} activeOpacity={0.7} onPress={() => setPaymentHistoryVisible(true)}>
                     <Text style={styles.seeMoreLink}>See More</Text>
                     <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="9 18 15 12 9 6" />
@@ -691,6 +776,7 @@ export default function PayScreen({ onNavigate, onBack, isActive = true }: PaySc
       {/* AutoPay Modals */}
       <AutoPayScheduleModal
         visible={autoPayModalVisible}
+        cards={autoPayCards}
         onClose={() => setAutoPayModalVisible(false)}
         onSuccess={(details: AutoPaySuccessDetails) => {
           setAutoPayModalVisible(false);
@@ -704,6 +790,299 @@ export default function PayScreen({ onNavigate, onBack, isActive = true }: PaySc
         details={autoPaySuccessDetails}
         onClose={() => setAutoPaySuccessModalVisible(false)}
       />
+
+      {/* ── 1. PAYMENT HISTORY SUBPAGE MODAL (EXACT FROM SCREENS.HTML) ── */}
+      <Modal
+        visible={paymentHistoryVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setPaymentHistoryVisible(false)}
+      >
+        <View style={styles.historyModalContainer}>
+          {/* Header */}
+          <View style={[styles.historyModalHeader, { paddingTop: Math.max(insets.top, 20) }]}>
+            <TouchableOpacity
+              style={styles.historyBackBtn}
+              onPress={() => setPaymentHistoryVisible(false)}
+              activeOpacity={0.7}
+            >
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="15 18 9 12 15 6" />
+              </Svg>
+            </TouchableOpacity>
+            <Text style={styles.historyModalTitle}>Payment History</Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          <ScrollView style={styles.historyModalScroll} showsVerticalScrollIndicator={false}>
+            {/* Total Spent Widget */}
+            <View style={styles.totalSpentWidget}>
+              <View>
+                <Text style={styles.totalSpentTitle}>Total Spent this Month</Text>
+                <Text style={styles.totalSpentSub}>3 Transactions Completed</Text>
+              </View>
+              <Text style={styles.totalSpentAmount}>₹49,649.00</Text>
+            </View>
+
+            {/* September 2026 Section */}
+            <View style={styles.monthSection}>
+              <Text style={styles.monthSectionTitle}>SEPTEMBER 2026</Text>
+
+              {/* Tx 1 */}
+              <View style={styles.txRowCard}>
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: '#f3e8ff' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="2" y="5" width="20" height="14" rx="3" />
+                      <Line x1="2" y1="10" x2="22" y2="10" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txNameText}>HDFC Regalia Bill Payment</Text>
+                    <Text style={styles.txMetaText}>14 Sep 2026 · 04:30 PM · Card Bill</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmountText}>₹45,230.00</Text>
+                  <Text style={styles.txSuccessBadge}>● Successful</Text>
+                </View>
+              </View>
+
+              {/* Tx 2 */}
+              <View style={styles.txRowCard}>
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: '#fef3c7' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txNameText}>Tata Power Electricity</Text>
+                    <Text style={styles.txMetaText}>10 Sep 2026 · 11:15 AM · Electricity</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmountText}>₹3,420.00</Text>
+                  <Text style={styles.txSuccessBadge}>● Successful</Text>
+                </View>
+              </View>
+
+              {/* Tx 3 */}
+              <View style={styles.txRowCard}>
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: '#e0f2fe' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="5" y="2" width="14" height="20" rx="3" />
+                      <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txNameText}>Airtel Postpaid Recharge</Text>
+                    <Text style={styles.txMetaText}>02 Sep 2026 · 08:20 PM · Mobile</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmountText}>₹999.00</Text>
+                  <Text style={styles.txSuccessBadge}>● Successful</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* August 2026 Section */}
+            <View style={styles.monthSection}>
+              <Text style={styles.monthSectionTitle}>AUGUST 2026</Text>
+
+              {/* Tx 4 */}
+              <View style={styles.txRowCard}>
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: '#fee2e2' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="2" y="5" width="20" height="14" rx="3" />
+                      <Line x1="2" y1="10" x2="22" y2="10" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txNameText}>ICICI Sapphiro Bill Payment</Text>
+                    <Text style={styles.txMetaText}>12 Aug 2026 · 02:10 PM · Card Bill</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmountText}>₹14,200.00</Text>
+                  <Text style={styles.txSuccessBadge}>● Successful</Text>
+                </View>
+              </View>
+
+              {/* Tx 5 */}
+              <View style={styles.txRowCard}>
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: '#ecfdf5' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txNameText}>Adani Gas Connection</Text>
+                    <Text style={styles.txMetaText}>04 Aug 2026 · 10:45 AM · Piped Gas</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.txAmountText}>₹1,240.00</Text>
+                  <Text style={styles.txSuccessBadge}>● Successful</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={{ height: 40 }} />
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* ── 2. CARD REMOVAL BLURRED WARNING POPUP ── */}
+      <Modal
+        visible={!!cardToRemove}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCardToRemove(null)}
+      >
+        <View style={styles.blurModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
+            <BlurView
+              intensity={Platform.OS === 'ios' ? 45 : 30}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          </TouchableWithoutFeedback>
+
+          <View style={styles.warningCardSheet}>
+            <View style={styles.warningIconCircle}>
+              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <Line x1="12" y1="9" x2="12" y2="13" />
+                <Line x1="12" y1="17" x2="12.01" y2="17" />
+              </Svg>
+            </View>
+
+            <Text style={styles.warningSheetTitle}>Remove Card</Text>
+            <Text style={styles.warningSheetDesc}>
+              Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
+            </Text>
+
+            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+              <TouchableOpacity
+                style={styles.warningConfirmBtn}
+                activeOpacity={0.88}
+                onPress={async () => {
+                  if (cardToRemove) {
+                    await removeGlobalCard(cardToRemove.id);
+                    setCardToRemove(null);
+                    setIsExpanded(false);
+                  }
+                }}
+              >
+                <Text style={styles.warningConfirmBtnText}>OK, understand</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.warningCancelBtn}
+                activeOpacity={0.7}
+                onPress={() => setCardToRemove(null)}
+              >
+                <Text style={styles.warningCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      {/* ── 3. CARD ART & THEMES MODAL (Matching Screens.html) ── */}
+      <Modal
+        visible={cardArtModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCardArtModalVisible(false)}
+      >
+        <View style={styles.blurModalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setCardArtModalVisible(false)}>
+            <BlurView
+              intensity={Platform.OS === 'ios' ? 24 : 32}
+              tint="dark"
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
+          </TouchableWithoutFeedback>
+
+          <View style={styles.cardArtSheet}>
+            <View style={styles.sheetHandleBar} />
+            <View style={styles.cardArtHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardArtTitle}>Card Art &amp; Themes</Text>
+                <Text style={styles.cardArtSubtitle}>
+                  Personalize your luxury digital card surfaces with curated finishes.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.cardArtCloseBtn}
+                onPress={() => setCardArtModalVisible(false)}
+              >
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2}>
+                  <Line x1="18" y1="6" x2="6" y2="18" />
+                  <Line x1="6" y1="6" x2="18" y2="18" />
+                </Svg>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.cardArtList}>
+              {[
+                {
+                  id: 'obsidian',
+                  title: 'Obsidian Titanium',
+                  desc: 'Signature luxury finish with subtle grain',
+                  tag: selectedCardArt === 'Obsidian Titanium' ? 'Active' : 'Apply',
+                  gradient: ['#1e1b4b', '#0f172a'],
+                },
+                {
+                  id: 'violet',
+                  title: 'Cosmic Violet Radiance',
+                  desc: 'Subtle ambient lavender glow with chrome accents',
+                  tag: selectedCardArt === 'Cosmic Violet Radiance' ? 'Active' : 'Apply',
+                  gradient: ['#31103f', '#0c0814'],
+                },
+                {
+                  id: 'carbon',
+                  title: 'Monochrome Carbon',
+                  desc: 'Deep woven carbon texture with stealth typography',
+                  tag: selectedCardArt === 'Monochrome Carbon' ? 'Active' : 'Apply',
+                  gradient: ['#18181b', '#09090b'],
+                },
+              ].map((art) => {
+                const isSelected = selectedCardArt === art.title;
+                return (
+                  <View key={art.id} style={styles.cardArtItem}>
+                    <LinearGradient
+                      colors={art.gradient as any}
+                      style={styles.cardArtThumb}
+                    />
+                    <View style={styles.cardArtInfo}>
+                      <Text style={styles.cardArtItemTitle}>{art.title}</Text>
+                      <Text style={styles.cardArtItemDesc}>{art.desc}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.cardArtBtn, isSelected && styles.cardArtBtnActive]}
+                      onPress={() => {
+                        setSelectedCardArt(art.title);
+                        try { Vibration.vibrate(10); } catch (_) {}
+                      }}
+                    >
+                      <Text style={[styles.cardArtBtnText, isSelected && styles.cardArtBtnTextActive]}>
+                        {isSelected ? 'Active' : 'Apply'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1007,5 +1386,314 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#000000',
     letterSpacing: -0.3,
+  },
+
+  /* Payment History Subpage Styles */
+  historyModalContainer: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  historyModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  historyBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyModalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.2,
+  },
+  historyModalScroll: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  totalSpentWidget: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 18,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e2e8f0',
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  totalSpentTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  totalSpentSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  totalSpentAmount: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#09090b',
+    letterSpacing: -0.4,
+  },
+  monthSection: {
+    marginBottom: 20,
+  },
+  monthSectionTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#64748b',
+    letterSpacing: 0.8,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  txRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    marginBottom: 10,
+  },
+  txRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
+  },
+  txIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  txNameText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  txMetaText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  txAmountText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  txSuccessBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#16a34a',
+    marginTop: 2,
+  },
+
+  /* Card Removal Warning Modal */
+  blurModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  warningCardSheet: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 28,
+    backgroundColor: '#ffffff',
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 30,
+    elevation: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.8)',
+  },
+  warningIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fee2e2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  warningSheetTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  warningSheetDesc: {
+    fontSize: 14,
+    color: '#4b5563',
+    lineHeight: 20,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  warningConfirmBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  warningConfirmBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  warningCancelBtn: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  warningCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  /* ── Card Art & Themes Modal Styles ── */
+  sheetHandleBar: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  cardArtSheet: {
+    width: '100%',
+    backgroundColor: '#111019',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 44 : 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.6,
+    shadowRadius: 30,
+    elevation: 24,
+  },
+  cardArtHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  cardArtTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  cardArtSubtitle: {
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.55)',
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  cardArtCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 12,
+  },
+  cardArtList: {
+    gap: 12,
+  },
+  cardArtItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 18,
+    padding: 14,
+    gap: 12,
+  },
+  cardArtThumb: {
+    width: 48,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  cardArtInfo: {
+    flex: 1,
+  },
+  cardArtItemTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  cardArtItemDesc: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 2,
+  },
+  cardArtBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+  },
+  cardArtBtnActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  cardArtBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  cardArtBtnTextActive: {
+    color: '#ffffff',
+    fontWeight: '600',
   },
 });

@@ -11,6 +11,7 @@ import {
   Dimensions,
   Platform,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 
@@ -161,6 +162,19 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
     return day === 0 ? 6 : day - 1;
   }, [year, monthIdx]);
 
+  const isAfterDueDate = useMemo(() => {
+    const selectedDateObj = new Date(year, monthIdx, selectedDay);
+    const dueDateObj = new Date(currentCard.dueYear || 2026, currentCard.dueMonthIdx ?? 8, currentCard.dueDay || 28);
+    return selectedDateObj.getTime() > dueDateObj.getTime();
+  }, [year, monthIdx, selectedDay, currentCard]);
+
+  const daysDiff = useMemo(() => {
+    const selectedDateObj = new Date(year, monthIdx, selectedDay);
+    const dueDateObj = new Date(currentCard.dueYear || 2026, currentCard.dueMonthIdx ?? 8, currentCard.dueDay || 28);
+    const diff = Math.round((selectedDateObj.getTime() - dueDateObj.getTime()) / (1000 * 60 * 60 * 24));
+    return diff;
+  }, [year, monthIdx, selectedDay, currentCard]);
+
   const handlePrevMonth = () => {
     if (monthIdx === 0) {
       setMonthIdx(11);
@@ -209,6 +223,13 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
+        {/* Blur Backdrop */}
+        <BlurView
+          intensity={Platform.OS === 'ios' ? 24 : 28}
+          tint="dark"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
 
         <View style={styles.sheetContainer}>
@@ -438,12 +459,34 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               </View>
             </View>
 
-            {/* Scheduled Confirmation Summary Banner */}
-            <View style={styles.scheduleSummaryBanner}>
-              <Text style={styles.scheduleSummaryText}>
-                Scheduled for <Text style={styles.scheduleSummaryBold}>{selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)} {year}</Text> ({Math.max(0, currentCard.dueDay - selectedDay)} days before Due Date)
-              </Text>
-            </View>
+            {/* Scheduled Confirmation / Caution Banner */}
+            {isAfterDueDate ? (
+              <View style={styles.cautionBanner}>
+                <View style={styles.cautionHeader}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <Line x1="12" y1="9" x2="12" y2="13" />
+                    <Line x1="12" y1="17" x2="12.01" y2="17" />
+                  </Svg>
+                  <Text style={styles.cautionTitle}>Caution: Scheduled After Due Date</Text>
+                </View>
+                <Text style={styles.cautionText}>
+                  Your selected date ({selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)}) is <Text style={{ fontWeight: '800', color: '#b45309' }}>{daysDiff} day{daysDiff > 1 ? 's' : ''} after the bill due date ({currentCard.dueDate})</Text>. Late payment charges or interest fees may be levied by your bank.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.scheduleSummaryBanner}>
+                <View style={styles.safeScheduledHeader}>
+                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                    <Polyline points="22 4 12 14.01 9 11.01" />
+                  </Svg>
+                  <Text style={styles.scheduleSummaryText}>
+                    Scheduled for <Text style={styles.scheduleSummaryBold}>{selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)} {year}</Text> ({Math.abs(daysDiff) === 0 ? 'On Due Date' : `${Math.abs(daysDiff)} days before Due Date`})
+                  </Text>
+                </View>
+              </View>
+            )}
 
             {/* Confirm CTA Button */}
             <TouchableOpacity
@@ -483,6 +526,15 @@ export const AutoPaySuccessModal: React.FC<AutoPaySuccessModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.successOverlay}>
+        {/* Blur Backdrop */}
+        <BlurView
+          intensity={Platform.OS === 'ios' ? 28 : 34}
+          tint="dark"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+
         <View style={styles.successCard}>
           {/* Success Icon */}
           <View style={styles.successIconBox}>
@@ -853,22 +905,56 @@ const styles = StyleSheet.create({
   scheduleSummaryBanner: {
     width: '100%',
     paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: '#f3f6fa',
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
   },
+  safeScheduledHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   scheduleSummaryText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#64748b',
+    color: '#15803d',
     textAlign: 'center',
   },
   scheduleSummaryBold: {
     fontWeight: '800',
-    color: '#000000',
+    color: '#14532d',
+  },
+  cautionBanner: {
+    width: '100%',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1.5,
+    borderColor: '#fde68a',
+    marginBottom: 12,
+    gap: 4,
+  },
+  cautionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  cautionTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#b45309',
+  },
+  cautionText: {
+    fontSize: 11.5,
+    color: '#78350f',
+    lineHeight: 16,
+    fontWeight: '500',
   },
   confirmBtn: {
     height: 52,
