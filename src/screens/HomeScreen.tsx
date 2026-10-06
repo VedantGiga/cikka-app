@@ -313,9 +313,9 @@ export default function HomeScreen({
   const handleActionSelect = (action: string) => {
     if (action === 'Cards') {
       openAddCard();
+    } else if (action === 'Support' || action === 'Help Center') {
+      onNavigate?.('help-support');
     } else if (
-      action === 'Support' ||
-      action === 'Help Center' ||
       action === 'About Cikka' ||
       action === 'Terms' ||
       action === 'History'

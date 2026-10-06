@@ -6,6 +6,7 @@ import Reanimated from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
 const { height } = Dimensions.get('window');
 
@@ -41,6 +42,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   const calculatedPts = Math.floor((mrpValue / 1000) * 6250);
 
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms' | 'confirm' | 'edit-value'>('none');
+  const [isClosingModal, setIsClosingModal] = useState(false);
   const slideAnim = useRef(new Animated.Value(height)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -58,6 +60,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   }, []);
 
   const openModal = (type: 'redeem' | 'terms' | 'confirm' | 'edit-value') => {
+    setIsClosingModal(false);
     setModalType(type);
     Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
@@ -66,10 +69,14 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   };
 
   const closeModal = () => {
+    setIsClosingModal(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: height, duration: 250, useNativeDriver: true })
-    ]).start(() => setModalType('none'));
+      Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: height, duration: 220, useNativeDriver: true })
+    ]).start(() => {
+      setModalType('none');
+      setIsClosingModal(false);
+    });
   };
 
   if (item?.isRealProduct) {
@@ -286,12 +293,11 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       {/* MODALS */}
       <Modal visible={modalType !== 'none'} transparent animationType="none">
         <View style={[styles.modalOverlay, modalType === 'confirm' && { justifyContent: 'center' }]}>
-          
-          {/* Animated blurred background */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
-            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-            <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={closeModal} />
-          </Animated.View>
+          <CikkaBlurBackdrop
+            opacityAnim={fadeAnim}
+            isClosing={isClosingModal}
+            onPress={closeModal}
+          />
           
           <Animated.View style={[{ transform: [{ translateY: slideAnim }] }, modalType === 'confirm' && { alignItems: 'center' }]}>
             
@@ -556,13 +562,13 @@ const styles = StyleSheet.create({
   linkText: { flex: 1, fontSize: 15, fontWeight: '600', color: '#fff' },
   linkDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.05)', marginLeft: 40 },
 
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'transparent' },
   modalBg: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(8px)',
-      WebkitBackdropFilter: 'blur(8px)',
+      backdropFilter: 'blur(20px)',
+      WebkitBackdropFilter: 'blur(20px)',
     } as any) : {}),
   },
   
@@ -611,13 +617,15 @@ const styles = StyleSheet.create({
   confirmSheet: {
     margin: 20, borderRadius: 32, paddingVertical: 36, paddingHorizontal: 24,
     alignItems: 'center', width: '90%',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 0,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5, shadowRadius: 24, elevation: 12,
   },
   confirmPtsTitle: { fontSize: 32, fontWeight: '800', color: '#fff', marginBottom: 6 },
   confirmSub: { fontSize: 11, fontWeight: '800', color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 24 },
   confirmCard: {
     backgroundColor: '#130E20', borderRadius: 20, paddingVertical: 28, paddingHorizontal: 20,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 0,
     alignItems: 'center', width: '100%', marginBottom: 28,
   },
   shieldWrap: {

@@ -25,9 +25,12 @@ const INDEX_TAB_MAP: { [key: number]: string } = {
   3: 'rewards',
 };
 
-export default function TabsLayout() {
+import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
+
+function TabsLayoutInner() {
   const pathname = usePathname();
   const router = useRouter();
+  const { isNavVisible, setNavVisible, resetNavScroll } = useNavVisibility();
 
   const getTabFromPath = (path: string) => {
     if (path.includes('pay') || path.includes('upi')) return 'pay';
@@ -50,11 +53,13 @@ export default function TabsLayout() {
       globalLastActiveTab = currentTab;
       if (currentTab !== activeTab) {
         setActiveTab(currentTab);
+        resetNavScroll();
       }
     }
   }, [pathname]);
 
   const handleTabPress = (tabName: string) => {
+    resetNavScroll();
     if (activeTab === tabName) {
       if (tabName === 'home' && isAddCardOpen) {
         setIsAddCardOpen(false);
@@ -127,10 +132,10 @@ export default function TabsLayout() {
         )}
       </View>
 
-      {/* Global Floating Bottom Navigation Dock Bar */}
+      {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
       {activeTab !== 'profile' && (
         <FloatingBottomNav
-          visible={!isAddCardOpen}
+          visible={!isAddCardOpen && isNavVisible}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
           onTabPress={(idx) => handleTabPress(INDEX_TAB_MAP[idx] || 'home')}
           onActionSelect={(action) => {
@@ -153,6 +158,14 @@ export default function TabsLayout() {
         />
       )}
     </View>
+  );
+}
+
+export default function TabsLayout() {
+  return (
+    <NavVisibilityProvider>
+      <TabsLayoutInner />
+    </NavVisibilityProvider>
   );
 }
 

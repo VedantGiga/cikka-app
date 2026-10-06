@@ -21,6 +21,9 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
+import { BlurView } from 'expo-blur';
+import CikkaBlurBackdrop from '../components/common/CikkaBlurBackdrop';
+import { useNavVisibility } from '../context/NavVisibilityContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -458,6 +461,7 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
   const [activeBanner, setActiveBanner] = useState(0);
   const [infiniteProducts, setInfiniteProducts] = useState<MallProduct[]>(() => MALL_PRODUCTS.slice(12));
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
   // Hold / Long Press Preview Modal State
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
@@ -554,25 +558,27 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
     } catch (_) {}
   };
 
-  // Infinite Scroll Handler
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  // Scroll Handler with nav hide
+  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScrollHandler(event);
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 350;
-
-    if (isCloseToBottom && !isLoadingMore) {
-      setIsLoadingMore(true);
-      setTimeout(() => {
-        setInfiniteProducts((prev) => [
-          ...prev,
-          ...MALL_PRODUCTS.map((p) => ({
-            ...p,
-            id: `${p.id}-inf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          })),
-        ]);
-        setIsLoadingMore(false);
-      }, 700);
+    if (contentOffset && contentOffset.y > 300 && contentSize && contentSize.height > 800) {
+      const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 250;
+      if (isCloseToBottom && !isLoadingMore) {
+        setIsLoadingMore(true);
+        setTimeout(() => {
+          setInfiniteProducts((prev) => [
+            ...prev,
+            ...MALL_PRODUCTS.map((p) => ({
+              ...p,
+              id: `${p.id}-inf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            })),
+          ]);
+          setIsLoadingMore(false);
+        }, 800);
+      }
     }
-  };
+  }, [onScrollHandler, isLoadingMore]);
 
   /* ── RENDER 2-COLUMN PRODUCT CARD (Exact match to Photo 2) ── */
   const renderProductCard = (p: MallProduct) => {
@@ -679,6 +685,8 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
         showsVerticalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={16}
+        onScrollEndDrag={onScrollEndHandler}
+        onMomentumScrollEnd={onScrollEndHandler}
       >
         {/* ── 1. HEADER (Exact match to Photo 1) ── */}
         <View style={styles.headerBar}>
@@ -972,11 +980,8 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
           animationType="fade"
           onRequestClose={closePreview}
         >
-          <TouchableOpacity
-            style={styles.previewBackdrop}
-            activeOpacity={1}
-            onPress={closePreview}
-          >
+          <View style={styles.previewBackdrop}>
+            <CikkaBlurBackdrop onPress={closePreview} />
             <Animated.View
               style={[
                 styles.previewCardOuter,
@@ -1084,7 +1089,7 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
                 </View>
               </TouchableOpacity>
             </Animated.View>
-          </TouchableOpacity>
+          </View>
         </Modal>
       )}
     </View>
@@ -1107,6 +1112,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
+    paddingBottom: 120,
     gap: 16,
   },
 
@@ -1541,10 +1547,20 @@ const styles = StyleSheet.create({
   /* ── 9. HOLD / LONG-PRESS POP-UP (Photo 3) ── */
   previewBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+  },
+  blurBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(20px)',
+          WebkitBackdropFilter: 'blur(20px)',
+        } as any)
+      : {}),
   },
   previewCardOuter: {
     width: '100%',

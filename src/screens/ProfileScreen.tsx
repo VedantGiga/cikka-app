@@ -19,6 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
 import { useAuth } from '@/context/AuthContext';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -746,6 +747,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         statusBarTranslucent={true}
       >
         <View style={styles.modalOverlay}>
+          <CikkaBlurBackdrop onPress={() => setPhotoSheetVisible(false)} />
           <View style={styles.photoSheetContainer}>
             <View style={styles.photoSheetHeader}>
               <View>
@@ -833,6 +835,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         statusBarTranslucent={true}
       >
         <View style={styles.modalOverlay}>
+          <CikkaBlurBackdrop onPress={closeDetail} />
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{detailModal.title}</Text>
@@ -1176,7 +1179,7 @@ const styles = StyleSheet.create({
   /* ── Modal Common ── */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(9, 9, 11, 0.45)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
   },
   photoSheetContainer: {

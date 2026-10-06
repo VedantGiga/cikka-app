@@ -19,6 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardShowcase } from '@/components/auth/CardShowcase';
 import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -310,6 +311,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false }
         onRequestClose={() => setTermsModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
+          <CikkaBlurBackdrop onPress={() => setTermsModalVisible(false)} />
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Terms &amp; Privacy Policy</Text>
@@ -317,7 +319,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false }
                 onPress={() => setTermsModalVisible(false)}
                 style={styles.modalCloseBtn}
               >
-                <CikkaIcon name="X" size={18} color="#666" />
+                <CikkaIcon name="X" size={18} color="#D1D5DB" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 380 }}>
@@ -507,15 +509,16 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#13111F',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    padding: 20,
+    padding: 22,
     paddingBottom: 36,
+    borderWidth: 0,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -524,21 +527,22 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#111',
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   modalCloseBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#f4f4f5',
+    backgroundColor: '#201D33',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalText: {
-    fontSize: 13,
-    color: '#555',
-    lineHeight: 20,
+    fontSize: 14,
+    color: '#D1D5DB',
+    lineHeight: 22,
   },
 });

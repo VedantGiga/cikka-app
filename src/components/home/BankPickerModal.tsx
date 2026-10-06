@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import Svg, { Rect, Circle, Path } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
+import CikkaBlurBackdrop from '../common/CikkaBlurBackdrop';
 
 export interface BankItem {
   id: string;
@@ -294,6 +295,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
+        <CikkaBlurBackdrop onPress={onClose} />
         <View style={styles.sheet}>
           {/* Header */}
           <View style={styles.header}>
@@ -361,7 +363,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
   },
   sheet: {

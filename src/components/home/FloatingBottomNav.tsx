@@ -184,15 +184,14 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
   useEffect(() => {
     Animated.parallel([
       Animated.timing(navTranslateY, {
-        toValue: visible ? 0 : 100,
-        duration: visible ? 420 : 480,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        toValue: visible ? 0 : 120,
+        duration: visible ? 280 : 200,
+        easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(navOpacity, {
         toValue: visible ? 1 : 0,
-        duration: visible ? 350 : 380,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        duration: visible ? 240 : 160,
         useNativeDriver: true,
       }),
     ]).start();

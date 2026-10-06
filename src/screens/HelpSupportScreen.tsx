@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import {
-  StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  Alert,
+  Platform,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -8,152 +16,1359 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 export interface HelpSupportScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  onClose?: () => void;
+  initialView?: 'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail';
+  data?: any;
 }
 
-const FAQS = [
+export interface FaqItem {
+  id: number;
+  question: string;
+  answer: string;
+}
+
+export interface ClosedTicket {
+  id: string;
+  ticketId: string;
+  title: string;
+  subtitle: string;
+  date: string;
+  icon: string;
+  ticketType: string;
+  description: string;
+  category: string;
+  transactionId?: string;
+  orderId?: string;
+  email: string;
+  status: 'submitted' | 'in_progress' | 'resolved';
+}
+
+export const INITIAL_CLOSED_TICKETS: ClosedTicket[] = [
   {
-    q: 'How do I pay my credit card bill?',
-    a: 'Go to Cikka Pay tab, select your credit card, and tap "Pay Now". Choose your preferred UPI app or payment method.',
+    id: '1',
+    ticketId: '#114666577',
+    title: 'When will I get the refund?',
+    subtitle: 'Testing ticket',
+    date: '5d',
+    icon: 'Landmark',
+    ticketType: 'Ticket for Customer',
+    description: 'Testing ticket',
+    category: 'Transaction',
+    transactionId: '01KWVGNR6RXKN19YKVR3Q5TZBH',
+    orderId: 'ORD_994821034',
+    email: 'mock@hubble.money',
+    status: 'submitted',
   },
   {
-    q: 'When do I earn CI Points?',
-    a: 'You earn CI Points on every credit card bill payment and store purchase made through Cikka.',
+    id: '2',
+    ticketId: '#114666578',
+    title: 'Unable to make payments',
+    subtitle: 'Testing ticket',
+    date: '9 Sept',
+    icon: 'User',
+    ticketType: 'Ticket for Customer',
+    description: 'Payment failed during checkout with error code ERR_GATEWAY_TIMEOUT.',
+    category: 'Payment Issues',
+    transactionId: '01KWVGNR88732109AKLVNZ981Q',
+    email: 'mock@hubble.money',
+    status: 'resolved',
   },
   {
-    q: 'How long does cashback withdrawal take?',
-    a: 'Cashback withdrawals to your verified bank account are instant and powered by UPI.',
+    id: '3',
+    ticketId: '#114666579',
+    title: 'Gift card expired',
+    subtitle: 'Testing ticket',
+    date: '9 Sept',
+    icon: 'Tag',
+    ticketType: 'Ticket for Customer',
+    description: 'Brand gift card expired before 1 year validity period was reached.',
+    category: 'Voucher Validity',
+    transactionId: '01KWVGNR99341108BNLVMK122A',
+    email: 'mock@hubble.money',
+    status: 'resolved',
   },
   {
-    q: 'What should I do if my payment fails?',
-    a: 'If money was deducted, it will be automatically refunded within 24-48 hours. You can also chat with our support team.',
+    id: '4',
+    ticketId: '#114666580',
+    title: 'Change Profile name or Email',
+    subtitle: 'Testing ticket',
+    date: '9 Sept',
+    icon: 'User',
+    ticketType: 'Ticket for Customer',
+    description: 'Requesting to update registered email address and name on Cikka account.',
+    category: 'Account',
+    email: 'mock@hubble.money',
+    status: 'resolved',
+  },
+  {
+    id: '5',
+    ticketId: '#114666581',
+    title: 'Gift card expired',
+    subtitle: 'Testing ticket',
+    date: '6 Jul',
+    icon: 'Tag',
+    ticketType: 'Ticket for Customer',
+    description: 'Voucher showing inactive on partner merchant app.',
+    category: 'Voucher Validity',
+    transactionId: '01KWVGNR55112007XPLVTR441P',
+    email: 'mock@hubble.money',
+    status: 'resolved',
+  },
+  {
+    id: '6',
+    ticketId: '#114666582',
+    title: 'test ticket',
+    subtitle: 'test ticket',
+    date: '6 Jul',
+    icon: 'MessageSquare',
+    ticketType: 'Ticket for Customer',
+    description: 'test ticket',
+    category: 'General',
+    email: 'mock@hubble.money',
+    status: 'resolved',
+  },
+  {
+    id: '7',
+    ticketId: '#114666583',
+    title: 'test ticket 2',
+    subtitle: 'ignore , from priyanshu',
+    date: '6 Jul',
+    icon: 'MessageSquare',
+    ticketType: 'Ticket for Customer',
+    description: 'ignore , from priyanshu',
+    category: 'General',
+    email: 'mock@hubble.money',
+    status: 'resolved',
   },
 ];
 
-export default function HelpSupportScreen({ onBack }: HelpSupportScreenProps) {
-  const [expanded, setExpanded] = useState<number | null>(0);
-  const [search, setSearch] = useState('');
+export const GIFT_CARD_FAQS: FaqItem[] = [
+  {
+    id: 1,
+    question: 'How do I buy a gift card?',
+    answer:
+      'Select any brand from the Reward Store, choose your desired denomination, and tap "Redeem with CI Points". Confirm your selection on the next screen to instantly generate your verified digital gift card.',
+  },
+  {
+    id: 2,
+    question: 'Where can I find my purchased gift cards?',
+    answer:
+      'All your active and redeemed gift cards are safely stored in your account. You can view them anytime under "Orders" from the main menu or within the "My Vouchers" section in your Profile.',
+  },
+  {
+    id: 3,
+    question: 'What types of gift cards are available on the platform?',
+    answer:
+      'We offer official gift cards and vouchers across top categories including Food & Dining (Swiggy, Zomato), Groceries (Instamart, Blinkit), Shopping (Amazon, Myntra, Tata CliQ), Gaming (PlayStation), Travel (MakeMyTrip, Yatra), and Beauty & Wellness.',
+  },
+  {
+    id: 4,
+    question: 'How do I check the balance of my gift card?',
+    answer:
+      'Once added to the brand’s official app or website (e.g. Swiggy Money, Amazon Pay, Myntra Credit), your updated balance will be visible in the brand’s wallet section. Some brand portals also provide an online gift card balance enquiry page.',
+  },
+  {
+    id: 5,
+    question: 'Is there an expiration date for the gift cards?',
+    answer:
+      'Yes, gift cards typically have a validity period between 6 to 12 months from the date of purchase. The exact expiration date is clearly displayed on your voucher card and credentials summary.',
+  },
+  {
+    id: 6,
+    question: 'Can I transfer a gift card to someone else?',
+    answer:
+      'Yes! Digital vouchers are bearer instruments. You can easily share the 16-digit voucher number and PIN with friends or family via WhatsApp, SMS, or email using the "Share" button on the voucher details card.',
+  },
+  {
+    id: 7,
+    question: 'Are there any fees associated with using or generating gift cards?',
+    answer:
+      'No. There are absolutely zero processing fees, service charges, or hidden deductions when generating or redeeming gift cards with your CI Points on Cikka. You get 100% of the voucher value.',
+  },
+  {
+    id: 8,
+    question: 'Can I get a refund for a purchased gift card?',
+    answer:
+      'Once an e-gift card code and PIN have been generated, they cannot be cancelled, refunded, or exchanged for cash in accordance with brand partner terms and standard gift card regulations.',
+  },
+  {
+    id: 9,
+    question: 'Are there restrictions on where I can use the gift cards?',
+    answer:
+      'Gift cards can be redeemed through the brand’s official mobile application, website, or physical retail outlets depending on the voucher type (Online, In-Store, or Both). Specific terms are listed in each card’s details.',
+  },
+  {
+    id: 10,
+    question: 'How do I redeem a gift card?',
+    answer:
+      'Copy your 16-digit voucher code and PIN. Open the respective partner brand app or website, go to "Account" or "Profile" > "Gift Cards" / "Add Voucher", enter your details, and the balance will be applied to your account or checkout immediately.',
+  },
+  {
+    id: 11,
+    question: 'What security measures are in place to protect my gift card information?',
+    answer:
+      'All gift card credentials are encrypted with 256-bit bank-grade encryption. Sensitive PIN numbers remain masked until you choose to reveal them, and only verified account owners can access the voucher codes.',
+  },
+  {
+    id: 12,
+    question: 'How do I contact customer support for gift card-related issues?',
+    answer:
+      'You can reach our dedicated support team 24/7 by tapping the "Contact support" button below. We offer instant live chat, email assistance at support@cikka.app, and priority callback for voucher inquiries.',
+  },
+];
 
+export const ISSUE_TOPICS = [
+  'Gift card code not working',
+  'Balance not updating',
+  'Gift card expired prematurely',
+  'Voucher refund request',
+  'Wrong brand or denomination',
+  'Account & Profile update',
+  'Payment & billing enquiry',
+  'Other assistance needed',
+];
+
+export default function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
+  const startView = (data?.view || data?.initialView || initialView || 'faq') as
+    | 'faq'
+    | 'contact-desk'
+    | 'closed-conversations'
+    | 'ticket-detail';
+
+  // Navigation view: 'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail'
+  const [currentView, setCurrentView] = useState<'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail'>(startView);
+  const [expandedFaqId, setExpandedFaqId] = useState<number | null>(null);
+
+  // Tickets
+  const [tickets, setTickets] = useState<ClosedTicket[]>(INITIAL_CLOSED_TICKETS);
+  const [selectedTicket, setSelectedTicket] = useState<ClosedTicket | null>(
+    INITIAL_CLOSED_TICKETS[0] || null
+  );
+
+  // Form State for Support & Assistance Desk
+  const [selectedTopic, setSelectedTopic] = useState<string>('');
+  const [showTopicPicker, setShowTopicPicker] = useState<boolean>(false);
+  const [emailInput, setEmailInput] = useState<string>('sujal.p@cikka.luxury');
+  const [detailsInput, setDetailsInput] = useState<string>('');
+  const [attachedCount, setAttachedCount] = useState<number>(0);
+
+  const handleGlobalClose = () => {
+    if (onClose) {
+      onClose();
+    } else if (onBack) {
+      onBack();
+    }
+  };
+
+  const handleFaqToggle = (id: number) => {
+    setExpandedFaqId((prev) => (prev === id ? null : id));
+  };
+
+  const handleSubmitTicket = () => {
+    if (!selectedTopic) {
+      Alert.alert('Required', 'Please select an issue topic.');
+      return;
+    }
+    if (!detailsInput.trim()) {
+      Alert.alert('Required', 'Please provide details about your support ticket.');
+      return;
+    }
+
+    const newTicket: ClosedTicket = {
+      id: String(Date.now()),
+      ticketId: `#${Math.floor(10000000 + Math.random() * 90000000)}`,
+      title: selectedTopic,
+      subtitle: detailsInput.slice(0, 40) || 'Support ticket',
+      date: 'Just now',
+      icon: 'MessageSquare',
+      ticketType: 'Ticket for Customer',
+      description: detailsInput,
+      category: selectedTopic,
+      email: emailInput || 'sujal.p@cikka.luxury',
+      transactionId: `01KWVGNR${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
+      status: 'submitted',
+    };
+
+    setTickets([newTicket, ...tickets]);
+    setSelectedTicket(newTicket);
+    setDetailsInput('');
+    setSelectedTopic('');
+    Alert.alert('Ticket Submitted', 'Your support ticket has been submitted. Our team will review and respond shortly.', [
+      { text: 'View Ticket', onPress: () => setCurrentView('ticket-detail') },
+      { text: 'OK', onPress: () => setCurrentView('closed-conversations') },
+    ]);
+  };
+
+  const handleRequestCallback = () => {
+    Alert.alert(
+      'Callback Requested',
+      `Our priority support desk has queued a callback to your registered phone number. An agent will contact you within 15 minutes.`
+    );
+  };
+
+  const handleAttachImage = () => {
+    if (attachedCount >= 4) {
+      Alert.alert('Limit Reached', 'You can attach up to 4 images per ticket.');
+      return;
+    }
+    setAttachedCount((prev) => prev + 1);
+    Alert.alert('Image Attached', `Attached image ${attachedCount + 1} of 4.`);
+  };
+
+  // =========================================================================
+  // VIEW 1: SUPPORT & ASSISTANCE DESK (Screenshots 1 & 2)
+  // =========================================================================
+  if (currentView === 'contact-desk') {
+    return (
+      <View style={styles.deskContainer}>
+        {/* Header */}
+        <View style={styles.deskHeader}>
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={() => setCurrentView('faq')}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+          </TouchableOpacity>
+
+          <Text style={styles.deskHeaderTitle}>Support & Assistance Desk</Text>
+
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={handleGlobalClose}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="X" color="#0F172A" size={18} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.deskScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Priority Client Support Card */}
+          <View style={styles.priorityCard}>
+            <View style={styles.priorityIconCircle}>
+              <CikkaIcon name="Headphones" color="#0F172A" size={20} />
+            </View>
+            <View style={styles.priorityTextWrap}>
+              <Text style={styles.priorityTitle}>Priority Client Support</Text>
+              <Text style={styles.prioritySubtitle}>
+                Submit your query for expedited review & callback.
+              </Text>
+            </View>
+          </View>
+
+          {/* 1. SELECT ISSUE TOPIC */}
+          <Text style={styles.deskFieldLabel}>1. SELECT ISSUE TOPIC</Text>
+          <TouchableOpacity
+            style={styles.dropdownBtn}
+            activeOpacity={0.8}
+            onPress={() => setShowTopicPicker(!showTopicPicker)}
+          >
+            <Text style={[styles.dropdownBtnText, !selectedTopic && { color: '#64748B' }]}>
+              {selectedTopic || '-- Choose option --'}
+            </Text>
+            <CikkaIcon name="ChevronDown" size={18} color="#64748B" />
+          </TouchableOpacity>
+
+          {/* Topic Dropdown Options */}
+          {showTopicPicker && (
+            <View style={styles.dropdownMenu}>
+              {ISSUE_TOPICS.map((topic, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={styles.dropdownItem}
+                  onPress={() => {
+                    setSelectedTopic(topic);
+                    setShowTopicPicker(false);
+                  }}
+                >
+                  <Text style={[styles.dropdownItemText, selectedTopic === topic && { color: '#7C3AED', fontWeight: '700' }]}>
+                    {topic}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {/* 2. EMAIL ADDRESS FOR TICKET UPDATES */}
+          <Text style={styles.deskFieldLabel}>2. EMAIL ADDRESS FOR TICKET UPDATES</Text>
+          <View style={styles.inputBox}>
+            <TextInput
+              style={styles.textInput}
+              value={emailInput}
+              onChangeText={setEmailInput}
+              placeholder="Enter your email"
+              placeholderTextColor="#94A3B8"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
+
+          {/* 3. IN-DEPTH TICKET DETAILS */}
+          <View style={styles.fieldHeaderRow}>
+            <Text style={styles.deskFieldLabel}>3. IN-DEPTH TICKET DETAILS</Text>
+            <Text style={styles.characterCountText}>{detailsInput.length} / 500 characters</Text>
+          </View>
+          <View style={styles.multilineInputBox}>
+            <TextInput
+              style={styles.multilineInput}
+              value={detailsInput}
+              onChangeText={(t) => setDetailsInput(t.slice(0, 500))}
+              placeholder="Provide in-depth details about your support ticket (up to 500 letters)..."
+              placeholderTextColor="#94A3B8"
+              multiline
+              numberOfLines={6}
+              textAlignVertical="top"
+            />
+          </View>
+
+          {/* 4. IMAGE ATTACHMENTS */}
+          <View style={styles.fieldHeaderRow}>
+            <Text style={styles.deskFieldLabel}>4. IMAGE ATTACHMENTS</Text>
+            <Text style={styles.characterCountText}>{attachedCount} / 4 attached</Text>
+          </View>
+          <View style={styles.attachmentDashedBox}>
+            <TouchableOpacity
+              style={styles.attachBtn}
+              activeOpacity={0.8}
+              onPress={handleAttachImage}
+            >
+              <CikkaIcon name="Image" size={18} color="#0F172A" />
+              <Text style={styles.attachBtnText}>Attach Images (Max 4)</Text>
+            </TouchableOpacity>
+            <Text style={styles.attachmentFormatText}>PNG, JPG, WEBP up to 10MB each</Text>
+          </View>
+        </ScrollView>
+
+        {/* Bottom Dual Action Bar */}
+        <View style={styles.deskBottomBar}>
+          <TouchableOpacity
+            style={styles.callbackBtn}
+            activeOpacity={0.85}
+            onPress={handleRequestCallback}
+          >
+            <CikkaIcon name="Phone" size={18} color="#0F172A" />
+            <Text style={styles.callbackBtnText}>Request Callback</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.submitTicketBtn}
+            activeOpacity={0.85}
+            onPress={handleSubmitTicket}
+          >
+            <CikkaIcon name="FileText" size={18} color="#FFFFFF" />
+            <Text style={styles.submitTicketBtnText}>Submit Ticket</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // VIEW 2: CLOSED CONVERSATIONS LIST (Screenshot 4)
+  // =========================================================================
+  if (currentView === 'closed-conversations') {
+    return (
+      <View style={styles.closedContainer}>
+        {/* Header */}
+        <View style={styles.deskHeader}>
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={() => setCurrentView('faq')}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+          </TouchableOpacity>
+
+          <Text style={styles.deskHeaderTitle}>Closed conversations</Text>
+
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={handleGlobalClose}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="X" color="#0F172A" size={18} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.closedScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {tickets.map((t) => (
+            <TouchableOpacity
+              key={t.id}
+              style={styles.ticketCard}
+              activeOpacity={0.85}
+              onPress={() => {
+                setSelectedTicket(t);
+                setCurrentView('ticket-detail');
+              }}
+            >
+              {/* Left Rounded Icon */}
+              <View style={styles.ticketIconWrap}>
+                <CikkaIcon name={t.icon as any} size={20} color="#0F172A" />
+              </View>
+
+              {/* Title & Subtitle */}
+              <View style={styles.ticketInfoWrap}>
+                <Text style={styles.ticketCardTitle} numberOfLines={1}>
+                  {t.title}
+                </Text>
+                <Text style={styles.ticketCardSubtitle} numberOfLines={1}>
+                  {t.subtitle}
+                </Text>
+              </View>
+
+              {/* Right Side: Date & Checkmark */}
+              <View style={styles.ticketRightWrap}>
+                <Text style={styles.ticketDateText}>{t.date}</Text>
+                <View style={styles.ticketCheckCircle}>
+                  <CikkaIcon name="Check" size={12} color="#64748B" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // VIEW 3: TICKET DETAIL VIEW (Screenshot 5)
+  // =========================================================================
+  if (currentView === 'ticket-detail' && selectedTicket) {
+    return (
+      <View style={styles.ticketDetailContainer}>
+        {/* Header */}
+        <View style={styles.deskHeader}>
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={() => setCurrentView('closed-conversations')}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+          </TouchableOpacity>
+
+          <Text style={styles.deskHeaderTitle} numberOfLines={1}>
+            {selectedTicket.title}
+          </Text>
+
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={handleGlobalClose}
+            activeOpacity={0.8}
+          >
+            <CikkaIcon name="X" color="#0F172A" size={18} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.ticketDetailScroll}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Avatar bubbles & status matching Screenshot 5 */}
+          <View style={styles.avatarRow}>
+            <Image
+              source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80' }}
+              style={[styles.avatarImage, { zIndex: 3 }]}
+            />
+            <Image
+              source={{ uri: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80' }}
+              style={[styles.avatarImage, { marginLeft: -10, zIndex: 2 }]}
+            />
+            <View style={[styles.avatarBubble, { backgroundColor: '#1D4ED8', marginLeft: -10, zIndex: 1 }]}>
+              <Text style={styles.avatarText}>N</Text>
+            </View>
+          </View>
+
+          <Text style={styles.submittedTitle}>Submitted · {selectedTicket.date}</Text>
+          <Text style={styles.submittedSubtitle}>We'll pick this up soon</Text>
+
+          {/* 3-Step Progress Bar matching Screenshot 5 */}
+          <View style={styles.progressBarRow}>
+            <View style={[styles.progressStepBar, styles.progressStepActive]} />
+            <View style={styles.progressStepBar} />
+            <View style={styles.progressStepBar} />
+          </View>
+
+          {/* Notification Alert Box */}
+          <View style={styles.notifyBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.notifyTitle}>You will be notified here and by email</Text>
+              <Text style={styles.notifyEmail}>{selectedTicket.email}</Text>
+            </View>
+            <CikkaIcon name="Bell" size={24} color="#0F172A" />
+          </View>
+
+          {/* Metadata Rows */}
+          <View style={styles.detailSection}>
+            <Text style={styles.metaLabel}>Ticket Type</Text>
+            <Text style={styles.metaValue}>{selectedTicket.ticketType}</Text>
+
+            <Text style={styles.metaLabel}>Ticket ID</Text>
+            <Text style={styles.metaValue}>{selectedTicket.ticketId}</Text>
+
+            <Text style={styles.metaLabel}>Title</Text>
+            <Text style={styles.metaValue}>{selectedTicket.title}</Text>
+
+            <Text style={styles.metaLabel}>Description</Text>
+            <Text style={styles.metaValue}>{selectedTicket.description}</Text>
+
+            <Text style={styles.metaLabel}>Testing</Text>
+            <Text style={styles.metaValue}>{selectedTicket.category}</Text>
+
+            {selectedTicket.transactionId && (
+              <View style={styles.transactionWrap}>
+                <View style={styles.bulletDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.metaLabelBold}>Transaction ID:</Text>
+                  <Text style={styles.txIdText}>{selectedTicket.transactionId}</Text>
+                </View>
+              </View>
+            )}
+
+            {selectedTicket.orderId && (
+              <View style={styles.transactionWrap}>
+                <View style={styles.bulletDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.metaLabelBold}>Order ID:</Text>
+                  <Text style={styles.txIdText}>{selectedTicket.orderId}</Text>
+                </View>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // VIEW 4: MAIN HELP & SUPPORT FAQS (Screenshot 3)
+  // =========================================================================
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['rgba(124,58,237,0.15)', '#050507', '#050507']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#0F0D1C', '#07060D', '#050507']} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-          <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
+        <TouchableOpacity style={styles.circleBtn} onPress={onBack || handleGlobalClose} activeOpacity={0.8}>
+          <CikkaIcon name="ChevronLeft" color="#FFFFFF" size={20} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Help & Support</Text>
-        <View style={{ width: 40 }} />
+
+        <Text style={styles.headerTitle}>Help & support</Text>
+
+        <TouchableOpacity style={styles.circleBtn} onPress={handleGlobalClose} activeOpacity={0.8}>
+          <CikkaIcon name="X" color="#FFFFFF" size={18} />
+        </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Search */}
-        <View style={styles.searchBox}>
-          <CikkaIcon name="Search" color="rgba(255,255,255,0.3)" size={16} />
-          <TextInput
-            style={styles.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search help articles..."
-            placeholderTextColor="rgba(255,255,255,0.35)"
-          />
-        </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Section Label */}
+        <Text style={styles.sectionLabel}>POPULAR QUESTIONS</Text>
 
-        {/* Contact Options */}
-        <Text style={styles.sectionLabel}>CONTACT US</Text>
-        <View style={styles.contactRow}>
-          <TouchableOpacity style={styles.contactCard} activeOpacity={0.8}>
-            <View style={[styles.contactIconWrap, { backgroundColor: 'rgba(124,58,237,0.15)' }]}>
-              <CikkaIcon name="MessageSquare" color="#A78BFA" size={22} />
-            </View>
-            <Text style={styles.contactTitle}>Live Chat</Text>
-            <Text style={styles.contactSub}>24/7 Instant</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.contactCard} activeOpacity={0.8}>
-            <View style={[styles.contactIconWrap, { backgroundColor: 'rgba(34,197,94,0.15)' }]}>
-              <CikkaIcon name="Phone" color="#22C55E" size={22} />
-            </View>
-            <Text style={styles.contactTitle}>Call Us</Text>
-            <Text style={styles.contactSub}>1800-123-CKKA</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Frequently Asked Questions */}
-        <Text style={styles.sectionLabel}>FREQUENTLY ASKED QUESTIONS</Text>
+        {/* 12 Numbered Accordion FAQ Cards */}
         <View style={styles.faqList}>
-          {FAQS.map((faq, i) => {
-            const isOpen = expanded === i;
+          {GIFT_CARD_FAQS.map((faq) => {
+            const isOpen = expandedFaqId === faq.id;
+
             return (
               <TouchableOpacity
-                key={i}
-                style={styles.faqCard}
-                onPress={() => setExpanded(isOpen ? null : i)}
-                activeOpacity={0.8}
+                key={faq.id}
+                style={[styles.faqCard, isOpen && styles.faqCardOpen]}
+                onPress={() => handleFaqToggle(faq.id)}
+                activeOpacity={0.85}
               >
                 <View style={styles.faqHeader}>
-                  <Text style={styles.faqQ}>{faq.q}</Text>
-                  <CikkaIcon
-                    name={isOpen ? 'ChevronUp' : 'ChevronDown'}
-                    color="rgba(255,255,255,0.3)"
-                    size={16}
-                  />
+                  {/* Number Badge (1, 2, 3... 12) */}
+                  <View style={styles.numberBadge}>
+                    <Text style={styles.numberBadgeText}>{faq.id}</Text>
+                  </View>
+
+                  {/* Question Title */}
+                  <Text style={styles.faqQuestion}>{faq.question}</Text>
+
+                  {/* Plus / Minus Icon */}
+                  <View style={styles.actionIconWrap}>
+                    <CikkaIcon
+                      name={isOpen ? 'Minus' : 'Plus'}
+                      color="#8E8A9F"
+                      size={18}
+                    />
+                  </View>
                 </View>
-                {isOpen && <Text style={styles.faqA}>{faq.a}</Text>}
+
+                {/* Expanded Answer */}
+                {isOpen && (
+                  <View style={styles.answerWrap}>
+                    <Text style={styles.faqAnswer}>{faq.answer}</Text>
+                  </View>
+                )}
               </TouchableOpacity>
             );
           })}
         </View>
+
+        {/* Bottom "STILL HAVE QUESTIONS?" Card matching Screenshot 3 */}
+        <View style={styles.stillHaveCard}>
+          <Text style={styles.stillQuestionsText}>STILL HAVE QUESTIONS?</Text>
+          <Text style={styles.hereToHelpText}>We are here to help</Text>
+
+          {/* Contact Support Button -> Opens Support & Assistance Desk (Screenshots 1 & 2) */}
+          <TouchableOpacity
+            style={styles.contactSupportBtn}
+            activeOpacity={0.85}
+            onPress={() => setCurrentView('contact-desk')}
+          >
+            <CikkaIcon name="Headphones" color="#FFFFFF" size={20} />
+            <Text style={styles.contactSupportBtnText}>Contact support</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Closed Conversations Row matching Screenshot 3 */}
+        <TouchableOpacity
+          style={styles.closedConvoRow}
+          activeOpacity={0.8}
+          onPress={() => setCurrentView('closed-conversations')}
+        >
+          <View style={styles.closedConvoLeft}>
+            <View style={styles.closedConvoIconWrap}>
+              <CikkaIcon name="MessageSquare" size={18} color="#D1D5DB" />
+            </View>
+            <Text style={styles.closedConvoText}>Closed conversations</Text>
+          </View>
+          <CikkaIcon name="ChevronRight" size={18} color="#8E8A9F" />
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050507' },
-
+  // Main FAQ Screen Styles
+  container: {
+    flex: 1,
+    backgroundColor: '#07060D',
+  },
   header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'ios' ? 54 : 48,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
   },
-  backBtn: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: '#1E1E1E', alignItems: 'center', justifyContent: 'center',
+  circleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#161424',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
-
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
-
-  searchBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 14, height: 46, paddingHorizontal: 14, marginBottom: 24,
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
-  searchInput: { flex: 1, color: '#fff', fontSize: 14 },
-
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 40,
+  },
   sectionLabel: {
-    fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.35)',
-    letterSpacing: 1, textTransform: 'uppercase', marginBottom: 12,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#8E8A9F',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    marginBottom: 14,
+    paddingHorizontal: 4,
   },
-
-  contactRow: { flexDirection: 'row', gap: 12, marginBottom: 28 },
-  contactCard: {
-    flex: 1, backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 18, padding: 16, alignItems: 'center', gap: 6,
+  faqList: {
+    gap: 10,
+    marginBottom: 20,
   },
-  contactIconWrap: {
-    width: 44, height: 44, borderRadius: 14,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 4,
-  },
-  contactTitle: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  contactSub: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
-
-  faqList: { gap: 10 },
   faqCard: {
-    backgroundColor: '#131118', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 16, padding: 16,
+    backgroundColor: '#12101F',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
   },
-  faqHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  faqQ: { flex: 1, fontSize: 14, fontWeight: '700', color: '#fff', paddingRight: 10 },
-  faqA: { fontSize: 13, color: 'rgba(255,255,255,0.5)', lineHeight: 19, marginTop: 10 },
+  faqCardOpen: {
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+    backgroundColor: '#151326',
+  },
+  faqHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  numberBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#201D30',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  numberBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  faqQuestion: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    lineHeight: 21,
+    paddingRight: 8,
+  },
+  actionIconWrap: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  answerWrap: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  faqAnswer: {
+    color: '#D1D5DB',
+    fontSize: 13.5,
+    fontWeight: '500',
+    lineHeight: 20,
+  },
+
+  // "STILL HAVE QUESTIONS?" Card matching Screenshot 3
+  stillHaveCard: {
+    backgroundColor: '#100E1C',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 28,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  stillQuestionsText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#8E8A9F',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  hereToHelpText: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    marginBottom: 22,
+    letterSpacing: -0.3,
+  },
+  contactSupportBtn: {
+    backgroundColor: '#6366F1',
+    height: 52,
+    borderRadius: 26,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    shadowColor: '#6366F1',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  contactSupportBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+
+  // Closed Conversations Row matching Screenshot 3
+  closedConvoRow: {
+    backgroundColor: '#100E1C',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  closedConvoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  closedConvoIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closedConvoText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  // =========================================================================
+  // SUPPORT & ASSISTANCE DESK STYLES (Screenshots 1 & 2)
+  // =========================================================================
+  deskContainer: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  deskHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 52 : 44,
+    paddingBottom: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  deskCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deskHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+    flex: 1,
+    textAlign: 'center',
+    marginHorizontal: 8,
+  },
+  deskScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 110,
+  },
+  priorityCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 20,
+  },
+  priorityIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  priorityTextWrap: {
+    flex: 1,
+  },
+  priorityTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+  prioritySubtitle: {
+    fontSize: 12.5,
+    color: '#64748B',
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  deskFieldLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  dropdownBtn: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+  },
+  dropdownBtnText: {
+    fontSize: 15,
+    color: '#0F172A',
+    fontWeight: '600',
+  },
+  dropdownMenu: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginTop: -14,
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dropdownItemText: {
+    fontSize: 14,
+    color: '#334155',
+    fontWeight: '500',
+  },
+  inputBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 20,
+  },
+  textInput: {
+    fontSize: 15,
+    color: '#0F172A',
+    fontWeight: '600',
+  },
+  fieldHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  characterCountText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  multilineInputBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    height: 140,
+    marginBottom: 20,
+  },
+  multilineInput: {
+    flex: 1,
+    fontSize: 14.5,
+    color: '#0F172A',
+    fontWeight: '500',
+    lineHeight: 22,
+  },
+  attachmentDashedBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderStyle: 'dashed',
+    paddingVertical: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  attachBtn: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  attachBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  attachmentFormatText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  deskBottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  callbackBtn: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 26,
+    borderWidth: 1.5,
+    borderColor: '#0F172A',
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  callbackBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  submitTicketBtn: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+    borderRadius: 26,
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  submitTicketBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  // =========================================================================
+  // CLOSED CONVERSATIONS STYLES (Screenshot 4)
+  // =========================================================================
+  closedContainer: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  closedScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  ticketCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ticketIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  ticketInfoWrap: {
+    flex: 1,
+    marginRight: 10,
+  },
+  ticketCardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 3,
+  },
+  ticketCardSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  ticketRightWrap: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  ticketDateText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  ticketCheckCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // =========================================================================
+  // TICKET DETAIL VIEW STYLES (Screenshot 5)
+  // =========================================================================
+  ticketDetailContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  ticketDetailScroll: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 40,
+    alignItems: 'center',
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  avatarImage: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  avatarBubble: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  submittedTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  submittedSubtitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+    marginBottom: 18,
+  },
+  progressBarRow: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  progressStepBar: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
+  },
+  progressStepActive: {
+    backgroundColor: '#0F172A',
+  },
+  notifyBox: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 18,
+    padding: 18,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  notifyTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  notifyEmail: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  detailSection: {
+    width: '100%',
+    alignItems: 'flex-start',
+  },
+  metaLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  metaValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 18,
+  },
+  transactionWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 6,
+    marginBottom: 10,
+    width: '100%',
+  },
+  bulletDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#64748B',
+    marginTop: 6,
+  },
+  metaLabelBold: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+  txIdText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+    letterSpacing: 0.5,
+  },
 });

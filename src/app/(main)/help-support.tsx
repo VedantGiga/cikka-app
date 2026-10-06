@@ -16,6 +16,7 @@ export default function HelpSupportScreenRoute() {
         }
       }}
       onBack={() => router.back()}
+      onClose={() => router.back()}
       data={params}
     />
   );

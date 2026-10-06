@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, 
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Reanimated from 'react-native-reanimated';
 
 const { height } = Dimensions.get('window');
@@ -17,6 +18,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
   const mrpValue = parseInt(data?.mrpValue || '1000', 10);
   
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const [isClosingModal, setIsClosingModal] = useState(false);
   const slideAnim = useRef(new Animated.Value(height)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -44,6 +46,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
   }, []);
 
   const openModal = (type: 'redeem' | 'terms') => {
+    setIsClosingModal(false);
     setModalType(type);
     Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
@@ -52,10 +55,14 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
   };
 
   const closeModal = () => {
+    setIsClosingModal(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: height, duration: 250, useNativeDriver: true }),
-    ]).start(() => setModalType('none'));
+      Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+    ]).start(() => {
+      setModalType('none');
+      setIsClosingModal(false);
+    });
   };
 
   return (
@@ -227,11 +234,11 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
       {/* BLURRED MODALS */}
       <Modal visible={modalType !== 'none'} transparent animationType="none">
         <View style={styles.modalOverlay}>
-          {/* Animated blurred background */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
-            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-            <TouchableOpacity style={styles.modalBg} activeOpacity={1} onPress={closeModal} />
-          </Animated.View>
+          <CikkaBlurBackdrop
+            opacityAnim={fadeAnim}
+            isClosing={isClosingModal}
+            onPress={closeModal}
+          />
           
           <Animated.View style={[{ transform: [{ translateY: slideAnim }] }]}>
             {modalType === 'redeem' && (
@@ -423,13 +430,13 @@ const styles = StyleSheet.create({
   linkDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
 
   // MODAL STYLES
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'transparent' },
   modalBg: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     ...(Platform.OS === 'web' ? ({
-      backdropFilter: 'blur(8px)',
-      WebkitBackdropFilter: 'blur(8px)',
+      backdropFilter: 'blur(20px)',
+      WebkitBackdropFilter: 'blur(20px)',
     } as any) : {}),
   },
   

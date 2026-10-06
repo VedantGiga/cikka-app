@@ -14,6 +14,7 @@ import {
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 import { apiRequest } from '@/api/client';
 import { RazorpayModal } from '@/components/RazorpayModal';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart } from '@/utils/cartHelper';
 
@@ -657,7 +658,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         statusBarTranslucent
         onRequestClose={closeAddressSheet}
       >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeAddressSheet} />
+        <CikkaBlurBackdrop onPress={closeAddressSheet} />
         <Animated.View style={[styles.bottomSheet, { transform: [{ translateY: addressSheetAnim }] }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
@@ -722,7 +723,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         statusBarTranslucent
         onRequestClose={closeCardSheet}
       >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeCardSheet} />
+        <CikkaBlurBackdrop onPress={closeCardSheet} />
         <Animated.View style={[styles.bottomSheet, { transform: [{ translateY: cardSheetAnim }] }]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>

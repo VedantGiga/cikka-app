@@ -64,10 +64,12 @@ export interface RewardsScreenProps {
 }
 
 import { HubbleAppService } from '@/services/hubbleService';
+import { useNavVisibility } from '../context/NavVisibilityContext';
 
 export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
   const [tab, setTab] = useState<RewardTab>('real');
   const [search, setSearch] = useState('');
+  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
   // Pre-warm Hubble SSO session in background for instant opening
   React.useEffect(() => {
@@ -137,6 +139,10 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
         >
           <Text style={styles.sectionLabel}>SPECIALLY RECOMMENDED FOR YOU</Text>
 
@@ -223,7 +229,6 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           <HubbleCouponsSection
             userPhone="9876543210"
             userName="Cikka Customer"
-            searchQuery={search}
             onNavigate={onNavigate}
             onOrderSuccess={(order) => {
               console.log('Hubble Order Success:', order);

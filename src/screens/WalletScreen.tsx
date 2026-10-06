@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
 export interface WalletScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -341,14 +342,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         )}
       </ScrollView>
 
-      {/* ── DYNAMIC WITHDRAW BOTTOM SHEET (Cashback vs CI Points 1:1 Match) ── */}
+      {/* ── DYNAMIC WITHDYNAMIC BOTTOM SHEET (Cashback vs CI Points 1:1 Match) ── */}
       <Modal visible={withdrawVisible} transparent animationType="fade" onRequestClose={closeWithdraw}>
-        <TouchableWithoutFeedback onPress={closeWithdraw}>
-          <View style={StyleSheet.absoluteFill}>
-            <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-            <View style={styles.modalOverlay} />
-          </View>
-        </TouchableWithoutFeedback>
+        <CikkaBlurBackdrop onPress={closeWithdraw} />
 
         <Animated.View style={[styles.sheet, { transform: [{ translateY: sheetAnim }] }]}>
           {/* Continuous Ultra-Smooth Spotlight Overlay */}
@@ -443,9 +439,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       {/* ── TRANSACTION SUCCESS STATE TRANSITION MODAL (1:1 Match to media__1787626689693.png) ── */}
       <Modal visible={successVisible} transparent animationType="fade" onRequestClose={closeSuccess}>
         <View style={styles.successModalContainer}>
-          {/* Dimmed & Blurred Background Overlay */}
-          <BlurView intensity={40} tint="dark" experimentalBlurMethod="dimezisBlurView" style={StyleSheet.absoluteFill} />
-          <View style={styles.successBackdropDim} />
+          <CikkaBlurBackdrop onPress={closeSuccess} />
 
           <View style={styles.successCardContent}>
             {/* 1. Green Checkmark Spring Scale-Pop Icon */}

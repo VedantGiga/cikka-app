@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,10 +13,18 @@ import {
   Animated,
   Platform,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { CikkaIcon } from './CikkaComponents';
+import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { apiRequest } from '../api/client';
+import HelpSupportScreen from '../screens/HelpSupportScreen';
+import { useNavVisibility } from '../context/NavVisibilityContext';
+
+const MAX_GIFT_CARD_VALUE = 25000;
+const MIN_GIFT_CARD_VALUE = 50;
+const PRESET_AMOUNTS = [100, 250, 500, 1000, 2000, 5000, 10000, 25000];
 
 const { height } = Dimensions.get('window');
 
@@ -35,6 +43,8 @@ interface BrandItem {
   brandDescription?: string;
   category: string;
   subCategory?: string;
+  categories?: string[];
+  tags?: string[];
   cardType?: string;
   redemptionType?: string;
   voucherExpiryInMonths?: number;
@@ -67,6 +77,83 @@ const ROTATING_PLACEHOLDERS = [
   'Redeem for Gaming...',
   'Redeem for Beverages...',
   'Redeem for Flights...',
+];
+
+const RECENT_SEARCHES_STORAGE_KEY = '@cikka_recent_searches';
+
+const DEFAULT_CATALOG_IDEAS = [
+  { label: 'Dining & Food', query: 'Food' },
+  { label: 'Groceries', query: 'Grocery' },
+  { label: 'Fashion & Apparel', query: 'Fashion' },
+  { label: 'Electronics', query: 'Electronics' },
+  { label: 'Gold Jewellery', query: 'Jewellery' },
+  { label: 'Movies & Cinema', query: 'Entertainment' },
+  { label: 'Cafes & Coffee', query: 'Coffee' },
+  { label: 'Travel & Stays', query: 'Travel' },
+  { label: 'Home & Living', query: 'Furnishing' },
+  { label: 'Gaming', query: 'Gaming' },
+];
+
+const DEFAULT_POPULAR_BRANDS = [
+  { match: 'swiggy', title: 'Swiggy', query: 'Swiggy', saveText: 'SAVE 5%', bg: '#EA580C' },
+  { match: 'zomato', title: 'Zomato', query: 'Zomato', saveText: 'SAVE 5%', bg: '#E11D48' },
+  { match: 'zepto', title: 'Zepto', query: 'Zepto', saveText: 'SAVE 1%', bg: '#8B5CF6' },
+  { match: 'myntra', title: 'Myntra', query: 'Myntra', saveText: 'SAVE 5%', bg: '#EC4899' },
+  { match: 'ikea', title: 'IKEA', query: 'IKEA', saveText: 'SAVE 5%', bg: '#2563EB' },
+  { match: 'reliance digital', title: 'Reliance Di...', query: 'Reliance Digital', saveText: 'SAVE 3%', bg: '#DC2626' },
+  { match: 'starbucks', title: 'Starbucks', query: 'Starbucks', saveText: 'SAVE 5%', bg: '#059669' },
+  { match: 'kalyan jewellers', title: 'Kalyan', query: 'Kalyan', saveText: 'SAVE 2%', bg: '#D97706' },
+];
+
+const TOP_BRAND_CONFIGS = [
+  {
+    match: 'ikea',
+    title: 'IKEA',
+    saveText: 'SAVE 5%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=400&q=80',
+  },
+  {
+    match: 'reliance digital',
+    title: 'Reliance Di...',
+    saveText: 'SAVE 3%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1593784991095-a205069470b6?w=400&q=80',
+  },
+  {
+    match: 'jio mart',
+    title: 'Jio Mart',
+    saveText: 'SAVE 2%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&q=80',
+  },
+  {
+    match: 'indriya',
+    title: 'Indriya',
+    saveText: 'SAVE 1%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=400&q=80',
+  },
+  {
+    match: 'zepto',
+    title: 'Zepto',
+    saveText: 'SAVE 1%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1579113800032-c38bd7635818?w=400&q=80',
+  },
+  {
+    match: 'district pass',
+    title: 'District P...',
+    saveText: 'SAVE 7.5%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=400&q=80',
+  },
+  {
+    match: 'flipkart',
+    title: 'Flipkart',
+    saveText: 'SAVE 1%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=400&q=80',
+  },
+  {
+    match: 'amazon',
+    title: 'Amazon sh...',
+    saveText: 'SAVE 5%',
+    fallbackThumbnail: 'https://images.unsplash.com/photo-1523474255658-4061671e8a7a?w=400&q=80',
+  },
 ];
 
 const resolveApiImageUrl = (url?: string): string | null => {
@@ -367,8 +454,174 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('New Brands');
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');
-  const [brands, setBrands] = useState<BrandItem[]>(INITIAL_FEATURED_BRANDS);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const searchInputRef = useRef<TextInput | null>(null);
+
+  // Load persistent recent searches on mount
+  useEffect(() => {
+    const loadRecentSearches = async () => {
+      try {
+        const stored = await AsyncStorage.getItem(RECENT_SEARCHES_STORAGE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setRecentSearches(parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).slice(0, 8));
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to load recent searches', e);
+      }
+    };
+    loadRecentSearches();
+  }, []);
+
+  const saveRecentSearch = useCallback(async (query: string) => {
+    const clean = query.trim();
+    if (!clean || clean.length < 2) return;
+    try {
+      setRecentSearches((prev) => {
+        const filtered = prev.filter((item) => item.toLowerCase() !== clean.toLowerCase());
+        const updated = [clean, ...filtered].slice(0, 8);
+        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+        return updated;
+      });
+    } catch (e) {
+      console.warn('Failed to save recent search', e);
+    }
+  }, []);
+
+  const removeRecentSearch = useCallback(async (query: string) => {
+    try {
+      setRecentSearches((prev) => {
+        const updated = prev.filter((item) => item.toLowerCase() !== query.toLowerCase());
+        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+        return updated;
+      });
+    } catch (e) {
+      console.warn('Failed to remove recent search', e);
+    }
+  }, []);
+
+  const clearAllRecentSearches = useCallback(async () => {
+    try {
+      setRecentSearches([]);
+      await AsyncStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+    } catch (e) {
+      console.warn('Failed to clear recent searches', e);
+    }
+  }, []);
+
+  // Compute recommendations dynamically from recent searches or catalog-grounded ideas
+  const computedRecommendations = useMemo(() => {
+    if (recentSearches.length > 0) {
+      const contextualIdeas: { label: string; query: string }[] = [];
+      const historyStr = recentSearches.join(' ').toLowerCase();
+
+      if (
+        historyStr.includes('food') ||
+        historyStr.includes('swiggy') ||
+        historyStr.includes('zomato') ||
+        historyStr.includes('dining')
+      ) {
+        contextualIdeas.push({ label: 'Food Delivery', query: 'Food' });
+        contextualIdeas.push({ label: 'Zomato Dining', query: 'Zomato' });
+        contextualIdeas.push({ label: 'Swiggy Instamart', query: 'Swiggy' });
+      }
+      if (
+        historyStr.includes('fashion') ||
+        historyStr.includes('myntra') ||
+        historyStr.includes('ajio')
+      ) {
+        contextualIdeas.push({ label: 'Top Fashion Deals', query: 'Fashion' });
+        contextualIdeas.push({ label: 'Myntra Trends', query: 'Myntra' });
+      }
+      if (
+        historyStr.includes('grocery') ||
+        historyStr.includes('zepto') ||
+        historyStr.includes('mart')
+      ) {
+        contextualIdeas.push({ label: 'Quick Groceries', query: 'Zepto' });
+        contextualIdeas.push({ label: 'Supermarket Savings', query: 'Grocery' });
+      }
+      if (historyStr.includes('jewel') || historyStr.includes('gold')) {
+        contextualIdeas.push({ label: 'Gold Jewellery', query: 'Jewellery' });
+        contextualIdeas.push({ label: 'Kalyan Jewellers', query: 'Kalyan' });
+      }
+      if (
+        historyStr.includes('travel') ||
+        historyStr.includes('flight') ||
+        historyStr.includes('hotel')
+      ) {
+        contextualIdeas.push({ label: 'Flight & Hotels', query: 'Travel' });
+        contextualIdeas.push({ label: 'MakeMyTrip Deals', query: 'MakeMyTrip' });
+      }
+
+      const combined = [...contextualIdeas];
+      const existingLabels = new Set(combined.map((c) => c.label.toLowerCase()));
+      for (const idea of DEFAULT_CATALOG_IDEAS) {
+        if (!existingLabels.has(idea.label.toLowerCase())) {
+          combined.push(idea);
+        }
+      }
+      return combined.slice(0, 8);
+    }
+
+    return DEFAULT_CATALOG_IDEAS.slice(0, 8);
+  }, [recentSearches]);
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      const timer = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [isSearchOpen]);
+
+  const [brands, setBrands] = useState<BrandItem[]>([]);
+  const [allCatalogBrands, setAllCatalogBrands] = useState<BrandItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const searchDebounceRef = useRef<any>(null);
+
+  // Helper: Map raw Hubble API item into BrandItem format
+  const mapApiBrandToItem = useCallback((b: any): BrandItem => ({
+    id: b.id,
+    title: b.title || 'Brand Voucher',
+    brandDescription: b.brandDescription || '',
+    category: (Array.isArray(b.category) && b.category[0]) || 'GIFT CARD',
+    categories: Array.isArray(b.category) ? b.category : [b.category || 'GIFT CARD'],
+    subCategory: b.subCategory || 'GIFT CARD',
+    tags: Array.isArray(b.tags) ? b.tags : [],
+    cardType: b.cardType || 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: b.redemptionType === 'OFFLINE' ? 'Offline' : 'Online',
+    voucherExpiryInMonths: b.voucherExpiryInMonths || 12,
+    logoUrl: b.logoUrl || b.thumbnailUrl || b.iconImageUrl,
+    iconImageUrl: b.iconImageUrl,
+    thumbnailUrl: b.thumbnailUrl,
+    defaultDenomination: b.amountRestrictions?.minOrderAmount || 250,
+    discountPercentage: b.discountPercentage || 0,
+    termsAndConditions: b.termsAndConditions || [],
+    howToUseInstructions: b.howToUseInstructions || [],
+    usageInstructions: b.usageInstructions,
+    tncDetailed: b.tncDetailed,
+  }), []);
+
+  // Helper: Query parameter for category tab
+  const getCategoryParam = (cat: string): string => {
+    if (cat === 'New Brands') return '&category=NEW_BRANDS';
+    if (cat === 'Hot Deals') return '&category=HOT_DEALS';
+    if (cat === 'Grocery') return '&category=GROCERY';
+    if (cat === 'One Stop') return '&category=ONE_STOP_SHOPS';
+    if (cat === 'Fashion') return '&category=FASHION';
+    if (cat === 'Beverages' || cat === 'Food') return '&category=FOOD';
+    if (cat === 'Travel') return '&category=TRAVEL_AND_TRANSPORT';
+    if (cat === 'Gaming') return '&category=GAMING';
+    if (cat && cat !== 'All') {
+      return `&category=${encodeURIComponent(cat.toUpperCase().replace(/\s+/g, '_'))}`;
+    }
+    return '';
+  };
 
   // Rotating search placeholder matching screenshot
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
@@ -384,6 +637,55 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
   const [denomination, setDenomination] = useState<number>(250);
   const [showDenomPicker, setShowDenomPicker] = useState<boolean>(false);
+
+  // Custom Amount Editing State (Capped at max ₹25,000)
+  const [showEditAmountModal, setShowEditAmountModal] = useState<boolean>(false);
+  const [customAmountInput, setCustomAmountInput] = useState<string>('250');
+  const [customAmountError, setCustomAmountError] = useState<string | null>(null);
+
+  // Scroll Nav Visibility Hook
+  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
+
+  const handleCustomAmountChange = (text: string) => {
+    const cleanNum = text.replace(/[^0-9]/g, '');
+    if (!cleanNum) {
+      setCustomAmountInput('');
+      setCustomAmountError('Please enter an amount between ₹50 and ₹25,000');
+      return;
+    }
+    const val = parseInt(cleanNum, 10);
+    if (val > MAX_GIFT_CARD_VALUE) {
+      setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
+      setCustomAmountError(`Maximum allowed value is ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
+    } else {
+      setCustomAmountInput(String(val));
+      if (val < MIN_GIFT_CARD_VALUE) {
+        setCustomAmountError(`Minimum allowed value is ₹${MIN_GIFT_CARD_VALUE}`);
+      } else {
+        setCustomAmountError(null);
+      }
+    }
+  };
+
+  const handleApplyCustomAmount = (valueToApply?: number) => {
+    const val = valueToApply !== undefined ? valueToApply : parseInt(customAmountInput, 10);
+    if (isNaN(val) || val < MIN_GIFT_CARD_VALUE) {
+      setCustomAmountError(`Minimum value is ₹${MIN_GIFT_CARD_VALUE}`);
+      return;
+    }
+    const clampedVal = Math.min(MAX_GIFT_CARD_VALUE, Math.max(MIN_GIFT_CARD_VALUE, val));
+    setDenomination(clampedVal);
+    closeEditAmountModal();
+    setShowDenomPicker(false);
+    setCustomAmountError(null);
+  };
+
+  const adjustCustomAmount = (delta: number) => {
+    const current = parseInt(customAmountInput, 10) || denomination || 250;
+    const nextVal = Math.min(MAX_GIFT_CARD_VALUE, Math.max(MIN_GIFT_CARD_VALUE, current + delta));
+    setCustomAmountInput(String(nextVal));
+    setCustomAmountError(null);
+  };
 
   // Modals state
   const [confirmModalVisible, setConfirmModalVisible] = useState<boolean>(false);
@@ -402,121 +704,103 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   // Info sheet states (How to redeem, terms)
   const [infoModalType, setInfoModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const [showHelpSupport, setShowHelpSupport] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<'card' | 'pin' | null>(null);
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(height)).current;
+  const infoFadeAnim = useRef(new Animated.Value(0)).current;
+  const infoSlideAnim = useRef(new Animated.Value(height)).current;
+  const editAmountFadeAnim = useRef(new Animated.Value(0)).current;
+  const editAmountSlideAnim = useRef(new Animated.Value(height)).current;
 
-  // Sync external search
+  // Closing animation state for progressive blur fade-out
+  const [isClosingConfirm, setIsClosingConfirm] = useState(false);
+  const [isClosingInfo, setIsClosingInfo] = useState(false);
+  const [isClosingEditAmount, setIsClosingEditAmount] = useState(false);
+
+  // Sync external search only when non-empty string provided from outside
   useEffect(() => {
-    if (externalSearch !== undefined && externalSearch !== searchTerm) {
+    if (externalSearch && externalSearch.trim() !== '' && externalSearch !== searchTerm) {
       setSearchTerm(externalSearch);
     }
   }, [externalSearch]);
 
-  // Fetch live brands from Hubble REST API server-to-server
-  useEffect(() => {
-    fetchLiveBrands();
-  }, [searchTerm, activeCategory]);
-
-  const fetchLiveBrands = async () => {
+  // Fetch category brands
+  const fetchCategoryBrands = async (categoryName: string) => {
     try {
       setLoading(true);
-      const queryParam = searchTerm.trim() ? `&q=${encodeURIComponent(searchTerm.trim())}` : '';
-      let categoryParam = '';
-      if (activeCategory !== 'New Brands' && activeCategory !== 'Hot Deals') {
-        categoryParam = `&category=${encodeURIComponent(activeCategory)}`;
-      }
-
-      const res = await apiRequest(`/hubble/brands?limit=50${queryParam}${categoryParam}`);
+      setFailedLogos({});
+      const catParam = getCategoryParam(categoryName);
+      const res = await apiRequest(`/hubble/brands?limit=100${catParam}`);
       if (res && res.data && Array.isArray(res.data)) {
-        const mapped: BrandItem[] = res.data.map((b: any) => ({
-          id: b.id,
-          title: b.title || 'Brand Voucher',
-          brandDescription: b.brandDescription || '',
-          category: (Array.isArray(b.category) && b.category[0]) || 'GIFT CARD',
-          subCategory: b.subCategory || 'GIFT CARD',
-          cardType: b.cardType || 'CARD_AND_PIN_NO_SECURED',
-          redemptionType: b.redemptionType === 'OFFLINE' ? 'Offline' : 'Online',
-          voucherExpiryInMonths: b.voucherExpiryInMonths || 12,
-          logoUrl: b.logoUrl || b.thumbnailUrl || b.iconImageUrl,
-          iconImageUrl: b.iconImageUrl,
-          thumbnailUrl: b.thumbnailUrl,
-          defaultDenomination: 250,
-          discountPercentage: b.discountPercentage || 0,
-          termsAndConditions: b.termsAndConditions || [],
-          howToUseInstructions: b.howToUseInstructions || [],
-          usageInstructions: b.usageInstructions,
-          tncDetailed: b.tncDetailed,
-        }));
-
-        // Exact Priority order matching photos:
-        // 1. MakeMyTrip, 2. PlayStation, 3. Apple, 4. Swiggy, 5. Myntra, 6. Starbucks, 7. Amazon, 8. Zomato
-        const priorityOrder = [
-          'makemytrip',
-          'playstation',
-          'apple',
-          'swiggy',
-          'myntra',
-          'starbucks',
-          'amazon',
-          'zomato',
-        ];
-
-        // Enrich live API brands with initial brand logos/instructions/terms if missing
-        const finalBrands = mapped.map((b) => {
-          const initMatch = INITIAL_FEATURED_BRANDS.find(
-            (ib) =>
-              ib.title.toLowerCase().includes(b.title.toLowerCase()) ||
-              b.title.toLowerCase().includes(ib.title.toLowerCase())
-          );
-          if (initMatch) {
-            return {
-              ...b,
-              logoUrl: b.logoUrl || initMatch.logoUrl,
-              howToUseInstructions:
-                Array.isArray(b.howToUseInstructions) && b.howToUseInstructions.length > 0
-                  ? b.howToUseInstructions
-                  : initMatch.howToUseInstructions,
-              termsAndConditions:
-                Array.isArray(b.termsAndConditions) && b.termsAndConditions.length > 0
-                  ? b.termsAndConditions
-                  : initMatch.termsAndConditions,
-            };
-          }
-          return b;
-        });
-
-        // Ensure all featured brands are present
-        INITIAL_FEATURED_BRANDS.forEach((initB) => {
-          if (!finalBrands.some((b) => b.title.toLowerCase().includes(initB.title.toLowerCase()))) {
-            finalBrands.push(initB);
-          }
-        });
-
-        // Sort with strict priority
-        finalBrands.sort((a, b) => {
-          const aName = a.title.toLowerCase();
-          const bName = b.title.toLowerCase();
-          const aIndex = priorityOrder.findIndex((p) => aName.includes(p));
-          const bIndex = priorityOrder.findIndex((p) => bName.includes(p));
-
-          if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
-          if (aIndex !== -1) return -1;
-          if (bIndex !== -1) return 1;
-          return 0;
-        });
-
-        setBrands(finalBrands);
+        const mapped = res.data.map(mapApiBrandToItem);
+        setBrands(mapped);
       }
     } catch (err: any) {
-      console.warn('[HubbleCoupons] Failed to fetch brands:', err.message);
+      console.warn('[HubbleCoupons] Failed to fetch category brands:', err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  // Fetch full catalog in background on mount for instant zero-latency search
+  const fetchFullCatalog = async () => {
+    try {
+      const res = await apiRequest('/hubble/brands?limit=400');
+      if (res && res.data && Array.isArray(res.data)) {
+        const mapped = res.data.map(mapApiBrandToItem);
+        setAllCatalogBrands(mapped);
+      }
+    } catch (err: any) {
+      console.warn('[HubbleCoupons] Failed to fetch full catalog:', err.message);
+    }
+  };
+
+  // Initial load
+  useEffect(() => {
+    fetchCategoryBrands(activeCategory);
+    fetchFullCatalog();
+  }, []);
+
+  // When active category changes, fetch brands for that category
+  useEffect(() => {
+    fetchCategoryBrands(activeCategory);
+  }, [activeCategory]);
+
+  // Debounced server search for searchTerm
+  useEffect(() => {
+    if (!searchTerm.trim()) return;
+
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+    }
+
+    searchDebounceRef.current = setTimeout(async () => {
+      try {
+        const q = searchTerm.trim();
+        const res = await apiRequest(`/hubble/brands?limit=80&q=${encodeURIComponent(q)}`);
+        if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
+          const mapped = res.data.map(mapApiBrandToItem);
+          setAllCatalogBrands((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const newItems = mapped.filter((m: BrandItem) => !existingIds.has(m.id));
+            return newItems.length > 0 ? [...prev, ...newItems] : prev;
+          });
+        }
+      } catch (err: any) {
+        console.warn('[HubbleCoupons] Debounced search error:', err.message);
+      }
+    }, 200);
+
+    return () => {
+      if (searchDebounceRef.current) {
+        clearTimeout(searchDebounceRef.current);
+      }
+    };
+  }, [searchTerm]);
 
   const handleSelectBrand = (brand: BrandItem) => {
     setSelectedBrand(brand);
@@ -530,18 +814,63 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const openConfirmModal = () => {
+    setIsClosingConfirm(false);
     setConfirmModalVisible(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
       Animated.spring(slideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
     ]).start();
   };
 
   const closeConfirmModal = () => {
+    setIsClosingConfirm(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: height, duration: 200, useNativeDriver: true }),
-    ]).start(() => setConfirmModalVisible(false));
+      Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+    ]).start(() => {
+      setConfirmModalVisible(false);
+      setIsClosingConfirm(false);
+    });
+  };
+
+  const openInfoModal = (type: 'redeem' | 'terms') => {
+    setIsClosingInfo(false);
+    setInfoModalType(type);
+    Animated.parallel([
+      Animated.timing(infoFadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.spring(infoSlideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closeInfoModal = () => {
+    setIsClosingInfo(true);
+    Animated.parallel([
+      Animated.timing(infoFadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(infoSlideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+    ]).start(() => {
+      setInfoModalType('none');
+      setIsClosingInfo(false);
+    });
+  };
+
+  const openEditAmountModal = () => {
+    setIsClosingEditAmount(false);
+    setShowEditAmountModal(true);
+    Animated.parallel([
+      Animated.timing(editAmountFadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.spring(editAmountSlideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const closeEditAmountModal = () => {
+    setIsClosingEditAmount(true);
+    Animated.parallel([
+      Animated.timing(editAmountFadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
+      Animated.timing(editAmountSlideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+    ]).start(() => {
+      setShowEditAmountModal(false);
+      setIsClosingEditAmount(false);
+    });
   };
 
   // Perform server-to-server redemption via Hubble REST API
@@ -649,36 +978,33 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     const resolvedLogoUrl = resolveApiImageUrl(brand.logoUrl);
     const hasPhotoFailed = brand.id ? !!failedLogos[`photo_${brand.id}`] : false;
 
-    // In card: Photo covers the entire frame
-    if (!isHero && resolvedPhotoUrl && !hasPhotoFailed) {
-      return (
-        <View style={styles.cardCoverPhotoContainer}>
+    // In tile card: The company photo completely fills the rounded square tile
+    if (!isHero) {
+      const photoToDisplay = (!hasPhotoFailed && resolvedPhotoUrl)
+        ? resolvedPhotoUrl
+        : resolveApiImageUrl(brand.iconImageUrl || brand.logoUrl);
+
+      if (photoToDisplay) {
+        return (
           <Image
-            source={{ uri: resolvedPhotoUrl }}
-            style={styles.cardCoverPhoto}
+            source={{ uri: photoToDisplay }}
+            style={styles.tileImage}
             resizeMode="cover"
             onError={() => {
-              if (brand.id) {
+              if (brand.id && !failedLogos[`photo_${brand.id}`]) {
                 setFailedLogos((prev) => ({ ...prev, [`photo_${brand.id}`]: true }));
               }
             }}
           />
-          {/* Subtle gradient vignette to blend with dark card theme */}
-          <LinearGradient
-            colors={['rgba(0,0,0,0.05)', 'rgba(10, 8, 20, 0.65)']}
-            style={StyleSheet.absoluteFill}
-          />
-          {/* Brand Logo overlay badge centered over the cover photo if a separate logo exists */}
-          {resolvedLogoUrl && resolvedLogoUrl !== resolvedPhotoUrl ? (
-            <View style={styles.cardLogoOverlayWrap}>
-              <Image
-                source={{ uri: resolvedLogoUrl }}
-                style={styles.cardLogoOverlayImg}
-                resizeMode="contain"
-              />
-            </View>
-          ) : null}
-        </View>
+        );
+      }
+
+      // Fallback background if photo is not available or failed to load
+      return (
+        <LinearGradient
+          colors={['#2D1B69', '#14121F']}
+          style={StyleSheet.absoluteFill}
+        />
       );
     }
 
@@ -791,147 +1117,637 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
   };
 
-  // Category Label helper matching exact photo labels
+  // Category Label helper matching exact photo labels (e.g. "New Brands", "Electronics", "One Stop Shops")
   const getCategoryLabel = (brand: BrandItem) => {
-    const titleLower = brand.title.toLowerCase();
-    if (titleLower.includes('makemytrip') || titleLower.includes('mmt')) return 'TRAVEL';
-    if (titleLower.includes('playstation')) return 'GAMING';
-    if (titleLower.includes('apple')) return 'GIFT CARD';
-    if (titleLower.includes('swiggy')) return 'FOOD & DINING';
-    if (titleLower.includes('myntra')) return 'FASHION';
-    if (titleLower.includes('starbucks')) return 'BEVERAGES';
-    if (titleLower.includes('amazon')) return 'GIFT CARD';
-    if (titleLower.includes('zomato')) return 'FOOD & DINING';
-    return brand.category.toUpperCase();
+    const rawCat = brand.subCategory || brand.category || '';
+    if (!rawCat) return '';
+    return rawCat
+      .toLowerCase()
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
   };
 
   // Calculate points (₹250 = 1,625 CI Pts, strikethrough 1,875 CI Pts)
   const calculatedPts = Math.round(denomination * 6.5);
   const originalPts = Math.round(denomination * 7.5);
 
-  // Group brands into chunks of 2 for strict, unbreakable two-column layout
+  // Memoized search and category display with smart keyword matching & synonyms
+  const displayedBrands = useMemo(() => {
+    const rawQ = searchTerm.trim().toLowerCase();
+    if (!rawQ) {
+      return brands;
+    }
+
+    // When searching, match across allCatalogBrands if available, else current brands
+    const sourcePool = allCatalogBrands.length > 0 ? allCatalogBrands : brands;
+
+    // Tokenize query into keywords
+    const stopWords = new Set(['and', '&', 'or', 'the', 'in', 'on', 'at', 'to', 'for', 'a', 'an', 'of']);
+    const tokens = rawQ
+      .split(/[\s,&/]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length > 1 && !stopWords.has(t));
+
+    const SYNONYMS: Record<string, string[]> = {
+      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy'],
+      food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure'],
+      grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries'],
+      groceries: ['grocery', 'zepto', 'mart', 'smart'],
+      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio'],
+      clothes: ['fashion', 'apparel', 'clothing', 'myntra'],
+      jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
+      jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
+      gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya'],
+      movies: ['cinema', 'pvr', 'entertainment', 'theatre', 'movie'],
+      movie: ['cinema', 'pvr', 'entertainment', 'theatre', 'movies'],
+      cinema: ['movies', 'pvr', 'entertainment'],
+      travel: ['flights', 'flight', 'hotel', 'makemytrip', 'uber', 'stays'],
+      flight: ['travel', 'makemytrip', 'flights'],
+      flights: ['travel', 'makemytrip', 'flight'],
+      hotel: ['hotels', 'taj', 'travel', 'stays'],
+      hotels: ['hotel', 'taj', 'travel', 'stays'],
+      stays: ['hotels', 'hotel', 'travel'],
+      tech: ['electronics', 'reliance digital', 'gadgets'],
+      electronics: ['tech', 'reliance digital', 'croma', 'gadgets'],
+      coffee: ['starbucks', 'cafe', 'cafes', 'beverages'],
+      cafe: ['coffee', 'starbucks', 'beverages'],
+      gaming: ['playstation', 'steam', 'games'],
+      home: ['ikea', 'furnishing', 'decor', 'chumbak'],
+      decor: ['home', 'ikea', 'furnishing', 'chumbak'],
+      beauty: ['spa', 'wellness', 'tattva', 'healthifyme'],
+      spa: ['beauty', 'wellness', 'tattva'],
+    };
+
+    const expandedTokens = new Set<string>(tokens);
+    for (const t of tokens) {
+      if (SYNONYMS[t]) {
+        for (const s of SYNONYMS[t]) {
+          expandedTokens.add(s);
+        }
+      }
+    }
+
+    const matched = sourcePool.filter((b) => {
+      const title = (b.title || '').toLowerCase();
+      const desc = (b.brandDescription || '').toLowerCase();
+      const cat = (b.category || '').toLowerCase().replace(/_/g, ' ');
+      const subCat = (b.subCategory || '').toLowerCase().replace(/_/g, ' ');
+      const cats = Array.isArray(b.categories) ? b.categories.join(' ').toLowerCase().replace(/_/g, ' ') : '';
+      const tags = Array.isArray(b.tags) ? b.tags.join(' ').toLowerCase() : '';
+      const fullText = `${title} ${desc} ${cat} ${subCat} ${cats} ${tags}`;
+
+      // 1. Direct substring match
+      if (fullText.includes(rawQ)) return true;
+
+      // 2. Token / synonym match
+      for (const token of expandedTokens) {
+        if (
+          title.includes(token) ||
+          cat.includes(token) ||
+          subCat.includes(token) ||
+          cats.includes(token) ||
+          tags.includes(token) ||
+          desc.includes(token)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    });
+
+    return matched.sort((a, b) => {
+      const aTitle = (a.title || '').toLowerCase();
+      const bTitle = (b.title || '').toLowerCase();
+
+      // 1. Exact title match
+      const aExact = aTitle === rawQ;
+      const bExact = bTitle === rawQ;
+      if (aExact && !bExact) return -1;
+      if (!aExact && bExact) return 1;
+
+      // 2. Starts with query
+      const aStarts = aTitle.startsWith(rawQ);
+      const bStarts = bTitle.startsWith(rawQ);
+      if (aStarts && !bStarts) return -1;
+      if (!aStarts && bStarts) return 1;
+
+      // 3. Word inside title starts with query (e.g., "Jio Mart" -> "Mart")
+      const aWords = aTitle.split(/\s+/);
+      const bWords = bTitle.split(/\s+/);
+      const aWordMatch = aWords.some((w) => w.startsWith(rawQ));
+      const bWordMatch = bWords.some((w) => w.startsWith(rawQ));
+      if (aWordMatch && !bWordMatch) return -1;
+      if (!aWordMatch && bWordMatch) return 1;
+
+      return aTitle.localeCompare(bTitle);
+    });
+  }, [brands, allCatalogBrands, searchTerm]);
+
+  // Top Brands list matching Photo 2
+  const topBrandsList = useMemo(() => {
+    return TOP_BRAND_CONFIGS.map((cfg) => {
+      const found =
+        allCatalogBrands.find((b) =>
+          b.title.toLowerCase().includes(cfg.match.toLowerCase())
+        ) ||
+        brands.find((b) =>
+          b.title.toLowerCase().includes(cfg.match.toLowerCase())
+        );
+
+      if (found) {
+        return {
+          id: found.id,
+          title: cfg.title,
+          saveText: cfg.saveText,
+          brand: found,
+        };
+      }
+
+      const fallbackItem: BrandItem = {
+        id: `top_${cfg.match.replace(/\s+/g, '_')}`,
+        title: cfg.title,
+        category: 'GIFT CARD',
+        subCategory: 'GIFT CARD',
+        cardType: 'CARD_AND_PIN_NO_SECURED',
+        redemptionType: 'Online',
+        voucherExpiryInMonths: 12,
+        defaultDenomination: 250,
+        discountPercentage: parseFloat(cfg.saveText.replace(/[^0-9.]/g, '')) || 5,
+        thumbnailUrl: cfg.fallbackThumbnail,
+      };
+
+      return {
+        id: fallbackItem.id,
+        title: cfg.title,
+        saveText: cfg.saveText,
+        brand: fallbackItem,
+      };
+    });
+  }, [allCatalogBrands, brands]);
+
+  const chunkedTopBrands: any[][] = useMemo(() => {
+    const res: any[][] = [];
+    for (let i = 0; i < topBrandsList.length; i += 4) {
+      res.push(topBrandsList.slice(i, i + 4));
+    }
+    return res;
+  }, [topBrandsList]);
+
+  const chunkedSearchResults: BrandItem[][] = useMemo(() => {
+    const res: BrandItem[][] = [];
+    for (let i = 0; i < displayedBrands.length; i += 4) {
+      res.push(displayedBrands.slice(i, i + 4));
+    }
+    return res;
+  }, [displayedBrands]);
+
+  // Main view: 3-column layout matching screenshot
   const chunkedBrands: BrandItem[][] = [];
-  for (let i = 0; i < brands.length; i += 2) {
-    chunkedBrands.push(brands.slice(i, i + 2));
+  for (let i = 0; i < brands.length; i += 3) {
+    chunkedBrands.push(brands.slice(i, i + 3));
   }
+
+  const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showEditAmountModal || showHelpSupport;
 
   return (
     <View style={styles.container}>
-      {/* 1. Search Bar matching Photo */}
-      <View style={styles.searchBarContainer}>
-        <View style={styles.searchBar}>
-          <CikkaIcon name="Search" size={17} color="#6B7280" />
-          <TextInput
-            style={styles.searchInput}
-            value={searchTerm}
-            onChangeText={setSearchTerm}
-            placeholder={ROTATING_PLACEHOLDERS[placeholderIndex]}
-            placeholderTextColor="#6B7280"
-          />
-          {searchTerm.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchTerm('')} style={styles.clearBtn}>
-              <CikkaIcon name="X" size={14} color="#94A3B8" />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* 2. Category Filter Pills */}
-      <View style={styles.categoryPillsWrapper}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.categoryPillsScroll}
-          contentContainerStyle={styles.categoryPillsContent}
-        >
-          {CATEGORIES.map((cat) => {
-            const isActive = activeCategory === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.categoryPill, isActive && styles.categoryPillActive]}
-                onPress={() => setActiveCategory(cat)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.categoryPillText, isActive && styles.categoryPillTextActive]}>
-                  {cat}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* 3. Strict Two-Column Grid matching Photo */}
-      <ScrollView
-        contentContainerStyle={styles.gridScrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {loading && brands.length === 0 ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#8B5CF6" />
-            <Text style={styles.loadingSub}>Loading verified gift card brands...</Text>
-          </View>
-        ) : brands.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <CikkaIcon name="Gift" size={40} color="#6B7280" />
-            <Text style={styles.emptyText}>No brands found matching "{searchTerm}"</Text>
+      {isSearchOpen ? (
+        /* ========================================================================= */
+        /* SEARCH VIEW MATCHING PHOTO 2 (DARK THEME)                                 */
+        /* ========================================================================= */
+        <View style={styles.searchScreenRoot}>
+          {/* Top Search Header */}
+          <View style={styles.searchScreenHeader}>
             <TouchableOpacity
-              style={styles.resetBtn}
+              style={styles.searchBackBtn}
               onPress={() => {
+                setIsSearchOpen(false);
                 setSearchTerm('');
-                setActiveCategory('New Brands');
               }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              activeOpacity={0.8}
             >
-              <Text style={styles.resetBtnText}>View All Brands</Text>
+              <CikkaIcon name="ArrowLeft" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <View style={styles.searchScreenInputContainer}>
+              <TextInput
+                ref={searchInputRef}
+                style={styles.searchScreenInput}
+                value={searchTerm}
+                onChangeText={setSearchTerm}
+                placeholder="What do you want to save on?"
+                placeholderTextColor="#6B7280"
+                autoFocus={true}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                onSubmitEditing={() => {
+                  if (searchTerm.trim()) {
+                    saveRecentSearch(searchTerm.trim());
+                  }
+                }}
+              />
+              {searchTerm.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearchTerm('')}
+                  style={styles.searchScreenClearBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="X" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+
+          {/* Scrollable Content */}
+          <ScrollView
+            style={styles.searchScreenScroll}
+            contentContainerStyle={styles.searchScreenContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {searchTerm.trim().length === 0 ? (
+              /* Discovery View matching Photo 2 */
+              <>
+                {/* 1. SEARCH AN IDEA, OCCASION OR A PRODUCT */}
+                <View style={styles.searchIdeaSection}>
+                  <View style={styles.searchIdeaHeader}>
+                    <CikkaIcon name="Sparkles" size={14} color="#E879F9" />
+                    <Text style={styles.searchIdeaTitle}>
+                      {recentSearches.length > 0 ? 'RECOMMENDED BASED ON YOUR SEARCHES' : 'SEARCH AN IDEA, OCCASION OR A PRODUCT'}
+                    </Text>
+                  </View>
+                  <View style={styles.searchChipsWrap}>
+                    {computedRecommendations.map((idea) => (
+                      <TouchableOpacity
+                        key={idea.label}
+                        style={styles.searchChip}
+                        onPress={() => {
+                          setSearchTerm(idea.query);
+                          saveRecentSearch(idea.query);
+                        }}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.searchChipText}>{idea.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                {/* 2. RECENT SEARCHES */}
+                <View style={styles.recentSearchesSection}>
+                  <View style={styles.recentSearchesHeaderRow}>
+                    <Text style={styles.recentSearchesTitle}>
+                      {recentSearches.length > 0 ? 'RECENT SEARCHES' : 'POPULAR IN CATALOG'}
+                    </Text>
+                    {recentSearches.length > 0 && (
+                      <TouchableOpacity
+                        onPress={clearAllRecentSearches}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.clearRecentBtnText}>Clear all</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.recentClustersScrollContent}
+                  >
+                    {recentSearches.length > 0 ? (
+                      recentSearches.map((query) => {
+                        const matchedBrand =
+                          allCatalogBrands.find((b) => b.title.toLowerCase().includes(query.toLowerCase())) ||
+                          brands.find((b) => b.title.toLowerCase().includes(query.toLowerCase()));
+
+                        const saveText = matchedBrand
+                          ? `SAVE ${matchedBrand.discountPercentage && matchedBrand.discountPercentage > 0 ? matchedBrand.discountPercentage : 5}%`
+                          : 'SAVE 5%';
+
+                        const logoUri = matchedBrand
+                          ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
+                          : null;
+
+                        return (
+                          <View key={query} style={styles.recentClusterItemWrap}>
+                            <TouchableOpacity
+                              style={styles.recentClusterItem}
+                              onPress={() => {
+                                setSearchTerm(query);
+                                saveRecentSearch(query);
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <View style={styles.recentAvatarCircle}>
+                                {logoUri ? (
+                                  <Image source={{ uri: logoUri }} style={styles.recentAvatarImg} resizeMode="cover" />
+                                ) : (
+                                  <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
+                                    <CikkaIcon name="Search" size={16} color="#FFFFFF" />
+                                  </LinearGradient>
+                                )}
+                              </View>
+                              <Text style={styles.clusterTitle} numberOfLines={1}>
+                                {matchedBrand ? matchedBrand.title : query}
+                              </Text>
+                              <Text style={styles.clusterSavingsText}>{saveText}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.removeRecentBtn}
+                              onPress={() => removeRecentSearch(query)}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              activeOpacity={0.7}
+                            >
+                              <CikkaIcon name="X" size={10} color="#CBD5E1" />
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })
+                    ) : (
+                      DEFAULT_POPULAR_BRANDS.map((item) => {
+                        const matchedBrand =
+                          allCatalogBrands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase())) ||
+                          brands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase()));
+
+                        const logoUri = matchedBrand
+                          ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
+                          : null;
+
+                        const saveText = matchedBrand
+                          ? `SAVE ${matchedBrand.discountPercentage && matchedBrand.discountPercentage > 0 ? matchedBrand.discountPercentage : item.saveText}`
+                          : item.saveText;
+
+                        return (
+                          <View key={item.match} style={styles.recentClusterItemWrap}>
+                            <TouchableOpacity
+                              style={styles.recentClusterItem}
+                              onPress={() => {
+                                setSearchTerm(item.query);
+                                saveRecentSearch(item.query);
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <View style={styles.recentAvatarCircle}>
+                                {logoUri ? (
+                                  <Image source={{ uri: logoUri }} style={styles.recentAvatarImg} resizeMode="cover" />
+                                ) : (
+                                  <LinearGradient colors={[item.bg, '#161424']} style={styles.recentAvatarGrad}>
+                                    <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
+                                      {item.title.charAt(0)}
+                                    </Text>
+                                  </LinearGradient>
+                                )}
+                              </View>
+                              <Text style={styles.clusterTitle} numberOfLines={1}>
+                                {matchedBrand ? matchedBrand.title : item.title}
+                              </Text>
+                              <Text style={styles.clusterSavingsText}>{saveText}</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+
+                {/* 3. TOP BRANDS */}
+                <View style={styles.topBrandsSection}>
+                  <Text style={styles.topBrandsTitle}>TOP BRANDS</Text>
+                  <View style={styles.topBrandsContainer}>
+                    {chunkedTopBrands.map((row, rowIdx) => (
+                      <View key={rowIdx} style={styles.topBrandRow}>
+                        {row.map((item) => (
+                          <TouchableOpacity
+                            key={item.id}
+                            style={styles.topBrandTile}
+                            onPress={() => {
+                              saveRecentSearch(item.brand.title);
+                              handleSelectBrand(item.brand);
+                            }}
+                            activeOpacity={0.85}
+                          >
+                            <View style={styles.topBrandImageContainer}>
+                              {renderBrandLogo(item.brand)}
+                            </View>
+                            <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                              {item.title}
+                            </Text>
+                            <Text style={styles.topBrandSaveText}>
+                              {item.saveText}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                        {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                          <View key={`empty_${idx}`} style={styles.topBrandTileEmpty} />
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </>
+            ) : (
+              /* Live Filtered Search Results */
+              <View style={styles.searchResultsSection}>
+                <View style={styles.resultsCountHeader}>
+                  <Text style={styles.resultsCountText}>
+                    {displayedBrands.length} {displayedBrands.length === 1 ? 'BRAND' : 'BRANDS'} FOUND
+                  </Text>
+                </View>
+
+                {displayedBrands.length === 0 ? (
+                  <View style={styles.emptySearchContainer}>
+                    <CikkaIcon name="Search" size={38} color="#6B7280" />
+                    <Text style={styles.emptySearchTitle}>No brands found matching "{searchTerm}"</Text>
+                    <Text style={styles.emptySearchSubtitle}>
+                      Try searching for popular brands like IKEA, Jio, Swiggy, Starbucks, Zepto, or Flipkart
+                    </Text>
+                    <View style={styles.emptySearchSuggestions}>
+                      {['IKEA', 'Jio', 'Swiggy', 'Starbucks', 'Zepto', 'Flipkart'].map((suggestion) => (
+                        <TouchableOpacity
+                          key={suggestion}
+                          style={styles.emptySuggestionPill}
+                          onPress={() => setSearchTerm(suggestion)}
+                        >
+                          <Text style={styles.emptySuggestionText}>{suggestion}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.searchResultsGrid}>
+                    {chunkedSearchResults.map((row, rowIdx) => (
+                      <View key={rowIdx} style={styles.topBrandRow}>
+                        {row.map((brand) => (
+                          <TouchableOpacity
+                            key={brand.id}
+                            style={styles.topBrandTile}
+                            onPress={() => {
+                              if (searchTerm.trim()) {
+                                saveRecentSearch(searchTerm.trim());
+                              } else {
+                                saveRecentSearch(brand.title);
+                              }
+                              handleSelectBrand(brand);
+                            }}
+                            activeOpacity={0.85}
+                          >
+                            <View style={styles.topBrandImageContainer}>
+                              {renderBrandLogo(brand)}
+                            </View>
+                            <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                              {brand.title}
+                            </Text>
+                            <Text style={styles.topBrandSaveText}>
+                              {`SAVE ${brand.discountPercentage && brand.discountPercentage > 0 ? brand.discountPercentage : 5}%`}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                        {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                          <View key={`res_empty_${idx}`} style={styles.topBrandTileEmpty} />
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      ) : (
+        /* ========================================================================= */
+        /* MAIN REWARDS / COUPONS VIEW                                               */
+        /* ========================================================================= */
+        <>
+          {/* 1. Search Bar matching Photo */}
+          <View style={styles.searchBarContainer}>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={() => setIsSearchOpen(true)}
+              style={styles.searchBar}
+              accessibilityRole="button"
+              accessibilityLabel="Search brands and gift cards"
+            >
+              <CikkaIcon name="Search" size={18} color="#94A3B8" />
+              <Text style={styles.searchBarPlaceholderText} numberOfLines={1}>
+                {searchTerm || 'What do you want to save on?'}
+              </Text>
+              {searchTerm.length > 0 && (
+                <TouchableOpacity
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setSearchTerm('');
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="X" size={16} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
             </TouchableOpacity>
           </View>
-        ) : (
-          <View style={styles.gridContainer}>
-            {chunkedBrands.map((row, rowIdx) => (
-              <View key={rowIdx} style={styles.gridRow}>
-                {row.map((brand) => {
-                  const categoryLabel = getCategoryLabel(brand);
 
-                  return (
-                    <View key={brand.id} style={styles.brandCard}>
-                      {/* Top Brand Logo Area */}
-                      <TouchableOpacity
-                        style={styles.cardTopArea}
-                        activeOpacity={0.9}
-                        onPress={() => handleSelectBrand(brand)}
-                      >
-                        {renderBrandLogo(brand)}
-                      </TouchableOpacity>
+          {/* 2. Category Filter Pills */}
+          <View style={styles.categoryPillsWrapper}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.categoryPillsScroll}
+              contentContainerStyle={styles.categoryPillsContent}
+            >
+              {CATEGORIES.map((cat) => {
+                const isActive = activeCategory === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.categoryPill, isActive && styles.categoryPillActive]}
+                    onPress={() => {
+                      setActiveCategory(cat);
+                      if (searchTerm) {
+                        setSearchTerm('');
+                      }
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.categoryPillText, isActive && styles.categoryPillTextActive]}>
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
 
-                      {/* Bottom Info & Redeem Button */}
-                      <View style={styles.cardBottomArea}>
-                        <Text style={styles.cardCategoryLabel} numberOfLines={1}>
-                          {categoryLabel}
-                        </Text>
-                        <Text style={styles.cardTitle} numberOfLines={1}>
-                          {brand.title}
-                        </Text>
-
+          {/* 3. 3-Column Grid matching Screenshot */}
+          <ScrollView
+            contentContainerStyle={styles.gridScrollContent}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScrollHandler}
+            scrollEventThrottle={16}
+            onScrollEndDrag={onScrollEndHandler}
+            onMomentumScrollEnd={onScrollEndHandler}
+          >
+            {loading && brands.length === 0 ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color="#8B5CF6" />
+                <Text style={styles.loadingSub}>Loading verified gift card brands...</Text>
+              </View>
+            ) : brands.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <CikkaIcon name="Gift" size={40} color="#6B7280" />
+                <Text style={styles.emptyText}>No brands found in {activeCategory}</Text>
+                <TouchableOpacity
+                  style={styles.resetBtn}
+                  onPress={() => {
+                    setActiveCategory('New Brands');
+                  }}
+                >
+                  <Text style={styles.resetBtnText}>View New Brands</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.gridContainer}>
+                {chunkedBrands.map((row, rowIdx) => (
+                  <View key={rowIdx} style={styles.gridRow}>
+                    {row.map((brand) => {
+                      return (
                         <TouchableOpacity
-                          style={styles.redeemBtn}
+                          key={brand.id}
+                          style={styles.brandTileCard}
                           activeOpacity={0.85}
                           onPress={() => handleSelectBrand(brand)}
                         >
-                          <Text style={styles.redeemBtnText}>Redeem</Text>
+                          {/* Rounded Square Image Tile */}
+                          <View style={styles.tileImageContainer}>
+                            {renderBrandLogo(brand)}
+                          </View>
+
+                          {/* Brand Title */}
+                          <Text style={styles.tileTitle} numberOfLines={1}>
+                            {brand.title}
+                          </Text>
+
+                          {/* Redeem Against CI Points line */}
+                          <Text style={styles.tileRedeemText} numberOfLines={2}>
+                            Redeem Against CI Points
+                          </Text>
                         </TouchableOpacity>
-                      </View>
-                    </View>
-                  );
-                })}
-                {row.length === 1 && (
-                  <View style={[styles.brandCard, { opacity: 0, borderWidth: 0 }]} />
-                )}
+                      );
+                    })}
+                    {Array.from({ length: 3 - row.length }).map((_, emptyIdx) => (
+                      <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
+                    ))}
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
+            )}
+          </ScrollView>
+        </>
+      )}
 
       {/* ========================================================================= */}
       {/* 4. BRAND VOUCHER DETAIL MODAL matching Photo 2 */}
@@ -982,7 +1798,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.heroAmountRow}
                   activeOpacity={0.8}
-                  onPress={() => setShowDenomPicker(!showDenomPicker)}
+                  onPress={() => {
+                    setCustomAmountInput(String(denomination));
+                    setCustomAmountError(null);
+                    setShowEditAmountModal(true);
+                  }}
                 >
                   <Text style={styles.heroAmountText}>₹{denomination.toLocaleString()}</Text>
                   <View style={styles.heroEditPencilWrap}>
@@ -993,9 +1813,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 {/* Denomination quick toggle popout */}
                 {showDenomPicker && (
                   <View style={styles.denomPickerWrap}>
-                    <Text style={styles.denomPickerTitle}>Select Gift Card Value:</Text>
+                    <View style={styles.denomPickerHeaderRow}>
+                      <Text style={styles.denomPickerTitle}>Select Gift Card Value:</Text>
+                      <Text style={styles.denomPickerLimitBadge}>Max ₹25,000</Text>
+                    </View>
                     <View style={styles.denomPillRow}>
-                      {[100, 250, 500, 1000, 2000].map((amt) => (
+                      {PRESET_AMOUNTS.map((amt) => (
                         <TouchableOpacity
                           key={amt}
                           style={[
@@ -1013,10 +1836,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               denomination === amt && styles.denomPillTextActive,
                             ]}
                           >
-                            ₹{amt}
+                            ₹{amt >= 1000 ? `${amt / 1000}k` : amt}
                           </Text>
                         </TouchableOpacity>
                       ))}
+                      <TouchableOpacity
+                        style={[
+                          styles.denomPill,
+                          styles.customPillBtn,
+                        ]}
+                        onPress={() => {
+                          setCustomAmountInput(String(denomination));
+                          setCustomAmountError(null);
+                          openEditAmountModal();
+                        }}
+                      >
+                        <CikkaIcon name="Edit2" size={11} color="#A78BFA" />
+                        <Text style={styles.customPillBtnText}>Custom</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
                 )}
@@ -1073,7 +1910,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.detailLinkRow}
                   activeOpacity={0.7}
-                  onPress={() => setInfoModalType('redeem')}
+                  onPress={() => openInfoModal('redeem')}
                 >
                   <View style={styles.detailLinkLeft}>
                     <View style={styles.detailLinkIconWrap}>
@@ -1089,7 +1926,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.detailLinkRow}
                   activeOpacity={0.7}
-                  onPress={() => setInfoModalType('terms')}
+                  onPress={() => openInfoModal('terms')}
                 >
                   <View style={styles.detailLinkLeft}>
                     <View style={styles.detailLinkIconWrap}>
@@ -1110,14 +1947,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       {/* ========================================================================= */}
       <Modal visible={confirmModalVisible} transparent animationType="none">
         <View style={styles.confirmModalOverlay}>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
-            <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={1}
-              onPress={closeConfirmModal}
-            />
-          </Animated.View>
+          <CikkaBlurBackdrop
+            opacityAnim={fadeAnim}
+            isClosing={isClosingConfirm}
+            onPress={closeConfirmModal}
+          />
 
           <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
             <View style={styles.confirmSheetCard}>
@@ -1303,7 +2137,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.detailLinkRow}
                   activeOpacity={0.7}
-                  onPress={() => setInfoModalType('redeem')}
+                  onPress={() => openInfoModal('redeem')}
                 >
                   <View style={styles.detailLinkLeft}>
                     <View style={styles.detailLinkIconWrap}>
@@ -1319,7 +2153,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.detailLinkRow}
                   activeOpacity={0.7}
-                  onPress={() => setInfoModalType('terms')}
+                  onPress={() => openInfoModal('terms')}
                 >
                   <View style={styles.detailLinkLeft}>
                     <View style={styles.detailLinkIconWrap}>
@@ -1335,7 +2169,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <TouchableOpacity
                   style={styles.detailLinkRow}
                   activeOpacity={0.7}
-                  onPress={() => onNavigate?.('help-support')}
+                  onPress={() => setShowHelpSupport(true)}
                 >
                   <View style={styles.detailLinkLeft}>
                     <View style={styles.detailLinkIconWrap}>
@@ -1352,54 +2186,223 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       </Modal>
 
       {/* ========================================================================= */}
+      {/* 8. HELP & SUPPORT MODAL (After Taking Coupons) */}
+      {/* ========================================================================= */}
+      <Modal
+        visible={showHelpSupport}
+        animationType="slide"
+        onRequestClose={() => setShowHelpSupport(false)}
+      >
+        <HelpSupportScreen
+          onBack={() => setShowHelpSupport(false)}
+          onClose={() => setShowHelpSupport(false)}
+        />
+      </Modal>
+
+      {/* ========================================================================= */}
       {/* 7. INFO BOTTOM SHEET MODAL (How to redeem / Terms) matching Image 2 */}
       {/* ========================================================================= */}
-      <Modal visible={infoModalType !== 'none'} transparent animationType="fade">
+      <Modal visible={infoModalType !== 'none'} transparent animationType="none">
         <View style={styles.bottomSheetOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setInfoModalType('none')}
+          <CikkaBlurBackdrop
+            opacityAnim={infoFadeAnim}
+            isClosing={isClosingInfo}
+            onPress={closeInfoModal}
           />
-          <View style={styles.infoSheetCard}>
-            {/* Gray drag pill handle matching Image 2 */}
-            <View style={styles.infoPillHandle} />
+          <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
+            <View style={styles.infoSheetCard}>
+              {/* Gray drag pill handle matching Image 2 */}
+              <View style={styles.infoPillHandle} />
 
-            {/* Header row: Title + Circular Dark Close Button */}
-            <View style={styles.infoSheetHeader}>
-              <Text style={styles.infoSheetTitle}>
-                {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
-              </Text>
+              {/* Header row: Title + Circular Dark Close Button */}
+              <View style={styles.infoSheetHeader}>
+                <Text style={styles.infoSheetTitle}>
+                  {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
+                </Text>
+                <TouchableOpacity
+                  style={styles.infoCloseBtn}
+                  onPress={closeInfoModal}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Dynamic Step List with Numbered Badges (1, 2, 3...) from API */}
+              <ScrollView
+                style={styles.infoListScroll}
+                contentContainerStyle={styles.infoListContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {(infoModalType === 'redeem'
+                  ? getBrandRedeemInstructions(selectedBrand || generatedVoucher?.brand || null)
+                  : getBrandTerms(selectedBrand || generatedVoucher?.brand || null)
+                ).map((item, index) => (
+                  <View key={index} style={styles.infoStepRow}>
+                    <View style={styles.stepNumberBadge}>
+                      <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
+                    </View>
+                    <Text style={styles.stepContentText}>{item}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          </Animated.View>
+        </View>
+      </Modal>
+
+      {/* ========================================================================= */}
+      {/* 9. CUSTOM AMOUNT EDIT MODAL (up to ₹25,000) with blurred background */}
+      {/* ========================================================================= */}
+      <Modal visible={showEditAmountModal} transparent animationType="none">
+        <View style={styles.bottomSheetOverlay}>
+          <CikkaBlurBackdrop
+            opacityAnim={editAmountFadeAnim}
+            isClosing={isClosingEditAmount}
+            onPress={closeEditAmountModal}
+          />
+          <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: editAmountSlideAnim }] }]}>
+            <View style={styles.customAmountModalCard}>
+              <View style={styles.infoPillHandle} />
+
+              <View style={styles.customAmountHeader}>
+                <View>
+                  <Text style={styles.customAmountTitle}>Customise Gift Card Value</Text>
+                  <Text style={styles.customAmountSubtitle}>Set any value up to ₹25,000</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.infoCloseBtn}
+                  onPress={closeEditAmountModal}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                </TouchableOpacity>
+              </View>
+
+            {/* Editable Amount Input Box */}
+            <View style={styles.customInputContainer}>
+              <Text style={styles.customCurrencySymbol}>₹</Text>
+              <TextInput
+                style={styles.customTextInput}
+                value={customAmountInput}
+                onChangeText={handleCustomAmountChange}
+                keyboardType="numeric"
+                maxLength={6}
+                selectTextOnFocus
+                placeholder="250"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+              />
+            </View>
+
+            {customAmountError ? (
+              <Text style={styles.customErrorText}>{customAmountError}</Text>
+            ) : null}
+
+            {/* Quick Stepper Adjusters */}
+            <View style={styles.quickStepRow}>
               <TouchableOpacity
-                style={styles.infoCloseBtn}
-                onPress={() => setInfoModalType('none')}
+                style={styles.stepBtn}
+                onPress={() => adjustCustomAmount(-500)}
                 activeOpacity={0.7}
               >
-                <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                <Text style={styles.stepBtnText}>- ₹500</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => adjustCustomAmount(-100)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.stepBtnText}>- ₹100</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => adjustCustomAmount(100)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.stepBtnText}>+ ₹100</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => adjustCustomAmount(500)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.stepBtnText}>+ ₹500</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => adjustCustomAmount(1000)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.stepBtnText}>+ ₹1,000</Text>
               </TouchableOpacity>
             </View>
 
-            {/* Dynamic Step List with Numbered Badges (1, 2, 3...) from API */}
-            <ScrollView
-              style={styles.infoListScroll}
-              contentContainerStyle={styles.infoListContent}
-              showsVerticalScrollIndicator={false}
-            >
-              {(infoModalType === 'redeem'
-                ? getBrandRedeemInstructions(selectedBrand || generatedVoucher?.brand || null)
-                : getBrandTerms(selectedBrand || generatedVoucher?.brand || null)
-              ).map((item, index) => (
-                <View key={index} style={styles.infoStepRow}>
-                  <View style={styles.stepNumberBadge}>
-                    <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
-                  </View>
-                  <Text style={styles.stepContentText}>{item}</Text>
+            {/* Preset Value Pills */}
+            <Text style={styles.presetPillsLabel}>Popular Denominations:</Text>
+            <View style={styles.customPresetPillsRow}>
+              {PRESET_AMOUNTS.map((amt) => {
+                const isSelected = (parseInt(customAmountInput, 10) || denomination) === amt;
+                return (
+                  <TouchableOpacity
+                    key={amt}
+                    style={[
+                      styles.customPresetPill,
+                      isSelected && styles.customPresetPillActive,
+                    ]}
+                    onPress={() => {
+                      setCustomAmountInput(String(amt));
+                      setCustomAmountError(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.customPresetPillText,
+                        isSelected && styles.customPresetPillTextActive,
+                      ]}
+                    >
+                      ₹{amt.toLocaleString()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Live Points Preview Card */}
+            <View style={styles.pointsPreviewCard}>
+              <View style={styles.pointsPreviewRow}>
+                <View>
+                  <Text style={styles.pointsPreviewLabel}>REQUIRED CI POINTS</Text>
+                  <Text style={styles.pointsPreviewPoints}>
+                    {Math.round((parseInt(customAmountInput, 10) || denomination) * 6.5).toLocaleString()} CI Pts
+                  </Text>
                 </View>
-              ))}
-            </ScrollView>
+                <View style={styles.originalPtsWrap}>
+                  <Text style={styles.originalPtsLabel}>Original</Text>
+                  <Text style={styles.originalPtsCrossed}>
+                    {Math.round((parseInt(customAmountInput, 10) || denomination) * 7.5).toLocaleString()} CI Pts
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.pointsSavingBadge}>
+                ✨ You save {Math.round((parseInt(customAmountInput, 10) || denomination) * 1.0).toLocaleString()} CI Pts (Special Offer)
+              </Text>
+            </View>
+
+            {/* Apply Button */}
+            <TouchableOpacity
+              style={styles.applyCustomAmountBtn}
+              activeOpacity={0.88}
+              onPress={() => handleApplyCustomAmount()}
+            >
+              <Text style={styles.applyCustomAmountBtnText}>
+                Apply ₹{(parseInt(customAmountInput, 10) || denomination).toLocaleString()} Gift Card
+              </Text>
+              <CikkaIcon name="Check" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
+        </Animated.View>
+      </View>
+    </Modal>
     </View>
   );
 };
@@ -1435,8 +2438,303 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     outlineStyle: 'none' as any,
   },
+  searchBarPlaceholderText: {
+    flex: 1,
+    color: '#6B7280',
+    fontSize: 14,
+    fontWeight: '500',
+    marginLeft: 10,
+    ...(Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'pointer' } as any) : {}),
+  },
   clearBtn: {
     padding: 4,
+  },
+
+  // Search Screen (Matching Photo 2 in Dark Theme)
+  searchScreenRoot: {
+    ...(Platform.OS === 'web'
+      ? ({
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 99999,
+        } as any)
+      : {
+          ...StyleSheet.absoluteFillObject,
+          zIndex: 99999,
+        }),
+    backgroundColor: '#090810',
+    width: '100%',
+    height: '100%',
+  },
+  searchScreenHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 52 : 18,
+    paddingBottom: 14,
+    gap: 12,
+  },
+  searchBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchScreenInputContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#161424',
+    borderRadius: 16,
+    height: 46,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  searchScreenInput: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '500',
+    outlineStyle: 'none' as any,
+  },
+  searchScreenClearBtn: {
+    padding: 6,
+  },
+  searchScreenScroll: {
+    flex: 1,
+  },
+  searchScreenContent: {
+    paddingBottom: 60,
+  },
+  searchIdeaSection: {
+    paddingHorizontal: 16,
+    marginBottom: 24,
+    marginTop: 4,
+  },
+  searchIdeaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 12,
+  },
+  searchIdeaTitle: {
+    color: '#C084FC',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  searchChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  searchChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: '#161424',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  searchChipText: {
+    color: '#E2E8F0',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  recentSearchesSection: {
+    marginBottom: 26,
+  },
+  recentSearchesHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+  recentSearchesTitle: {
+    color: '#8E8A9F',
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  clearRecentBtnText: {
+    color: '#C084FC',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  recentClustersScrollContent: {
+    paddingHorizontal: 16,
+    gap: 16,
+  },
+  recentClusterItemWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    width: 74,
+  },
+  recentClusterItem: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  recentAvatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#1E1B2E',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+    overflow: 'hidden',
+  },
+  recentAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  recentAvatarGrad: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeRecentBtn: {
+    position: 'absolute',
+    top: -2,
+    right: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#2A273D',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  clusterTitle: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginBottom: 2,
+    textAlign: 'center',
+    width: '100%',
+  },
+  clusterSavingsText: {
+    color: '#10B981',
+    fontSize: 10.5,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  topBrandsSection: {
+    paddingBottom: 20,
+  },
+  topBrandsTitle: {
+    color: '#8E8A9F',
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginBottom: 14,
+    paddingHorizontal: 16,
+    textTransform: 'uppercase',
+  },
+  topBrandsContainer: {
+    paddingHorizontal: 16,
+  },
+  topBrandRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  topBrandTile: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  topBrandTileEmpty: {
+    flex: 1,
+  },
+  topBrandImageContainer: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#161424',
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  topBrandTileTitle: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+    width: '100%',
+  },
+  topBrandSaveText: {
+    color: '#10B981',
+    fontSize: 10.5,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  searchResultsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 6,
+  },
+  resultsCountHeader: {
+    marginBottom: 14,
+  },
+  resultsCountText: {
+    color: '#A78BFA',
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  searchResultsGrid: {
+    width: '100%',
+  },
+  emptySearchContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  emptySearchTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 14,
+    textAlign: 'center',
+  },
+  emptySearchSubtitle: {
+    color: '#9CA3AF',
+    fontSize: 13,
+    marginTop: 8,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  emptySearchSuggestions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 20,
+    justifyContent: 'center',
+  },
+  emptySuggestionPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: '#161424',
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+  },
+  emptySuggestionText: {
+    color: '#C4B5FD',
+    fontSize: 12,
+    fontWeight: '700',
   },
 
   // Category Pills
@@ -1489,7 +2787,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Two-Column Grid
+  // 3-Column Grid matching user format
   gridScrollContent: {
     paddingHorizontal: 16,
     paddingBottom: 90,
@@ -1501,54 +2799,67 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     width: '100%',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 20,
   },
-  brandCard: {
+  brandTileCard: {
     flex: 1,
-    backgroundColor: '#14121F',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    overflow: 'hidden',
+    alignItems: 'flex-start',
   },
-  cardTopArea: {
-    height: 140,
-    backgroundColor: '#161424',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 0,
+  emptyTilePlaceholder: {
+    flex: 1,
+  },
+  tileImageContainer: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 20,
     overflow: 'hidden',
-    position: 'relative',
+    backgroundColor: '#161424',
+    marginBottom: 8,
+  },
+  tileImage: {
+    width: '100%',
+    height: '100%',
+  },
+  tileTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 2,
     width: '100%',
   },
-  cardBottomArea: {
-    padding: 14,
+  tileRedeemText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#C4B5FD',
+    lineHeight: 14,
+    width: '100%',
   },
-  cardCategoryLabel: {
+  tileCategory: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#8E8A9F',
+    marginBottom: 4,
+    width: '100%',
+  },
+  savingsRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  savePrefix: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#8E8A9F',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginBottom: 4,
+    color: '#10B981',
+    letterSpacing: 0.3,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginBottom: 10,
-  },
-  redeemBtn: {
-    backgroundColor: '#8B5CF6',
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  redeemBtnText: {
-    color: '#FFFFFF',
+  saveNumber: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '900',
+    color: '#10B981',
+  },
+  saveSuffix: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#10B981',
   },
 
   // 1. MakeMyTrip Logo
@@ -1695,6 +3006,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#161424',
+  },
+  cardCoverPhotoAmbient: {
+    position: 'absolute',
+    top: -12,
+    left: -12,
+    right: -12,
+    bottom: -12,
+    opacity: 0.45,
   },
   cardCoverPhoto: {
     width: '100%',
@@ -2021,7 +3340,7 @@ const styles = StyleSheet.create({
   // Confirm Modal
   confirmModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -2033,10 +3352,14 @@ const styles = StyleSheet.create({
   confirmSheetCard: {
     backgroundColor: '#141222',
     borderRadius: 26,
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderWidth: 0,
     padding: 24,
     alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 24,
+    elevation: 12,
   },
   confirmPointsTitle: {
     fontSize: 32,
@@ -2054,8 +3377,7 @@ const styles = StyleSheet.create({
   confirmShieldBox: {
     backgroundColor: '#100E1C',
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 0,
     padding: 16,
     alignItems: 'center',
     width: '100%',
@@ -2202,9 +3524,229 @@ const styles = StyleSheet.create({
   // Bottom Sheet Modal matching Image 2
   bottomSheetOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
     alignItems: 'center',
+  },
+  blurBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(20px)',
+          WebkitBackdropFilter: 'blur(20px)',
+        } as any)
+      : {}),
+  },
+  denomPickerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 8,
+  },
+  denomPickerLimitBadge: {
+    color: '#A78BFA',
+    fontSize: 10,
+    fontWeight: '700',
+    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.3)',
+  },
+  customPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+  },
+  customPillBtnText: {
+    color: '#C4B5FD',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  customAmountModalCard: {
+    backgroundColor: '#13111F',
+    width: '100%',
+    maxWidth: 480,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    paddingHorizontal: 22,
+    borderTopWidth: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+    maxHeight: '90%',
+  },
+  customAmountHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  customAmountTitle: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  customAmountSubtitle: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  customInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1B182B',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#7C3AED',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  customCurrencySymbol: {
+    color: '#A78BFA',
+    fontSize: 32,
+    fontWeight: '800',
+    marginRight: 6,
+  },
+  customTextInput: {
+    color: '#FFFFFF',
+    fontSize: 32,
+    fontWeight: '900',
+    minWidth: 120,
+    textAlign: 'center',
+    outlineStyle: 'none' as any,
+  },
+  customErrorText: {
+    color: '#F87171',
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  quickStepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  stepBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#201D33',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  stepBtnText: {
+    color: '#D1D5DB',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  presetPillsLabel: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    textTransform: 'uppercase',
+  },
+  customPresetPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  customPresetPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+    backgroundColor: '#1C192E',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  customPresetPillActive: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#A78BFA',
+  },
+  customPresetPillText: {
+    color: '#D1D5DB',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  customPresetPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  pointsPreviewCard: {
+    backgroundColor: '#191629',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.25)',
+    marginBottom: 16,
+  },
+  pointsPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  pointsPreviewLabel: {
+    color: '#9CA3AF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  pointsPreviewPoints: {
+    color: '#34D399',
+    fontSize: 18,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  originalPtsWrap: {
+    alignItems: 'flex-end',
+  },
+  originalPtsLabel: {
+    color: '#6B7280',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  originalPtsCrossed: {
+    color: '#6B7280',
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'line-through',
+  },
+  pointsSavingBadge: {
+    color: '#A78BFA',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  applyCustomAmountBtn: {
+    backgroundColor: '#7C3AED',
+    borderRadius: 24,
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  applyCustomAmountBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
   },
   infoSheetCard: {
     backgroundColor: '#13111F',
@@ -2214,10 +3756,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopWidth: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
     maxHeight: '82%',
     overflow: 'hidden',
   },
