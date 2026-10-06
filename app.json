@@ -9,17 +9,18 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
     "ios": {
-      "icon": "./assets/images/image.png"
+      "icon": "./assets/images/image.png",
+      "bundleIdentifier": "com.cikka.app"
     },
     "android": {
+      "package": "com.cikka.app",
       "adaptiveIcon": {
         "backgroundColor": "#050507",
-        "foregroundImage": "./assets/images/image.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "usesCleartextTraffic": true
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/images/image.png"
@@ -35,7 +36,15 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

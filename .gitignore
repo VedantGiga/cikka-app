@@ -8,7 +8,8 @@
 .env.test.local
 .env.production.local
 *.env
-cikka-backend/.env
+cikka-backend/
+cikka-fe/
 
 # dependencies
 node_modules/
