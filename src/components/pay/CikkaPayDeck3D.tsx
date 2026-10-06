@@ -23,7 +23,7 @@ export interface CardItem {
   dueText: string;
   balance: string;
   gradient: [string, string];
-  network: 'mastercard' | 'visa' | 'rupay';
+  network: 'mastercard' | 'visa' | 'rupay' | 'amex';
 }
 
 interface CikkaPayDeck3DProps {
@@ -206,7 +206,7 @@ export function CikkaPayDeck3D({
   // s_i = (animX + i * SPACING) / SPACING
   return (
     <View style={styles.deckContainer} {...panResponder.panHandlers}>
-      {cards.slice(0, 3).map((card, index) => {
+      {cards.map((card, index) => {
         const cardOffset = index * SPACING;
         const relativeX = Animated.add(animX, cardOffset);
 
@@ -457,10 +457,9 @@ const styles = StyleSheet.create({
   },
   cardNumberText: {
     fontSize: 14,
-    fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.9)',
     letterSpacing: 1.6,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_600SemiBold',
   },
   networkLogoWrap: {
     alignItems: 'center',

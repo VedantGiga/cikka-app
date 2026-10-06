@@ -8,8 +8,10 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  TouchableWithoutFeedback,
 } from 'react-native';
-import Svg, { Rect, Circle, Path } from 'react-native-svg';
+import { BlurView } from 'expo-blur';
+import Svg, { Rect, Circle, Path, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 import CikkaBlurBackdrop from '../common/CikkaBlurBackdrop';
 
@@ -228,8 +230,8 @@ export const CIKKA_BANKS: BankItem[] = [
     bgGradient: ['#1f0b0d', '#94131d', '#2e090b'],
     logoComponent: (
       <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#ffffff" />
-        <Rect x="2" y="2" width="28" height="28" fill="#db0011" rx="4" />
+        <Rect width="32" height="32" rx="6" fill="#db0011" />
+        <Path d="M16 8L24 16L16 24L8 16Z" fill="#ffffff" />
       </Svg>
     ),
   },
@@ -303,7 +305,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               <Text style={styles.title}>Select Bank Issuer</Text>
               <Text style={styles.subtitle}>20 major banks supported for bill tracking</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
               <CikkaIcon name="X" size={18} color="#666" />
             </TouchableOpacity>
           </View>
@@ -327,10 +329,9 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               return (
                 <TouchableOpacity
                   key={bank.id}
-                  style={styles.bankItem}
+                  style={[styles.bankItem, isSelected && styles.bankItemSelected]}
                   onPress={() => {
                     onSelectBank(bank);
-                    onClose();
                   }}
                   activeOpacity={0.7}
                 >
@@ -354,6 +355,15 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               );
             })}
           </ScrollView>
+
+          {/* Done CTA Button */}
+          <TouchableOpacity
+            style={styles.doneBtn}
+            onPress={onClose}
+            activeOpacity={0.88}
+          >
+            <Text style={styles.doneBtnText}>Done</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </Modal>
@@ -367,11 +377,17 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    height: '75%',
+    height: '78%',
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     padding: 20,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    elevation: 20,
   },
   header: {
     flexDirection: 'row',
@@ -422,8 +438,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderRadius: 12,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(0,0,0,0.04)',
+  },
+  bankItemSelected: {
+    backgroundColor: '#f8fafc',
   },
   bankLeft: {
     flexDirection: 'row',
@@ -437,9 +458,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   bankName: {
     fontSize: 14,
@@ -460,5 +480,24 @@ const styles = StyleSheet.create({
     borderColor: '#ccc',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  doneBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  doneBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.2,
   },
 });

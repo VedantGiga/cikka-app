@@ -2,11 +2,11 @@
 
 :root {
   --font-display: 'Inter', sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'Inter', sans-serif;
 }
 
-* {
-  font-family: 'Inter', sans-serif;
+*, *::before, *::after {
+  font-family: 'Inter', sans-serif !important;
   box-sizing: border-box;
 }
 

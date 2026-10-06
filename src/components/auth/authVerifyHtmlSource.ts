@@ -29,7 +29,7 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
       margin: 0;
       padding: 0;
       box-sizing: border-box;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Inter', sans-serif;
       user-select: none;
       -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
@@ -179,7 +179,7 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
       z-index: 2;
     }
 
-    /* Live Telemetry Stream */
+    /* Live Telemetry Stream with Progressive Sequential Loading */
     .telemetry-card {
       width: fit-content;
       margin: 0 auto;
@@ -195,18 +195,66 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
       align-items: center;
       gap: 10px;
       letter-spacing: 0.02em;
-      color: #ffffff;
+      color: rgba(255, 255, 255, 0.4);
       font-weight: 500;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease;
     }
-    .check-icon {
-      width: 17px;
-      height: 17px;
+    .telemetry-row.active {
+      opacity: 1;
+      transform: translateY(0);
+      color: #ffffff;
+    }
+    .telemetry-row.done {
+      opacity: 1;
+      transform: translateY(0);
+      color: #ffffff;
+    }
+    .telemetry-icon-box {
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
-      background: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      position: relative;
+    }
+    .telemetry-spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(221, 214, 254, 0.3);
+      border-top-color: #c084fc;
+      animation: telSpin 0.75s linear infinite;
+    }
+    @keyframes telSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .check-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
+      animation: checkPop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes checkPop {
+      0% { transform: scale(0.4); opacity: 0; }
+      70% { transform: scale(1.2); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .telemetry-row.done .telemetry-spinner {
+      display: none;
+    }
+    .telemetry-row.done .check-icon {
+      display: flex;
     }
     .check-icon svg {
       width: 10px;
@@ -234,7 +282,16 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
       gap: 8px;
       box-shadow: 0 4px 20px rgba(255, 255, 255, 0.15);
       cursor: pointer;
-      transition: transform 0.15s ease, background-color 0.15s ease, opacity 0.4s ease;
+      opacity: 0.45;
+      transform: scale(0.98);
+      pointer-events: none;
+      transition: transform 0.25s ease, background-color 0.15s ease, opacity 0.4s ease, box-shadow 0.4s ease;
+    }
+    .enter-btn.unlocked {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+      box-shadow: 0 4px 24px rgba(255, 255, 255, 0.25), 0 0 12px rgba(192, 132, 252, 0.35);
     }
     .enter-btn:active {
       transform: scale(0.98);
@@ -553,39 +610,48 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
         </div>
       </div>
 
-      <!-- Live Telemetry Stream: 3 Lines Centered -->
+      <!-- Live Telemetry Stream: 3 Progressive Lines Centered -->
       <div class="telemetry-card" id="s4-telemetry-card">
-        <div class="telemetry-row">
-          <div class="check-icon">
-            <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
-            </svg>
+        <div class="telemetry-row" id="telemetry-row-1">
+          <div class="telemetry-icon-box">
+            <div class="telemetry-spinner"></div>
+            <div class="check-icon">
+              <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
+              </svg>
+            </div>
           </div>
           <span>Connecting with RBI-authorized bureaus</span>
         </div>
-        <div class="telemetry-row">
-          <div class="check-icon">
-            <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
-            </svg>
+        <div class="telemetry-row" id="telemetry-row-2">
+          <div class="telemetry-icon-box">
+            <div class="telemetry-spinner"></div>
+            <div class="check-icon">
+              <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
+              </svg>
+            </div>
           </div>
           <span>Fetching user data</span>
         </div>
-        <div class="telemetry-row">
-          <div class="check-icon">
-            <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
-            </svg>
+        <div class="telemetry-row" id="telemetry-row-3">
+          <div class="telemetry-icon-box">
+            <div class="telemetry-spinner"></div>
+            <div class="check-icon">
+              <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
+              </svg>
+            </div>
           </div>
           <span>User verified</span>
         </div>
       </div>
     </div>
 
-    <!-- Bottom Area: Enter Cikka Pay CTA -->
+    <!-- Bottom Area: Enter Cikka Club CTA -->
     <div class="bottom-area">
       <button class="enter-btn" id="final-enter-app-btn" onclick="enterApplication()">
-        <span>Enter Cikka Pay</span>
+        <span>Enter Cikka Club</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <line x1="5" y1="12" x2="19" y2="12"></line>
           <polyline points="12 5 19 12 12 19"></polyline>
@@ -1465,6 +1531,46 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'S
           window.parent.postMessage(payload, '*');
         }
       }, 1500);
+    }
+
+    /* ─── PROGRESSIVE TELEMETRY SEQUENTIAL LOADING ─── */
+    function startTelemetryLoading() {
+      const row1 = document.getElementById('telemetry-row-1');
+      const row2 = document.getElementById('telemetry-row-2');
+      const row3 = document.getElementById('telemetry-row-3');
+      const enterBtn = document.getElementById('final-enter-app-btn');
+
+      // Step 1: Connecting with RBI-authorized bureaus
+      setTimeout(() => {
+        if (row1) row1.classList.add('active');
+      }, 250);
+
+      // Step 1 Complete -> Step 2 Loading
+      setTimeout(() => {
+        if (row1) row1.classList.add('done');
+        if (window.CikkaAudio) window.CikkaAudio.playSatellitePop(0);
+        if (row2) row2.classList.add('active');
+      }, 1050);
+
+      // Step 2 Complete -> Step 3 Loading
+      setTimeout(() => {
+        if (row2) row2.classList.add('done');
+        if (window.CikkaAudio) window.CikkaAudio.playSatellitePop(1);
+        if (row3) row3.classList.add('active');
+      }, 1850);
+
+      // Step 3 Complete -> Unlock Enter Cikka Club CTA
+      setTimeout(() => {
+        if (row3) row3.classList.add('done');
+        if (window.CikkaAudio) window.CikkaAudio.playSatellitePop(2);
+        if (enterBtn) enterBtn.classList.add('unlocked');
+      }, 2600);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startTelemetryLoading);
+    } else {
+      startTelemetryLoading();
     }
   </script>
 </body>

@@ -1,14 +1,15 @@
 import React from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import AuthMobileScreen from '../../screens/AuthMobileScreen';
 import { useAuth } from '../../context/AuthContext';
 
 export default function MobileRoute() {
   const router = useRouter();
+  const params = useLocalSearchParams();
   const { sendOtp } = useAuth();
   const [loading, setLoading] = React.useState(false);
 
-  const handleSendOtp = async (phone: string) => {
+  const handleSendOtp = async (phone: string, isSignIn?: boolean) => {
     if (loading) return;
     try {
       setLoading(true);
@@ -17,7 +18,7 @@ export default function MobileRoute() {
 
       router.push({
         pathname: '/(auth)/otp',
-        params: { phone, devOtp },
+        params: { phone, devOtp, isSignIn: isSignIn ? 'true' : (params.isSignIn as string || 'false') },
       });
     } catch (err: any) {
       alert(err.message || 'Failed to send OTP. Please check backend connection.');
@@ -28,10 +29,11 @@ export default function MobileRoute() {
 
   return (
     <AuthMobileScreen
+      data={params}
       loading={loading}
       onNavigate={(screen, data) => {
         if (screen === 'auth-otp') {
-          handleSendOtp(data?.phone || '');
+          handleSendOtp(data?.phone || '', data?.isSignIn);
         }
       }}
       onBack={() => router.back()}

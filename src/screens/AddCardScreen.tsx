@@ -12,12 +12,14 @@ import {
   Animated,
   Easing,
   Vibration,
+  PanResponder,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect, Path, Line, Polyline, Circle } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { BankItem, CIKKA_BANKS, BankPickerModal } from '@/components/home/BankPickerModal';
+import { useCards } from '@/context/CardContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
@@ -31,6 +33,7 @@ export interface AddCardScreenProps {
 export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps) {
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 4;
+  const { addCard } = useCards();
 
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
@@ -43,6 +46,38 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   // Interactive Live Card continuous floating and sheen physics engine
   const floatAnim = useRef(new Animated.Value(0)).current;
   const sheenAnim = useRef(new Animated.Value(0)).current;
+  const dragAnim = useRef(new Animated.Value(0)).current;
+  const isExpandedRef = useRef(false);
+
+  // PanResponder for sheet drag expansion & card resizing as per Screens.html
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 5,
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy < 0) {
+          // Dragging up -> expand
+          const progress = Math.min(Math.abs(gestureState.dy) / 120, 1);
+          dragAnim.setValue(isExpandedRef.current ? 1 : progress);
+        } else {
+          // Dragging down -> contract
+          const progress = 1 - Math.min(gestureState.dy / 120, 1);
+          dragAnim.setValue(isExpandedRef.current ? progress : 0);
+        }
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy < -40) {
+          isExpandedRef.current = true;
+          Animated.spring(dragAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 9 }).start();
+        } else if (gestureState.dy > 40) {
+          isExpandedRef.current = false;
+          Animated.spring(dragAnim, { toValue: 0, useNativeDriver: true, tension: 70, friction: 9 }).start();
+        } else {
+          Animated.spring(dragAnim, { toValue: isExpandedRef.current ? 1 : 0, useNativeDriver: true }).start();
+        }
+      },
+    })
+  ).current;
 
   // Staged entrance animation matching All V.1.0.0. html white.html
   const entranceAnim = useRef(new Animated.Value(0)).current;
@@ -102,21 +137,24 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     setExpiry(cleaned);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     try {
       Vibration.vibrate([20, 30, 20]);
     } catch (e) {}
 
+    await addCard({
+      name: selectedBank.name,
+      bankName: selectedBank.name,
+      last4: last4 || '4820',
+      expiry: expiry || '12/28',
+      cardholder: (cardholder || 'SUJAL P').toUpperCase(),
+      network: (selectedBank.network.toLowerCase() as any) || 'visa',
+      gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
+      color: selectedBank.bgGradient[1],
+    });
+
     if (onNavigate) {
-      onNavigate('pay', {
-        newCard: {
-          name: selectedBank.name,
-          last4: last4 || '4820',
-          expiry: expiry || '12/28',
-          cardholder: cardholder || 'SUJAL P',
-          network: selectedBank.network.toLowerCase(),
-        },
-      });
+      onNavigate('pay');
     } else if (onBack) {
       onBack();
     }
@@ -140,6 +178,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const sheenOpacity = sheenAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
     outputRange: [0, 0.16, 0.12, 0],
+  });
+
+  // Dragging card scaling & shift as per Screens.html
+  const cardScale = dragAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.82],
+  });
+  const cardDragShiftY = dragAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -18],
   });
 
   // Entrance transforms
@@ -211,7 +259,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 {
                   width: CARD_WIDTH,
                   height: CARD_HEIGHT,
-                  transform: [{ translateY: cardFloatY }, { rotateZ: cardTilt }],
+                  transform: [
+                    { translateY: Animated.add(cardFloatY, cardDragShiftY) },
+                    { rotateZ: cardTilt },
+                    { scale: cardScale },
+                  ],
                 },
               ]}
             >
@@ -222,6 +274,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
+              <View style={styles.cardAmbientGlowTopRight} pointerEvents="none" />
+              <View style={styles.cardAmbientRadial} pointerEvents="none" />
 
               {/* Dynamic Metallic Sheen Sweep */}
               <Animated.View
@@ -324,6 +378,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             },
           ]}
         >
+          {/* Sheet Interactive Drag Handle (Drag up to 80% / down to 65% per Screens.html) */}
+          <View {...panResponder.panHandlers} style={styles.sheetDragHandleWrap}>
+            <View style={styles.sheetDragHandleBar} />
+          </View>
+
           {/* Sheet Header Bar */}
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Card Credentials</Text>
@@ -528,6 +587,36 @@ const styles = StyleSheet.create({
     shadowRadius: 32,
     elevation: 12,
   },
+  cardAmbientGlowTopRight: {
+    position: 'absolute',
+    top: -48,
+    right: -48,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  cardAmbientRadial: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+  },
+  sheetDragHandleWrap: {
+    width: '100%',
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 8,
+  },
+  sheetDragHandleBar: {
+    width: 38,
+    height: 4.5,
+    borderRadius: 3,
+    backgroundColor: '#cbd5e1',
+  },
   cardSheenSweep: {
     position: 'absolute',
     top: 0,
@@ -628,9 +717,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardNumberText: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 16.5,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 3.5,
     textShadowColor: 'rgba(0, 0, 0, 0.85)',
@@ -661,9 +749,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   cardMetaValue: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 11.5,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 1.2,
   },
@@ -771,9 +858,8 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.06)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -807,7 +893,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dotsMask: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_500Medium',
     fontSize: 14.5,
     color: '#94a3b8',
     letterSpacing: 2,
@@ -816,9 +902,8 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     fontSize: 15.5,
-    fontWeight: '700',
     color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     letterSpacing: 2,
   },
 

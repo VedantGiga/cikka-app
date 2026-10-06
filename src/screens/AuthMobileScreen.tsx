@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import '@/utils/applyGlobalFont';
 import {
   View,
   Text,
@@ -27,10 +28,12 @@ export interface AuthMobileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   loading?: boolean;
+  data?: any;
 }
 
-export default function AuthMobileScreen({ onNavigate, onBack, loading = false }: AuthMobileScreenProps) {
+export default function AuthMobileScreen({ onNavigate, onBack, loading = false, data }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
+  const isSignIn = data?.isSignIn === 'true' || data?.isSignIn === true;
   const [mobileNumber, setMobileNumber] = useState('98765 43210');
   const [consentChecked, setConsentChecked] = useState(true);
   const [isFocused, setIsFocused] = useState(false);
@@ -148,7 +151,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false }
       setToastVisible(true);
       return;
     }
-    onNavigate?.('auth-otp', { phone: cleanDigits });
+    onNavigate?.('auth-otp', { phone: cleanDigits, isSignIn });
   };
 
   return (
@@ -372,13 +375,14 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   sheetTitle: {
+    fontFamily: 'Inter_800ExtraBold',
     fontSize: 24,
-    fontWeight: '800',
     color: '#111111',
     letterSpacing: -0.5,
     marginBottom: 3,
   },
   sheetSubtitle: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 13.5,
     color: '#6b7280',
     marginBottom: 16,
@@ -387,8 +391,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   inputLabel: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 11.5,
-    fontWeight: '700',
     color: '#4b5563',
     letterSpacing: 0.8,
     marginBottom: 7,
@@ -428,16 +432,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   prefixText: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 14,
-    fontWeight: '700',
     color: '#374151',
   },
   textInput: {
     flex: 1,
     height: '100%',
     paddingHorizontal: 14,
+    fontFamily: 'Inter_700Bold',
     fontSize: 16,
-    fontWeight: '700',
     color: '#111111',
     letterSpacing: 0.5,
   },
@@ -468,8 +472,8 @@ const styles = StyleSheet.create({
   },
   consentText: {
     flex: 1,
+    fontFamily: 'Inter_500Medium',
     fontSize: 11.5,
-    fontWeight: '500',
     color: '#374151',
     lineHeight: 16,
   },
@@ -491,20 +495,20 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   continueBtnText: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    fontWeight: '700',
     color: '#FFFFFF',
   },
   disclaimerText: {
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 10.5,
-    fontWeight: '600',
     color: '#111111',
     textAlign: 'center',
     marginTop: 8,
   },
   disclaimerLink: {
     color: '#7c3aed',
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     textDecorationLine: 'underline',
   },
   modalOverlay: {
@@ -527,6 +531,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 17,
     fontWeight: '800',
     color: '#FFFFFF',
@@ -541,6 +546,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalText: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 14,
     color: '#D1D5DB',
     lineHeight: 22,

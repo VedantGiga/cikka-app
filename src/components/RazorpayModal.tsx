@@ -165,7 +165,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
           body {
             background-color: #0A0712;
             color: #FFFFFF;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: 'Inter', sans-serif;
             margin: 0;
             padding: 20px;
             display: flex;

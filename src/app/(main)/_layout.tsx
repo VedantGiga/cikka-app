@@ -5,9 +5,16 @@ export default function MainLayout() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070C' } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="wallet" />
-      <Stack.Screen name="add-card" />
+      <Stack.Screen 
+        name="add-card" 
+        options={{
+          animation: 'fade',
+          animationDuration: 260,
+        }}
+      />
       <Stack.Screen name="schedule-options" />
       <Stack.Screen name="payment-options" />
+      <Stack.Screen name="reward-3d-experience" />
       <Stack.Screen name="upi-processing" />
       <Stack.Screen name="payment-success" />
       <Stack.Screen name="payment-processing" />
@@ -16,9 +23,13 @@ export default function MainLayout() {
       <Stack.Screen name="mall-category" />
       <Stack.Screen name="mall-product" />
       <Stack.Screen name="ratings-reviews" />
-      <Stack.Screen name="favorites" />
-      <Stack.Screen name="cart" />
-      <Stack.Screen name="mall-checkout" />
+      <Stack.Screen 
+        name="cart" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="orders" />
       <Stack.Screen name="saved-cards" />

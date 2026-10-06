@@ -22,6 +22,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -474,145 +475,20 @@ export default function PaymentProcessingScreen({
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* ── SCREEN 3: DUAL EXECUTIVE BLACK REWARDS ON SIGNATURE WHITE ── */}
+      {/* ── SCREEN 3: 3D GOLD COIN & BANKNOTE REWARD EXPERIENCE (Point3d.html) ── */}
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'rewards' && (
-        <Animated.View
-          style={[
-            styles.rewardsContainer,
-            {
-              paddingTop: topPadding + 20,
-              paddingBottom: bottomPadding + 10,
-              opacity: rewardsFade,
-            },
-          ]}
-        >
-          {/* Top Header on White Canvas */}
-          <View style={styles.rewardsTopHeader}>
-            <Text style={styles.rewardsHeaderTag}>
-              PAYMENT COMPLETE • REWARDS UNLOCKED
-            </Text>
-            <Text style={styles.rewardsMainTitle}>Exclusive Privilege Earned</Text>
-          </View>
-
-          {/* Cards Stack Container */}
-          <View style={styles.rewardsCardsStack}>
-            {/* ── CARD 1: EXECUTIVE BLACK CASHBACK CARD ── */}
-            <Animated.View
-              style={[
-                styles.rewardBlackCardWrap,
-                {
-                  transform: [
-                    { translateY: card1Y },
-                    { scale: card1Scale },
-                    { rotate: card1RotString },
-                  ],
-                },
-              ]}
-            >
-              <LinearGradient
-                colors={['#181524', '#0f0e17', '#09090b']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-
-              {/* Top Edge Sheen */}
-              <LinearGradient
-                colors={['rgba(255, 255, 255, 0.12)', 'transparent']}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 0.4 }}
-                style={StyleSheet.absoluteFill}
-              />
-
-              {/* Main Cashback Amount */}
-              <View style={styles.cardCenterContent}>
-                <Text style={styles.cashbackAmountText}>
-                  ₹{displayCashback.toLocaleString('en-IN')}
-                </Text>
-
-                {/* Actual Gradient Metallic Silver Badge Pill: YOU WON */}
-                <LinearGradient
-                  colors={['#e2e8f0', '#ffffff', '#cbd5e1']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.silverPillBadgeGradient}
-                >
-                  <Text style={styles.silverPillText}>YOU WON</Text>
-                </LinearGradient>
-
-                <Text style={styles.cardSublineText}>Instant Cashback Credited</Text>
-              </View>
-            </Animated.View>
-
-            {/* ── CARD 2: EXECUTIVE BLACK CI POINTS CARD ── */}
-            <Animated.View
-              style={[
-                styles.rewardBlackCardWrap,
-                {
-                  transform: [
-                    { translateY: card2Y },
-                    { scale: card2Scale },
-                    { rotate: card2RotString },
-                  ],
-                },
-              ]}
-            >
-              <LinearGradient
-                colors={['#181524', '#0f0e17', '#09090b']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-
-              {/* Top Edge Sheen */}
-              <LinearGradient
-                colors={['rgba(255, 255, 255, 0.12)', 'transparent']}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 0.4 }}
-                style={StyleSheet.absoluteFill}
-              />
-
-              {/* Main CI Points Amount */}
-              <View style={styles.cardCenterContent}>
-                <View style={styles.ciPointsValueRow}>
-                  <Text style={styles.ciPointsAmountText}>
-                    {displayCiPoints.toLocaleString('en-IN')}
-                  </Text>
-                  <Text style={styles.ciPointsLabelSuffix}>CI Points</Text>
-                </View>
-
-                {/* Actual Gradient Metallic Gold Badge Pill: REWARDS UNLOCKED */}
-                <LinearGradient
-                  colors={['#fde68a', '#fef3c7', '#fcd34d']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.goldPillBadgeGradient}
-                >
-                  <Text style={styles.goldPillText}>REWARDS UNLOCKED</Text>
-                </LinearGradient>
-
-                <Text style={styles.cardSublineText}>
-                  10X Bonus Points Added to Cikka Wallet
-                </Text>
-              </View>
-            </Animated.View>
-          </View>
-
-          {/* Action Button: Explore Reward Store!! */}
-          <View style={styles.rewardStoreBtnWrap}>
-            <TouchableOpacity
-              style={styles.exploreStoreBtn}
-              activeOpacity={0.88}
-              onPress={handleFinish}
-            >
-              <Text style={styles.exploreStoreBtnText}>Explore Reward Store!!</Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="9 18 15 12 9 6" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408' }]}>
+          <Reward3DCanvas
+            cashbackAmount={2347}
+            ciPointsAmount={2347}
+            billTitle={data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}
+            subtitleCashback={`Instant Cash Credit for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
+            subtitleCiPoints={`Rewards Credited for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
+            onExploreStore={handleFinish}
+            onClose={handleFinish}
+          />
+        </View>
       )}
     </View>
   );
@@ -748,10 +624,9 @@ const styles = StyleSheet.create({
   },
   telemetryValueMono: {
     fontSize: 12.5,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#ffffff',
     letterSpacing: 0.8,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
   telemetryValueText: {
     fontSize: 12.5,

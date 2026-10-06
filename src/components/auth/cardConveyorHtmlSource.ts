@@ -3,4 +3,405 @@
  * Exact cardFlowToBack keyframes, cubic-bezier(0.38, 0, 0.52, 1) dip,
  * cubic-bezier(0.25, 1, 0.5, 1) rise, and zIndex handoff at 650ms.
  */
-export const CARD_CONVEYOR_HTML = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">\n  <title>Cikka Card Conveyor</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n  <link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@500;600;700&display=swap\" rel=\"stylesheet\">\n  <style>\n    * {\n      margin: 0;\n      padding: 0;\n      box-sizing: border-box;\n      font-family: 'Inter', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n      user-select: none;\n      -webkit-user-select: none;\n      -webkit-tap-highlight-color: transparent;\n    }\n    html, body {\n      width: 100%;\n      height: 100%;\n      overflow: hidden;\n      background: radial-gradient(circle at 50% 35%, #150f29 0%, #080713 70%, #05040e 100%) !important;\n      background-color: #080713 !important;\n    }\n\n    /* Full-Scene 3D Conveyor Viewport (Perspective 1200px) */\n    .conveyor-viewport {\n      position: absolute;\n      inset: 0;\n      width: 100%;\n      height: 100%;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      perspective: 1200px;\n      perspective-origin: 50% 50%;\n      overflow: hidden;\n    }\n\n    .conveyor-track {\n      position: relative;\n      width: 100%;\n      height: 100%;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      transform-style: flat;\n      z-index: 10;\n    }\n\n    /* EXACT cardFlowToBack Keyframe Animation from Auth.html */\n    @keyframes cardFlowToBack {\n      0% {\n        transform: translate3d(0px, 72px, 0px) scale(1);\n        animation-timing-function: cubic-bezier(0.38, 0, 0.52, 1);\n      }\n      38% {\n        transform: translate3d(0px, 218px, 0px) scale(0.94);\n        animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);\n      }\n      100% {\n        transform: translate3d(0px, -124px, 0px) scale(0.84);\n      }\n    }\n\n    /* Large Immersive Cards */\n    .large-stream-card {\n      position: absolute !important;\n      left: 50% !important;\n      top: 50% !important;\n      margin-left: -160px !important;\n      margin-top: -88px !important;\n      width: 320px !important;\n      min-width: 320px !important;\n      max-width: 320px !important;\n      height: 176px !important;\n      min-height: 176px !important;\n      border-radius: 18px;\n      border: none !important;\n      outline: none !important;\n      flex-shrink: 0 !important;\n      will-change: transform, opacity;\n      user-select: none;\n      overflow: hidden;\n      box-sizing: border-box;\n      isolation: isolate;\n      contain: paint;\n      box-shadow: 0 24px 50px -10px rgba(0, 0, 0, 0.95);\n      cursor: pointer;\n    }\n\n    /* Skin 1: Obsidian Black */\n    .skin-obsidian {\n      background: radial-gradient(circle at 10% 10%, rgba(135, 35, 255, 0.45) 0%, transparent 60%), #07070F !important;\n      border: none !important;\n      outline: none !important;\n      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);\n    }\n\n    /* Skin 2: Deep Navy */\n    .skin-navy {\n      background: radial-gradient(circle at 85% 20%, rgba(0, 195, 255, 0.55) 0%, rgba(10, 75, 250, 0.25) 45%, transparent 70%), #090C19 !important;\n      border: none !important;\n      outline: none !important;\n      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);\n    }\n\n    /* Skin 3: Hero Crisp White Card with Royal Blue Text */\n    .skin-white {\n      background: #FFFFFF !important;\n      color: #0E1726;\n      border: none !important;\n      outline: none !important;\n      box-shadow: 0 40px 90px -10px rgba(0, 0, 0, 0.95), 0 15px 35px rgba(0, 70, 255, 0.2);\n    }\n\n    /* Skin 4: Radiant Sapphire Blue with VISA */\n    .skin-sapphire {\n      background: radial-gradient(circle at 20% 15%, rgba(0, 230, 255, 0.60) 0%, transparent 55%), linear-gradient(140deg, #0A55E8 0%, #052D94 50%, #021245 100%) !important;\n      border: none !important;\n      outline: none !important;\n      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);\n    }\n\n    /* Skin 5: Rich Ultraviolet Purple with Mastercard */\n    .skin-purple {\n      background: radial-gradient(circle at 85% 15%, rgba(190, 95, 255, 0.55) 0%, transparent 65%), linear-gradient(140deg, #7417F8 0%, #36058F 55%, #12003A 100%) !important;\n      border: none !important;\n      outline: none !important;\n      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);\n    }\n\n    .card-content {\n      position: relative;\n      z-index: 10;\n      height: 100%;\n      display: flex;\n      flex-direction: column;\n      justify-content: space-between;\n      padding: 16px 20px 18px 20px;\n    }\n\n    .card-row-top {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n    }\n\n    .card-row-bottom {\n      display: flex;\n      align-items: flex-end;\n      justify-content: space-between;\n    }\n\n    .brand-title {\n      font-size: 20px;\n      font-weight: 800;\n      color: #ffffff;\n      letter-spacing: -0.03em;\n    }\n\n    .amount-mono {\n      font-size: 12px;\n      font-weight: 600;\n      font-family: monospace;\n      letter-spacing: -0.02em;\n    }\n\n    .card-digits {\n      font-family: monospace;\n      font-size: 13px;\n      letter-spacing: 0.18em;\n    }\n\n    .card-tier {\n      font-size: 10px;\n      font-weight: 600;\n      color: rgba(255, 255, 255, 0.4);\n      text-transform: uppercase;\n      letter-spacing: 0.15em;\n    }\n\n    .stream-tag-pill {\n      background: #F1F4F9;\n      color: #475569;\n      font-size: 9.5px;\n      font-weight: 600;\n      padding: 3px 8px;\n      border-radius: 5px;\n      letter-spacing: -0.01em;\n      display: inline-block;\n    }\n  </style>\n</head>\n<body>\n  <!-- Full-Scene 3D Conveyor Viewport -->\n  <div class=\"conveyor-viewport\">\n    <div class=\"conveyor-track\" id=\"onb-conveyor-track\">\n\n      <!-- Card 0: Obsidian Black -->\n      <div class=\"large-stream-card skin-obsidian\" id=\"onb-stream-card-0\">\n        <div class=\"card-content\">\n          <div class=\"card-row-top\">\n            <span class=\"brand-title\">CIKKA</span>\n            <span class=\"amount-mono\" style=\"color: rgba(255,255,255,0.85);\">₹1,24,000</span>\n          </div>\n          <div class=\"card-row-bottom\">\n            <div class=\"card-digits\" style=\"color: #8892B0;\">•••• 2400</div>\n            <span class=\"card-tier\">Titanium</span>\n          </div>\n        </div>\n      </div>\n\n      <!-- Card 1: Crisp White -->\n      <div class=\"large-stream-card skin-white\" id=\"onb-stream-card-1\">\n        <div class=\"card-content\">\n          <div class=\"card-row-top\">\n            <h3 style=\"font-size: 18px; font-weight: 700; color: #0055FF; letter-spacing: -0.025em;\">Digital Services</h3>\n            <span class=\"amount-mono\" style=\"color: rgba(0, 85, 255, 0.85);\">₹34,200</span>\n          </div>\n          <div class=\"card-row-bottom\">\n            <div style=\"display: flex; gap: 6px; flex-wrap: wrap;\">\n              <span class=\"stream-tag-pill\">Web products</span>\n              <span class=\"stream-tag-pill\">Domains</span>\n            </div>\n            <svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0055FF\" stroke-width=\"2.2\" stroke-linecap=\"round\">\n              <path d=\"M8.5 16.5a5 5 0 0 1 0-7\"/>\n              <path d=\"M12 19a8.5 8.5 0 0 0 0-12\"/>\n              <path d=\"M15.5 21.5a12 12 0 0 0 0-17\"/>\n            </svg>\n          </div>\n        </div>\n      </div>\n\n      <!-- Card 2: Deep Navy -->\n      <div class=\"large-stream-card skin-navy\" id=\"onb-stream-card-2\">\n        <div class=\"card-content\">\n          <div class=\"card-row-top\">\n            <span class=\"brand-title\">CIKKA</span>\n            <span class=\"amount-mono\" style=\"color: #38bdf8;\">₹85,600</span>\n          </div>\n          <div class=\"card-row-bottom\">\n            <div class=\"card-digits\" style=\"color: #7E94B0;\">•••• 2590</div>\n            <span class=\"card-tier\">Platinum</span>\n          </div>\n        </div>\n      </div>\n\n      <!-- Card 3: Sapphire Blue VISA -->\n      <div class=\"large-stream-card skin-sapphire\" id=\"onb-stream-card-3\">\n        <div class=\"card-content\">\n          <div class=\"card-row-top\">\n            <span style=\"font-size: 20px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em;\">VISA</span>\n            <span class=\"amount-mono\" style=\"color: rgba(255,255,255,0.90);\">₹2,40,000</span>\n          </div>\n          <div class=\"card-row-bottom\">\n            <div class=\"card-digits\" style=\"color: rgba(255,255,255,0.70);\">•••• 4821</div>\n            <div style=\"font-size: 24px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em;\">VISA</div>\n          </div>\n        </div>\n      </div>\n\n      <!-- Card 4: Purple Mastercard -->\n      <div class=\"large-stream-card skin-purple\" id=\"onb-stream-card-4\">\n        <div class=\"card-content\">\n          <div class=\"card-row-top\">\n            <span style=\"font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em;\">CIKKA PAY</span>\n            <span class=\"amount-mono\" style=\"color: #e9d5ff;\">₹92,500</span>\n          </div>\n          <div class=\"card-row-bottom\">\n            <div class=\"card-digits\" style=\"color: #CCD6F6;\">•••• 8820</div>\n            <div style=\"display: flex; align-items: center;\">\n              <div style=\"width: 20px; height: 20px; border-radius: 50%; background-color: #EB001B; opacity: 0.9;\"></div>\n              <div style=\"width: 20px; height: 20px; border-radius: 50%; background-color: #F79E1B; opacity: 0.9; margin-left: -8px;\"></div>\n            </div>\n          </div>\n        </div>\n      </div>\n\n    </div>\n  </div>\n\n  <script>\n    // Exact Vertical Slots from Auth.html\n    const VERTICAL_SLOTS = [\n      { y: 72, scale: 1.0, opacity: 1.0, zIndex: 25, shadow: '0 24px 50px -10px rgba(0,0,0,0.95)' },\n      { y: 20, scale: 0.96, opacity: 1.0, zIndex: 24, shadow: '0 20px 42px -8px rgba(0,0,0,0.9)' },\n      { y: -30, scale: 0.92, opacity: 1.0, zIndex: 23, shadow: '0 16px 34px -6px rgba(0,0,0,0.85)' },\n      { y: -78, scale: 0.88, opacity: 1.0, zIndex: 22, shadow: '0 12px 28px -5px rgba(0,0,0,0.8)' },\n      { y: -124, scale: 0.84, opacity: 1.0, zIndex: 21, shadow: '0 10px 22px -4px rgba(0,0,0,0.75)' }\n    ];\n\n    let onbCardDeck = [];\n    let onbShuffleTimer = null;\n    let onbDipTimer = null;\n    let onbIsShuffling = false;\n\n    function getOnbCards() {\n      return [\n        document.getElementById('onb-stream-card-0'),\n        document.getElementById('onb-stream-card-1'),\n        document.getElementById('onb-stream-card-2'),\n        document.getElementById('onb-stream-card-3'),\n        document.getElementById('onb-stream-card-4')\n      ].filter(Boolean);\n    }\n\n    function applySlotToCard(cardEl, slotIdx, animated, customTransition, overrideZIndex) {\n      if (!cardEl) return;\n      const slot = VERTICAL_SLOTS[slotIdx];\n      if (customTransition) {\n        cardEl.style.transition = customTransition;\n      } else if (animated) {\n        cardEl.style.transition = 'transform 1.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 1.8s ease';\n      } else {\n        cardEl.style.transition = 'none';\n      }\n      cardEl.style.transform = 'translate3d(0px, ' + slot.y + 'px, 0px) scale(' + slot.scale + ')';\n      cardEl.style.opacity = slot.opacity;\n      cardEl.style.zIndex = (overrideZIndex !== undefined) ? overrideZIndex : slot.zIndex;\n      cardEl.style.boxShadow = slot.shadow;\n    }\n\n    function startVerticalCardShuffle() {\n      clearTimeout(onbShuffleTimer);\n      clearTimeout(onbDipTimer);\n      onbIsShuffling = false;\n\n      onbCardDeck = getOnbCards();\n      if (onbCardDeck.length < 5) return;\n\n      onbCardDeck.forEach((card, idx) => {\n        card.style.animation = 'none';\n        card.style.transition = 'none';\n        applySlotToCard(card, idx, false);\n        card.onclick = () => {\n          if (onbIsShuffling) return;\n          const clickedIndex = onbCardDeck.indexOf(card);\n          if (clickedIndex > 0) {\n            clearTimeout(onbShuffleTimer);\n            clearTimeout(onbDipTimer);\n            stepVerticalShuffle();\n          }\n        };\n      });\n\n      // First card stays for exactly 0.8s upon arriving, then 2.0s for subsequent cards\n      onbShuffleTimer = setTimeout(stepVerticalShuffle, 800);\n    }\n\n    function stepVerticalShuffle() {\n      if (onbIsShuffling || onbCardDeck.length < 5) return;\n      onbIsShuffling = true;\n\n      const leavingCard = onbCardDeck[0];\n      const incomingCards = onbCardDeck.slice(1);\n\n      // 1. Incoming cards in bundle advance forward in one continuous, silky flow (1.8s)\n      incomingCards.forEach((card, idx) => {\n        applySlotToCard(card, idx, true, 'transform 1.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 1.8s ease');\n      });\n\n      // 2. Leaving card travels in ONE UNINTERRUPTED CONTINUOUS FLOW:\n      leavingCard.style.transition = 'none';\n      leavingCard.style.zIndex = '28';\n      leavingCard.style.animation = 'cardFlowToBack 1.8s linear forwards';\n\n      // 3. At 650ms (38% of 1.8s), leavingCard reaches the bottom dip under the bundle (behind the white block).\n      // Explicitly set its z-index to 5 (strictly LOWER than all bundle cards 21-25).\n      clearTimeout(onbDipTimer);\n      onbDipTimer = setTimeout(() => {\n        leavingCard.style.zIndex = '5';\n      }, 650);\n\n      // 4. Once the single continuous flow completes at 1800ms, settle into Slot 4 and schedule next showcase\n      setTimeout(() => {\n        leavingCard.style.animation = 'none';\n        applySlotToCard(leavingCard, 4, false);\n        leavingCard.style.zIndex = VERTICAL_SLOTS[4].zIndex;\n\n        onbCardDeck.push(onbCardDeck.shift());\n        onbIsShuffling = false;\n\n        // 2-second showcase for the new front card\n        onbShuffleTimer = setTimeout(stepVerticalShuffle, 2000);\n      }, 1800);\n    }\n\n    if (document.readyState === 'loading') {\n      document.addEventListener('DOMContentLoaded', startVerticalCardShuffle);\n    } else {\n      setTimeout(startVerticalCardShuffle, 80);\n    }\n  </script>\n</body>\n</html>";
+export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cikka Card Conveyor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #150f29 0%, #080713 70%, #05040e 100%) !important;
+      background-color: #080713 !important;
+    }
+
+    /* Full-Scene 3D Conveyor Viewport (Perspective 1200px) */
+    .conveyor-viewport {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1200px;
+      perspective-origin: 50% 50%;
+      overflow: hidden;
+    }
+
+    .conveyor-track {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-style: flat;
+      z-index: 10;
+    }
+
+    /* EXACT cardFlowToBack Keyframe Animation from Auth.html */
+    @keyframes cardFlowToBack {
+      0% {
+        transform: translate3d(0px, 72px, 0px) scale(1);
+        animation-timing-function: cubic-bezier(0.38, 0, 0.52, 1);
+      }
+      38% {
+        transform: translate3d(0px, 218px, 0px) scale(0.94);
+        animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+      }
+      100% {
+        transform: translate3d(0px, -124px, 0px) scale(0.84);
+      }
+    }
+
+    /* Large Immersive Cards */
+    .large-stream-card {
+      position: absolute !important;
+      left: 50% !important;
+      top: 50% !important;
+      margin-left: -160px !important;
+      margin-top: -88px !important;
+      width: 320px !important;
+      min-width: 320px !important;
+      max-width: 320px !important;
+      height: 176px !important;
+      min-height: 176px !important;
+      border-radius: 18px;
+      border: none !important;
+      outline: none !important;
+      flex-shrink: 0 !important;
+      will-change: transform, opacity;
+      user-select: none;
+      overflow: hidden;
+      box-sizing: border-box;
+      isolation: isolate;
+      contain: paint;
+      box-shadow: 0 24px 50px -10px rgba(0, 0, 0, 0.95);
+      cursor: pointer;
+    }
+
+    /* Skin 1: Obsidian Black */
+    .skin-obsidian {
+      background: radial-gradient(circle at 10% 10%, rgba(135, 35, 255, 0.45) 0%, transparent 60%), #07070F !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Skin 2: Deep Navy */
+    .skin-navy {
+      background: radial-gradient(circle at 85% 20%, rgba(0, 195, 255, 0.55) 0%, rgba(10, 75, 250, 0.25) 45%, transparent 70%), #090C19 !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Skin 3: Hero Crisp White Card with Royal Blue Text */
+    .skin-white {
+      background: #FFFFFF !important;
+      color: #0E1726;
+      border: none !important;
+      outline: none !important;
+      box-shadow: 0 40px 90px -10px rgba(0, 0, 0, 0.95), 0 15px 35px rgba(0, 70, 255, 0.2);
+    }
+
+    /* Skin 4: Radiant Sapphire Blue with VISA */
+    .skin-sapphire {
+      background: radial-gradient(circle at 20% 15%, rgba(0, 230, 255, 0.60) 0%, transparent 55%), linear-gradient(140deg, #0A55E8 0%, #052D94 50%, #021245 100%) !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);
+    }
+
+    /* Skin 5: Rich Ultraviolet Purple with Mastercard */
+    .skin-purple {
+      background: radial-gradient(circle at 85% 15%, rgba(190, 95, 255, 0.55) 0%, transparent 65%), linear-gradient(140deg, #7417F8 0%, #36058F 55%, #12003A 100%) !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95);
+    }
+
+    .card-content {
+      position: relative;
+      z-index: 10;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px 18px 20px;
+    }
+
+    .card-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-row-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      font-family: 'Inter', sans-serif;
+      color: #ffffff;
+      letter-spacing: -0.03em;
+    }
+
+    .amount-mono {
+      font-size: 12px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .card-digits {
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+    }
+
+    .card-tier {
+      font-size: 10px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      color: rgba(255, 255, 255, 0.4);
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+    }
+
+    .stream-tag-pill {
+      background: #F1F4F9;
+      color: #475569;
+      font-size: 9.5px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      padding: 3px 8px;
+      border-radius: 5px;
+      letter-spacing: -0.01em;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-Scene 3D Conveyor Viewport -->
+  <div class="conveyor-viewport">
+    <div class="conveyor-track" id="onb-conveyor-track">
+
+      <!-- Card 0: Obsidian Black -->
+      <div class="large-stream-card skin-obsidian" id="onb-stream-card-0">
+        <div class="card-content">
+          <div class="card-row-top">
+            <span class="brand-title">CIKKA</span>
+            <span class="amount-mono" style="color: rgba(255,255,255,0.85);">₹1,24,000</span>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-digits" style="color: #8892B0;">•••• 2400</div>
+            <span class="card-tier">Titanium</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 1: Crisp White -->
+      <div class="large-stream-card skin-white" id="onb-stream-card-1">
+        <div class="card-content">
+          <div class="card-row-top">
+            <h3 style="font-size: 18px; font-weight: 700; color: #0055FF; letter-spacing: -0.025em; font-family: 'Inter', sans-serif;">Digital Services</h3>
+            <span class="amount-mono" style="color: rgba(0, 85, 255, 0.85);">₹34,200</span>
+          </div>
+          <div class="card-row-bottom">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <span class="stream-tag-pill">Web products</span>
+              <span class="stream-tag-pill">Domains</span>
+            </div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0055FF" stroke-width="2.2" stroke-linecap="round">
+              <path d="M8.5 16.5a5 5 0 0 1 0-7"/>
+              <path d="M12 19a8.5 8.5 0 0 0 0-12"/>
+              <path d="M15.5 21.5a12 12 0 0 0 0-17"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Deep Navy -->
+      <div class="large-stream-card skin-navy" id="onb-stream-card-2">
+        <div class="card-content">
+          <div class="card-row-top">
+            <span class="brand-title">CIKKA</span>
+            <span class="amount-mono" style="color: #38bdf8;">₹85,600</span>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-digits" style="color: #7E94B0;">•••• 2590</div>
+            <span class="card-tier">Platinum</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Sapphire Blue VISA -->
+      <div class="large-stream-card skin-sapphire" id="onb-stream-card-3">
+        <div class="card-content">
+          <div class="card-row-top">
+            <span style="font-size: 20px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em; font-family: 'Inter', sans-serif;">VISA</span>
+            <span class="amount-mono" style="color: rgba(255,255,255,0.90);">₹2,40,000</span>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-digits" style="color: rgba(255,255,255,0.70);">•••• 4821</div>
+            <div style="font-size: 24px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em; font-family: 'Inter', sans-serif;">VISA</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Purple Mastercard -->
+      <div class="large-stream-card skin-purple" id="onb-stream-card-4">
+        <div class="card-content">
+          <div class="card-row-top">
+            <span style="font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; font-family: 'Inter', sans-serif;">CIKKA PAY</span>
+            <span class="amount-mono" style="color: #e9d5ff;">₹92,500</span>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-digits" style="color: #CCD6F6;">•••• 8820</div>
+            <div style="display: flex; align-items: center;">
+              <div style="width: 20px; height: 20px; border-radius: 50%; background-color: #EB001B; opacity: 0.9;"></div>
+              <div style="width: 20px; height: 20px; border-radius: 50%; background-color: #F79E1B; opacity: 0.9; margin-left: -8px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Exact Vertical Slots from Auth.html
+    const VERTICAL_SLOTS = [
+      { y: 72, scale: 1.0, opacity: 1.0, zIndex: 25, shadow: '0 24px 50px -10px rgba(0,0,0,0.95)' },
+      { y: 20, scale: 0.96, opacity: 1.0, zIndex: 24, shadow: '0 20px 42px -8px rgba(0,0,0,0.9)' },
+      { y: -30, scale: 0.92, opacity: 1.0, zIndex: 23, shadow: '0 16px 34px -6px rgba(0,0,0,0.85)' },
+      { y: -78, scale: 0.88, opacity: 1.0, zIndex: 22, shadow: '0 12px 28px -5px rgba(0,0,0,0.8)' },
+      { y: -124, scale: 0.84, opacity: 1.0, zIndex: 21, shadow: '0 10px 22px -4px rgba(0,0,0,0.75)' }
+    ];
+
+    let onbCardDeck = [];
+    let onbShuffleTimer = null;
+    let onbDipTimer = null;
+    let onbIsShuffling = false;
+
+    function getOnbCards() {
+      return [
+        document.getElementById('onb-stream-card-0'),
+        document.getElementById('onb-stream-card-1'),
+        document.getElementById('onb-stream-card-2'),
+        document.getElementById('onb-stream-card-3'),
+        document.getElementById('onb-stream-card-4')
+      ].filter(Boolean);
+    }
+
+    function applySlotToCard(cardEl, slotIdx, animated, customTransition, overrideZIndex) {
+      if (!cardEl) return;
+      const slot = VERTICAL_SLOTS[slotIdx];
+      if (customTransition) {
+        cardEl.style.transition = customTransition;
+      } else if (animated) {
+        cardEl.style.transition = 'transform 1.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 1.8s ease';
+      } else {
+        cardEl.style.transition = 'none';
+      }
+      cardEl.style.transform = 'translate3d(0px, ' + slot.y + 'px, 0px) scale(' + slot.scale + ')';
+      cardEl.style.opacity = slot.opacity;
+      cardEl.style.zIndex = (overrideZIndex !== undefined) ? overrideZIndex : slot.zIndex;
+      cardEl.style.boxShadow = slot.shadow;
+    }
+
+    function startVerticalCardShuffle() {
+      clearTimeout(onbShuffleTimer);
+      clearTimeout(onbDipTimer);
+      onbIsShuffling = false;
+
+      onbCardDeck = getOnbCards();
+      if (onbCardDeck.length < 5) return;
+
+      onbCardDeck.forEach((card, idx) => {
+        card.style.animation = 'none';
+        card.style.transition = 'none';
+        applySlotToCard(card, idx, false);
+        card.onclick = () => {
+          if (onbIsShuffling) return;
+          const clickedIndex = onbCardDeck.indexOf(card);
+          if (clickedIndex > 0) {
+            clearTimeout(onbShuffleTimer);
+            clearTimeout(onbDipTimer);
+            stepVerticalShuffle();
+          }
+        };
+      });
+
+      // First card stays for exactly 0.8s upon arriving, then 2.0s for subsequent cards
+      onbShuffleTimer = setTimeout(stepVerticalShuffle, 800);
+    }
+
+    function stepVerticalShuffle() {
+      if (onbIsShuffling || onbCardDeck.length < 5) return;
+      onbIsShuffling = true;
+
+      const leavingCard = onbCardDeck[0];
+      const incomingCards = onbCardDeck.slice(1);
+
+      // 1. Incoming cards in bundle advance forward in one continuous, silky flow (1.8s)
+      incomingCards.forEach((card, idx) => {
+        applySlotToCard(card, idx, true, 'transform 1.8s cubic-bezier(0.25, 1, 0.5, 1), opacity 1.8s ease');
+      });
+
+      // 2. Leaving card travels in ONE UNINTERRUPTED CONTINUOUS FLOW:
+      leavingCard.style.transition = 'none';
+      leavingCard.style.zIndex = '28';
+      leavingCard.style.animation = 'cardFlowToBack 1.8s linear forwards';
+
+      // 3. At 650ms (38% of 1.8s), leavingCard reaches the bottom dip under the bundle (behind the white block).
+      // Explicitly set its z-index to 5 (strictly LOWER than all bundle cards 21-25).
+      clearTimeout(onbDipTimer);
+      onbDipTimer = setTimeout(() => {
+        leavingCard.style.zIndex = '5';
+      }, 650);
+
+      // 4. Once the single continuous flow completes at 1800ms, settle into Slot 4 and schedule next showcase
+      setTimeout(() => {
+        leavingCard.style.animation = 'none';
+        applySlotToCard(leavingCard, 4, false);
+        leavingCard.style.zIndex = VERTICAL_SLOTS[4].zIndex;
+
+        onbCardDeck.push(onbCardDeck.shift());
+        onbIsShuffling = false;
+
+        // 2-second showcase for the new front card
+        onbShuffleTimer = setTimeout(stepVerticalShuffle, 2000);
+      }, 1800);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startVerticalCardShuffle);
+    } else {
+      setTimeout(startVerticalCardShuffle, 80);
+    }
+  </script>
+</body>
+</html>`;

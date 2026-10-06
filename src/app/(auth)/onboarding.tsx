@@ -7,9 +7,12 @@ export default function OnboardingRoute() {
 
   return (
     <OnboardingScreen
-      onNavigate={(screen) => {
+      onNavigate={(screen, data) => {
         if (screen === 'auth-mobile') {
-          router.push('/(auth)/mobile');
+          router.push({
+            pathname: '/(auth)/mobile',
+            params: { isSignIn: data?.isSignIn ? 'true' : 'false' },
+          });
         }
       }}
     />

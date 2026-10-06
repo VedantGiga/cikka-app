@@ -8,6 +8,7 @@ import {
   Animated,
   Platform,
 } from 'react-native';
+import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cikka3DCanvas, Cikka3DCanvasRef } from '@/components/auth/Cikka3DCanvas';
@@ -20,7 +21,7 @@ export interface OnboardingPageConfig {
   headline: string;
   description: string;
   cta: string;
-  isRupee: boolean;
+  mode: 'cikka' | 'rupee' | 'mall' | 'reward';
 }
 
 const ONBOARDING_PAGES: OnboardingPageConfig[] = [
@@ -30,7 +31,7 @@ const ONBOARDING_PAGES: OnboardingPageConfig[] = [
     description:
       'A unified financial ecosystem engineered to streamline how you hold, move, and grow value.',
     cta: 'Continue',
-    isRupee: false,
+    mode: 'cikka',
   },
   {
     id: 1,
@@ -38,23 +39,23 @@ const ONBOARDING_PAGES: OnboardingPageConfig[] = [
     description:
       'Discover exclusive brand collaborations and dynamic rewards woven seamlessly into each transaction.',
     cta: 'Continue',
-    isRupee: true,
+    mode: 'rupee',
   },
   {
     id: 2,
-    headline: 'Instant velocity. Absolute clarity.',
+    headline: 'Cikka Mall. Luxury commerce redefined.',
     description:
-      'Zero-latency transfers and biometric security designed with obsessive precision and calm confidence.',
+      'Explore curated premier luxury brands, dynamic checkout privileges, and seamless global shopping.',
     cta: 'Continue',
-    isRupee: false,
+    mode: 'mall',
   },
   {
     id: 3,
-    headline: 'Your membership begins today.',
+    headline: 'Reward Store. Realize your true value.',
     description:
-      'Enter a cleaner, sharper financial realm crafted specifically around how you live.',
+      'Unlock bespoke reward tiers, milestone privileges, and instant value redemptions tailored for you.',
     cta: 'Get Started',
-    isRupee: true,
+    mode: 'reward',
   },
 ];
 
@@ -116,15 +117,28 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
     goToPage(index, true);
   }, [goToPage]);
 
-  const handleStartAuth = useCallback(() => {
-    onNavigate?.('auth-mobile');
-  }, [onNavigate]);
+  const handleStartAuth = useCallback((isSignIn = false) => {
+    Animated.parallel([
+      Animated.timing(textTranslateY, {
+        toValue: 24,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(textOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      onNavigate?.('auth-mobile', { isSignIn });
+    });
+  }, [onNavigate, textTranslateY, textOpacity]);
 
   const handlePrimaryCta = useCallback(() => {
     if (currentPage < ONBOARDING_PAGES.length - 1) {
       goToPage(currentPage + 1, false);
     } else {
-      handleStartAuth();
+      handleStartAuth(false);
     }
   }, [currentPage, goToPage, handleStartAuth]);
 
@@ -201,7 +215,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
 
           <TouchableOpacity
             style={styles.signInRow}
-            onPress={handleStartAuth}
+            onPress={() => handleStartAuth(true)}
             activeOpacity={0.7}
           >
             <Text style={styles.signInText}>
@@ -251,6 +265,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   headline: {
+    fontFamily: 'Inter_800ExtraBold',
     fontSize: 25,
     fontWeight: '800',
     color: '#FFFFFF',
@@ -260,7 +275,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   description: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 14,
+    fontWeight: '400',
     color: '#9d97ab',
     textAlign: 'center',
     lineHeight: 21,
@@ -308,6 +325,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   primaryCtaText: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 15,
     fontWeight: '700',
     color: '#0b0914',
@@ -318,10 +336,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   signInText: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 13,
+    fontWeight: '400',
     color: '#8b8698',
   },
   signInLink: {
+    fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
     fontWeight: '700',
     textDecorationLine: 'underline',

@@ -181,6 +181,8 @@ export default function HomeScreen({
     }
   };
 
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -189,20 +191,20 @@ export default function HomeScreen({
     if (prevActiveRef.current === isActive) return;
     prevActiveRef.current = isActive;
 
+    activeAnimRef.current?.stop();
+
     if (isActive) {
-      // Entering Home (returning from Pay)
-      exitAnim.setValue(0);
+      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
       enterHeaderAnim.setValue(0);
       enterSheetAnim.setValue(0);
-      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
 
-      Animated.parallel([
-        // Header entrance (.stage-active): delay 40ms, duration 480ms
+      const anim = Animated.parallel([
+        // Header entrance (.stage-active): delay 30ms, duration 440ms
         Animated.sequence([
-          Animated.delay(40),
+          Animated.delay(30),
           Animated.timing(enterHeaderAnim, {
             toValue: 1,
-            duration: 480,
+            duration: 440,
             easing: CUBIC_BEZIER,
             useNativeDriver: true,
           }),
@@ -214,43 +216,40 @@ export default function HomeScreen({
           easing: CUBIC_BEZIER,
           useNativeDriver: true,
         }),
-      ]).start();
+      ]);
+
+      activeAnimRef.current = anim;
+      anim.start(() => {
+        activeAnimRef.current = null;
+      });
     } else {
-      // Exiting Home to Pay (.stage-exiting / .tab-hidden): duration 300ms
-      Animated.timing(exitAnim, {
-        toValue: 1,
-        duration: 300,
-        easing: CUBIC_BEZIER,
-        useNativeDriver: true,
-      }).start();
+      enterHeaderAnim.setValue(1);
+      enterSheetAnim.setValue(1);
     }
   }, [isActive]);
 
-  const headerOpacity = Animated.multiply(
-    enterHeaderAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const headerTranslateY = Animated.add(
-    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const headerScale = Animated.multiply(
-    enterHeaderAnim.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
-  );
+  const headerOpacity = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.8, 1],
+  });
+  const headerTranslateY = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+  const headerScale = enterHeaderAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.99, 1],
+  });
 
-  const sheetOpacity = Animated.multiply(
-    enterSheetAnim,
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
-  );
-  const sheetTranslateY = Animated.add(
-    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] })
-  );
-  const sheetScale = Animated.multiply(
-    enterSheetAnim.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }),
-    exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.99] })
-  );
+  const sheetOpacity = 1; // Solid white canvas remains visible to prevent black screen!
+  const sheetTranslateY = enterSheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [16, 0],
+  });
+  const sheetScale = enterSheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.985, 1],
+  });
 
   // Live Card transforms
   const cardFloatY = cardFloatAnim.interpolate({
@@ -396,12 +395,12 @@ export default function HomeScreen({
                 <View style={styles.purpleNotifDot} />
               </TouchableOpacity>
 
-              {/* 2. Card / Wallet Button (Squircle with card & dot icon) */}
+              {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
               <TouchableOpacity
                 style={styles.walletBtn}
-                onPress={() => onNavigate?.('rewards')}
+                onPress={() => onNavigate?.('wallet')}
                 activeOpacity={0.75}
-                accessibilityLabel="Cards"
+                accessibilityLabel="Rewards Wallet"
               >
                 <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="2" y="5" width="20" height="14" rx="3.5" />
@@ -1079,9 +1078,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   cardNumberText: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 15,
-    fontWeight: '600',
     color: '#ffffff',
     letterSpacing: 3,
     textShadowColor: 'rgba(0, 0, 0, 0.85)',
@@ -1103,9 +1101,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   cardMetaValue: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 11,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 0.5,
   },
@@ -1212,7 +1209,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   maskedDigitsPrefix: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_500Medium',
     fontSize: 14.5,
     color: '#94a3b8',
     letterSpacing: 2,
@@ -1220,9 +1217,8 @@ const styles = StyleSheet.create({
   last4TextInput: {
     flex: 1,
     height: '100%',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: 'Inter_700Bold',
     fontSize: 15.5,
-    fontWeight: '700',
     color: '#09090b',
     letterSpacing: 2,
     padding: 0,
@@ -1240,9 +1236,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 0, 0, 0.09)',
     paddingHorizontal: 16,
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter_700Bold',
     color: '#09090b',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   submitCardBtn: {
     width: '100%',

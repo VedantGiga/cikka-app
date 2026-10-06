@@ -1,36 +1,46 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
-const getBackendHost = () => {
+export const getBackendHost = () => {
   if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
+    return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
   }
 
   // Web environment
   if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.hostname) {
-      const hostname = window.location.hostname;
-      return `http://${hostname}:4000/api`;
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}/api`;
     }
     return 'http://localhost:4000/api';
   }
 
-  // Metro Reverse Proxy: Works seamlessly on Expo Cloud Tunnel, LAN Wi-Fi, and Emulators
-  const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
-  if (hostUri) {
-    const isTunnel = hostUri.includes('.dev') || hostUri.includes('.direct');
-    if (isTunnel) {
-      return 'http://10.21.45.144:4000/api';
+  // Metro host from Expo Constants (Expo Cloud Tunnel, LAN Wi-Fi, or Emulators)
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+    (Constants as any).manifest?.debuggerHost ||
+    (Constants as any).experienceUrl;
+
+  if (hostUri && typeof hostUri === 'string') {
+    const cleanHost = hostUri.replace(/^(exp|exps|http|https):\/\//, '').replace(/\/.*$/, '');
+    if (cleanHost) {
+      const isTunnel =
+        cleanHost.includes('.exp.direct') ||
+        cleanHost.includes('.ngrok') ||
+        cleanHost.includes('.dev') ||
+        cleanHost.includes('.direct') ||
+        cleanHost.includes('localtunnel') ||
+        cleanHost.includes('trycloudflare.com');
+      const protocol = isTunnel ? 'https' : 'http';
+      return `${protocol}://${cleanHost}/api`;
     }
-    const host = hostUri.split(':')[0];
-    return `http://${host}:4000/api`;
   }
 
-  // Current LAN IP for physical devices connecting directly to the computer
-  return 'http://10.21.45.144:4000/api';
+  // Direct LAN Wi-Fi IP to Metro proxy port 8081 (or port 4000)
+  return 'http://192.168.31.141:8081/api';
 };
 
 export const API_BASE_URL = getBackendHost();
-export const LOCAL_BACKEND_FALLBACK = 'http://localhost:4000/api';
+export const LOCAL_BACKEND_FALLBACK = 'http://192.168.31.141:4000/api';
 
 

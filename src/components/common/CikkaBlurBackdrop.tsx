@@ -4,7 +4,7 @@ import { BlurView } from 'expo-blur';
 
 export interface CikkaBlurBackdropProps {
   /** Optional animated opacity for native React Native driver */
-  opacityAnim?: Animated.Value;
+  opacityAnim?: Animated.Value | Animated.AnimatedInterpolation<number | string>;
   /** Whether the parent modal is running its close animation */
   isClosing?: boolean;
   /** Callback when tapping the backdrop overlay */

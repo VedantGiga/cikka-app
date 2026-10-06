@@ -201,40 +201,105 @@
             color: #ef4444 !important;
         }
 
+        /* ─── AUTH FLOW OVERLAY CINEMATIC TRANSITION ─── */
+        #auth-flow-container {
+            opacity: 0;
+            transform: scale(1.02);
+            transition: opacity 0.58s cubic-bezier(0.16, 1, 0.3, 1), transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+            will-change: opacity, transform;
+            pointer-events: none;
+        }
+        #auth-flow-container.auth-flow-visible {
+            opacity: 1 !important;
+            transform: scale(1) !important;
+            pointer-events: auto !important;
+        }
+
         /* ─── PURE LUXURY FLUID BOTTOM SHEET (APPLE iOS SPRING PHYSICS) ─── */
         #auth-s1-white-block {
-            transform: translateY(105%);
+            transform: translate3d(0, 105%, 0);
             opacity: 0;
-            transition: transform 0.72s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+            transition: transform 0.74s cubic-bezier(0.2, 1, 0.28, 1), opacity 0.42s ease-out;
             will-change: transform, opacity;
-            box-shadow: 0 -12px 42px -6px rgba(0, 0, 0, 0.45), 0 -2px 8px rgba(0, 0, 0, 0.08);
+            box-shadow: 0 -16px 48px -4px rgba(0, 0, 0, 0.55), 0 -2px 10px rgba(0, 0, 0, 0.12);
         }
         #auth-s1-white-block.is-visible {
-            transform: translateY(0%);
+            transform: translate3d(0, 0%, 0);
             opacity: 1;
         }
 
         /* Subtle fluid micro-stagger for the inner content so it doesn't feel like a dead block */
         #auth-s1-white-block .sheet-inner-content {
             opacity: 0;
-            transform: translateY(14px);
-            transition: transform 0.65s cubic-bezier(0.19, 1, 0.22, 1) 0.08s, opacity 0.55s cubic-bezier(0.19, 1, 0.22, 1) 0.08s;
+            transform: translate3d(0, 20px, 0);
+            transition: transform 0.62s cubic-bezier(0.2, 1, 0.28, 1) 0.12s, opacity 0.5s ease-out 0.12s;
             will-change: transform, opacity;
         }
         #auth-s1-white-block.is-visible .sheet-inner-content {
             opacity: 1;
-            transform: translateY(0);
+            transform: translate3d(0, 0, 0);
         }
 
         /* Elegant layered depth on the upper cards container as sheet slides up */
         #auth-s1-top {
-            transition: transform 0.72s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.72s cubic-bezier(0.19, 1, 0.22, 1);
+            transform: translateY(-44px) scale(0.94);
+            opacity: 0;
+            filter: blur(6px);
             transform-origin: center 35%;
+            transition: transform 0.78s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.58s cubic-bezier(0.16, 1, 0.3, 1), filter 0.58s ease-out;
+            will-change: transform, opacity, filter;
+        }
+        #auth-s1-top.auth-top-entered {
+            transform: translateY(0) scale(1);
+            opacity: 1;
+            filter: blur(0px);
+        }
+        .sheet-open #auth-s1-top.auth-top-entered {
+            transform: scale(0.96) translateY(-4px);
+            opacity: 0.94;
+        }
+
+        /* ─── ULTRA-SMOOTH ONBOARDING TO AUTH TRANSITION ─── */
+        #cikka3d-canvas-wrap,
+        #content-block,
+        [role="tablist"],
+        #primary-cta-btn,
+        #secondary-cta-wrap {
+            transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.42s ease-out, filter 0.42s ease-out;
             will-change: transform, opacity;
         }
-        .sheet-open #auth-s1-top {
-            transform: scale(0.96) translateY(-4px);
-            opacity: 0.92;
+        .onb-transitioning-out {
+            pointer-events: none !important;
+        }
+        .onb-transitioning-out #cikka3d-canvas-wrap {
+            transform: translateY(-28px) scale(0.93) !important;
+            opacity: 0 !important;
+            filter: blur(6px) !important;
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.48s ease-out, filter 0.48s ease-out !important;
+        }
+        .onb-transitioning-out #touch-movement-knob {
+            opacity: 0 !important;
+            transform: translate(-50%, -50%) scale(0.2) !important;
+            transition: opacity 0.2s ease-out, transform 0.2s ease-out !important;
+        }
+        .onb-transitioning-out .slide-content,
+        .onb-transitioning-out #content-block {
+            transform: translateY(28px) scale(0.98) !important;
+            opacity: 0 !important;
+            filter: blur(3px) !important;
+            transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease-out, filter 0.38s ease-out !important;
+        }
+        .onb-transitioning-out [role="tablist"] {
+            transform: translateY(22px) !important;
+            opacity: 0 !important;
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.04s, opacity 0.32s ease-out 0.04s !important;
+        }
+        .onb-transitioning-out .btn-primary,
+        .onb-transitioning-out #primary-cta-btn,
+        .onb-transitioning-out #secondary-cta-wrap {
+            transform: translateY(32px) scale(0.97) !important;
+            opacity: 0 !important;
+            transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s, opacity 0.36s ease-out 0.06s !important;
         }
 
         /* ─── AUTH PAGE 1: 3D CONVEYOR & IMMERSIVE CARDS ─── */
@@ -957,9 +1022,9 @@
 
                     <!-- Bottom Area: Verify PAN Button -->
                     <div class="w-full flex flex-col items-center">
-                        <button id="pan-submit-btn" onclick="submitPanNumber()" class="w-full h-[52px] rounded-2xl bg-white hover:bg-[#f4f4f5] active:scale-[0.99] text-black font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-[0_4px_20px_rgba(255,255,255,0.15)] cursor-pointer">
+                        <button id="pan-submit-btn" onclick="submitPanNumber()" class="w-full h-[56px] rounded-2xl bg-white hover:bg-[#f4f4f5] active:scale-[0.99] text-black font-semibold text-[16px] flex items-center justify-center gap-2 transition-all shadow-[0_4px_20px_rgba(255,255,255,0.15)] cursor-pointer">
                             <span id="pan-btn-label">Verify &amp; Continue</span>
-                            <iconify-icon icon="solar:arrow-right-linear" class="text-lg"></iconify-icon>
+                            <iconify-icon icon="solar:arrow-right-linear" class="text-xl"></iconify-icon>
                         </button>
                     </div>
 
@@ -3470,39 +3535,60 @@
             const onbContainer = document.getElementById('onboarding-container');
             const authContainer = document.getElementById('auth-flow-container');
             const whiteBlock = document.getElementById('auth-s1-white-block');
+            const authTop = document.getElementById('auth-s1-top');
             const authScreen1 = document.getElementById('auth-screen-1');
             if (!authContainer || !onbContainer) return;
 
-            // Animate onboarding lower content gracefully down and out
-            const onbLower = onbContainer.querySelector('.px-7') || onbContainer;
-            onbLower.classList.add('animate-onb-exit');
+            // 1. Initiate buttery-smooth departure of onboarding elements (3D model, headline, dots, buttons)
+            onbContainer.classList.add('onb-transitioning-out');
 
-            // Ensure bottom sheet is reset offscreen before activating
+            // 2. Prepare auth screen 1 in initial entering state (sheet offscreen below, cards tucked above)
             if (whiteBlock) {
                 whiteBlock.classList.remove('is-visible');
+            }
+            if (authTop) {
+                authTop.classList.remove('auth-top-entered');
             }
             if (authScreen1) {
                 authScreen1.classList.remove('sheet-open');
             }
 
-            // Make auth container active in DOM
-            authContainer.classList.remove('hidden');
+            // Set active screen to 1
             goToAuthScreen(1);
 
-            // Double rAF / tick to ensure styles are painted, then trigger buttery spring glide
-            requestAnimationFrame(() => {
-                authContainer.classList.remove('opacity-0', 'pointer-events-none');
-                authContainer.classList.add('opacity-100', 'pointer-events-auto');
+            // 3. Make auth container display flex and reset visible class
+            authContainer.style.display = 'flex';
+            authContainer.classList.remove('hidden', 'auth-flow-visible');
 
-                setTimeout(() => {
-                    if (whiteBlock) whiteBlock.classList.add('is-visible');
-                    if (authScreen1) authScreen1.classList.add('sheet-open');
-                }, 50);
-            });
+            // Force reflow so initial transforms and opacity are strictly applied before transitioning
+            void authContainer.offsetHeight;
+            if (authTop) void authTop.offsetHeight;
+            if (whiteBlock) void whiteBlock.offsetHeight;
 
-            // Hide onboarding container once animation completes
+            // 4. Staggered Entrance Choreography:
+            // At 60ms: Deep atmospheric background dissolves in, and the top card deck glides down smoothly
+            setTimeout(() => {
+                authContainer.classList.add('auth-flow-visible');
+                if (authTop) {
+                    authTop.classList.add('auth-top-entered');
+                }
+            }, 60);
+
+            // At 180ms: White bottom sheet gracefully glides up with Apple iOS fluid spring curve
+            setTimeout(() => {
+                if (whiteBlock) {
+                    whiteBlock.classList.add('is-visible');
+                }
+                if (authScreen1) {
+                    authScreen1.classList.add('sheet-open');
+                }
+            }, 180);
+
+            // 5. Hide onboarding container cleanly after transition sequence completes
             setTimeout(() => {
                 onbContainer.classList.add('hidden', 'pointer-events-none');
+                onbContainer.style.display = 'none';
+                onbContainer.classList.remove('onb-transitioning-out');
             }, 900);
         };
 
@@ -3651,25 +3737,31 @@
             const onbContainer = document.getElementById('onboarding-container');
             const authContainer = document.getElementById('auth-flow-container');
             const whiteBlock = document.getElementById('auth-s1-white-block');
+            const authTop = document.getElementById('auth-s1-top');
             const authScreen1 = document.getElementById('auth-screen-1');
             if (!authContainer || !onbContainer) return;
 
-            if (whiteBlock) {
-                whiteBlock.classList.remove('is-visible');
-            }
-            if (authScreen1) {
-                authScreen1.classList.remove('sheet-open');
-            }
+            // Retract white sheet down and card deck up
+            if (whiteBlock) whiteBlock.classList.remove('is-visible');
+            if (authTop) authTop.classList.remove('auth-top-entered');
+            if (authScreen1) authScreen1.classList.remove('sheet-open');
 
+            // Bring onboarding container back into DOM
+            onbContainer.style.display = 'flex';
             onbContainer.classList.remove('hidden', 'pointer-events-none');
-            const onbLower = onbContainer.querySelector('.px-7') || onbContainer;
-            onbLower.classList.remove('animate-onb-exit');
+            onbContainer.classList.add('onb-transitioning-out');
+            void onbContainer.offsetHeight;
+
+            // Smoothly reverse fade
+            setTimeout(() => {
+                authContainer.classList.remove('auth-flow-visible');
+                onbContainer.classList.remove('onb-transitioning-out');
+            }, 80);
 
             setTimeout(() => {
-                authContainer.classList.remove('opacity-100', 'pointer-events-auto');
-                authContainer.classList.add('opacity-0', 'pointer-events-none', 'hidden');
-                onbContainer.classList.remove('opacity-0', 'pointer-events-none');
-            }, 350);
+                authContainer.classList.add('hidden');
+                authContainer.style.display = 'none';
+            }, 650);
 
             stopShowcaseAutoplay();
             stopVerticalCardShuffle();
@@ -4000,9 +4092,9 @@
             if (submitBtn) {
                 submitBtn.disabled = !isValid;
                 if (isValid) {
-                    submitBtn.className = 'w-full h-[52px] rounded-2xl bg-white hover:bg-[#f4f4f5] active:scale-[0.99] text-black font-semibold text-[15px] flex items-center justify-center gap-2 transition-all shadow-[0_4px_20px_rgba(255,255,255,0.15)] cursor-pointer';
+                    submitBtn.className = 'w-full h-[56px] rounded-2xl bg-white hover:bg-[#f4f4f5] active:scale-[0.99] text-black font-semibold text-[16px] flex items-center justify-center gap-2 transition-all shadow-[0_4px_20px_rgba(255,255,255,0.15)] cursor-pointer';
                 } else {
-                    submitBtn.className = 'w-full h-[52px] rounded-2xl bg-[#27272a] text-[#71717a] font-semibold text-[15px] flex items-center justify-center gap-2 transition-all cursor-not-allowed';
+                    submitBtn.className = 'w-full h-[56px] rounded-2xl bg-[#27272a] text-[#71717a] font-semibold text-[16px] flex items-center justify-center gap-2 transition-all cursor-not-allowed';
                 }
             }
         };

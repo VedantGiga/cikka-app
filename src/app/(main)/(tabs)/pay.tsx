@@ -5,9 +5,13 @@ import PayScreen from '../../../screens/PayScreen';
 export default function PayRoute({
   onSelectTab,
   isActive = false,
+  action,
+  onClearAction,
 }: {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
+  action?: string | null;
+  onClearAction?: () => void;
 }) {
   const router = useRouter();
 
@@ -25,6 +29,8 @@ export default function PayRoute({
       onNavigate={handleNavigate}
       onBack={() => (onSelectTab ? onSelectTab('home') : router.back())}
       isActive={isActive}
+      action={action}
+      onClearAction={onClearAction}
     />
   );
 }

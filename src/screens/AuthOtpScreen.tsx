@@ -102,18 +102,18 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     setToastVisible(true);
   };
 
-  const isCompleteOtp = otp.length === 4 || otp.length === 6;
+  const isCompleteOtp = otp.length === 6;
 
   const handleSubmit = () => {
     if (!isCompleteOtp) {
-      setToastMsg('Please enter a valid OTP code.');
+      setToastMsg('Please enter a valid 6-digit OTP code.');
       setToastVisible(true);
       return;
     }
     onNavigate?.('auth-pan', { phone, otp });
   };
 
-  const baseBottomPadding = Math.max(insets.bottom, 12) + 14;
+  const baseBottomPadding = Math.max(insets.bottom, 16) + 32;
 
   return (
     <View style={styles.container}>
@@ -309,8 +309,7 @@ const styles = StyleSheet.create({
   },
   timerNumber: {
     color: '#FFFFFF',
-    fontFamily: 'monospace',
-    fontWeight: '600',
+    fontFamily: 'Inter_600SemiBold',
   },
   resendActionText: {
     fontSize: 13,

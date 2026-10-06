@@ -18,14 +18,17 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent,
   Vibration,
+  Easing,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
 import { BlurView } from 'expo-blur';
+import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
 import CikkaBlurBackdrop from '../components/common/CikkaBlurBackdrop';
 import { useNavVisibility } from '../context/NavVisibilityContext';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 
-const { width: SCREEN_W } = Dimensions.get('window');
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 /* ── 18 PRODUCTS CATALOG ── */
 export interface MallProduct {
@@ -463,10 +466,58 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
+  // Sequential Entrance Animation Values
+  const enterHeaderAnim = useRef(new Animated.Value(0)).current;
+  const enterBannerAnim = useRef(new Animated.Value(0)).current;
+  const enterCategoriesAnim = useRef(new Animated.Value(0)).current;
+  const enterFeaturedAnim = useRef(new Animated.Value(0)).current;
+  const enterCuratedAnim = useRef(new Animated.Value(0)).current;
+  const enterBrandsAnim = useRef(new Animated.Value(0)).current;
+  const enterFeedAnim = useRef(new Animated.Value(0)).current;
+
+  // Run fluid sequential entrance animation on mount
+  useEffect(() => {
+    enterHeaderAnim.setValue(0);
+    enterBannerAnim.setValue(0);
+    enterCategoriesAnim.setValue(0);
+    enterFeaturedAnim.setValue(0);
+    enterCuratedAnim.setValue(0);
+    enterBrandsAnim.setValue(0);
+    enterFeedAnim.setValue(0);
+
+    const createEntranceSpring = (val: Animated.Value) =>
+      Animated.spring(val, {
+        toValue: 1,
+        damping: 18,
+        mass: 0.8,
+        stiffness: 140,
+        useNativeDriver: true,
+      });
+
+    Animated.stagger(55, [
+      createEntranceSpring(enterHeaderAnim),
+      createEntranceSpring(enterBannerAnim),
+      createEntranceSpring(enterCategoriesAnim),
+      createEntranceSpring(enterFeaturedAnim),
+      createEntranceSpring(enterCuratedAnim),
+      createEntranceSpring(enterBrandsAnim),
+      createEntranceSpring(enterFeedAnim),
+    ]).start();
+  }, []);
+
   // Hold / Long Press Preview Modal State
+  interface OriginLayout {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
-  const previewScaleAnim = useRef(new Animated.Value(0.9)).current;
-  const previewOpacityAnim = useRef(new Animated.Value(0)).current;
+  const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
+  const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
+  const animProgress = useRef(new Animated.Value(0)).current;
+  const shareMorphAnim = useRef(new Animated.Value(0)).current;
+  const cardRefs = useRef<Record<string, View | null>>({});
 
   // Banner Scroll ref
   const bannerScrollRef = useRef<ScrollView>(null);
@@ -491,38 +542,70 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
     }
   };
 
-  // Trigger Hold / Long Press Pop-up Modal (Photo 3)
-  const handleProductHold = (product: MallProduct) => {
+  // Trigger Hold / Long Press Pop-up Modal with Origin Measurement
+  const handleProductHold = (product: MallProduct, productId?: string) => {
     try {
       Vibration.vibrate(25);
     } catch (_) {}
 
-    setPreviewProduct(product);
-    previewScaleAnim.setValue(0.9);
-    previewOpacityAnim.setValue(0);
+    const key = productId || product.id;
+    const targetRef = cardRefs.current[key];
 
-    Animated.parallel([
-      Animated.spring(previewScaleAnim, {
+    const triggerOpen = (layout: OriginLayout | null) => {
+      setOriginLayout(layout);
+      setModalMode('preview');
+      setPreviewProduct(product);
+      animProgress.setValue(0);
+      shareMorphAnim.setValue(0);
+
+      Animated.spring(animProgress, {
         toValue: 1,
-        friction: 6,
-        tension: 80,
+        damping: 20,
+        mass: 0.8,
+        stiffness: 155,
         useNativeDriver: true,
-      }),
-      Animated.timing(previewOpacityAnim, {
-        toValue: 1,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-    ]).start();
+      }).start();
+    };
+
+    if (targetRef && targetRef.measureInWindow) {
+      targetRef.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          triggerOpen({ x, y, width, height });
+        } else {
+          triggerOpen(null);
+        }
+      });
+    } else {
+      triggerOpen(null);
+    }
+  };
+
+  const handleOpenShareDirect = () => {
+    try {
+      Vibration.vibrate(20);
+    } catch (_) {}
+    setModalMode('share');
+    shareMorphAnim.setValue(0);
+    Animated.spring(shareMorphAnim, {
+      toValue: 1,
+      damping: 20,
+      mass: 0.8,
+      stiffness: 160,
+      useNativeDriver: true,
+    }).start();
   };
 
   const closePreview = () => {
-    Animated.timing(previewOpacityAnim, {
+    Animated.timing(animProgress, {
       toValue: 0,
-      duration: 140,
+      duration: 200,
+      easing: Easing.bezier(0.2, 0, 0, 1),
       useNativeDriver: true,
     }).start(() => {
       setPreviewProduct(null);
+      setOriginLayout(null);
+      setModalMode('preview');
+      shareMorphAnim.setValue(0);
     });
   };
 
@@ -586,64 +669,68 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
     const ciPts = getCIPointsForPrice(p.price, 1);
 
     return (
-      <TouchableOpacity
+      <View
         key={p.id}
-        style={styles.cardContainer}
-        activeOpacity={0.88}
-        onPress={() => handleProductPress(p)}
-        onLongPress={() => handleProductHold(p)}
-        delayLongPress={260}
+        ref={(el) => {
+          cardRefs.current[p.id] = el;
+        }}
+        collapsable={false}
+        style={{ flex: 1 }}
       >
-        {/* Card Image Container */}
-        <View style={styles.cardImageWrap}>
-          <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
+        <TouchableOpacity
+          style={styles.cardContainer}
+          activeOpacity={0.88}
+          onPress={() => handleProductPress(p)}
+          onLongPress={() => handleProductHold(p, p.id)}
+          delayLongPress={220}
+        >
+          {/* Card Image Container */}
+          <View style={styles.cardImageWrap}>
+            <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
 
-          {/* Wishlist Floating Button */}
-          <TouchableOpacity
-            style={styles.cardHeartBtn}
-            activeOpacity={0.8}
-            onPress={(e) => {
-              e.stopPropagation();
-              toggleWishlist(p.id);
-            }}
-          >
-            <Svg width={17} height={17} viewBox="0 0 24 24" fill={isFav ? '#f43f5e' : 'none'} stroke={isFav ? '#f43f5e' : '#334155'} strokeWidth={2.2}>
-              <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-            </Svg>
-          </TouchableOpacity>
-        </View>
-
-        {/* Card Info */}
-        <View style={styles.cardInfoWrap}>
-          {/* Brand & Star Rating Row */}
-          <View style={styles.cardBrandRow}>
-            <Text style={styles.cardBrandText} numberOfLines={1}>
-              {p.brand?.toUpperCase() || 'OFFICIAL'}
-            </Text>
-            <View style={styles.cardRatingWrap}>
-              <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{p.rating ? p.rating.toFixed(1) : '4.9'}</Text>
-            </View>
+            {/* Premium Animated Wishlist Floating Button */}
+            <AnimatedHeartButton
+              isFav={isFav}
+              onPress={() => toggleWishlist(p.id)}
+              size={17}
+              buttonSize={36}
+              style={styles.cardHeartBtn}
+              backgroundColor="rgba(255, 255, 255, 0.82)"
+            />
           </View>
 
-          {/* Product Title */}
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {p.title}
-          </Text>
-
-          {/* Price & CI Points Badge Row */}
-          <View style={styles.cardPriceRow}>
-            <Text style={styles.cardPriceText}>
-              ₹{p.price.toLocaleString('en-IN')}
-            </Text>
-            <View style={styles.cardPointsBadge}>
-              <Text style={styles.cardPointsBadgeText}>
-                +{ciPts}
+          {/* Card Info */}
+          <View style={styles.cardInfoWrap}>
+            {/* Brand & Star Rating Row */}
+            <View style={styles.cardBrandRow}>
+              <Text style={styles.cardBrandText} numberOfLines={1}>
+                {p.brand?.toUpperCase() || 'OFFICIAL'}
               </Text>
+              <View style={styles.cardRatingWrap}>
+                <Text style={styles.cardStar}>★</Text>
+                <Text style={styles.cardRatingScore}>{p.rating ? p.rating.toFixed(1) : '4.9'}</Text>
+              </View>
+            </View>
+
+            {/* Product Title */}
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {p.title}
+            </Text>
+
+            {/* Price & CI Points Badge Row */}
+            <View style={styles.cardPriceRow}>
+              <Text style={styles.cardPriceText}>
+                ₹{p.price.toLocaleString('en-IN')}
+              </Text>
+              <View style={styles.cardPointsBadge}>
+                <Text style={styles.cardPointsBadgeText}>
+                  +{ciPts}
+                </Text>
+              </View>
             </View>
           </View>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </View>
     );
   };
 
@@ -688,410 +775,603 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
         onScrollEndDrag={onScrollEndHandler}
         onMomentumScrollEnd={onScrollEndHandler}
       >
-        {/* ── 1. HEADER (Exact match to Photo 1) ── */}
-        <View style={styles.headerBar}>
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerMainTitle}>Cikka Mall</Text>
-            <Text style={styles.headerSubTitle}>Credit Card Exclusive</Text>
-          </View>
+        {/* ── 1. HEADER + SEARCH BAR (Sequential Entrance Step 1) ── */}
+        <Animated.View
+          style={{
+            opacity: enterHeaderAnim,
+            transform: [
+              {
+                translateY: enterHeaderAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-16, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          {/* Header Bar */}
+          <View style={styles.headerBar}>
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerMainTitle}>Cikka Mall</Text>
+              <Text style={styles.headerSubTitle}>Credit Card Exclusive</Text>
+            </View>
 
-          <View style={styles.headerIconsRow}>
-            {/* Wishlist Counter Button */}
-            <TouchableOpacity
-              style={styles.headerIconBtn}
-              activeOpacity={0.8}
-              onPress={handleWishlistPress}
-            >
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill={wishlist.size > 0 ? '#f43f5e' : 'none'} stroke={wishlist.size > 0 ? '#f43f5e' : '#1e293b'} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-              </Svg>
-            </TouchableOpacity>
-
-            {/* Shopping Bag Counter Button with Purple Badge "1" */}
-            <TouchableOpacity
-              style={styles.headerIconBtn}
-              activeOpacity={0.8}
-              onPress={handleCartPress}
-            >
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#1e293b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                <Line x1="3" y1="6" x2="21" y2="6" />
-                <Path d="M16 10a4 4 0 0 1-8 0" />
-              </Svg>
-              {cartCount > 0 && (
-                <View style={styles.cartBadge}>
-                  <Text style={styles.badgeText}>{cartCount}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ── 2. SEARCH BAR WITH FILTER SLIDERS (Photo 1) ── */}
-        <View style={styles.searchBarOuter}>
-          <View style={styles.searchBarInner}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-              <Circle cx={11} cy={11} r={8} />
-              <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </Svg>
-
-            <TextInput
-              style={styles.searchInput}
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search by points..."
-              placeholderTextColor="#64748b"
-              returnKeyType="search"
-              autoCapitalize="none"
-            />
-
-            <TouchableOpacity
-              style={styles.filterBtn}
-              activeOpacity={0.8}
-              onPress={() => handleCategoryPress('all')}
-            >
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.2}>
-                <Line x1="4" y1="21" x2="4" y2="14" />
-                <Line x1="4" y1="10" x2="4" y2="3" />
-                <Line x1="12" y1="21" x2="12" y2="12" />
-                <Line x1="12" y1="8" x2="12" y2="3" />
-                <Line x1="20" y1="21" x2="20" y2="16" />
-                <Line x1="20" y1="12" x2="20" y2="3" />
-                <Line x1="1" y1="14" x2="7" y2="14" />
-                <Line x1="9" y1="8" x2="15" y2="8" />
-                <Line x1="17" y1="16" x2="23" y2="16" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ── 3. HERO AD BANNER CAROUSEL (Photo 1) ── */}
-        <View style={styles.bannerContainer}>
-          <ScrollView
-            ref={bannerScrollRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onMomentumScrollEnd={(e) => {
-              const page = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_W - 32));
-              setActiveBanner(page);
-            }}
-          >
-            {BANNERS.map((banner) => (
+            <View style={styles.headerIconsRow}>
+              {/* Wishlist Counter Button */}
               <TouchableOpacity
-                key={banner.id}
-                style={styles.bannerSlide}
-                activeOpacity={0.94}
-                onPress={() => handleCategoryPress(banner.id)}
+                style={styles.headerIconBtn}
+                activeOpacity={0.8}
+                onPress={handleWishlistPress}
               >
-                <LinearGradient
-                  colors={banner.gradientColors}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFillObject}
-                />
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill={wishlist.size > 0 ? '#f43f5e' : 'none'} stroke={wishlist.size > 0 ? '#f43f5e' : '#1e293b'} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </Svg>
+              </TouchableOpacity>
 
-                {/* Floating Product Image on Right */}
-                <Image
-                  source={{ uri: banner.image }}
-                  style={styles.bannerShoeImage}
-                  resizeMode="contain"
-                />
-
-                {/* Top Badge */}
-                <View style={styles.bannerBadge}>
-                  <Text style={styles.bannerBadgeText}>{banner.badge}</Text>
-                </View>
-
-                {/* Main Content */}
-                <View style={styles.bannerContent}>
-                  <Text style={styles.bannerTitle}>
-                    {banner.title1}
-                    <Text style={{ color: '#EF4444' }}>{banner.titleAccent}</Text>
-                    {'\n'}
-                    {banner.title2}
-                  </Text>
-
-                  <View style={styles.bannerBottomRow}>
-                    <TouchableOpacity
-                      style={styles.bannerCtaBtn}
-                      activeOpacity={0.85}
-                      onPress={() => handleCategoryPress(banner.id)}
-                    >
-                      <Text style={styles.bannerCtaText}>{banner.cta}</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.bannerSubText}>{banner.sub}</Text>
+              {/* Shopping Bag Counter Button with Purple Badge "1" */}
+              <TouchableOpacity
+                style={styles.headerIconBtn}
+                activeOpacity={0.8}
+                onPress={handleCartPress}
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#1e293b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                  <Line x1="3" y1="6" x2="21" y2="6" />
+                  <Path d="M16 10a4 4 0 0 1-8 0" />
+                </Svg>
+                {cartCount > 0 && (
+                  <View style={styles.cartBadge}>
+                    <Text style={styles.badgeText}>{cartCount}</Text>
                   </View>
-                </View>
+                )}
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* 5 Dots Indicator */}
-          <View style={styles.bannerDotsWrap}>
-            {BANNERS.map((_, idx) => (
-              <View
-                key={idx}
-                style={[
-                  styles.bannerDot,
-                  idx === activeBanner && styles.bannerDotActive,
-                ]}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* ── 4. CATEGORIES (4 Vertical Pill Cards - Photo 1) ── */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-              <Text style={styles.viewAllBtn}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.categoriesRow}>
-            {CATEGORY_ITEMS.map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={styles.categoryPillCard}
-                activeOpacity={0.88}
-                onPress={() => handleCategoryPress(cat.id)}
-              >
-                {/* Top Portion with Color & Labels */}
-                <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
-                  <Text style={styles.categoryPillTitle} numberOfLines={1}>
-                    {cat.label}
-                  </Text>
-                  <Text style={styles.categoryPillDiscount}>
-                    {cat.discount}
-                  </Text>
-                </View>
-
-                {/* Bottom Portion with Image (or Split for Fashion) */}
-                <View style={styles.categoryPillBottom}>
-                  {cat.isSplit ? (
-                    <View style={styles.splitCategoryImages}>
-                      <Image
-                        source={{ uri: cat.splitLeftImage }}
-                        style={styles.splitImgLeft}
-                        resizeMode="cover"
-                      />
-                      <Image
-                        source={{ uri: cat.splitRightImage }}
-                        style={styles.splitImgRight}
-                        resizeMode="cover"
-                      />
-                    </View>
-                  ) : (
-                    <Image
-                      source={{ uri: cat.bottomImage }}
-                      style={styles.categorySingleImg}
-                      resizeMode="cover"
-                    />
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* ── 5. FEATURED PRIVILEGES (2-Column Grid - Photo 2) ── */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Featured Privileges</Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-              <Text style={styles.viewAllBtn}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {renderProductGrid(MALL_PRODUCTS.slice(0, 4))}
-        </View>
-
-        {/* ── 6. DISCOVER MORE PRIVILEGES (2-Column Grid) ── */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Curated Collections</Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-              <Text style={styles.viewAllBtn}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {renderProductGrid(MALL_PRODUCTS.slice(4, 12))}
-        </View>
-
-        {/* ── 7. SEARCH BY BRANDS ── */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionCategoryHeader}>SEARCH BY BRANDS</Text>
-            <Text style={styles.brandSwipeHeader}>Swipe →</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.brandsScrollContent}
-          >
-            {BRANDS.map((b) => (
-              <TouchableOpacity
-                key={b.id}
-                style={styles.brandPillCard}
-                activeOpacity={0.85}
-                onPress={() => handleCategoryPress(b.id)}
-              >
-                <Text style={styles.brandPillName}>{b.name}</Text>
-                <Text style={styles.brandPillSub}>{b.subtitle}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* ── 8. INFINITE DISCOVERY ── */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Infinite Discovery ✨</Text>
-            <View style={styles.liveFeedBadge}>
-              <Text style={styles.liveFeedBadgeText}>LIVE FEED</Text>
             </View>
           </View>
-          {renderProductGrid(infiniteProducts)}
 
-          {/* Loader Spinner */}
-          <View style={styles.scrollLoaderWrap}>
-            {isLoadingMore ? (
-              <>
-                <ActivityIndicator size="small" color="#7c3aed" />
-                <Text style={styles.loaderText}>Discovering more privileges...</Text>
-              </>
-            ) : (
-              <Text style={styles.loaderSubtle}>Scroll for infinite luxury discoveries</Text>
-            )}
+          {/* Search Bar with Filter Sliders */}
+          <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
+            <View style={styles.searchBarInner}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                <Circle cx={11} cy={11} r={8} />
+                <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </Svg>
+
+              <TextInput
+                style={styles.searchInput}
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Search by points..."
+                placeholderTextColor="#64748b"
+                returnKeyType="search"
+                autoCapitalize="none"
+              />
+
+              <TouchableOpacity
+                style={styles.filterBtn}
+                activeOpacity={0.8}
+                onPress={() => handleCategoryPress('all')}
+              >
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.2}>
+                  <Line x1="4" y1="21" x2="4" y2="14" />
+                  <Line x1="4" y1="10" x2="4" y2="3" />
+                  <Line x1="12" y1="21" x2="12" y2="12" />
+                  <Line x1="12" y1="8" x2="12" y2="3" />
+                  <Line x1="20" y1="21" x2="20" y2="16" />
+                  <Line x1="20" y1="12" x2="20" y2="3" />
+                  <Line x1="1" y1="14" x2="7" y2="14" />
+                  <Line x1="9" y1="8" x2="15" y2="8" />
+                  <Line x1="17" y1="16" x2="23" y2="16" />
+                </Svg>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </Animated.View>
+
+        {/* ── 2. HERO AD BANNER CAROUSEL (Sequential Entrance Step 2) ── */}
+        <Animated.View
+          style={{
+            opacity: enterBannerAnim,
+            transform: [
+              {
+                translateY: enterBannerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [24, 0],
+                }),
+              },
+              {
+                scale: enterBannerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.94, 1],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.bannerContainer}>
+            <ScrollView
+              ref={bannerScrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onMomentumScrollEnd={(e) => {
+                const page = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_W - 32));
+                setActiveBanner(page);
+              }}
+            >
+              {BANNERS.map((banner) => (
+                <TouchableOpacity
+                  key={banner.id}
+                  style={styles.bannerSlide}
+                  activeOpacity={0.94}
+                  onPress={() => handleCategoryPress(banner.id)}
+                >
+                  <LinearGradient
+                    colors={banner.gradientColors}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+
+                  {/* Floating Product Image on Right */}
+                  <Image
+                    source={{ uri: banner.image }}
+                    style={styles.bannerShoeImage}
+                    resizeMode="contain"
+                  />
+
+                  {/* Top Badge */}
+                  <View style={styles.bannerBadge}>
+                    <Text style={styles.bannerBadgeText}>{banner.badge}</Text>
+                  </View>
+
+                  {/* Main Content */}
+                  <View style={styles.bannerContent}>
+                    <Text style={styles.bannerTitle}>
+                      {banner.title1}
+                      <Text style={{ color: '#EF4444' }}>{banner.titleAccent}</Text>
+                      {'\n'}
+                      {banner.title2}
+                    </Text>
+
+                    <View style={styles.bannerBottomRow}>
+                      <TouchableOpacity
+                        style={styles.bannerCtaBtn}
+                        activeOpacity={0.85}
+                        onPress={() => handleCategoryPress(banner.id)}
+                      >
+                        <Text style={styles.bannerCtaText}>{banner.cta}</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.bannerSubText}>{banner.sub}</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* 5 Dots Indicator */}
+            <View style={styles.bannerDotsWrap}>
+              {BANNERS.map((_, idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.bannerDot,
+                    idx === activeBanner && styles.bannerDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Sequential Entrance Step 3) ── */}
+        <Animated.View
+          style={{
+            opacity: enterCategoriesAnim,
+            transform: [
+              {
+                translateY: enterCategoriesAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [24, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
+              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                <Text style={styles.viewAllBtn}>View All →</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.categoriesRow}>
+              {CATEGORY_ITEMS.map((cat) => (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={styles.categoryPillCard}
+                  activeOpacity={0.88}
+                  onPress={() => handleCategoryPress(cat.id)}
+                >
+                  {/* Top Portion with Color & Labels */}
+                  <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
+                    <Text style={styles.categoryPillTitle} numberOfLines={1}>
+                      {cat.label}
+                    </Text>
+                    <Text style={styles.categoryPillDiscount}>
+                      {cat.discount}
+                    </Text>
+                  </View>
+
+                  {/* Bottom Portion with Image (or Split for Fashion) */}
+                  <View style={styles.categoryPillBottom}>
+                    {cat.isSplit ? (
+                      <View style={styles.splitCategoryImages}>
+                        <Image
+                          source={{ uri: cat.splitLeftImage }}
+                          style={styles.splitImgLeft}
+                          resizeMode="cover"
+                        />
+                        <Image
+                          source={{ uri: cat.splitRightImage }}
+                          style={styles.splitImgRight}
+                          resizeMode="cover"
+                        />
+                      </View>
+                    ) : (
+                      <Image
+                        source={{ uri: cat.bottomImage }}
+                        style={styles.categorySingleImg}
+                        resizeMode="cover"
+                      />
+                    )}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* ── 4. FEATURED PRIVILEGES (2-Column Grid - Sequential Entrance Step 4) ── */}
+        <Animated.View
+          style={{
+            opacity: enterFeaturedAnim,
+            transform: [
+              {
+                translateY: enterFeaturedAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [28, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Featured Privileges</Text>
+              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                <Text style={styles.viewAllBtn}>View All →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {renderProductGrid(MALL_PRODUCTS.slice(0, 4))}
+          </View>
+        </Animated.View>
+
+        {/* ── 5. DISCOVER MORE PRIVILEGES (2-Column Grid - Sequential Entrance Step 5) ── */}
+        <Animated.View
+          style={{
+            opacity: enterCuratedAnim,
+            transform: [
+              {
+                translateY: enterCuratedAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [28, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Curated Collections</Text>
+              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                <Text style={styles.viewAllBtn}>View All →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {renderProductGrid(MALL_PRODUCTS.slice(4, 12))}
+          </View>
+        </Animated.View>
+
+        {/* ── 6. SEARCH BY BRANDS (Sequential Entrance Step 6) ── */}
+        <Animated.View
+          style={{
+            opacity: enterBrandsAnim,
+            transform: [
+              {
+                translateY: enterBrandsAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [24, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionCategoryHeader}>SEARCH BY BRANDS</Text>
+              <Text style={styles.brandSwipeHeader}>Swipe →</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.brandsScrollContent}
+            >
+              {BRANDS.map((b) => (
+                <TouchableOpacity
+                  key={b.id}
+                  style={styles.brandPillCard}
+                  activeOpacity={0.85}
+                  onPress={() => handleCategoryPress(b.id)}
+                >
+                  <Text style={styles.brandPillName}>{b.name}</Text>
+                  <Text style={styles.brandPillSub}>{b.subtitle}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </Animated.View>
+
+        {/* ── 7. INFINITE DISCOVERY LIVE FEED (Sequential Entrance Step 7) ── */}
+        <Animated.View
+          style={{
+            opacity: enterFeedAnim,
+            transform: [
+              {
+                translateY: enterFeedAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [30, 0],
+                }),
+              },
+            ],
+          }}
+        >
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Infinite Discovery ✨</Text>
+              <View style={styles.liveFeedBadge}>
+                <Text style={styles.liveFeedBadgeText}>LIVE FEED</Text>
+              </View>
+            </View>
+            {renderProductGrid(infiniteProducts)}
+
+            {/* Loader Spinner */}
+            <View style={styles.scrollLoaderWrap}>
+              {isLoadingMore ? (
+                <>
+                  <ActivityIndicator size="small" color="#7c3aed" />
+                  <Text style={styles.loaderText}>Discovering more privileges...</Text>
+                </>
+              ) : (
+                <Text style={styles.loaderSubtle}>Scroll for infinite luxury discoveries</Text>
+              )}
+            </View>
+          </View>
+        </Animated.View>
 
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* ── 9. HOLD / LONG-PRESS POP-UP PREVIEW MODAL (Exact match to Photo 3) ── */}
-      {previewProduct && (
-        <Modal
-          visible={!!previewProduct}
-          transparent
-          animationType="fade"
-          onRequestClose={closePreview}
-        >
-          <View style={styles.previewBackdrop}>
-            <CikkaBlurBackdrop onPress={closePreview} />
-            <Animated.View
-              style={[
-                styles.previewCardOuter,
-                {
-                  opacity: previewOpacityAnim,
-                  transform: [{ scale: previewScaleAnim }],
-                },
-              ]}
-            >
-              <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
-                {/* Main Card */}
-                <View style={styles.previewCard}>
-                  {/* Top Product Image */}
-                  <View style={styles.previewImageWrap}>
-                    <Image
-                      source={{ uri: previewProduct.image }}
-                      style={styles.previewImage}
-                      resizeMode="cover"
-                    />
+      {/* ── 8. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL (Profile Blur & Smooth Origin Morph Animation) ── */}
+      {previewProduct && (() => {
+        const TARGET_CARD_W = Math.min(SCREEN_W - 40, 360);
+        const targetCenterX = SCREEN_W / 2;
+        const targetCenterY = SCREEN_H / 2;
 
-                    {/* Wishlist Button floating top-right */}
-                    <TouchableOpacity
-                      style={styles.previewHeartBtn}
-                      activeOpacity={0.8}
-                      onPress={() => toggleWishlist(previewProduct.id)}
-                    >
-                      <Svg
-                        width={16}
-                        height={16}
-                        viewBox="0 0 24 24"
-                        fill={wishlist.has(previewProduct.id) ? '#f43f5e' : 'none'}
-                        stroke={wishlist.has(previewProduct.id) ? '#f43f5e' : '#475569'}
-                        strokeWidth={2}
-                      >
-                        <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                      </Svg>
-                    </TouchableOpacity>
-                  </View>
+        const originCenterX = originLayout ? originLayout.x + originLayout.width / 2 : targetCenterX;
+        const originCenterY = originLayout ? originLayout.y + originLayout.height / 2 : targetCenterY + 40;
+        const deltaX = originCenterX - targetCenterX;
+        const deltaY = originCenterY - targetCenterY;
+        const initialScale = originLayout
+          ? Math.max(0.35, Math.min(0.85, originLayout.width / TARGET_CARD_W))
+          : 0.88;
 
-                  {/* Card Body */}
-                  <View style={styles.previewBody}>
-                    {/* Brand & Star Rating Row */}
-                    <View style={styles.previewBrandRow}>
-                      <Text style={styles.previewBrandText}>
-                        {previewProduct.brand?.toUpperCase()}
-                      </Text>
-                      <View style={styles.previewRatingWrap}>
-                        <Text style={styles.previewStar}>★</Text>
-                        <Text style={styles.previewRatingScore}>
-                          {previewProduct.rating || '4.9'}
-                        </Text>
-                      </View>
-                    </View>
+        const cardScale = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [initialScale, 1],
+        });
 
-                    {/* Full Product Title */}
-                    <Text style={styles.previewTitle}>
-                      {previewProduct.title}
-                    </Text>
+        const cardTranslateX = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [deltaX, 0],
+        });
 
-                    {/* Specs / Subtitle */}
-                    <Text style={styles.previewSubtitle}>
-                      {previewProduct.specs?.join(' • ') || 'Full Leather Upper • Encapsulated Air-Sole'}
-                    </Text>
+        const cardTranslateY = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [deltaY, 0],
+        });
 
-                    {/* Price and CI Points Offer Row */}
-                    <View style={styles.previewPriceRow}>
-                      <View>
-                        <Text style={styles.previewPriceLabel}>PRICE</Text>
-                        <Text style={styles.previewPriceValue}>
-                          ₹{previewProduct.price.toLocaleString('en-IN')}
-                        </Text>
-                      </View>
+        const cardOpacity = animProgress.interpolate({
+          inputRange: [0, 0.15, 1],
+          outputRange: [0, 0.95, 1],
+        });
 
-                      <View style={styles.previewOfferPill}>
-                        <Text style={styles.previewOfferPillText}>
-                          +{getCIPointsForPrice(previewProduct.price, 1)} CI Pts Offer
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
+        const backdropOpacity = animProgress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [0, 1],
+        });
 
-                {/* Circular Share Action Button Below Card (Photo 3) */}
-                <View style={styles.previewShareWrap}>
+        return (
+          <Modal
+            visible={!!previewProduct}
+            transparent
+            animationType="none"
+            onRequestClose={closePreview}
+            statusBarTranslucent
+          >
+            <View style={styles.previewModalContainer}>
+              {/* Stationary Ambient Blur Backdrop */}
+              <CikkaBlurBackdrop opacityAnim={backdropOpacity} onPress={closePreview} />
+
+
+              {/* Mode 1: Product Preview Card with Origin-Based Scale and Fly-Back Animation */}
+              {modalMode === 'preview' && (
+                <Animated.View
+                  style={[
+                    styles.previewCardOuter,
+                    {
+                      opacity: cardOpacity,
+                      transform: [
+                        { translateX: cardTranslateX },
+                        { translateY: cardTranslateY },
+                        { scale: cardScale },
+                      ],
+                    },
+                  ]}
+                  pointerEvents="box-none"
+                >
                   <TouchableOpacity
-                    style={styles.previewShareCircleBtn}
-                    activeOpacity={0.8}
-                    onPress={() => triggerNativeShare(previewProduct)}
+                    style={styles.previewCardTouchable}
+                    activeOpacity={0.96}
+                    onPress={closePreview}
                   >
-                    <Svg
-                      width={22}
-                      height={22}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
+                    {/* Main Card */}
+                    <View style={styles.previewCard}>
+                      {/* Top Product Image Container */}
+                      <View style={styles.previewImageWrap}>
+                        <Image
+                          key={`preview-img-${previewProduct.id}`}
+                          source={{
+                            uri:
+                              previewProduct.image ||
+                              (previewProduct as any).imageUrl ||
+                              (previewProduct as any).img ||
+                              'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+                          }}
+                          style={styles.previewImage}
+                          resizeMode="cover"
+                        />
+
+                        {/* Wishlist Button floating top-right */}
+                        <AnimatedHeartButton
+                          isFav={wishlist.has(previewProduct.id)}
+                          onPress={() => toggleWishlist(previewProduct.id)}
+                          size={18}
+                          buttonSize={38}
+                          style={styles.previewHeartBtn}
+                          backgroundColor="rgba(255, 255, 255, 0.92)"
+                        />
+                      </View>
+
+                      {/* Card Body */}
+                      <View style={styles.previewBody}>
+                        {/* Brand & Star Rating Row */}
+                        <View style={styles.previewBrandRow}>
+                          <Text style={styles.previewBrandText}>
+                            {previewProduct.brand?.toUpperCase() || 'OFFICIAL STORE'}
+                          </Text>
+                          <View style={styles.previewRatingWrap}>
+                            <Text style={styles.previewStar}>★</Text>
+                            <Text style={styles.previewRatingScore}>
+                              {previewProduct.rating ? previewProduct.rating.toFixed(1) : '4.9'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Full Product Title */}
+                        <Text style={styles.previewTitle} numberOfLines={2}>
+                          {previewProduct.title}
+                        </Text>
+
+                        {/* Specs / Subtitle */}
+                        <Text style={styles.previewSubtitle} numberOfLines={1}>
+                          {previewProduct.specs?.join(' • ') || 'Premium Quality • Official Cikka Mall'}
+                        </Text>
+
+                        {/* Price and CI Points Offer Row */}
+                        <View style={styles.previewPriceRow}>
+                          <View>
+                            <Text style={styles.previewPriceLabel}>EXCLUSIVE PRICE</Text>
+                            <Text style={styles.previewPriceValue}>
+                              ₹{previewProduct.price.toLocaleString('en-IN')}
+                            </Text>
+                          </View>
+
+                          <View style={styles.previewOfferPill}>
+                            <Text style={styles.previewOfferPillText}>
+                              +{getCIPointsForPrice(previewProduct.price, 1)} CI Pts
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Circular Share Button Centered in Middle Below Card */}
+                    <View style={styles.previewShareCenterWrap}>
+                      <TouchableOpacity
+                        style={styles.previewShareCircleBtn}
+                        activeOpacity={0.8}
+                        onPress={handleOpenShareDirect}
+                      >
+                        <Svg
+                          width={22}
+                          height={22}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                          <Polyline points="16 6 12 2 8 6" />
+                          <Line x1="12" y1="2" x2="12" y2="15" />
+                        </Svg>
+                      </TouchableOpacity>
+                    </View>
                   </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            </Animated.View>
-          </View>
-        </Modal>
-      )}
+                </Animated.View>
+              )}
+
+              {/* Mode 2: Direct Share Modal (Seamlessly mounted in same blur backdrop) */}
+              {modalMode === 'share' && (
+                <Animated.View
+                  style={[
+                    styles.previewCardOuter,
+                    {
+                      opacity: shareMorphAnim,
+                      transform: [
+                        {
+                          scale: shareMorphAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.92, 1],
+                          }),
+                        },
+                        {
+                          translateY: shareMorphAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [16, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                  pointerEvents="box-none"
+                >
+                  <MallShareModal
+                    visible={true}
+                    product={previewProduct}
+                    onClose={closePreview}
+                    isDirectContent={true}
+                  />
+                </Animated.View>
+              )}
+            </View>
+          </Modal>
+        );
+      })()}
     </View>
   );
 }
@@ -1544,13 +1824,13 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
 
-  /* ── 9. HOLD / LONG-PRESS POP-UP (Photo 3) ── */
-  previewBackdrop: {
+  /* ── 9. HOLD / LONG-PRESS POP-UP (Exact Profile Blur Effect & Premium Card) ── */
+  previewModalContainer: {
     flex: 1,
-    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    backgroundColor: 'transparent',
   },
   blurBackdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -1564,25 +1844,30 @@ const styles = StyleSheet.create({
   },
   previewCardOuter: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 360,
+    alignItems: 'center',
+  },
+  previewCardTouchable: {
+    width: '100%',
     alignItems: 'center',
   },
   previewCard: {
     width: '100%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 28,
+    borderRadius: 24,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 20 },
+    shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.35,
-    shadowRadius: 28,
-    elevation: 20,
+    shadowRadius: 24,
+    elevation: 18,
   },
   previewImageWrap: {
     width: '100%',
-    height: 240,
-    backgroundColor: '#0F172A',
+    height: 250,
+    backgroundColor: '#F1F5F9',
     position: 'relative',
+    overflow: 'hidden',
   },
   previewImage: {
     width: '100%',
@@ -1595,7 +1880,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -1605,7 +1890,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   previewBody: {
-    padding: 20,
+    padding: 18,
   },
   previewBrandRow: {
     flexDirection: 'row',
@@ -1615,7 +1900,7 @@ const styles = StyleSheet.create({
   },
   previewBrandText: {
     fontSize: 11.5,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#64748B',
     letterSpacing: 0.8,
   },
@@ -1630,21 +1915,21 @@ const styles = StyleSheet.create({
   },
   previewRatingScore: {
     fontSize: 12.5,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#09090B',
   },
   previewTitle: {
-    fontSize: 17.5,
-    fontWeight: '900',
+    fontSize: 17,
+    fontFamily: 'Inter_800ExtraBold',
     color: '#09090B',
     lineHeight: 22,
     marginBottom: 6,
   },
   previewSubtitle: {
     fontSize: 12.5,
-    fontWeight: '500',
+    fontFamily: 'Inter_500Medium',
     color: '#64748B',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   previewPriceRow: {
     flexDirection: 'row',
@@ -1653,45 +1938,45 @@ const styles = StyleSheet.create({
   },
   previewPriceLabel: {
     fontSize: 9.5,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#94A3B8',
     letterSpacing: 0.8,
     marginBottom: 2,
   },
   previewPriceValue: {
     fontSize: 20,
-    fontWeight: '900',
+    fontFamily: 'Inter_800ExtraBold',
     color: '#09090B',
   },
   previewOfferPill: {
     backgroundColor: '#F3E8FF',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 16,
+    borderRadius: 14,
   },
   previewOfferPillText: {
     color: '#7E22CE',
     fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Inter_800ExtraBold',
   },
-
-  /* Circular Share Button Below Card (Photo 3) */
-  previewShareWrap: {
-    marginTop: 20,
+  previewShareCenterWrap: {
     alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    width: '100%',
   },
   previewShareCircleBtn: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },

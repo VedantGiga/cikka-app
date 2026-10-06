@@ -8,22 +8,12 @@ export const setAuthToken = (token: string | null) => {
   userToken = token;
 };
 
+export const getActiveBaseUrl = () => activeBaseUrl;
+
 const extractIp = (str?: string | null): string | null => {
   if (!str) return null;
   const match = str.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
   return match ? match[1] : null;
-};
-
-const getMetroApiUrl = (): string | null => {
-  const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
-  if (!hostUri) return null;
-  const isTunnel = hostUri.includes('.dev') || hostUri.includes('.direct') || hostUri.includes('exp.direct');
-  if (isTunnel) {
-    // Expo tunnel only proxies Metro bundler port 8081, not backend port 4000
-    return null;
-  }
-  const host = hostUri.split(':')[0];
-  return `http://${host}:4000/api`;
 };
 
 export const getCandidateBaseUrls = (): string[] => {
@@ -47,33 +37,59 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push('http://localhost:4000/api');
   }
 
-  // 4. Direct Wi-Fi LAN IP to port 4000
-  candidates.push('http://10.21.45.144:4000/api');
-  candidates.push('http://127.0.0.1:4000/api');
+  // 4. Metro host from Expo Constants (Expo Cloud Tunnel, LAN Wi-Fi, or Emulators)
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+    (Constants as any).manifest?.debuggerHost ||
+    (Constants as any).experienceUrl;
 
-  // 4. Metro Reverse Proxy (LAN Wi-Fi or Emulators)
-  const metroUrl = getMetroApiUrl();
-  if (metroUrl) {
-    candidates.push(metroUrl);
+  if (hostUri && typeof hostUri === 'string') {
+    const cleanHost = hostUri.replace(/^(exp|exps|http|https):\/\//, '').replace(/\/.*$/, '');
+    if (cleanHost) {
+      const isTunnel =
+        cleanHost.includes('.exp.direct') ||
+        cleanHost.includes('.ngrok') ||
+        cleanHost.includes('.dev') ||
+        cleanHost.includes('.direct') ||
+        cleanHost.includes('localtunnel') ||
+        cleanHost.includes('trycloudflare.com');
+
+      const protocol = isTunnel ? 'https' : 'http';
+
+      // 4a. Hit Metro /api proxy on active host (tunnel or LAN)
+      candidates.push(`${protocol}://${cleanHost}/api`);
+
+      // 4b. Direct backend on host machine
+      const hostWithoutPort = cleanHost.split(':')[0];
+      if (!isTunnel && hostWithoutPort) {
+        candidates.push(`http://${hostWithoutPort}:4000/api`);
+        candidates.push(`http://${hostWithoutPort}:8081/api`);
+      }
+    }
   }
 
-  // 5. Dynamically detected IP from Expo host
-  const hostUri = Constants.expoConfig?.hostUri;
-  const experienceUrl = (Constants as any).experienceUrl;
-  const debuggerHost =
-    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
-    (Constants as any).manifest?.debuggerHost;
-
-  const detectedIp = extractIp(hostUri) || extractIp(experienceUrl) || extractIp(debuggerHost);
+  // 5. Detected IP from host string if IPv4
+  const detectedIp = extractIp(hostUri);
   if (detectedIp && detectedIp !== '127.0.0.1') {
+    candidates.push(`http://${detectedIp}:8081/api`);
     candidates.push(`http://${detectedIp}:4000/api`);
   }
 
-  // 6. Localhost and emulator fallbacks
+  // 6. Current local development Wi-Fi IP
+  candidates.push('http://192.168.31.141:8081/api');
+  candidates.push('http://192.168.31.141:4000/api');
+
+  // 7. Android Emulator loopback
   if (Platform.OS === 'android') {
+    candidates.push('http://10.0.2.2:8081/api');
     candidates.push('http://10.0.2.2:4000/api');
   }
+
+  // 8. Localhost fallbacks (iOS Simulator, Web, Mac/Windows native)
+  candidates.push('http://localhost:8081/api');
   candidates.push('http://localhost:4000/api');
+  candidates.push('http://127.0.0.1:4000/api');
 
   return Array.from(new Set(candidates));
 };
@@ -102,7 +118,7 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
         } catch (_) {
           controller.abort();
         }
-      }, 5000);
+      }, 3500);
 
       const response = await fetch(url, {
         ...options,
@@ -113,7 +129,7 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        // If 502 / 503 / 504 / 404 proxy error, try next candidate baseUrl
+        // If 502 / 503 / 504 / 404 proxy or gateway error, try next candidate baseUrl
         if ([502, 503, 504, 404].includes(response.status)) {
           console.warn(`[API Client] Endpoint ${url} returned ${response.status}. Trying next candidate...`);
           continue;
@@ -121,6 +137,7 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
         const errorData = await response.json().catch(() => ({}));
         const errMessage = errorData.error || errorData.message || `HTTP error! status: ${response.status}`;
         console.warn(`[API Client] Response error from ${baseUrl}:`, errMessage);
+        activeBaseUrl = baseUrl;
         throw new Error(errMessage);
       }
 
