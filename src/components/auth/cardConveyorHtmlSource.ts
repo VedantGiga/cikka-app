@@ -28,6 +28,38 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
       overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #150f29 0%, #080713 70%, #05040e 100%) !important;
       background-color: #080713 !important;
+      position: relative;
+    }
+
+    /* Ambient Atmosphere Glow matching Auth.html lines 760-761 & Reference Image */
+    .ambient-glow-cyan {
+      position: absolute;
+      top: -48px;
+      right: -48px;
+      width: 250px;
+      height: 250px;
+      border-radius: 50%;
+      background: #00a8ff;
+      opacity: 0.22;
+      filter: blur(55px);
+      -webkit-filter: blur(55px);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .ambient-glow-purple {
+      position: absolute;
+      bottom: 16px;
+      left: -48px;
+      width: 250px;
+      height: 250px;
+      border-radius: 50%;
+      background: #7b2cff;
+      opacity: 0.26;
+      filter: blur(55px);
+      -webkit-filter: blur(55px);
+      pointer-events: none;
+      z-index: 1;
     }
 
     /* Full-Scene 3D Conveyor Viewport (Perspective 1200px) */
@@ -42,6 +74,7 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
       perspective: 1200px;
       perspective-origin: 50% 50%;
       overflow: hidden;
+      z-index: 10;
     }
 
     .conveyor-track {
@@ -204,6 +237,10 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
   </style>
 </head>
 <body>
+  <!-- Ambient Atmosphere Glow Blobs matching Auth.html & Reference Image -->
+  <div class="ambient-glow-cyan"></div>
+  <div class="ambient-glow-purple"></div>
+
   <!-- Full-Scene 3D Conveyor Viewport -->
   <div class="conveyor-viewport">
     <div class="conveyor-track" id="onb-conveyor-track">

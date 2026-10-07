@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "cikka-app",
-    "slug": "cikka-app",
+    "name": "cikka",
+    "slug": "cikka",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/image.png",
@@ -9,17 +9,21 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
     "ios": {
-      "icon": "./assets/images/image.png"
+      "icon": "./assets/images/image.png",
+      "bundleIdentifier": "com.cikka.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.cikka.app",
       "adaptiveIcon": {
         "backgroundColor": "#050507",
-        "foregroundImage": "./assets/images/image.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "usesCleartextTraffic": true
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/images/image.png"
@@ -35,10 +39,25 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "78340aa3-d896-4628-ab61-3a9f53bff5f7"
+      }
+    },
+    "owner": "vedant_6691"
   }
 }

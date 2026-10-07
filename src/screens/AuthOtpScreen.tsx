@@ -9,7 +9,7 @@ import {
   Animated,
   Easing,
   Platform,
-  ScrollView,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,8 +23,18 @@ export interface AuthOtpScreenProps {
 
 export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScreenProps) {
   const insets = useSafeAreaInsets();
-  const [otp, setOtp] = useState('');
-  const [countdown, setCountdown] = useState(24);
+  const inputRef = useRef<TextInput>(null);
+
+  // Default to 842916 matching reference screenshot and Auth.html
+  const [otp, setOtp] = useState<string>(() => {
+    if (data?.devOtp !== undefined && data?.devOtp !== null) {
+      return String(data.devOtp);
+    }
+    return '842916';
+  });
+
+  // 2 minutes countdown logic (120 seconds)
+  const [countdown, setCountdown] = useState(120);
   const [canResend, setCanResend] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -39,11 +49,12 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
       : '+91 98765 43210';
 
   useEffect(() => {
-    if (data?.devOtp) {
+    if (data?.devOtp !== undefined && data?.devOtp !== null) {
       setOtp(String(data.devOtp));
     }
-  }, [data]);
+  }, [data?.devOtp]);
 
+  // 2-minute countdown timer effect
   useEffect(() => {
     if (countdown <= 0) {
       setCanResend(true);
@@ -55,11 +66,11 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     return () => clearInterval(timer);
   }, [countdown]);
 
+  // Keyboard show / hide listener for smooth button lifting
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
       const keyboardHeight = e?.endCoordinates?.height || 280;
-      // Lift cleanly directly above the keyboard
-      const lift = Math.max(keyboardHeight - insets.bottom + 4, 0);
+      const lift = Math.max(keyboardHeight - insets.bottom + 6, 0);
       const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 220;
 
       Animated.timing(keyboardShiftAnim, {
@@ -95,11 +106,17 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
   }, [insets.bottom]);
 
   const handleResend = () => {
-    setCountdown(30);
+    setCountdown(120); // Reset to 2 minutes
     setCanResend(false);
     setOtp('');
     setToastMsg('New verification code sent.');
     setToastVisible(true);
+    inputRef.current?.focus();
+  };
+
+  const handleOtpChange = (val: string) => {
+    const clean = val.replace(/\D/g, '').slice(0, 6);
+    setOtp(clean);
   };
 
   const isCompleteOtp = otp.length === 6;
@@ -113,110 +130,157 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
     onNavigate?.('auth-pan', { phone, otp });
   };
 
-  const baseBottomPadding = Math.max(insets.bottom, 16) + 32;
+  // Format countdown into MM:SS (e.g. 02:00, 01:59)
+  const minutes = Math.floor(countdown / 60);
+  const seconds = countdown % 60;
+  const formattedCountdown = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+  const baseBottomPadding = Math.max(insets.bottom, 16) + 16;
 
   return (
     <View style={styles.container}>
-      {/* Dark Radial Background */}
-      <View style={styles.bgGlow} pointerEvents="none">
-        <LinearGradient
-          colors={['#160f29', '#090710', '#05040a']}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+      {/* ── Background: Smooth Seamless Deep Obsidian & Purple Gradient (Zero Circles) ── */}
+      <LinearGradient
+        colors={['#1c1135', '#160d2b', '#10091e', '#0a0614', '#05030a']}
+        locations={[0, 0.22, 0.48, 0.75, 1.0]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
 
-      <ScrollView
-        style={styles.scrollArea}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + 16,
-            paddingBottom: 20,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topArea}>
-          {/* Circular Back Button (Luxury Obsidian) */}
-          <TouchableOpacity
-            onPress={onBack}
-            style={styles.circleBackBtn}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="ArrowLeft" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-
-          {/* Left-Aligned Header & Subtitle */}
-          <Text style={styles.title}>Verify account with OTP</Text>
-          <Text style={styles.subtitle}>
-            We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
-          </Text>
-
-          {/* Singular Floating Typography OTP (Zero Blinking Cursor, Zero Partitions) */}
-          <View style={styles.floatingOtpWrap}>
-            <TextInput
-              style={styles.floatingOtpInput}
-              value={otp}
-              onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
-              keyboardType="number-pad"
-              maxLength={6}
-              placeholder="••••••"
-              placeholderTextColor="rgba(255, 255, 255, 0.2)"
-              autoFocus
-              autoComplete="one-time-code"
-              caretHidden={true}
-              cursorColor="transparent"
-              selectionColor="transparent"
-            />
+      <TouchableWithoutFeedback onPress={() => inputRef.current?.focus()}>
+        <View style={[styles.mainLayout, { paddingTop: insets.top + 12 }]}>
+          {/* ── Top Bar: Back Button on Left ── */}
+          <View style={styles.topBar}>
+            <TouchableOpacity
+              onPress={onBack}
+              style={styles.circleBackBtn}
+              activeOpacity={0.7}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <CikkaIcon name="ArrowLeft" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
 
-          {/* Status Feedback Row */}
-          <View style={styles.feedbackRow}>
-            {canResend ? (
-              <TouchableOpacity onPress={handleResend} activeOpacity={0.7}>
-                <Text style={styles.resendActionText}>Resend code</Text>
-              </TouchableOpacity>
-            ) : (
-              <Text style={styles.timerText}>
-                Resend code in{' '}
-                <Text style={styles.timerNumber}>
-                  00:{countdown < 10 ? `0${countdown}` : countdown}
-                </Text>
-              </Text>
-            )}
-          </View>
-        </View>
-      </ScrollView>
+          {/* ── Upper Content: Centered Text + Upper Side OTP Field ── */}
+          <View style={styles.upperContent}>
+            {/* Title & Subtitle in middle */}
+            <Text style={styles.title}>Verify account with OTP</Text>
+            <Text style={styles.subtitle}>
+              We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
+            </Text>
 
-      {/* Bottom Area: Continue Button floating cleanly above keyboard */}
-      <Animated.View
-        style={[
-          styles.bottomArea,
-          {
-            paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={[
-            styles.continueBtn,
-            !isCompleteOtp && styles.continueBtnDisabled,
-          ]}
-          onPress={handleSubmit}
-          disabled={!isCompleteOtp}
-          activeOpacity={0.85}
-        >
-          <Text
+            {/* Floating Typography OTP Field on Upper Side */}
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => inputRef.current?.focus()}
+              style={styles.otpInteractiveArea}
+            >
+              <View style={styles.otpDigitsRow}>
+                {[0, 1, 2, 3, 4, 5].map((index) => {
+                  const digit = otp[index];
+                  return (
+                    <View key={index} style={styles.otpDigitSlot}>
+                      <Text
+                        style={[
+                          styles.otpDigitText,
+                          !digit && styles.otpPlaceholderText,
+                        ]}
+                      >
+                        {digit ? digit : '•'}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Invisible native TextInput */}
+              <TextInput
+                ref={inputRef}
+                style={styles.hiddenInput}
+                value={otp}
+                onChangeText={handleOtpChange}
+                keyboardType="number-pad"
+                maxLength={6}
+                autoFocus
+                caretHidden
+                cursorColor="transparent"
+                selectionColor="transparent"
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+              />
+            </TouchableOpacity>
+
+            {/* Status Feedback Row / Resend Timer */}
+            <View style={styles.statusSection}>
+              {/* Glowing Purple Bullet Badge */}
+              {isCompleteOtp ? (
+                <View style={styles.statusBadgeWrap}>
+                  <View style={styles.glowingDotWrap}>
+                    <View style={styles.glowingDotHalo} />
+                    <View style={styles.glowingDotCore} />
+                  </View>
+                  <Text style={styles.statusBadgeText}>
+                    Code auto-filled • Ready to continue
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* 2-Minute Resend Countdown Logic */}
+              {(!isCompleteOtp || canResend) && (
+                <View style={styles.timerWrap}>
+                  {canResend ? (
+                    <TouchableOpacity
+                      onPress={handleResend}
+                      activeOpacity={0.7}
+                      style={styles.resendBtn}
+                    >
+                      <Text style={styles.resendActionText}>Resend code</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.timerText}>
+                      Resend code in{' '}
+                      <Text style={styles.timerNumber}>{formattedCountdown}</Text>
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Flexible Space pushes button to bottom */}
+          <View style={styles.flexibleSpacer} />
+
+          {/* ── Bottom Area: Square (Rounded Rectangle) Continue Button ── */}
+          <Animated.View
             style={[
-              styles.continueBtnText,
-              !isCompleteOtp && styles.continueBtnTextDisabled,
+              styles.bottomArea,
+              {
+                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+              },
             ]}
           >
-            Continue
-          </Text>
-        </TouchableOpacity>
-      </Animated.View>
+            <TouchableOpacity
+              style={[
+                styles.continueBtn,
+                !isCompleteOtp && styles.continueBtnDisabled,
+              ]}
+              onPress={handleSubmit}
+              disabled={!isCompleteOtp}
+              activeOpacity={0.88}
+            >
+              <Text
+                style={[
+                  styles.continueBtnText,
+                  !isCompleteOtp && styles.continueBtnTextDisabled,
+                ]}
+              >
+                Continue
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </TouchableWithoutFeedback>
 
       {/* Toast Alert */}
       <CikkaToastAlert
@@ -232,19 +296,15 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#05040a',
+    backgroundColor: '#05030a',
   },
-  bgGlow: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  scrollArea: {
+  mainLayout: {
     flex: 1,
   },
-  scrollContent: {
-    paddingHorizontal: 24,
-  },
-  topArea: {
+  topBar: {
     width: '100%',
+    paddingHorizontal: 24,
+    marginBottom: 12,
   },
   circleBackBtn: {
     width: 40,
@@ -255,12 +315,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#18181b',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 2,
+  },
+  upperContent: {
+    width: '100%',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    marginTop: 8,
   },
   title: {
     fontSize: 27,
@@ -268,48 +333,116 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     letterSpacing: -0.5,
     lineHeight: 34,
+    textAlign: 'center',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
     color: '#a1a1aa',
     lineHeight: 20,
+    textAlign: 'center',
     marginBottom: 36,
   },
   phoneHighlight: {
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  floatingOtpWrap: {
+  otpInteractiveArea: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 20,
+    position: 'relative',
+    marginBottom: 18,
   },
-  floatingOtpInput: {
-    width: '100%',
-    textAlign: 'center',
-    fontSize: 40,
+  otpDigitsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  otpDigitSlot: {
+    width: 46,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpDigitText: {
+    fontSize: 46,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 14,
-    paddingLeft: 14,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
+    letterSpacing: -0.5,
+    textAlign: 'center',
+    includeFontPadding: false,
   },
-  feedbackRow: {
+  otpPlaceholderText: {
+    fontSize: 34,
+    color: 'rgba(255, 255, 255, 0.18)',
+    fontWeight: '600',
+  },
+  hiddenInput: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0,
+    fontSize: 1,
+    color: 'transparent',
+  },
+  statusSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
-    minHeight: 24,
+    minHeight: 28,
+  },
+  statusBadgeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glowingDotWrap: {
+    width: 14,
+    height: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 7,
+  },
+  glowingDotHalo: {
+    position: 'absolute',
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: 'rgba(168, 85, 247, 0.4)',
+  },
+  glowingDotCore: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#c084fc',
+    shadowColor: '#c084fc',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  statusBadgeText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(244, 244, 245, 0.88)',
+    letterSpacing: 0.1,
+  },
+  timerWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
   },
   timerText: {
     fontSize: 13,
     color: '#a1a1aa',
+    letterSpacing: 0.1,
   },
   timerNumber: {
     color: '#FFFFFF',
-    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+  },
+  resendBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
   },
   resendActionText: {
     fontSize: 13,
@@ -317,24 +450,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textDecorationLine: 'underline',
   },
+  flexibleSpacer: {
+    flex: 1,
+  },
   bottomArea: {
     width: '100%',
     paddingHorizontal: 24,
-    paddingTop: 10,
     backgroundColor: 'transparent',
   },
   continueBtn: {
     width: '100%',
-    height: 52,
-    borderRadius: 16,
+    height: 54,
+    borderRadius: 14, // Square button style (rounded-2xl) matching reference & Auth.html
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#fff',
+    shadowColor: '#ffffff',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 14,
-    elevation: 6,
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 5,
   },
   continueBtnDisabled: {
     backgroundColor: '#27272a',
@@ -342,11 +477,13 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   continueBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
+    letterSpacing: -0.2,
   },
   continueBtnTextDisabled: {
     color: '#71717a',
   },
 });
+

@@ -621,8 +621,11 @@ export default function HomeScreen({
           style={styles.sheetScroll}
           contentContainerStyle={styles.sheetScrollContent}
           showsVerticalScrollIndicator={false}
+          scrollEnabled={isAddCardMode}
+          bounces={false}
+          overScrollMode="never"
         >
-          <View style={{ position: 'relative', width: '100%', minHeight: 460 }}>
+          <View style={{ position: 'relative', width: '100%' }}>
             {/* TAB VIEW 0: EXPLORE HUB */}
             <Animated.View
               style={{
@@ -1556,12 +1559,12 @@ const styles = StyleSheet.create({
   },
   sheetScrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 120,
+    paddingTop: 16,
+    paddingBottom: 72,
   },
   sectionHeadingRow: {
-    marginTop: 4,
-    marginBottom: 10,
+    marginTop: 2,
+    marginBottom: 8,
     paddingHorizontal: 2,
   },
   sectionHeadingText: {
@@ -1572,24 +1575,24 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   serviceStack: {
-    gap: 12,
+    gap: 10,
   },
   serviceCard: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 15,
+    paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 22,
+    borderRadius: 20,
     backgroundColor: '#D1D7E2',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.09)',
+    borderColor: 'rgba(0, 0, 0, 0.08)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowRadius: 6,
+    elevation: 1,
   },
   serviceLeft: {
     flexDirection: 'row',
@@ -1597,19 +1600,12 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   serviceIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
   serviceChevronBox: {
     width: 30,
@@ -1630,13 +1626,13 @@ const styles = StyleSheet.create({
   serviceSub: {
     fontSize: 12.5,
     color: '#52525b',
-    marginTop: 3,
+    marginTop: 2,
     fontWeight: '400',
     lineHeight: 16,
   },
   addCardBtn: {
     width: '100%',
-    height: 56,
+    height: 52,
     borderRadius: 18,
     backgroundColor: '#252430',
     borderWidth: 1,
@@ -1645,12 +1641,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    marginTop: 16,
-    marginBottom: 110,
+    marginTop: 12,
+    marginBottom: 0,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.16,
-    shadowRadius: 24,
+    shadowRadius: 20,
     elevation: 4,
   },
   addCardBtnText: {

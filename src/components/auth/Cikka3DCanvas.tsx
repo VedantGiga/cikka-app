@@ -19,6 +19,8 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
     const webViewRef = useRef<WebView>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
+    const activePageRef = useRef(currentPage);
+
     const handleMessageData = useCallback((rawData: any) => {
       try {
         const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
@@ -26,6 +28,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
 
         if (data.type === 'PAGE_CHANGE') {
           if (typeof data.index === 'number') {
+            activePageRef.current = data.index;
             onPageChange?.(data.index);
           }
         } else if (data.type === 'START_AUTH') {
@@ -39,6 +42,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
     }, [onPageChange, onStartAuth, onReady]);
 
     const sendGoToPage = useCallback((index: number) => {
+      activePageRef.current = index;
       const payload = JSON.stringify({ type: 'GO_TO_PAGE', index });
       if (Platform.OS === 'web') {
         if (iframeRef.current && iframeRef.current.contentWindow) {
@@ -56,9 +60,11 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
       },
     }), [sendGoToPage]);
 
-    // Keep currentPage in sync
+    // Keep currentPage in sync only when changed externally (e.g. Continue button or indicator dots)
     useEffect(() => {
-      sendGoToPage(currentPage);
+      if (activePageRef.current !== currentPage) {
+        sendGoToPage(currentPage);
+      }
     }, [currentPage, sendGoToPage]);
 
     // Listen for Web postMessage events

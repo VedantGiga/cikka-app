@@ -288,9 +288,12 @@
   });
 
   const cikkaGroup = new THREE.Group();
-  cikkaGroup.add(topWingMesh);
-  cikkaGroup.add(botShapeMesh);
-  cikkaGroup.add(dotMesh);
+  const cikkaInner = new THREE.Group();
+  cikkaInner.add(topWingMesh);
+  cikkaInner.add(botShapeMesh);
+  cikkaInner.add(dotMesh);
+  cikkaInner.scale.set(0.86, 0.86, 0.86);
+  cikkaGroup.add(cikkaInner);
   logoGroup.add(cikkaGroup);
 
   // --- Group 2: 3D Indian Rupee Symbol (₹) ---
