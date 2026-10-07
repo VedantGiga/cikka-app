@@ -138,17 +138,13 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     setMobileNumber('');
   };
 
+  const cleanDigits = mobileNumber.replace(/\D/g, '');
+  const isPhoneValid = cleanDigits.length === 10;
+  const isSubmitEnabled = isPhoneValid && consentChecked && !loading;
+
   const handleSubmit = () => {
     Keyboard.dismiss();
-    const cleanDigits = mobileNumber.replace(/\D/g, '');
-    if (cleanDigits.length !== 10) {
-      setToastMsg('Please enter a valid 10-digit mobile number.');
-      setToastVisible(true);
-      return;
-    }
-    if (!consentChecked) {
-      setToastMsg('Please allow Cikka to access credit details.');
-      setToastVisible(true);
+    if (!isSubmitEnabled) {
       return;
     }
     onNavigate?.('auth-otp', { phone: cleanDigits, isSignIn });
@@ -156,7 +152,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
   return (
     <View style={styles.container}>
-      {/* ── TOP SECTION: ANIMATED 5-CARD CONVEYOR WITH AUTH.HTML OBSIDIAN GRADIENT ── */}
+      {/* ── TOP SECTION: ANIMATED 5-CARD CONVEYOR WITH DEEP OBSIDIAN & PURPLE GRADIENT ── */}
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <Animated.View
           style={[
@@ -171,10 +167,26 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           ]}
         >
           <LinearGradient
-            colors={['#150f29', '#0d0a1c', '#080713', '#05040e']}
-            locations={[0, 0.35, 0.70, 1.0]}
+            colors={['#1c1135', '#160d2b', '#10091e', '#0a0614', '#05030a']}
+            locations={[0, 0.22, 0.48, 0.75, 1.0]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Top-Right Cyan/Blue Ambient Aura matching Reference Screenshot */}
+          <LinearGradient
+            colors={['rgba(0, 168, 255, 0.22)', 'rgba(2, 132, 199, 0.08)', 'transparent']}
+            locations={[0, 0.45, 1.0]}
+            start={{ x: 1, y: 0 }}
+            end={{ x: 0.2, y: 0.75 }}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Left-Side Violet/Purple Ambient Aura matching Reference Screenshot */}
+          <LinearGradient
+            colors={['rgba(123, 44, 255, 0.24)', 'rgba(88, 28, 135, 0.08)', 'transparent']}
+            locations={[0, 0.45, 1.0]}
+            start={{ x: 0, y: 0.35 }}
+            end={{ x: 0.85, y: 0.8 }}
             style={StyleSheet.absoluteFill}
           />
           <CardShowcase />
@@ -263,17 +275,32 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           {/* Bottom CTA & Disclaimers */}
           <View style={styles.bottomActions}>
             <TouchableOpacity
-              style={[styles.continueBtn, loading && { opacity: 0.75 }]}
+              style={[
+                styles.continueBtn,
+                !isSubmitEnabled && styles.continueBtnDisabled,
+                loading && { opacity: 0.75 },
+              ]}
               onPress={handleSubmit}
-              disabled={loading}
+              disabled={!isSubmitEnabled}
               activeOpacity={0.85}
             >
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <>
-                  <Text style={styles.continueBtnText}>Continue &amp; Get OTP</Text>
-                  <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                  <Text
+                    style={[
+                      styles.continueBtnText,
+                      !isSubmitEnabled && styles.continueBtnTextDisabled,
+                    ]}
+                  >
+                    Continue &amp; Get OTP
+                  </Text>
+                  <CikkaIcon
+                    name="ArrowRight"
+                    size={18}
+                    color={isSubmitEnabled ? '#FFFFFF' : '#9ca3af'}
+                  />
                 </>
               )}
             </TouchableOpacity>
@@ -494,10 +521,18 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 6,
   },
+  continueBtnDisabled: {
+    backgroundColor: '#e5e7eb',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   continueBtnText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
     color: '#FFFFFF',
+  },
+  continueBtnTextDisabled: {
+    color: '#9ca3af',
   },
   disclaimerText: {
     fontFamily: 'Inter_600SemiBold',

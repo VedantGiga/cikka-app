@@ -5,13 +5,13 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,7 +40,10 @@ function validatePanCharacterFormat(val: string): boolean {
 
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
   const insets = useSafeAreaInsets();
-  const [pan, setPan] = useState(data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : '');
+  // Default to ABCDE1234F matching reference screenshot and Auth.html
+  const [pan, setPan] = useState(
+    data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : 'ABCDE1234F'
+  );
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -162,151 +165,142 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     };
   }, [insets.bottom]);
 
-  const baseBottomPadding = Math.max(insets.bottom, 12) + 14;
+  const baseBottomPadding = Math.max(insets.bottom, 16) + 16;
 
   return (
     <View style={styles.container}>
-      {/* Dark Radial Background */}
-      <View style={styles.bgGlow} pointerEvents="none">
-        <LinearGradient
-          colors={['#160f29', '#090710', '#05040a']}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+      {/* ── Background: Refined Luxury Obsidian & Purple Gradient (Slightly Lighter) ── */}
+      <LinearGradient
+        colors={['#180e2a', '#120a22', '#0d0718', '#080410', '#040209']}
+        locations={[0, 0.22, 0.48, 0.74, 1.0]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
 
-      <ScrollView
-        style={styles.scrollArea}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + 16,
-            paddingBottom: 20,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topArea}>
-          {/* Circular Back Button */}
-          <TouchableOpacity
-            onPress={onBack}
-            style={styles.circleBackBtn}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="ArrowLeft" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-
-          {/* Header & Subtitle */}
-          <Text style={styles.title}>Verify your PAN</Text>
-          <Text style={styles.subtitle}>
-            Enter your 10-digit PAN to fetch your credit profile and activate your cards
-          </Text>
-
-          {/* Minimal PAN Input Box */}
-          <View style={styles.inputSection}>
-            <Text style={styles.inputLabel}>PERMANENT ACCOUNT NUMBER (PAN)</Text>
-            <View
-              style={[
-                styles.panBox,
-                focused && styles.panBoxFocused,
-                !isFormatValid && pan.length > 0 && styles.panBoxError,
-              ]}
-            >
-              <TextInput
-                style={styles.panTextInput}
-                value={pan}
-                onChangeText={handlePanChange}
-                maxLength={10}
-                autoCapitalize="characters"
-                placeholder="ABCDE1234F"
-                placeholderTextColor="#52525b"
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                editable={!loading}
-              />
-              {pan.length > 0 && (
-                <TouchableOpacity onPress={() => setPan('')} activeOpacity={0.7}>
-                  <CikkaIcon name="XCircle" size={18} color="#71717a" />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Live Minimal Validation Feedback */}
-            <View style={styles.feedbackRow}>
-              {pan.length === 0 ? (
-                <Text style={styles.feedbackDefault}>Enter 10-character alphanumeric PAN</Text>
-              ) : !isFormatValid ? (
-                <View style={styles.feedbackBadge}>
-                  <View style={[styles.statusDot, { backgroundColor: '#ef4444' }]} />
-                  <Text style={[styles.feedbackText, { color: '#f87171' }]}>Wrong format</Text>
-                </View>
-              ) : isComplete ? (
-                <View style={styles.feedbackBadge}>
-                  <View style={[styles.statusDot, { backgroundColor: '#FFFFFF' }]} />
-                  <Text style={[styles.feedbackText, { color: '#FFFFFF' }]}>
-                    Valid PAN • Verified with NSDL
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.feedbackBadge}>
-                  <View style={[styles.statusDot, { backgroundColor: '#c084fc' }]} />
-                  <Text style={[styles.feedbackText, { color: '#ddd6fe' }]}>
-                    Checking format...
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Minimal Security Reassurance */}
-          <View style={styles.securityRow}>
-            <CikkaIcon name="ShieldCheck" size={18} color="#FFFFFF" />
-            <Text style={styles.securityText}>
-              Encrypted with 256-bit SSL & verified directly with RBI-authorized bureaus
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={[styles.mainLayout, { paddingTop: insets.top + 28 }]}>
+          {/* ── Upper Content: Matching Reference Image (Slightly Bigger Typography) ── */}
+          <View style={styles.upperContent}>
+            {/* Header & Subtitle */}
+            <Text style={styles.title}>Verify your PAN</Text>
+            <Text style={styles.subtitle}>
+              Enter your 10-digit PAN to fetch your credit profile and activate your cards
             </Text>
-          </View>
-        </View>
-      </ScrollView>
 
-      {/* Bottom Area: Verify PAN Button floating cleanly above keyboard */}
-      <Animated.View
-        style={[
-          styles.bottomArea,
-          {
-            paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={[
-            styles.verifyBtn,
-            (!isComplete || loading) && styles.verifyBtnDisabled,
-          ]}
-          onPress={handleVerify}
-          disabled={!isComplete || loading}
-          activeOpacity={0.85}
-        >
-          {loading ? (
-            <ActivityIndicator color="#000000" size="small" />
-          ) : (
-            <>
-              <Text
+            {/* Minimal PAN Input Box */}
+            <View style={styles.inputSection}>
+              <Text style={styles.inputLabel}>PERMANENT ACCOUNT NUMBER (PAN)</Text>
+              <View
                 style={[
-                  styles.verifyBtnText,
-                  !isComplete && styles.verifyBtnTextDisabled,
+                  styles.panBox,
+                  focused && styles.panBoxFocused,
+                  !isFormatValid && pan.length > 0 && styles.panBoxError,
                 ]}
               >
-                Verify & Continue
+                <TextInput
+                  style={styles.panTextInput}
+                  value={pan}
+                  onChangeText={handlePanChange}
+                  maxLength={10}
+                  autoCapitalize="characters"
+                  placeholder="ABCDE1234F"
+                  placeholderTextColor="#52525b"
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  editable={!loading}
+                />
+                {pan.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setPan('')}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <CikkaIcon name="XCircle" size={20} color="#71717a" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Live Validation Feedback Row */}
+              <View style={styles.feedbackRow}>
+                {pan.length === 0 ? (
+                  <Text style={styles.feedbackDefault}>Enter 10-character alphanumeric PAN</Text>
+                ) : !isFormatValid ? (
+                  <View style={styles.feedbackBadge}>
+                    <View style={[styles.statusDot, { backgroundColor: '#ef4444' }]} />
+                    <Text style={[styles.feedbackText, { color: '#f87171' }]}>Wrong format</Text>
+                  </View>
+                ) : isComplete ? (
+                  <View style={styles.feedbackBadge}>
+                    <View style={[styles.statusDot, { backgroundColor: '#FFFFFF' }]} />
+                    <Text style={[styles.feedbackText, { color: '#FFFFFF' }]}>
+                      Valid PAN • Verified with NSDL
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.feedbackBadge}>
+                    <View style={[styles.statusDot, { backgroundColor: '#c084fc' }]} />
+                    <Text style={[styles.feedbackText, { color: '#ddd6fe' }]}>
+                      Checking format...
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* Security Reassurance Row */}
+            <View style={styles.securityRow}>
+              <CikkaIcon name="ShieldCheck" size={20} color="#FFFFFF" />
+              <Text style={styles.securityText}>
+                Encrypted with 256-bit SSL & verified directly with RBI-authorized bureaus
               </Text>
-              <CikkaIcon
-                name="ArrowRight"
-                size={18}
-                color={isComplete ? '#000000' : '#71717a'}
-              />
-            </>
-          )}
-        </TouchableOpacity>
-      </Animated.View>
+            </View>
+          </View>
+
+          {/* Flexible space pushes button to bottom */}
+          <View style={styles.flexibleSpacer} />
+
+          {/* ── Bottom Area: Verify PAN Button (Square rounded-2xl matching OTP Page) ── */}
+          <Animated.View
+            style={[
+              styles.bottomArea,
+              {
+                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.verifyBtn,
+                (!isComplete || loading) && styles.verifyBtnDisabled,
+              ]}
+              onPress={handleVerify}
+              disabled={!isComplete || loading}
+              activeOpacity={0.88}
+            >
+              {loading ? (
+                <ActivityIndicator color="#000000" size="small" />
+              ) : (
+                <>
+                  <Text
+                    style={[
+                      styles.verifyBtnText,
+                      !isComplete && styles.verifyBtnTextDisabled,
+                    ]}
+                  >
+                    Verify & Continue
+                  </Text>
+                  <CikkaIcon
+                    name="ArrowRight"
+                    size={18}
+                    color={isComplete ? '#000000' : '#71717a'}
+                  />
+                </>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </TouchableWithoutFeedback>
 
       {/* Toast Alert */}
       <CikkaToastAlert
@@ -322,61 +316,44 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#05040a',
+    backgroundColor: '#040209',
   },
-  bgGlow: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  scrollArea: {
+  mainLayout: {
     flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
     justifyContent: 'space-between',
   },
-  topArea: {
-    flex: 1,
-  },
-  circleBackBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#27272a',
-    backgroundColor: '#18181b',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
+  upperContent: {
+    width: '100%',
+    paddingHorizontal: 24,
   },
   title: {
-    fontSize: 27,
+    fontSize: 30, // slightly bigger
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: -0.5,
-    lineHeight: 34,
+    letterSpacing: -0.6,
+    lineHeight: 38,
     marginBottom: 8,
   },
   subtitle: {
-    fontSize: 13.5,
+    fontSize: 14.5, // slightly bigger
     color: '#a1a1aa',
-    lineHeight: 20,
-    marginBottom: 32,
+    lineHeight: 22,
+    marginBottom: 36,
   },
   inputSection: {
-    marginBottom: 28,
+    marginBottom: 30,
   },
   inputLabel: {
-    fontSize: 11,
+    fontSize: 11.5, // slightly bigger
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     marginBottom: 10,
   },
   panBox: {
-    height: 56,
+    height: 58,
     backgroundColor: '#18181b',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#27272a',
     borderRadius: 16,
     flexDirection: 'row',
@@ -392,23 +369,24 @@ const styles = StyleSheet.create({
   },
   panTextInput: {
     flex: 1,
-    fontSize: 19,
+    fontSize: 21, // slightly bigger
     fontFamily: 'Inter_700Bold',
+    fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 3,
+    letterSpacing: 5,
   },
   feedbackRow: {
-    marginTop: 10,
+    marginTop: 12,
     minHeight: 20,
   },
   feedbackDefault: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: '#a1a1aa',
   },
   feedbackBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   statusDot: {
     width: 6,
@@ -416,42 +394,44 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   feedbackText: {
-    fontSize: 12.5,
+    fontSize: 13.5, // slightly bigger
     fontWeight: '600',
   },
   securityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 14,
-    paddingHorizontal: 4,
+    gap: 12,
+    marginTop: 8,
+    paddingHorizontal: 2,
   },
   securityText: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 13.5, // slightly bigger
     fontWeight: '500',
     color: '#FFFFFF',
-    lineHeight: 18,
+    lineHeight: 20,
+  },
+  flexibleSpacer: {
+    flex: 1,
   },
   bottomArea: {
     width: '100%',
     paddingHorizontal: 24,
-    marginTop: 24,
-    alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   verifyBtn: {
     width: '100%',
     height: 56,
-    borderRadius: 16,
+    borderRadius: 16, // Square rounded-2xl matching OTP page
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#fff',
+    shadowColor: '#ffffff',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 14,
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
     elevation: 6,
   },
   verifyBtnDisabled: {
@@ -463,8 +443,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#000000',
+    letterSpacing: -0.2,
   },
   verifyBtnTextDisabled: {
     color: '#71717a',
   },
 });
+

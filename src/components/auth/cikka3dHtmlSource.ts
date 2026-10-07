@@ -285,9 +285,12 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     });
 
     const cikkaGroup = new THREE.Group();
-    cikkaGroup.add(topWingMesh);
-    cikkaGroup.add(botShapeMesh);
-    cikkaGroup.add(dotMesh);
+    const cikkaInner = new THREE.Group();
+    cikkaInner.add(topWingMesh);
+    cikkaInner.add(botShapeMesh);
+    cikkaInner.add(dotMesh);
+    cikkaInner.scale.set(0.86, 0.86, 0.86);
+    cikkaGroup.add(cikkaInner);
     cikkaGroup.visible = true;
     logoGroup.add(cikkaGroup);
 
@@ -500,12 +503,13 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     logoGroup.add(mallGroup);
     logoGroup.add(rewardGroup);
 
-    // Initial clean resting position with subtle 3D perspective tilt
+    // Initial clean resting position facing forward
+    const REST_ROT_Y = 0;
     logoGroup.position.set(0, 0, -12);
-    logoGroup.rotation.set(0.08, -0.15, 0);
+    logoGroup.rotation.set(0, REST_ROT_Y, 0);
     scene.add(logoGroup);
 
-    // ─── 4-Mode Transformation Controller ───
+    // ─── 4-Mode Transformation Controller (Order matching cikka3d.html) ───
     const modes = ['cikka', 'rupee', 'mall', 'reward'];
     const groups = {
       cikka: cikkaGroup,
@@ -520,19 +524,16 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     let toMode = 'cikka';
     let isTransforming = false;
     let transformStartTime = 0;
-    const transformDuration = 900; // ms
+    const transformDuration = 1000; // Exact 1000ms matching cikka3d.html
     let startRotY = 0;
-    let targetRotY = 0;
+    let spinDelta = Math.PI * 2;
 
-    // Interactive Drag / Inertia variables
+    // Interactive Drag variables (strictly horizontal rotation, no vertical up/down movement)
     let isPointerDown = false;
     let pointerStartX = 0;
-    let pointerStartY = 0;
     let lastPointerX = 0;
-    let lastPointerY = 0;
     let dragVelocityX = 0;
-    let dragRotY = -0.15;
-    let dragRotX = 0.08;
+    let dragRotY = REST_ROT_Y;
 
     function easeInOutCubic(x) {
       return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -547,56 +548,85 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       }
     }
 
-    function startTransformTo(target, forward = true) {
-      if (currentMode === target && !isTransforming) return;
+    function startTransformTo(target, forward = true, targetIdx = -1) {
+      if (currentMode === target && !isTransforming) {
+        dragRotY = REST_ROT_Y;
+        logoGroup.rotation.y = REST_ROT_Y;
+        logoGroup.rotation.x = 0;
+        logoGroup.position.y = 0;
+        return;
+      }
       isTransforming = true;
       transformStartTime = performance.now();
       fromMode = currentMode;
       toMode = target;
-      currentModeIndex = modes.indexOf(target);
+      currentModeIndex = targetIdx >= 0 ? targetIdx : modes.indexOf(target);
       if (currentModeIndex === -1) currentModeIndex = 0;
 
+      // Cleanly prepare all meshes: only fromMode visible at initial scale 1
+      modes.forEach(m => {
+        groups[m].scale.set(1, 1, 1);
+        groups[m].visible = (m === fromMode);
+      });
+
       startRotY = logoGroup.rotation.y;
-      const spinDelta = forward ? (Math.PI * 2) : (-Math.PI * 2);
-      targetRotY = startRotY + spinDelta;
+      // Exact symmetric 360 spin in the swipe direction (positive forward, negative reverse)
+      spinDelta = forward ? (Math.PI * 2) : (-Math.PI * 2);
     }
+
+    window.setMode = function(mode) {
+      if (isTransforming) isTransforming = false;
+      const idx = modes.indexOf(mode);
+      if (idx !== -1) {
+        const forward = idx >= currentModeIndex;
+        startTransformTo(mode, forward, idx);
+      }
+    };
+
+    window.triggerTransformation = function() {
+      if (isTransforming) isTransforming = false;
+      const idx = modes.indexOf(currentMode);
+      const nextIdx = (idx + 1) % modes.length;
+      startTransformTo(modes[nextIdx], true, nextIdx);
+      notifyRN({ type: 'PAGE_CHANGE', index: nextIdx });
+    };
 
     window.goToPage = function(index) {
       if (index < 0 || index >= modes.length) return;
-      if (index === currentModeIndex && !isTransforming) return;
+      if (index === currentModeIndex && !isTransforming) {
+        dragRotY = REST_ROT_Y;
+        logoGroup.rotation.y = REST_ROT_Y;
+        logoGroup.rotation.x = 0;
+        logoGroup.position.y = 0;
+        return;
+      }
+      if (isTransforming && modes.indexOf(toMode) === index) return;
       const forward = index >= currentModeIndex;
-      startTransformTo(modes[index], forward);
+      startTransformTo(modes[index], forward, index);
     };
 
-    // ─── Touch / Pointer Gestures for Interactive 3D Orbit & Swipe ───
+    // ─── Touch / Pointer Gestures for Interactive 3D Horizontal Turn & Swipe ───
     function onPointerDown(e) {
+      if (isTransforming) return;
       isPointerDown = true;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
       pointerStartX = clientX;
-      pointerStartY = clientY;
       lastPointerX = clientX;
-      lastPointerY = clientY;
       dragVelocityX = 0;
     }
 
     function onPointerMove(e) {
-      if (!isPointerDown) return;
+      if (!isPointerDown || isTransforming) return;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
       const deltaX = clientX - lastPointerX;
-      const deltaY = clientY - lastPointerY;
       lastPointerX = clientX;
-      lastPointerY = clientY;
       dragVelocityX = deltaX;
 
-      if (!isTransforming) {
-        dragRotY += deltaX * 0.008;
-        dragRotX += deltaY * 0.006;
-        dragRotX = Math.max(-0.6, Math.min(0.6, dragRotX));
-        logoGroup.rotation.y = dragRotY;
-        logoGroup.rotation.x = dragRotX;
-      }
+      // STRICTLY ONLY horizontal left/right movement. No upper or downside movement.
+      dragRotY += deltaX * 0.009;
+      logoGroup.rotation.y = dragRotY;
+      logoGroup.rotation.x = 0; // Locked - no vertical rotation
+      logoGroup.position.y = 0; // Locked - no vertical position movement
     }
 
     function onPointerUp(e) {
@@ -605,33 +635,34 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       const clientX = e.changedTouches ? e.changedTouches[0].clientX : (e.clientX || lastPointerX);
       const totalDeltaX = clientX - pointerStartX;
 
-      // Detect swipe gestures across onboarding steps
-      if (Math.abs(totalDeltaX) > 45 || Math.abs(dragVelocityX) > 8) {
-        if (totalDeltaX < -45 || dragVelocityX < -8) {
-          // Swipe left -> Next Page
+      // Swipe horizontally across onboarding steps matching cikka3d.html morphing
+      if (Math.abs(totalDeltaX) > 35 || Math.abs(dragVelocityX) > 5) {
+        if (totalDeltaX < -35 || dragVelocityX < -5) {
           if (currentModeIndex < modes.length - 1) {
             const nextIdx = currentModeIndex + 1;
             window.goToPage(nextIdx);
             notifyRN({ type: 'PAGE_CHANGE', index: nextIdx });
+            return;
           }
-        } else if (totalDeltaX > 45 || dragVelocityX > 8) {
-          // Swipe right -> Prev Page
+        } else if (totalDeltaX > 35 || dragVelocityX > 5) {
           if (currentModeIndex > 0) {
             const prevIdx = currentModeIndex - 1;
             window.goToPage(prevIdx);
             notifyRN({ type: 'PAGE_CHANGE', index: prevIdx });
+            return;
           }
         }
       }
     }
 
-    container.addEventListener('mousedown', onPointerDown, { passive: true });
-    window.addEventListener('mousemove', onPointerMove, { passive: true });
-    window.addEventListener('mouseup', onPointerUp, { passive: true });
+    container.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
 
     container.addEventListener('touchstart', onPointerDown, { passive: true });
     window.addEventListener('touchmove', onPointerMove, { passive: true });
     window.addEventListener('touchend', onPointerUp, { passive: true });
+    window.addEventListener('touchcancel', onPointerUp, { passive: true });
 
     // React Native postMessage Listener
     function handleWindowMessage(event) {
@@ -651,21 +682,26 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     window.addEventListener('message', handleWindowMessage);
     document.addEventListener('message', handleWindowMessage);
 
-    // ─── Render Loop with Morphing Scale & 360 Spin ───
+    // ─── Render Loop with EXACT cikka3d.html Morphing & 360 Spin ───
     const clock = new THREE.Clock();
 
     function animate() {
       requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
 
       if (isTransforming) {
         const elapsed = performance.now() - transformStartTime;
         const progress = Math.min(elapsed / transformDuration, 1.0);
         const eased = easeInOutCubic(progress);
 
-        logoGroup.rotation.y = startRotY + (targetRotY - startRotY) * eased;
+        // Continuous smooth rotation: begins at startRotY and lands seamlessly facing front
+        logoGroup.rotation.y = startRotY * (1 - eased) + spinDelta * eased;
+        logoGroup.rotation.x = 0;
+        logoGroup.position.y = 0;
         dragRotY = logoGroup.rotation.y;
 
+        // EXACT morphing transition identical to cikka3d.html (lines 599-605):
+        // In the first 25% of the spin, fromMode's scale.x squashes down to 0.01.
+        // In the remaining 75%, toMode's scale.x expands from 0.01 up to 1.0.
         if (progress < 0.25) {
           modes.forEach(m => { groups[m].visible = (m === fromMode); });
           groups[fromMode].scale.x = Math.max(0.01, 1 - (progress / 0.25));
@@ -677,21 +713,26 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
         if (progress >= 1.0) {
           isTransforming = false;
           currentMode = toMode;
+          // Cleanly faces front side
+          logoGroup.rotation.y = REST_ROT_Y;
+          logoGroup.rotation.x = 0;
+          logoGroup.position.y = 0;
+          dragRotY = REST_ROT_Y;
+          dragVelocityX = 0;
           modes.forEach(m => {
             groups[m].scale.set(1, 1, 1);
             groups[m].visible = (m === currentMode);
           });
         }
       } else {
-        // Idle gentle float and momentum decay
+        // Idle state: strictly no vertical tilt or bobbing.
+        // Gently return yaw back to front (REST_ROT_Y) if user let go of drag
         if (!isPointerDown) {
-          dragVelocityX *= 0.92;
-          dragRotY += dragVelocityX * 0.005;
-          const idleTiltY = Math.sin(t * 1.4) * 0.04;
-          const idleTiltX = Math.cos(t * 1.2) * 0.03;
-          logoGroup.rotation.y = dragRotY + idleTiltY;
-          logoGroup.rotation.x = dragRotX + idleTiltX;
-          logoGroup.position.y = Math.sin(t * 1.8) * 3;
+          dragVelocityX *= 0.88;
+          dragRotY += (REST_ROT_Y - dragRotY) * 0.08;
+          logoGroup.rotation.y = dragRotY;
+          logoGroup.rotation.x = 0;
+          logoGroup.position.y = 0;
         }
       }
 

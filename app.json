@@ -10,7 +10,10 @@
     "backgroundColor": "#050507",
     "ios": {
       "icon": "./assets/images/image.png",
-      "bundleIdentifier": "com.cikka.app"
+      "bundleIdentifier": "com.cikka.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.cikka.app",
