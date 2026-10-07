@@ -61,13 +61,14 @@ const HOT_PICKS = [
 export interface RewardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  data?: any;
 }
 
 import { HubbleAppService } from '@/services/hubbleService';
 import { useNavVisibility } from '../context/NavVisibilityContext';
 
-export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
-  const [tab, setTab] = useState<RewardTab>('real');
+export default function RewardsScreen({ onNavigate, data }: RewardsScreenProps) {
+  const [tab, setTab] = useState<RewardTab>(data?.tab || 'coupons');
   const [search, setSearch] = useState('');
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
@@ -98,21 +99,21 @@ export default function RewardsScreen({ onNavigate }: RewardsScreenProps) {
           </View>
         </View>
 
-        {/* Tab toggle (Products vs Coupons) matching screenshot */}
+        {/* Tab toggle (Coupons vs Products) */}
         <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
-            onPress={() => setTab('real')}
-          >
-            <CikkaIcon name="Box" color={tab === 'real' ? '#0F172A' : '#A78BFA'} size={16} />
-            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
-          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
             onPress={() => setTab('coupons')}
           >
             <CikkaIcon name="Gift" color={tab === 'coupons' ? '#0F172A' : '#A78BFA'} size={16} />
             <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
+            onPress={() => setTab('real')}
+          >
+            <CikkaIcon name="Box" color={tab === 'real' ? '#0F172A' : '#A78BFA'} size={16} />
+            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
           </TouchableOpacity>
         </View>
 

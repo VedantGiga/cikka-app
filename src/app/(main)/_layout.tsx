@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 
 export default function MainLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070C' } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="wallet" />
       <Stack.Screen 

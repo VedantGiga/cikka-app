@@ -9,9 +9,9 @@ export interface CikkaBlurBackdropProps {
   isClosing?: boolean;
   /** Callback when tapping the backdrop overlay */
   onPress?: () => void;
-  /** Blur intensity on native iOS/Android (default: 50) */
+  /** Blur intensity on native iOS/Android (default: 38) */
   blurIntensity?: number;
-  /** Dark overlay background color (default: rgba(0, 0, 0, 0.72)) */
+  /** Dark overlay background color (default: rgba(0, 0, 0, 0.50)) */
   darkness?: string;
   /** Blur radius for web in pixels (default: 20) */
   blurRadius?: number;
@@ -28,8 +28,8 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
   opacityAnim,
   isClosing = false,
   onPress,
-  blurIntensity = 50,
-  darkness = 'rgba(0, 0, 0, 0.72)',
+  blurIntensity = 38,
+  darkness = 'rgba(0, 0, 0, 0.50)',
   blurRadius = 20,
   style,
 }) => {

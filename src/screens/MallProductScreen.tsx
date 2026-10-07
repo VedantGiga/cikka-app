@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
+import { useWishlist } from '@/context/WishlistContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -26,7 +27,7 @@ export interface MallProductScreenProps {
 }
 
 export default function MallProductScreen({ onNavigate, onBack, data }: MallProductScreenProps) {
-  const [isFav, setIsFav] = useState(false);
+  const { isFavorite, toggleWishlist } = useWishlist();
   const [isAddedToBag, setIsAddedToBag] = useState(false);
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
 
@@ -115,8 +116,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 </TouchableOpacity>
 
                 <AnimatedHeartButton
-                  isFav={isFav}
-                  onPress={() => setIsFav(!isFav)}
+                  isFav={isFavorite(product.id)}
+                  onPress={() => toggleWishlist(product.id)}
                   size={18}
                   buttonSize={40}
                   style={styles.floatingGlassBtn}

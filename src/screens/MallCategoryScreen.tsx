@@ -21,6 +21,7 @@ import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
+import { useWishlist } from '@/context/WishlistContext';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -42,7 +43,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const initialCat = data?.category || 'All';
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
-  const [wishlist, setWishlist] = useState<Set<string>>(new Set(['p1', 'p6']));
+  const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
 
   // Hold / Long Press Preview Modal State
   interface OriginLayout {
@@ -62,18 +63,6 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     selectedCategory.toLowerCase() === 'wishlist' ||
     selectedCategory.toLowerCase() === 'saved' ||
     selectedCategory.toLowerCase() === 'favorites';
-
-  const toggleWishlist = (id: string) => {
-    setWishlist((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
 
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
@@ -193,8 +182,30 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
             <Polyline points="15 18 9 12 15 6" />
           </Svg>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Category &amp; Filter Boutique</Text>
-        <View style={{ width: 36 }} />
+        <Text style={styles.headerTitle}>{isWishlistMode ? 'Luxury Wishlist' : 'Category & Filter Boutique'}</Text>
+        <TouchableOpacity
+          style={styles.headerWishlistBtn}
+          activeOpacity={0.8}
+          onPress={() => setSelectedCategory('Wishlist')}
+        >
+          <Svg
+            width={18}
+            height={18}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#09090b"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </Svg>
+          {wishlistCount > 0 && (
+            <View style={styles.headerWishlistBadge}>
+              <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
       </View>
 
       <ScrollView
@@ -256,7 +267,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         {filteredProducts.length > 0 ? (
           <View style={styles.productGrid}>
             {filteredProducts.map((p) => {
-              const isFav = wishlist.has(p.id);
+              const isFav = isFavorite(p.id);
               const ciPts = getCIPointsForPrice(p.price, 1);
               return (
                 <View
@@ -277,15 +288,6 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
                     <View style={styles.cardInnerTop}>
                       <View style={styles.cardImageWrap}>
                         <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
-                        {/* Animated Wishlist Button */}
-                        <AnimatedHeartButton
-                          isFav={isFav}
-                          onPress={() => toggleWishlist(p.id)}
-                          size={14}
-                          buttonSize={30}
-                          style={styles.cardHeartBtn}
-                          backgroundColor="rgba(255, 255, 255, 0.85)"
-                        />
                       </View>
 
                       <Text style={styles.cardTitle} numberOfLines={2}>
@@ -312,6 +314,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
                       </Text>
                     </View>
                   </TouchableOpacity>
+
+                  {/* Independent Floating Animated Heart Button */}
+                  <AnimatedHeartButton
+                    isFav={isFav}
+                    onPress={() => toggleWishlist(p.id)}
+                    size={16}
+                    buttonSize={34}
+                    style={styles.cardHeartBtn}
+                  />
                 </View>
               );
             })}
@@ -319,7 +330,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         ) : (
           <View style={styles.emptyStateBox}>
             <View style={styles.emptyIconCircle}>
-              <Svg width={28} height={28} fill="#f43f5e" viewBox="0 0 24 24">
+              <Svg width={28} height={28} fill="#7C3AED" viewBox="0 0 24 24">
                 <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
               </Svg>
             </View>
@@ -452,12 +463,11 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
                         {/* Wishlist Button floating top-right */}
                         <AnimatedHeartButton
-                          isFav={wishlist.has(previewProduct.id)}
+                          isFav={isFavorite(previewProduct.id)}
                           onPress={() => toggleWishlist(previewProduct.id)}
                           size={18}
                           buttonSize={38}
                           style={styles.previewHeartBtn}
-                          backgroundColor="rgba(255, 255, 255, 0.92)"
                         />
                       </View>
 
@@ -683,6 +693,7 @@ const styles = StyleSheet.create({
   },
   cardContainerWrapper: {
     width: (SCREEN_W - 32 - 10) / 2,
+    position: 'relative',
   },
   cardContainer: {
     width: '100%',
@@ -711,14 +722,45 @@ const styles = StyleSheet.create({
   },
   cardHeartBtn: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    top: 16,
+    right: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 25,
+  },
+  headerWishlistBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    position: 'relative',
+  },
+  headerWishlistBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: '#F43F5E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  headerWishlistBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
   },
   cardTitle: {
     fontSize: 12,

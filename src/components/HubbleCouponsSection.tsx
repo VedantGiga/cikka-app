@@ -3530,7 +3530,7 @@ const styles = StyleSheet.create({
   },
   blurBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.50)',
     ...(Platform.OS === 'web'
       ? ({
           backdropFilter: 'blur(20px)',

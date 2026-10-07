@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -32,6 +32,8 @@ interface CikkaPayDeck3DProps {
   onCardChange: (index: number) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 
 // Sizing: Crisp card deck with clean separation and side peek matching reference image
@@ -45,6 +47,8 @@ export function CikkaPayDeck3D({
   onCardChange,
   isExpanded,
   onToggleExpand,
+  onDragStart,
+  onDragEnd,
 }: CikkaPayDeck3DProps) {
   // Use mutable refs so PanResponder callbacks ALWAYS see the latest state
   const currentIndexRef = useRef(currentIndex);
@@ -53,17 +57,28 @@ export function CikkaPayDeck3D({
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
+  const isDraggingRef = useRef(false);
+  const hasMovedRef = useRef(false);
+  const animatingToIndexRef = useRef<number | null>(null);
+  const [isDraggingState, setIsDraggingState] = useState(false);
+
   // Continuous carousel position:
   // Card 0: 0, Card 1: -SPACING, Card 2: -2 * SPACING
   const animX = useRef(new Animated.Value(-currentIndex * SPACING)).current;
   const expandAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
 
-  // Sync animX if currentIndex changes externally
+  // Sync animX if currentIndex changes externally or on card select
   useEffect(() => {
+    if (isDraggingRef.current) return;
+    if (animatingToIndexRef.current === currentIndex) {
+      animatingToIndexRef.current = null;
+      return;
+    }
+    animatingToIndexRef.current = null;
     Animated.spring(animX, {
       toValue: -currentIndex * SPACING,
       damping: 24,
-      stiffness: 220,
+      stiffness: 240,
       mass: 0.8,
       useNativeDriver: true,
     }).start();
@@ -85,23 +100,34 @@ export function CikkaPayDeck3D({
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => {
         if (isExpanded) return false;
-        // Claim when horizontal swipe exceeds 8px and dominates vertical motion
+        // Claim as soon as horizontal swipe exceeds 4px and dominates vertical motion
         return (
-          Math.abs(gesture.dx) > 8 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2
+          Math.abs(gesture.dx) > 4 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.6
         );
       },
       onMoveShouldSetPanResponderCapture: (_, gesture) => {
         if (isExpanded) return false;
         return (
-          Math.abs(gesture.dx) > 8 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2
+          Math.abs(gesture.dx) > 4 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.6
         );
       },
+      // Never allow parent ScrollView to steal the gesture once dragging starts!
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
+        isDraggingRef.current = true;
+        hasMovedRef.current = false;
+        setIsDraggingState(true);
+        onDragStart?.();
         animX.stopAnimation();
       },
       onPanResponderMove: (_, gesture) => {
+        if (!isDraggingRef.current) return;
+        if (Math.abs(gesture.dx) > 4) {
+          hasMovedRef.current = true;
+        }
         const curIdx = currentIndexRef.current;
         const currentTargetX = -curIdx * SPACING;
         let newX = currentTargetX + gesture.dx;
@@ -121,34 +147,58 @@ export function CikkaPayDeck3D({
         const totalCards = cardsRef.current.length;
         let nextIndex = curIdx;
 
-        // Fling threshold: > 45px drag or high velocity (> 0.35)
-        if (gesture.dx < -45 || gesture.vx < -0.35) {
+        // Responsive fling threshold: > 28px drag or flick velocity (|vx| > 0.18)
+        if (gesture.dx < -28 || gesture.vx < -0.18) {
           nextIndex = Math.min(curIdx + 1, totalCards - 1);
-        } else if (gesture.dx > 45 || gesture.vx > 0.35) {
+        } else if (gesture.dx > 28 || gesture.vx > 0.18) {
           nextIndex = Math.max(curIdx - 1, 0);
         }
 
+        // Wide swipe multi-card jump
+        if (Math.abs(gesture.dx) > SPACING * 0.6) {
+          const cardsMoved = Math.round(-gesture.dx / SPACING);
+          nextIndex = Math.max(0, Math.min(totalCards - 1, curIdx + cardsMoved));
+        }
+
+        isDraggingRef.current = false;
+        setIsDraggingState(false);
+        animatingToIndexRef.current = nextIndex;
+        onDragEnd?.();
+
         Animated.spring(animX, {
           toValue: -nextIndex * SPACING,
-          damping: 22,
-          stiffness: 220,
-          mass: 0.75,
+          damping: 24,
+          stiffness: 240,
+          mass: 0.8,
           useNativeDriver: true,
         }).start();
 
         if (nextIndex !== curIdx) {
           onCardChange(nextIndex);
         }
+
+        setTimeout(() => {
+          hasMovedRef.current = false;
+        }, 120);
       },
       onPanResponderTerminate: () => {
         const curIdx = currentIndexRef.current;
+        isDraggingRef.current = false;
+        setIsDraggingState(false);
+        animatingToIndexRef.current = curIdx;
+        onDragEnd?.();
+
         Animated.spring(animX, {
           toValue: -curIdx * SPACING,
-          damping: 22,
-          stiffness: 220,
-          mass: 0.75,
+          damping: 24,
+          stiffness: 240,
+          mass: 0.8,
           useNativeDriver: true,
         }).start();
+
+        setTimeout(() => {
+          hasMovedRef.current = false;
+        }, 120);
       },
     })
   ).current;
@@ -205,41 +255,46 @@ export function CikkaPayDeck3D({
   // We map each card index i to its dynamic position:
   // s_i = (animX + i * SPACING) / SPACING
   return (
-    <View style={styles.deckContainer} {...panResponder.panHandlers}>
+    <View
+      style={[
+        styles.deckContainer,
+        Platform.OS === 'web' && ({
+          cursor: isDraggingState ? 'grabbing' : 'grab',
+        } as any),
+      ]}
+      {...panResponder.panHandlers}
+    >
       {cards.map((card, index) => {
         const cardOffset = index * SPACING;
         const relativeX = Animated.add(animX, cardOffset);
 
-        // s ranges: -2 (left offscreen), -1 (left peek), 0 (center), 1 (right peek), 2 (right offscreen)
-        const translateX = relativeX.interpolate({
-          inputRange: [-SPACING * 2, -SPACING, 0, SPACING, SPACING * 2],
-          outputRange: [-SPACING * 1.6, -SPACING, 0, SPACING, SPACING * 1.6],
-        });
+        // 1:1 linear physical horizontal translation with zero distortion
+        const translateX = relativeX;
 
-        // 3D Arc Angle: s = -1 -> +14deg, s = 0 -> 0deg, s = +1 -> -14deg (subtle elegant perspective)
+        // 3D Arc Angle: -SPACING -> +12deg, 0 -> 0deg, +SPACING -> -12deg
         const rotateY = relativeX.interpolate({
           inputRange: [-SPACING * 2, -SPACING, 0, SPACING, SPACING * 2],
-          outputRange: ['22deg', '14deg', '0deg', '-14deg', '-22deg'],
+          outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
         });
 
-        // Scale: Center is 1.0, peeks are 0.88
+        // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
         const scale = relativeX.interpolate({
           inputRange: [-SPACING * 2, -SPACING, 0, SPACING, SPACING * 2],
-          outputRange: [0.76, 0.88, 1, 0.88, 0.76],
+          outputRange: [0.78, 0.88, 1, 0.88, 0.78],
         });
 
-        // Opacity: Visible in center and peeks
+        // Opacity: Center is 1.0, peeks are 0.95, beyond fades gracefully
         const opacity = relativeX.interpolate({
           inputRange: [
-            -SPACING * 2,
-            -SPACING * 1.4,
+            -SPACING * 2.2,
+            -SPACING * 1.5,
             -SPACING,
             0,
             SPACING,
-            SPACING * 1.4,
-            SPACING * 2,
+            SPACING * 1.5,
+            SPACING * 2.2,
           ],
-          outputRange: [0, 0.4, 0.95, 1, 0.95, 0.4, 0],
+          outputRange: [0, 0.5, 0.95, 1, 0.95, 0.5, 0],
         });
 
         const isCurrentCenter = index === currentIndex;
@@ -311,8 +366,9 @@ export function CikkaPayDeck3D({
             />
             
             <TouchableOpacity
-              activeOpacity={1}
+              activeOpacity={0.96}
               onPress={() => {
+                if (hasMovedRef.current) return;
                 if (isCurrentCenter) {
                   onToggleExpand();
                 } else {
@@ -338,6 +394,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 50,
     overflow: 'visible',
+    ...(Platform.OS === 'web' && ({
+      touchAction: 'none',
+      userSelect: 'none',
+      WebkitUserSelect: 'none',
+    } as any)),
   },
   cardWrapper: {
     position: 'absolute',
@@ -386,6 +447,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: 22,
+    ...(Platform.OS === 'web' && ({
+      touchAction: 'none',
+      userSelect: 'none',
+      WebkitUserSelect: 'none',
+    } as any)),
   },
   cardGradient: {
     width: CARD_W,

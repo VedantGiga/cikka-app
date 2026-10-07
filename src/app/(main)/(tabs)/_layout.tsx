@@ -184,10 +184,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#09070c',
+    width: '100%',
   },
   screenContainer: {
     flex: 1,
     backgroundColor: '#09070c',
+    width: '100%',
   },
   stageLayer: {
     ...StyleSheet.absoluteFillObject,

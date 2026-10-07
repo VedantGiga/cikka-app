@@ -36,6 +36,8 @@ if (typeof document !== 'undefined') {
 
 import { CardProvider } from '../context/CardContext';
 
+import { WishlistProvider } from '../context/WishlistContext';
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Inter: Inter_400Regular,
@@ -68,9 +70,11 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <CardProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c' } }}>
-          <Stack.Screen name="index" />
-        </Stack>
+        <WishlistProvider>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
+            <Stack.Screen name="index" />
+          </Stack>
+        </WishlistProvider>
       </CardProvider>
     </AuthProvider>
   );

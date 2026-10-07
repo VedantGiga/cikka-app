@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ViewStyle,
   Vibration,
+  Platform,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -26,53 +27,68 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = ({
   buttonSize = 36,
   style,
   activeColor = '#F43F5E',
-  inactiveStroke = '#334155',
-  backgroundColor = 'rgba(255, 255, 255, 0.85)',
+  inactiveStroke = '#1E293B',
+  backgroundColor = 'rgba(255, 255, 255, 0.42)',
 }) => {
+  // Optimistic local state: updates instantly in 0ms without waiting for parent/context re-render
+  const [localFav, setLocalFav] = React.useState(isFav);
+
+  React.useEffect(() => {
+    setLocalFav(isFav);
+  }, [isFav]);
+
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const burstScaleAnim = useRef(new Animated.Value(0.4)).current;
   const burstOpacityAnim = useRef(new Animated.Value(0)).current;
 
   const handlePress = (e: any) => {
     e?.stopPropagation?.();
+
+    // 1. Instant optimistic state toggle (0ms latency, zero delay!)
+    const nextFav = !localFav;
+    setLocalFav(nextFav);
+
     try {
       Vibration.vibrate(20);
     } catch (_) {}
 
-    // Spring bounce animation on heart icon
-    scaleAnim.setValue(0.65);
+    // 2. High-performance snappy spring bounce
+    scaleAnim.setValue(0.72);
     Animated.spring(scaleAnim, {
       toValue: 1,
-      damping: 10,
-      mass: 0.6,
-      stiffness: 240,
+      damping: 12,
+      mass: 0.4,
+      stiffness: 300,
       useNativeDriver: true,
     }).start();
 
-    // Trigger subtle burst effect when toggling on
-    if (!isFav) {
+    // 3. Instant ripple ring burst when favoring
+    if (nextFav) {
       burstScaleAnim.setValue(0.6);
       burstOpacityAnim.setValue(0.85);
       Animated.parallel([
         Animated.timing(burstScaleAnim, {
-          toValue: 1.55,
-          duration: 320,
+          toValue: 1.5,
+          duration: 260,
           useNativeDriver: true,
         }),
         Animated.timing(burstOpacityAnim, {
           toValue: 0,
-          duration: 320,
+          duration: 260,
           useNativeDriver: true,
         }),
       ]).start();
     }
 
+    // 4. Background context persistence
     onPress();
   };
 
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.82}
+      delayPressIn={0}
+      delayPressOut={0}
       onPress={handlePress}
       style={[
         styles.button,
@@ -82,6 +98,14 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = ({
           borderRadius: buttonSize / 2,
           backgroundColor,
         },
+        Platform.select({
+          web: {
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
+            cursor: 'pointer',
+          } as any,
+          default: {},
+        }),
         style,
       ]}
     >
@@ -106,9 +130,9 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = ({
           width={size}
           height={size}
           viewBox="0 0 24 24"
-          fill={isFav ? activeColor : 'none'}
-          stroke={isFav ? activeColor : inactiveStroke}
-          strokeWidth={2.2}
+          fill={localFav ? activeColor : 'none'}
+          stroke={localFav ? activeColor : inactiveStroke}
+          strokeWidth={2}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
@@ -124,6 +148,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,

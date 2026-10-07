@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'transparent' },
   modalBg: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.50)',
     ...(Platform.OS === 'web' ? ({
       backdropFilter: 'blur(20px)',
       WebkitBackdropFilter: 'blur(20px)',

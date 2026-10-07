@@ -135,6 +135,7 @@ export default function PayScreen({
 
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isDeckDragging, setIsDeckDragging] = useState(false);
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -349,6 +350,7 @@ export default function PayScreen({
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
+        scrollEnabled={!isDeckDragging}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
@@ -434,6 +436,8 @@ export default function PayScreen({
               onCardChange={setCurrentCardIdx}
               isExpanded={isExpanded}
               onToggleExpand={() => setIsExpanded(!isExpanded)}
+              onDragStart={() => setIsDeckDragging(true)}
+              onDragEnd={() => setIsDeckDragging(false)}
             />
           </Animated.View>
         </Animated.View>
