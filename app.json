@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "cikka-app",
-    "slug": "cikka-app",
+    "name": "cikka",
+    "slug": "cikka",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/image.png",
@@ -48,6 +48,13 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "78340aa3-d896-4628-ab61-3a9f53bff5f7"
+      }
+    },
+    "owner": "vedant_6691"
   }
 }
