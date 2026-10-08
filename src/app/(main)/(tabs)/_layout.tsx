@@ -58,6 +58,7 @@ function TabsLayoutInner() {
     }
   }, [pathname]);
 
+  const [previousTab, setPreviousTab] = useState('home');
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
 
   const handleTabPress = (tabName: string) => {
@@ -67,6 +68,9 @@ function TabsLayoutInner() {
         setIsAddCardOpen(false);
       }
       return;
+    }
+    if (activeTab !== 'profile') {
+      setPreviousTab(activeTab);
     }
     globalLastActiveTab = tabName;
     setActiveTab(tabName);
@@ -80,13 +84,16 @@ function TabsLayoutInner() {
         <View
           style={[
             styles.stageLayer,
-            { zIndex: activeTab === 'home' ? 2 : 1 },
+            {
+              zIndex: activeTab === 'home' ? 2 : (activeTab === 'profile' && previousTab === 'home') ? 2 : 1,
+              opacity: (activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')) ? 0 : 1,
+            },
           ]}
           pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
         >
           <HomeRoute
             onSelectTab={handleTabPress}
-            isActive={activeTab === 'home'}
+            isActive={activeTab === 'home' || (activeTab === 'profile' && previousTab === 'home')}
             isAddCardOpen={isAddCardOpen}
             onToggleAddCard={setIsAddCardOpen}
           />
@@ -96,24 +103,34 @@ function TabsLayoutInner() {
         <View
           style={[
             styles.stageLayer,
-            { zIndex: activeTab === 'pay' ? 2 : 1 },
+            {
+              zIndex: activeTab === 'pay' ? 2 : (activeTab === 'profile' && previousTab === 'pay') ? 2 : 0,
+              opacity: (activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')) ? 1 : 0,
+            },
           ]}
           pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
         >
           <PayRoute
             onSelectTab={handleTabPress}
-            isActive={activeTab === 'pay'}
+            isActive={activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')}
             action={payInitialAction}
             onClearAction={() => setPayInitialAction(null)}
           />
         </View>
 
-        {/* Layer 2: Mall Subpage */}
-        {activeTab === 'mall' && (
-          <View style={[styles.stageLayer, { zIndex: 10 }]}>
-            <MallRoute onSelectTab={handleTabPress} />
-          </View>
-        )}
+        {/* Layer 2: Mall Subpage (kept mounted for instant zero-latency silky transition) */}
+        <View
+          style={[
+            styles.stageLayer,
+            { zIndex: activeTab === 'mall' ? 5 : 0 },
+          ]}
+          pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
+        >
+          <MallRoute
+            onSelectTab={handleTabPress}
+            isActive={activeTab === 'mall' || (activeTab === 'profile' && previousTab === 'mall')}
+          />
+        </View>
 
         {/* Layer 3: Rewards Subpage */}
         {activeTab === 'rewards' && (
@@ -133,7 +150,7 @@ function TabsLayoutInner() {
                   router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
                 }
               }}
-              onBack={() => handleTabPress('home')}
+              onBack={() => handleTabPress(previousTab || 'home')}
             />
           </View>
         )}

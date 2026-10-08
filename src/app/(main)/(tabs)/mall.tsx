@@ -2,7 +2,13 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import MallScreen from '../../../screens/MallScreen';
 
-export default function MallRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
+export default function MallRoute({
+  onSelectTab,
+  isActive = true,
+}: {
+  onSelectTab?: (tab: string) => void;
+  isActive?: boolean;
+}) {
   const router = useRouter();
 
   const handleNavigate = (screen: string, data?: any) => {
@@ -28,5 +34,12 @@ export default function MallRoute({ onSelectTab }: { onSelectTab?: (tab: string)
     }
   };
 
-  return <MallScreen onNavigate={handleNavigate} onSelectTab={onSelectTab} onBack={() => router.back()} />;
+  return (
+    <MallScreen
+      onNavigate={handleNavigate}
+      onSelectTab={onSelectTab}
+      onBack={() => router.back()}
+      isActive={isActive}
+    />
+  );
 }

@@ -23,6 +23,15 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
+import Reanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
+  withDelay,
+  Easing as ReanimatedEasing,
+} from 'react-native-reanimated';
+import { useResponsive } from '../hooks/useResponsive';
 import CikkaBlurBackdrop from '../components/common/CikkaBlurBackdrop';
 import { useNavVisibility } from '../context/NavVisibilityContext';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -1344,15 +1353,17 @@ export interface MallScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onSelectTab?: (tab: string) => void;
   onBack?: () => void;
+  isActive?: boolean;
 }
 
-export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps) {
+export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const [search, setSearch] = useState('');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const [cartCount, setCartCount] = useState<number>(1);
   const badgeScaleAnim = useRef(new Animated.Value(1)).current;
   const prevWishlistCount = useRef(wishlistCount);
 
+  const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
   const [activeBanner, setActiveBanner] = useState(0);
 
@@ -1360,37 +1371,62 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
   const [infiniteProducts, setInfiniteProducts] = useState<MallProduct[]>(MALL_PRODUCTS);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  // Staggered Entrance Animations
-  const enterHeaderAnim = useRef(new Animated.Value(0)).current;
-  const enterBannerAnim = useRef(new Animated.Value(0)).current;
-  const enterCategoriesAnim = useRef(new Animated.Value(0)).current;
-  const enterFeaturedAnim = useRef(new Animated.Value(0)).current;
-  const enterBrandsAnim = useRef(new Animated.Value(0)).current;
-  const enterTrendingAnim = useRef(new Animated.Value(0)).current;
-  const enterTrendyPicksAnim = useRef(new Animated.Value(0)).current;
-  const enterCuratedAnim = useRef(new Animated.Value(0)).current;
+  // Reanimated GPU-Accelerated Fluid Luxury Entrance (Runs 100% on Native UI Thread)
+  const screenProgress = useSharedValue(isActive ? 1 : 0);
+  const bannerProgress = useSharedValue(isActive ? 1 : 0);
+  const catalogProgress = useSharedValue(isActive ? 1 : 0);
 
   useEffect(() => {
-    const createEntranceSpring = (val: Animated.Value) =>
-      Animated.spring(val, {
-        toValue: 1,
-        damping: 18,
-        mass: 0.8,
-        stiffness: 140,
-        useNativeDriver: true,
+    if (isActive) {
+      // Sleek iOS-grade coordinated entrance on the native UI thread
+      screenProgress.value = withTiming(1, {
+        duration: 260,
+        easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
       });
 
-    Animated.stagger(50, [
-      createEntranceSpring(enterHeaderAnim),
-      createEntranceSpring(enterBannerAnim),
-      createEntranceSpring(enterCategoriesAnim),
-      createEntranceSpring(enterFeaturedAnim),
-      createEntranceSpring(enterBrandsAnim),
-      createEntranceSpring(enterTrendingAnim),
-      createEntranceSpring(enterTrendyPicksAnim),
-      createEntranceSpring(enterCuratedAnim),
-    ]).start();
-  }, []);
+      bannerProgress.value = withSpring(1, {
+        damping: 22,
+        stiffness: 240,
+        mass: 0.65,
+      });
+
+      catalogProgress.value = withDelay(
+        35,
+        withSpring(1, {
+          damping: 24,
+          stiffness: 250,
+          mass: 0.7,
+        })
+      );
+    } else {
+      screenProgress.value = 0;
+      bannerProgress.value = 0;
+      catalogProgress.value = 0;
+    }
+  }, [isActive]);
+
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: screenProgress.value,
+    transform: [{ translateY: (1 - screenProgress.value) * -12 }],
+  }));
+
+  const bannerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: screenProgress.value,
+    transform: [
+      { translateY: (1 - bannerProgress.value) * 16 },
+      { scale: 0.96 + bannerProgress.value * 0.04 },
+    ],
+  }));
+
+  const categoriesAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: screenProgress.value,
+    transform: [{ translateY: (1 - catalogProgress.value) * 14 }],
+  }));
+
+  const catalogAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: screenProgress.value,
+    transform: [{ translateY: (1 - catalogProgress.value) * 16 }],
+  }));
 
   // Hold / Long Press Preview Modal State
   interface OriginLayout {
@@ -1816,7 +1852,7 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
       {/* Safe Area Top Offset */}
-      <View style={styles.safeAreaTop} />
+      <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
       <ScrollView
         style={styles.mainScrollView}
@@ -1828,19 +1864,7 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
         onMomentumScrollEnd={onScrollEndHandler}
       >
         {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
-        <Animated.View
-          style={{
-            opacity: enterHeaderAnim,
-            transform: [
-              {
-                translateY: enterHeaderAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [-16, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={headerAnimatedStyle}>
           {/* Header Bar */}
           <View style={styles.headerBar}>
             <View style={styles.headerTitleWrap}>
@@ -1945,28 +1969,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               </TouchableOpacity>
             </View>
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 2. HERO AD BANNER CAROUSEL (Image 1) ── */}
-        <Animated.View
-          style={{
-            opacity: enterBannerAnim,
-            transform: [
-              {
-                translateY: enterBannerAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [24, 0],
-                }),
-              },
-              {
-                scale: enterBannerAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.94, 1],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={bannerAnimatedStyle}>
           <View style={styles.bannerContainer}>
             <ScrollView
               ref={bannerScrollRef}
@@ -2045,22 +2051,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               ))}
             </View>
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
-        <Animated.View
-          style={{
-            opacity: enterCategoriesAnim,
-            transform: [
-              {
-                translateY: enterCategoriesAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [24, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={categoriesAnimatedStyle}>
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
@@ -2120,22 +2114,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               ))}
             </View>
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 4. FEATURED PRIVILEGES (2-Column Grid - Images 1 & 2) ── */}
-        <Animated.View
-          style={{
-            opacity: enterFeaturedAnim,
-            transform: [
-              {
-                translateY: enterFeaturedAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [28, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={catalogAnimatedStyle}>
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Featured Privileges</Text>
@@ -2146,22 +2128,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
 
             {renderProductGrid(MALL_PRODUCTS.slice(0, 4))}
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 5. SEARCH BY BRANDS (Circular Badges - Image 2) ── */}
-        <Animated.View
-          style={{
-            opacity: enterBrandsAnim,
-            transform: [
-              {
-                translateY: enterBrandsAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [24, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={catalogAnimatedStyle}>
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionCategoryHeader}>SEARCH BY BRANDS</Text>
@@ -2187,22 +2157,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               ))}
             </ScrollView>
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
-        <Animated.View
-          style={{
-            opacity: enterTrendingAnim,
-            transform: [
-              {
-                translateY: enterTrendingAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [28, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={catalogAnimatedStyle}>
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Trending 🔥</Text>
@@ -2213,22 +2171,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
 
             {renderProductGrid(TRENDING_PRODUCTS)}
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 7. TRENDY PICKS (Horizontal Carousel - Image 4) ── */}
-        <Animated.View
-          style={{
-            opacity: enterTrendyPicksAnim,
-            transform: [
-              {
-                translateY: enterTrendyPicksAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [24, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={catalogAnimatedStyle}>
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Trendy Picks</Text>
@@ -2268,22 +2214,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               ))}
             </ScrollView>
           </View>
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
-        <Animated.View
-          style={{
-            opacity: enterCuratedAnim,
-            transform: [
-              {
-                translateY: enterCuratedAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [26, 0],
-                }),
-              },
-            ],
-          }}
-        >
+        <Reanimated.View style={catalogAnimatedStyle}>
           {renderCuratedCategoryGroup(
             'Earn More on Beauty',
             'Explore More',
@@ -2292,10 +2226,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
             BEAUTY_ESSENTIALS,
             'Cosmetic'
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
-        <Animated.View style={{ opacity: enterCuratedAnim }}>
+        <Reanimated.View style={catalogAnimatedStyle}>
           {renderCuratedCategoryGroup(
             'Earn More on Fashion',
             'Explore More',
@@ -2304,10 +2238,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
             FASHION_ESSENTIALS,
             'Fashion'
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
-        <Animated.View style={{ opacity: enterCuratedAnim }}>
+        <Reanimated.View style={catalogAnimatedStyle}>
           {renderCuratedCategoryGroup(
             'Earn More on Bags',
             'Explore More',
@@ -2316,10 +2250,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
             BAG_ESSENTIALS,
             'Bags'
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
-        <Animated.View style={{ opacity: enterCuratedAnim }}>
+        <Reanimated.View style={catalogAnimatedStyle}>
           {renderCuratedCategoryGroup(
             'Earn More on Shoeswear',
             'Explore More',
@@ -2328,10 +2262,10 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
             SHOES_ESSENTIALS,
             'Shoeswear'
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
-        <Animated.View style={{ opacity: enterCuratedAnim }}>
+        <Reanimated.View style={catalogAnimatedStyle}>
           {renderCuratedCategoryGroup(
             'Earn More on Perfumes',
             'Explore More',
@@ -2340,7 +2274,7 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
             PERFUME_ESSENTIALS,
             'Cosmetic'
           )}
-        </Animated.View>
+        </Reanimated.View>
 
         {/* Generous bottom spacing for floating bottom navigation bar */}
         <View style={{ height: 130 }} />

@@ -33,7 +33,7 @@ import {
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 const USER_CARDS: CardItem[] = [
   {
@@ -475,11 +475,14 @@ export default function PayScreen({
           ) : (
             /* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */
             <View style={styles.defaultContentWrap}>
-              {/* Italic helper instruction */}
+              {/* Refined Luxury Helper Instruction Pill */}
               <View style={styles.instructionWrap}>
-                <Text style={styles.instructionText}>
-                  Tap on a card for detail &amp; action
-                </Text>
+                <View style={styles.instructionPill}>
+                  <View style={styles.instructionDot} />
+                  <Text style={styles.instructionText}>
+                    Tap on a card for detail &amp; action
+                  </Text>
+                </View>
               </View>
 
               {/* High-Contrast Executive Quick-Pay Card Widget */}
@@ -1113,15 +1116,15 @@ export default function PayScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: '#06050a',
   },
   mainScrollView: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: '#06050a',
   },
   mainScrollContent: {
     flexGrow: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: '#06050a',
   },
   /* ── UPPER BLACK STAGE ── */
   blackSection: {
@@ -1198,23 +1201,26 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
 
-  /* ── LOWER WHITE SHEET ── */
+  /* ── LOWER WHITE SHEET (Curved 50px Luxury Canvas) ── */
   whiteSheet: {
     flex: 1,
+    minHeight: SCREEN_HEIGHT * 0.65,
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    borderTopWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.9)',
+    borderTopLeftRadius: 50,
+    borderTopRightRadius: 50,
     overflow: 'hidden',
-    shadowColor: '#8b5cf6',
-    shadowOffset: { width: 0, height: -18 },
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -14 },
     shadowOpacity: 0.22,
-    shadowRadius: 45,
+    shadowRadius: 32,
     elevation: 16,
     zIndex: 30,
   },
   sheetContent: {
+    borderTopLeftRadius: 50,
+    borderTopRightRadius: 50,
+    overflow: 'hidden',
+    backgroundColor: '#ffffff',
     paddingHorizontal: 20,
     paddingTop: 58,
     paddingBottom: 130,
@@ -1227,18 +1233,35 @@ const styles = StyleSheet.create({
     gap: 16,
   },
 
-  /* Italic instruction */
+  /* Refined interaction hint */
   instructionWrap: {
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
+    marginBottom: 4,
+  },
+  instructionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  instructionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#8b5cf6',
   },
   instructionText: {
-    fontSize: 12.5,
-    fontStyle: 'italic',
+    fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#64748b',
+    letterSpacing: -0.1,
   },
 
   /* Quick-Pay Card */
