@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,8 @@ import {
   TextInput,
   Dimensions,
   Platform,
+  Animated,
+  Easing,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
@@ -18,6 +20,7 @@ import { CikkaIcon } from '../CikkaComponents';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
+const FULL_HEIGHT = Math.max(WIN_HEIGHT || 844, Dimensions.get('screen').height || 900, 1000);
 
 export interface AutoPayCard {
   id: number;
@@ -220,21 +223,114 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
     return <HdfcBankLogo size={size} />;
   };
 
-  if (!visible) return null;
+  const [modalVisible, setModalVisible] = useState(visible);
+  const isClosing = useRef(false);
+  const blurAnim = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      isClosing.current = false;
+      setModalVisible(true);
+      blurAnim.setValue(0);
+      sheetAnim.setValue(0);
+      Animated.parallel([
+        Animated.timing(blurAnim, {
+          toValue: 1,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetAnim, {
+          toValue: 1,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      setModalVisible(false);
+    }
+  }, [visible]);
+
+  const handleDismiss = () => {
+    if (isClosing.current) return;
+    isClosing.current = true;
+    Animated.parallel([
+      Animated.timing(blurAnim, {
+        toValue: 0,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetAnim, {
+        toValue: 0,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      isClosing.current = false;
+      setModalVisible(false);
+      onClose();
+    });
+  };
+
+  const blurTranslateY = blurAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-FULL_HEIGHT, 0],
+  });
+
+  const blurOpacity = blurAnim.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 0.75, 1],
+  });
+
+  const sheetTranslateY = sheetAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [600, 0],
+  });
+
+  if (!modalVisible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={modalVisible} transparent animationType="none" onRequestClose={handleDismiss}>
       <View style={styles.overlay}>
-        {/* Blur Backdrop (Minimal frosted glass matching Photo 2) */}
-        <BlurView
-          intensity={12}
-          tint="dark"
-          experimentalBlurMethod="dimezisBlurView"
-          style={StyleSheet.absoluteFill}
-        />
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+        {/* Blur Backdrop curtain rolling down from the top */}
+        <Animated.View
+          pointerEvents="box-none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              transform: [{ translateY: blurTranslateY }],
+              opacity: blurOpacity,
+            },
+          ]}
+        >
+          <BlurView
+            intensity={15}
+            tint="dark"
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: 'rgba(10, 8, 20, 0.32)' },
+            ]}
+          />
+        </Animated.View>
 
-        <View style={styles.sheetContainer}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={handleDismiss} />
+
+        <Animated.View
+          style={[
+            styles.sheetContainer,
+            {
+              transform: [{ translateY: sheetTranslateY }],
+            },
+          ]}
+        >
           {/* Drag Handle */}
           <View style={styles.dragHandle} />
 
@@ -264,7 +360,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={onClose}>
+            <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={handleDismiss}>
               <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                 <Line x1="18" y1="6" x2="6" y2="18" />
                 <Line x1="6" y1="6" x2="18" y2="18" />
@@ -505,7 +601,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               </Svg>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -571,7 +667,7 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(10, 8, 20, 0.32)',
+    backgroundColor: 'transparent',
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,

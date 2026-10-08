@@ -176,106 +176,16 @@ export default function PayScreen({
   // blackSection: 0.44s cubic-bezier(0.16, 1, 0.3, 1), translateY -18->0, opacity 0->1
   // whiteSheet: delay 0.06s, 0.52s cubic-bezier(0.16, 1, 0.3, 1), translateY 24->0, opacity 0->1
   // deckWrapper: delay 0.10s, 0.56s cubic-bezier(0.16, 1, 0.3, 1), translateY 20->0, scale 0.94->1, opacity 0->1
-  // Child items stagger: delays 0.10s, 0.16s, 0.22s, 0.28s, 0.5s cubic-bezier(0.16, 1, 0.3, 1), translateY 14->0, opacity 0->1
-  const headerAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const sheetAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const deckAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  // Fast instant display — zero latency switching
+  const headerAnim = useRef(new Animated.Value(1)).current;
+  const sheetAnim = useRef(new Animated.Value(1)).current;
+  const deckAnim = useRef(new Animated.Value(1)).current;
+  const item1Anim = useRef(new Animated.Value(1)).current;
+  const item2Anim = useRef(new Animated.Value(1)).current;
+  const item3Anim = useRef(new Animated.Value(1)).current;
+  const item4Anim = useRef(new Animated.Value(1)).current;
 
-  // Stagger items anim
-  const item1Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const item2Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const item3Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const item4Anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-
-  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
-
-  const runEntrance = () => {
-    activeAnimRef.current?.stop();
-    headerAnim.setValue(0);
-    sheetAnim.setValue(0);
-    deckAnim.setValue(0);
-    item1Anim.setValue(0);
-    item2Anim.setValue(0);
-    item3Anim.setValue(0);
-    item4Anim.setValue(0);
-    mainScrollViewRef.current?.scrollTo({ y: 0, animated: false });
-
-    // Staggered cascade matching Screens.html luxury spring physics
-    const anim = Animated.parallel([
-      // 1. Header springs down (0.44s)
-      Animated.timing(headerAnim, {
-        toValue: 1,
-        duration: 440,
-        easing: CUBIC_BEZIER,
-        useNativeDriver: true,
-      }),
-      // 2. White sheet springs up (0.52s, delay 40ms)
-      Animated.sequence([
-        Animated.delay(40),
-        Animated.timing(sheetAnim, {
-          toValue: 1,
-          duration: 520,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-      // 3. 3D Card Deck springs up (0.56s, delay 80ms)
-      Animated.sequence([
-        Animated.delay(80),
-        Animated.timing(deckAnim, {
-          toValue: 1,
-          duration: 560,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-      // 4. Staggered cascade of content items (delays: 80ms, 140ms, 200ms, 260ms)
-      Animated.sequence([
-        Animated.delay(80),
-        Animated.timing(item1Anim, {
-          toValue: 1,
-          duration: 480,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.delay(140),
-        Animated.timing(item2Anim, {
-          toValue: 1,
-          duration: 480,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.delay(200),
-        Animated.timing(item3Anim, {
-          toValue: 1,
-          duration: 480,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.delay(260),
-        Animated.timing(item4Anim, {
-          toValue: 1,
-          duration: 480,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]);
-
-    activeAnimRef.current = anim;
-    anim.start(() => {
-      activeAnimRef.current = null;
-    });
-  };
-
-  const runExit = () => {
-    activeAnimRef.current?.stop();
+  useEffect(() => {
     headerAnim.setValue(1);
     sheetAnim.setValue(1);
     deckAnim.setValue(1);
@@ -283,24 +193,6 @@ export default function PayScreen({
     item2Anim.setValue(1);
     item3Anim.setValue(1);
     item4Anim.setValue(1);
-  };
-
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      if (isActive) {
-        runEntrance();
-      }
-      return;
-    }
-    if (prevActiveRef.current === isActive) return;
-    prevActiveRef.current = isActive;
-
-    if (isActive) {
-      runEntrance();
-    } else {
-      runExit();
-    }
   }, [isActive]);
 
   const headerOpacity = headerAnim.interpolate({

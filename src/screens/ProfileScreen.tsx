@@ -23,6 +23,7 @@ import {
   Keyboard,
   TouchableWithoutFeedback,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -45,6 +46,7 @@ const CARD_SIDE_INSET = (SCREEN_WIDTH - CARD_WIDTH) / 2;
 export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  isActive?: boolean;
 }
 
 interface SavedCardItem {
@@ -275,7 +277,7 @@ function SmoothDrawerModal({
   );
 }
 
-export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps) {
+export default function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const userName = user?.name || 'Sujal P';
@@ -293,14 +295,12 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         const savedPic = await AsyncStorage.getItem('@cikka_user_profile_pic');
         if (savedPic) {
           setPhotoUri(savedPic);
-        } else {
-          setPhotoUri('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80');
         }
       } catch (e) {}
     })();
   }, []);
 
-  const handlePickProfileImage = () => {
+  const handlePickFromGallery = async () => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const input = document.createElement('input');
       input.type = 'file';
@@ -318,46 +318,70 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
           setPhotoUri(base64Uri);
           await AsyncStorage.setItem('@cikka_user_profile_pic', base64Uri);
           setPhotoSheetVisible(false);
-          showToast('✓ Profile picture updated!');
         };
         reader.readAsDataURL(file);
       };
       input.click();
-    } else {
-      try {
-        let ImagePicker: any = null;
-        try {
-          ImagePicker = require('expo-image-picker');
-        } catch (e) {}
+      return;
+    }
 
-        if (ImagePicker && ImagePicker.launchImageLibraryAsync) {
-          ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-          }).then(async (result: any) => {
-            if (!result.canceled && result.assets && result.assets[0]) {
-              const asset = result.assets[0];
-              if (asset.fileSize && asset.fileSize > 2 * 1024 * 1024) {
-                showToast('⚠️ Image limit exceeded (Max 2MB allowed)');
-                return;
-              }
-              setPhotoUri(asset.uri);
-              await AsyncStorage.setItem('@cikka_user_profile_pic', asset.uri);
-              setPhotoSheetVisible(false);
-              showToast('✓ Profile picture updated!');
-            }
-          }).catch(() => {
-            showToast('⚠️ Could not pick image');
-          });
-        } else {
-          showToast('✓ Photo updated!');
-          setPhotoSheetVisible(false);
-        }
-      } catch (err) {
-        showToast('⚠️ Could not open photo picker');
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast('⚠️ Storage / Photos permission required');
+        return;
       }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        if (asset.fileSize && asset.fileSize > 2 * 1024 * 1024) {
+          showToast('⚠️ Image limit exceeded (Max 2MB allowed)');
+          return;
+        }
+        const finalUri = asset.base64
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+        setPhotoUri(finalUri);
+        await AsyncStorage.setItem('@cikka_user_profile_pic', finalUri);
+        setPhotoSheetVisible(false);
+      }
+    } catch (err) {
+      showToast('⚠️ Could not open storage/gallery');
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        showToast('⚠️ Camera permission required');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        const finalUri = asset.base64
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+        setPhotoUri(finalUri);
+        await AsyncStorage.setItem('@cikka_user_profile_pic', finalUri);
+        setPhotoSheetVisible(false);
+      }
+    } catch (err) {
+      showToast('⚠️ Could not open camera');
     }
   };
 
@@ -365,7 +389,6 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     setPhotoUri(null);
     await AsyncStorage.removeItem('@cikka_user_profile_pic');
     setPhotoSheetVisible(false);
-    showToast('✓ Photo removed. Initials restored.');
   };
 
   // Saved Cards State (Synchronized with global CardContext)
@@ -603,8 +626,8 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     ctaText: '',
   });
 
-  // Slide-in animation for main Profile screen
-  const slideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  // Fast instant positioning for Profile screen
+  const slideAnim = useRef(new Animated.Value(0)).current;
 
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
   const statementsSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
@@ -633,23 +656,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
   };
 
   useEffect(() => {
-    Animated.timing(slideAnim, {
-      toValue: 0,
-      duration: 380,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
-  }, []);
+    slideAnim.setValue(0);
+  }, [isActive]);
 
   const handleDismiss = () => {
-    Animated.timing(slideAnim, {
-      toValue: SCREEN_WIDTH,
-      duration: 300,
-      easing: Easing.bezier(0.25, 1, 0.5, 1),
-      useNativeDriver: true,
-    }).start(() => {
-      onBack?.();
-    });
+    onBack?.();
   };
 
   const openDetail = (title: string, desc: string, ctaText = 'Continue', onCta?: () => void) => {
@@ -671,15 +682,13 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
-      handleDismiss();
-      setTimeout(() => onNavigate?.('pay', { scrollTo: 'history' }), 120);
+      onNavigate?.('pay', { scrollTo: 'history' });
     } else if (itemKey === 'BankAccounts') {
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
       openStatementsPage();
     } else if (itemKey === 'Rewards') {
-      handleDismiss();
-      setTimeout(() => onNavigate?.('rewards'), 150);
+      onNavigate?.('rewards');
     } else if (itemKey === 'Orders') {
       setActiveDrawer('orders');
     } else if (itemKey === 'Wishlist') {
@@ -689,15 +698,13 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         'Browse Cikka Mall Deals',
         () => {
           setActiveDrawer('none');
-          handleDismiss();
-          setTimeout(() => onNavigate?.('mall'), 150);
+          onNavigate?.('mall');
         }
       );
     } else if (itemKey === 'Referrals') {
       setActiveDrawer('referrals');
     } else if (itemKey === 'Notifications') {
-      handleDismiss();
-      setTimeout(() => onNavigate?.('notifications'), 150);
+      onNavigate?.('notifications');
     } else if (itemKey === 'Security') {
       openDetail(
         'Security & App Lock',
@@ -939,7 +946,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
             activeOpacity={0.85}
           >
             {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.avatarImage} />
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.avatarImage}
+                resizeMode="cover"
+              />
             ) : (
               <View style={styles.avatarInner}>
                 <Text style={styles.avatarInitials}>
@@ -1392,11 +1403,11 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         </View>
 
         <View style={{ gap: 10, marginVertical: 14 }}>
-          {/* Option 1: Add New Image */}
+          {/* Option 1: Choose from Gallery / Storage */}
           <TouchableOpacity
             style={styles.sheetOptionBtn}
             activeOpacity={0.8}
-            onPress={handlePickProfileImage}
+            onPress={handlePickFromGallery}
           >
             <View style={styles.optionIconBox}>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2}>
@@ -1406,34 +1417,34 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
               </Svg>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>{photoUri ? 'Add New Image' : 'Add Image'}</Text>
-              <Text style={styles.optionSub}>Upload photo (Max 2MB)</Text>
+              <Text style={styles.optionTitle}>{photoUri ? 'Choose New from Gallery / Storage' : 'Choose from Gallery / Storage'}</Text>
+              <Text style={styles.optionSub}>Select image from device storage (Max 2MB)</Text>
             </View>
             <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
               <Polyline points="9 18 15 12 9 6" />
             </Svg>
           </TouchableOpacity>
 
-          {/* Option 2: Edit Image (Disabled) */}
-          <View style={[styles.sheetOptionBtn, { opacity: 0.5 }]}>
+          {/* Option 2: Take Photo with Camera */}
+          <TouchableOpacity
+            style={styles.sheetOptionBtn}
+            activeOpacity={0.8}
+            onPress={handleTakePhoto}
+          >
             <View style={styles.optionIconBox}>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}>
-                <Circle cx="6" cy="6" r="3" />
-                <Circle cx="6" cy="18" r="3" />
-                <Line x1="20" y1="4" x2="8.12" y2="15.88" />
-                <Line x1="14.47" y1="14.48" x2="20" y2="20" />
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2}>
+                <Path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <Circle cx="12" cy="13" r="4" />
               </Svg>
             </View>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.optionTitle}>Edit Image</Text>
-                <View style={styles.disabledBadge}>
-                  <Text style={styles.disabledBadgeText}>FILTERS SOON</Text>
-                </View>
-              </View>
-              <Text style={styles.optionSub}>Filters &amp; tuning features coming soon</Text>
+              <Text style={styles.optionTitle}>Take Photo</Text>
+              <Text style={styles.optionSub}>Capture photo using camera</Text>
             </View>
-          </View>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
+              <Polyline points="9 18 15 12 9 6" />
+            </Svg>
+          </TouchableOpacity>
 
           {/* Option 3: Delete Image */}
           {photoUri && (
@@ -4092,6 +4103,85 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
+  photoSelectionSheet: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 28,
+    backgroundColor: '#ffffff',
+    padding: 22,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.35,
+    shadowRadius: 30,
+    elevation: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.8)',
+  },
+  photoSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 12,
+  },
+  photoSheetTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  photoSheetSub: {
+    fontSize: 12.5,
+    color: '#64748b',
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  photoOptionBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  photoOptionIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#faf5ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoOptionTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  photoOptionSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  photoCancelBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  photoCancelBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
   warningCardSheet: {
     width: '100%',
     maxWidth: 340,
@@ -4241,14 +4331,14 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   avatarImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 39,
+    width: 71,
+    height: 71,
+    borderRadius: 35.5,
   },
   avatarInner: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 39,
+    width: 71,
+    height: 71,
+    borderRadius: 35.5,
     backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',

@@ -7,11 +7,14 @@ export default function OtpRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { verifyOtp } = useAuth();
+  const [loading, setLoading] = React.useState(false);
 
   const isSignIn = params.isSignIn === 'true';
 
   const handleVerifyOtp = async (phone: string, otp: string) => {
+    if (loading) return;
     try {
+      setLoading(true);
       await verifyOtp(phone, otp);
       if (isSignIn) {
         // Existing user: direct access to main dashboard
@@ -22,12 +25,15 @@ export default function OtpRoute() {
       }
     } catch (err: any) {
       alert(err.message || 'OTP verification failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <AuthOtpScreen
       data={params}
+      loading={loading}
       onNavigate={(screen, data) => {
         if (screen === 'auth-pan') {
           handleVerifyOtp(data?.phone || '', data?.otp || '');

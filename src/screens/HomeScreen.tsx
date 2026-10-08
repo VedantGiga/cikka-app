@@ -8,6 +8,7 @@ import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
 import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -40,8 +41,8 @@ export interface HomeScreenProps {
 
 function getGreeting() {
   const h = new Date().getHours();
-  if (h < 12) return 'Good afternoon,';
-  if (h < 17) return 'Good afternoon,';
+  if (h >= 4 && h < 12) return 'Good morning,';
+  if (h >= 12 && h < 17) return 'Good afternoon,';
   return 'Good evening,';
 }
 
@@ -56,9 +57,20 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.38), 280), 340);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.41), 325), 370);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
+
+  const [profilePic, setProfilePic] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem('@cikka_user_profile_pic');
+        if (saved) setProfilePic(saved);
+      } catch (e) {}
+    })();
+  }, [isActive]);
 
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
@@ -90,8 +102,8 @@ export default function HomeScreen({
   const prevActiveRef = useRef(isActive);
   const sheetScrollRef = useRef<ScrollView>(null);
 
-  const enterHeaderAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
-  const enterSheetAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  const enterHeaderAnim = useRef(new Animated.Value(1)).current;
+  const enterSheetAnim = useRef(new Animated.Value(1)).current;
   const exitAnim = useRef(new Animated.Value(0)).current;
 
   // Sync with external isAddCardOpen prop
@@ -183,48 +195,8 @@ export default function HomeScreen({
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    if (prevActiveRef.current === isActive) return;
-    prevActiveRef.current = isActive;
-
-    activeAnimRef.current?.stop();
-
-    if (isActive) {
-      sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
-      enterHeaderAnim.setValue(0);
-      enterSheetAnim.setValue(0);
-
-      const anim = Animated.parallel([
-        // Header entrance (.stage-active): delay 30ms, duration 440ms
-        Animated.sequence([
-          Animated.delay(30),
-          Animated.timing(enterHeaderAnim, {
-            toValue: 1,
-            duration: 440,
-            easing: CUBIC_BEZIER,
-            useNativeDriver: true,
-          }),
-        ]),
-        // White sheet entrance (butterTabIn): duration 420ms
-        Animated.timing(enterSheetAnim, {
-          toValue: 1,
-          duration: 420,
-          easing: CUBIC_BEZIER,
-          useNativeDriver: true,
-        }),
-      ]);
-
-      activeAnimRef.current = anim;
-      anim.start(() => {
-        activeAnimRef.current = null;
-      });
-    } else {
-      enterHeaderAnim.setValue(1);
-      enterSheetAnim.setValue(1);
-    }
+    enterHeaderAnim.setValue(1);
+    enterSheetAnim.setValue(1);
   }, [isActive]);
 
   const headerOpacity = enterHeaderAnim.interpolate({
@@ -337,6 +309,7 @@ export default function HomeScreen({
         style={[
           styles.blackSection,
           {
+            height: isAddCardMode ? Math.round(appHeight * 0.35) : blackSectionHeight,
             paddingTop: topPadding,
             opacity: headerOpacity,
             transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
@@ -415,35 +388,47 @@ export default function HomeScreen({
                 activeOpacity={0.75}
                 accessibilityLabel="Profile"
               >
-                <Image
-                  source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80' }}
-                  style={styles.profileAvatarImg}
-                />
+                {profilePic ? (
+                  <Image
+                    source={{ uri: profilePic }}
+                    style={styles.profileAvatarImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.profileAvatarImg, { backgroundColor: '#18181b', alignItems: 'center', justifyContent: 'center' }]}>
+                    <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
+                      {userName.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
               </TouchableOpacity>
             </View>
           </View>
 
           {/* Total Dues Showcase Block */}
           <View style={styles.duesCardWrap}>
-            {/* Line 1: Header + Due countdown */}
-            <View style={styles.duesLine1}>
-              <Text style={styles.duesLabel}>TOTAL DUES</Text>
-              <View style={styles.dueCountdownRow}>
-                <View style={styles.purplePulseDot} />
-                <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
+            {/* Dues Info (Header & Amount) shifted slightly upwards */}
+            <View style={styles.duesInfoBlock}>
+              {/* Line 1: Header + Due countdown */}
+              <View style={styles.duesLine1}>
+                <Text style={styles.duesLabel}>TOTAL DUES</Text>
+                <View style={styles.dueCountdownRow}>
+                  <View style={styles.purplePulseDot} />
+                  <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
+                </View>
               </View>
-            </View>
 
-            {/* Line 2: Amount + Linked Cards */}
-            <View style={styles.duesLine2}>
-              <View style={styles.amountWrap}>
-                <Text style={styles.duesAmount}>
-                  ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
-                </Text>
+              {/* Line 2: Amount + Linked Cards */}
+              <View style={styles.duesLine2}>
+                <View style={styles.amountWrap}>
+                  <Text style={styles.duesAmount}>
+                    ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={openAddCard} activeOpacity={0.75}>
+                  <Text style={styles.linkedCardsLink}>Linked Cards</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={openAddCard} activeOpacity={0.75}>
-                <Text style={styles.linkedCardsLink}>Linked Cards</Text>
-              </TouchableOpacity>
             </View>
 
             {/* Line 3: Pay Now, Schedule, Cards */}
@@ -620,8 +605,8 @@ export default function HomeScreen({
           style={styles.sheetScroll}
           contentContainerStyle={styles.sheetScrollContent}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={isAddCardMode}
-          bounces={false}
+          scrollEnabled={true}
+          bounces={true}
           overScrollMode="never"
         >
           <View style={{ position: 'relative', width: '100%' }}>
@@ -649,7 +634,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Rect x="2" y="5" width="20" height="14" rx="3" />
                         <Line x1="2" y1="10" x2="22" y2="10" />
                         <Circle cx="6.5" cy="14.5" r="1.5" fill="#7c3aed" />
@@ -663,7 +648,7 @@ export default function HomeScreen({
                     </View>
                   </View>
                   <View style={styles.serviceChevronBox}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="9 18 15 12 9 6" />
                     </Svg>
                   </View>
@@ -677,7 +662,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                         <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
                         <Circle cx="12" cy="14" r="1.5" fill="#db2777" />
@@ -689,7 +674,7 @@ export default function HomeScreen({
                     </View>
                   </View>
                   <View style={styles.serviceChevronBox}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="9 18 15 12 9 6" />
                     </Svg>
                   </View>
@@ -703,7 +688,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="20 12 20 22 4 22 4 12" />
                         <Rect x="2" y="7" width="20" height="5" />
                         <Line x1="12" y1="22" x2="12" y2="7" />
@@ -717,7 +702,7 @@ export default function HomeScreen({
                     </View>
                   </View>
                   <View style={styles.serviceChevronBox}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="9 18 15 12 9 6" />
                     </Svg>
                   </View>
@@ -922,12 +907,10 @@ const styles = StyleSheet.create({
   },
   /* ── TOP SECTION: LUXURY OBSIDIAN PORTION (38% VIEWPORT) ── */
   blackSection: {
-    height: 310,
-    maxHeight: '38%',
     width: '100%',
     backgroundColor: '#06050a',
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 16,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1267,16 +1250,15 @@ const styles = StyleSheet.create({
   stageView0: {
     width: '100%',
     flex: 1,
-    justifyContent: 'flex-start',
-    gap: 40,
-    paddingBottom: 0,
+    justifyContent: 'space-between',
+    paddingBottom: 4,
   },
   headerRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 16,
+    paddingTop: 8,
     marginBottom: 0,
   },
   greetingWrap: {
@@ -1371,13 +1353,16 @@ const styles = StyleSheet.create({
   duesCardWrap: {
     width: '100%',
     paddingTop: 0,
-    marginTop: 18,
+    marginTop: 2,
+  },
+  duesInfoBlock: {
+    transform: [{ translateY: -32 }],
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   duesLabel: {
     fontSize: 12,
@@ -1409,7 +1394,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 8,
   },
   amountWrap: {
     flexDirection: 'row',
@@ -1436,7 +1421,7 @@ const styles = StyleSheet.create({
   actionPillsRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 36,
+    marginTop: 12,
   },
   payNowBtn: {
     flex: 1.15,
@@ -1542,12 +1527,12 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 50,
-    borderTopRightRadius: 50,
+    borderTopLeftRadius: 48,
+    borderTopRightRadius: 48,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -12 },
-    shadowOpacity: 0.25,
+    shadowOffset: { width: 0, height: -14 },
+    shadowOpacity: 0.22,
     shadowRadius: 28,
     elevation: 16,
   },
@@ -1559,12 +1544,12 @@ const styles = StyleSheet.create({
   },
   sheetScrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 72,
+    paddingTop: 26,
+    paddingBottom: 130,
   },
   sectionHeadingRow: {
     marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 18,
     paddingHorizontal: 2,
   },
   sectionHeadingText: {
@@ -1575,16 +1560,16 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   serviceStack: {
-    gap: 10,
+    gap: 12,
   },
   serviceCard: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    borderRadius: 22,
     backgroundColor: '#D1D7E2',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
@@ -1600,17 +1585,17 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   serviceIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
     backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   serviceChevronBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1618,22 +1603,22 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   serviceTitle: {
-    fontSize: 15.5,
+    fontSize: 17,
     fontWeight: '700',
     color: '#09090b',
     letterSpacing: -0.2,
   },
   serviceSub: {
-    fontSize: 12.5,
+    fontSize: 13.5,
     color: '#52525b',
-    marginTop: 2,
+    marginTop: 3,
     fontWeight: '400',
-    lineHeight: 16,
+    lineHeight: 17,
   },
   addCardBtn: {
     width: '100%',
-    height: 52,
-    borderRadius: 18,
+    height: 56,
+    borderRadius: 20,
     backgroundColor: '#252430',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
@@ -1641,7 +1626,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    marginTop: 12,
+    marginTop: 14,
     marginBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },

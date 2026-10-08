@@ -1,8 +1,16 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 
 export default function MainLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: Platform.OS === 'ios' ? 'default' : 'fade_from_bottom',
+        animationDuration: 180,
+        contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
+      }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="wallet" />
       <Stack.Screen 

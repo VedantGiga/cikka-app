@@ -13,11 +13,23 @@
       "bundleIdentifier": "com.cikka.app",
       "supportsTablet": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Cikka requires your location to secure transactions in accordance with NPCI guidelines and auto-detect delivery addresses.",
+        "NSCameraUsageDescription": "Cikka needs camera access to scan UPI QR codes and take profile photos.",
+        "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture."
       }
     },
     "android": {
       "package": "com.cikka.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE",
+        "POST_NOTIFICATIONS",
+        "READ_CONTACTS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#050507",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -47,6 +59,13 @@
           "android": {
             "usesCleartextTraffic": true
           }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cikka needs access to your photos to update your profile picture.",
+          "cameraPermission": "Cikka needs camera access to scan UPI QR codes and take profile photos."
         }
       ]
     ],

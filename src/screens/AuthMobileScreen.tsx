@@ -15,7 +15,10 @@ import {
   Keyboard,
   TouchableWithoutFeedback,
   ActivityIndicator,
+  PermissionsAndroid,
 } from 'react-native';
+import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardShowcase } from '@/components/auth/CardShowcase';
@@ -42,6 +45,71 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [termsModalVisible, setTermsModalVisible] = useState(false);
+
+  // Direct sequential system default permission asking popups on Welcome to Cikka screen
+  useEffect(() => {
+    let isMounted = true;
+
+    const requestSequentialSystemPermissions = async () => {
+      try {
+        // Wait 600ms for Welcome to Cikka entrance animation to settle
+        await new Promise((res) => setTimeout(res, 600));
+        if (!isMounted) return;
+
+        if (Platform.OS === 'android') {
+          const apiLevel =
+            typeof Platform.Version === 'number'
+              ? Platform.Version
+              : parseInt(String(Platform.Version), 10) || 30;
+
+          const perms: any[] = [
+            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+            PermissionsAndroid.PERMISSIONS.CAMERA,
+          ];
+
+          if (apiLevel >= 33) {
+            perms.push('android.permission.READ_MEDIA_IMAGES');
+            perms.push('android.permission.POST_NOTIFICATIONS');
+          } else {
+            perms.push(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE);
+          }
+
+          try {
+            await PermissionsAndroid.requestMultiple(perms);
+          } catch (e) {
+            console.warn('[Permissions] Android requestMultiple error:', e);
+          }
+        } else {
+          // iOS Sequential Prompts
+          try {
+            await Location.requestForegroundPermissionsAsync();
+          } catch (e) {}
+
+          if (!isMounted) return;
+          await new Promise((res) => setTimeout(res, 400));
+
+          try {
+            await ImagePicker.requestCameraPermissionsAsync();
+          } catch (e) {}
+
+          if (!isMounted) return;
+          await new Promise((res) => setTimeout(res, 400));
+
+          try {
+            await ImagePicker.requestMediaLibraryPermissionsAsync();
+          } catch (e) {}
+        }
+      } catch (err) {
+        console.warn('[Permissions] Sequential error:', err);
+      }
+    };
+
+    requestSequentialSystemPermissions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Animated values for smooth upward glide when keyboard appears
   const sheetTranslateY = useRef(new Animated.Value(0)).current;

@@ -10,6 +10,7 @@ import {
   Easing,
   Platform,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,10 +19,11 @@ import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  loading?: boolean;
   data?: any;
 }
 
-export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScreenProps) {
+export default function AuthOtpScreen({ onNavigate, onBack, loading = false, data }: AuthOtpScreenProps) {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
 
@@ -122,11 +124,13 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
   const isCompleteOtp = otp.length === 6;
 
   const handleSubmit = () => {
+    if (loading) return;
     if (!isCompleteOtp) {
       setToastMsg('Please enter a valid 6-digit OTP code.');
       setToastVisible(true);
       return;
     }
+    Keyboard.dismiss();
     onNavigate?.('auth-pan', { phone, otp });
   };
 
@@ -263,20 +267,24 @@ export default function AuthOtpScreen({ onNavigate, onBack, data }: AuthOtpScree
             <TouchableOpacity
               style={[
                 styles.continueBtn,
-                !isCompleteOtp && styles.continueBtnDisabled,
+                (!isCompleteOtp || loading) && styles.continueBtnDisabled,
               ]}
               onPress={handleSubmit}
-              disabled={!isCompleteOtp}
+              disabled={!isCompleteOtp || loading}
               activeOpacity={0.88}
             >
-              <Text
-                style={[
-                  styles.continueBtnText,
-                  !isCompleteOtp && styles.continueBtnTextDisabled,
-                ]}
-              >
-                Continue
-              </Text>
+              {loading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text
+                  style={[
+                    styles.continueBtnText,
+                    !isCompleteOtp && styles.continueBtnTextDisabled,
+                  ]}
+                >
+                  Continue
+                </Text>
+              )}
             </TouchableOpacity>
           </Animated.View>
         </View>

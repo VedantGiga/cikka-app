@@ -72,24 +72,20 @@ export const getCandidateBaseUrls = (): string[] => {
   // 5. Detected IP from host string if IPv4
   const detectedIp = extractIp(hostUri);
   if (detectedIp && detectedIp !== '127.0.0.1') {
-    candidates.push(`http://${detectedIp}:8081/api`);
     candidates.push(`http://${detectedIp}:4000/api`);
+    candidates.push(`http://${detectedIp}:8081/api`);
   }
 
   // 6. Current local development Wi-Fi IP
-  candidates.push('http://172.20.10.2:8081/api');
-  candidates.push('http://172.20.10.2:4000/api');
-  candidates.push('http://192.168.31.141:8081/api');
   candidates.push('http://192.168.31.141:4000/api');
+  candidates.push('http://192.168.31.141:8081/api');
 
   // 7. Android Emulator loopback
   if (Platform.OS === 'android') {
-    candidates.push('http://10.0.2.2:8081/api');
     candidates.push('http://10.0.2.2:4000/api');
   }
 
   // 8. Localhost fallbacks (iOS Simulator, Web, Mac/Windows native)
-  candidates.push('http://localhost:8081/api');
   candidates.push('http://localhost:4000/api');
   candidates.push('http://127.0.0.1:4000/api');
 
