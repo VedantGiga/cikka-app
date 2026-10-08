@@ -1,5 +1,3 @@
-import '@/utils/applyGlobalFont';
-import { CikkaIcon } from '@/components/CikkaComponents';
 import {
   AutoPayScheduleModal,
   AutoPaySuccessDetails,
@@ -7,8 +5,9 @@ import {
 } from '@/components/home/AutoPayScheduleModal';
 import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
-import NotificationsScreen from '@/screens/NotificationsScreen';
 import { useAuth } from '@/context/AuthContext';
+import NotificationsScreen from '@/screens/NotificationsScreen';
+import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -16,7 +15,6 @@ import {
   Dimensions,
   Easing,
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -24,7 +22,7 @@ import {
   TextInput,
   TouchableOpacity,
   Vibration,
-  View,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';

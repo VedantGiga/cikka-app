@@ -49,3 +49,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Skills
+.agents/skills/vercel-react-native-skills/

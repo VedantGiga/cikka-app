@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
   TouchableWithoutFeedback,
   Easing,
   Vibration,
@@ -14,7 +13,7 @@ import {
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useResponsive } from '../../hooks/useResponsive';
 
 export interface FloatingBottomNavProps {
   activeTab: number; // 0: Home, 1: Pay, 2: Mall, 3: Rewards
@@ -197,14 +196,19 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     ]).start();
   }, [visible]);
 
-  const { appWidth, appHeight } = useResponsiveLayout();
+  const { width, height, insets } = useResponsive();
 
-  // Dock geometry:
-  // Container has left: 14, right: 14, max 520px. Circle: 68px. Gap: 10px.
-  // Effective container width = Math.min(appWidth - 28, 520)
-  // Dock width = effective container width - 68 - 10 = effective container width - 78
-  const containerW = Math.min(appWidth - 28, 520);
-  const dockWidth = Math.max(containerW - 78, 220);
+  // Responsive dock geometry:
+  // On phones: width - 28px margin
+  // On tablets & desktops: capped at 440px max width so it remains an ergonomic centered dock
+  const totalNavWidth = Math.min(width - 28, 440);
+  const navOffsetLeft = (width - totalNavWidth) / 2;
+  const navOffsetRight = navOffsetLeft;
+  const navBottomOffset = Math.max(insets.bottom + 10, 26);
+
+  // Circle diameter: 68px. Gap between dock and circle: 10px.
+  // Dock width = totalNavWidth - 68 - 10 = totalNavWidth - 78
+  const dockWidth = totalNavWidth - 78;
   const tabWidth = (dockWidth - 12) / 4;
   const pillTranslateX = useRef(new Animated.Value(activeTab * tabWidth)).current;
 
@@ -351,11 +355,10 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     const items = GENIE_CONFIG[tabIdx] || [];
     const count = items.length;
     const capsuleWidth = count * 68 + 20;
-    const navOffsetLeft = Math.max(14, (appWidth - containerW) / 2);
     const tabCenter = navOffsetLeft + 6 + (tabIdx + 0.5) * tabWidth;
     const halfWidth = capsuleWidth / 2;
     const minLeft = navOffsetLeft;
-    const maxLeft = navOffsetLeft + containerW - capsuleWidth;
+    const maxLeft = navOffsetLeft + dockWidth - capsuleWidth;
     const capsuleLeft = Math.max(minLeft, Math.min(maxLeft, tabCenter - halfWidth));
     return { capsuleLeft, capsuleWidth, count, items };
   };
@@ -366,10 +369,10 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     const { capsuleLeft, capsuleWidth, count } = getGenieCapsuleLayout(tabIdx);
     if (count === 0) return -1;
 
-    // Capsule: bottom: 100, height: 60
-    // In window coordinates, bottom edge is appHeight - 100, top edge is appHeight - 160
-    const capsuleTopY = appHeight - 160;
-    const capsuleBottomY = appHeight - 100;
+    // Capsule: bottom: navBottomOffset + 74, height: 60
+    // In window coordinates, bottom edge is height - (navBottomOffset + 74), top edge is bottom - 60
+    const capsuleBottomY = height - (navBottomOffset + 74);
+    const capsuleTopY = capsuleBottomY - 60;
     const padY = 55; // Generous vertical buffer for thumb/finger scrubbing
 
     if (pageY < capsuleTopY - padY || pageY > capsuleBottomY + padY) {
@@ -626,6 +629,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
             styles.genieCapsule,
             {
               left: genieCapsuleLeft,
+              bottom: navBottomOffset + 74,
               opacity: genieOpacity,
               transform: [
                 { scale: genieScale },
@@ -678,6 +682,8 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         style={[
           styles.quickMenu,
           {
+            right: navOffsetRight,
+            bottom: navBottomOffset + 74,
             opacity: quickMenuOpacity,
             transform: [
               { scale: quickMenuScale },
@@ -734,14 +740,16 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         style={[
           styles.navContainer,
           {
+            bottom: navBottomOffset,
             transform: [{ translateY: navTranslateY }],
             opacity: navOpacity,
           },
         ]}
         pointerEvents={visible ? 'box-none' : 'none'}
       >
-        {/* Dock Pill — Perfect #363346 Greyish Obsidian from HTML .floating-nav-pill */}
-        <View style={styles.dockPill}>
+        <View style={[styles.navInnerRow, { width: totalNavWidth }]}>
+          {/* Dock Pill — Perfect #363346 Greyish Obsidian from HTML .floating-nav-pill */}
+          <View style={styles.dockPill}>
           {/* Smooth Sliding Active Indicator Pill — Slate Glass Highlight */}
           <Animated.View
             style={[
@@ -831,6 +839,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
             </Animated.View>
           </TouchableOpacity>
         </Animated.View>
+        </View>
       </Animated.View>
     </>
   );
@@ -844,15 +853,15 @@ const styles = StyleSheet.create({
   },
   navContainer: {
     position: 'absolute',
-    bottom: 26,
-    left: 14,
-    right: 14,
-    maxWidth: 520,
-    marginHorizontal: 'auto',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 150,
+  },
+  navInnerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    zIndex: 150,
   },
   /* Floating Luxury Nav Bar — Bigger & More Rounded 68px Capsule Pill */
   dockPill: {
@@ -915,8 +924,6 @@ const styles = StyleSheet.create({
   /* Quick Action Menu Card (#quick-action-menu from HTML) */
   quickMenu: {
     position: 'absolute',
-    bottom: 100,
-    right: 14,
     width: 184,
     height: 60,
     borderRadius: 22,
@@ -956,7 +963,6 @@ const styles = StyleSheet.create({
   /* Genie Radial Long-Press Capsule Menu (.genie-capsule-pill from HTML) */
   genieCapsule: {
     position: 'absolute',
-    bottom: 100,
     height: 60,
     borderRadius: 22,
     backgroundColor: 'rgba(18, 17, 25, 0.94)',
