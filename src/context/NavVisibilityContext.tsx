@@ -4,6 +4,7 @@ import { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 interface NavVisibilityContextType {
   isNavVisible: boolean;
   setNavVisible: (visible: boolean) => void;
+  setForceHideNav: (hide: boolean) => void;
   resetNavScroll: () => void;
   onScrollHandler: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onScrollEndHandler: () => void;
@@ -12,6 +13,7 @@ interface NavVisibilityContextType {
 const NavVisibilityContext = createContext<NavVisibilityContextType>({
   isNavVisible: true,
   setNavVisible: () => {},
+  setForceHideNav: () => {},
   resetNavScroll: () => {},
   onScrollHandler: () => {},
   onScrollEndHandler: () => {},
@@ -19,6 +21,7 @@ const NavVisibilityContext = createContext<NavVisibilityContextType>({
 
 export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isNavVisible, setIsNavVisible] = useState(true);
+  const [isForceHidden, setIsForceHidden] = useState(false);
   const lastScrollY = useRef(0);
   const scrollStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -27,10 +30,13 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       clearTimeout(scrollStopTimer.current);
     }
     lastScrollY.current = 0;
-    setIsNavVisible(true);
-  }, []);
+    if (!isForceHidden) {
+      setIsNavVisible(true);
+    }
+  }, [isForceHidden]);
 
   const onScrollHandler = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (isForceHidden) return;
     const currentY = event.nativeEvent?.contentOffset?.y ?? 0;
     const diff = currentY - lastScrollY.current;
 
@@ -60,25 +66,33 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // When user holds or stops scrolling, automatically restore nav bar after a brief delay
     scrollStopTimer.current = setTimeout(() => {
-      setIsNavVisible(true);
+      if (!isForceHidden) {
+        setIsNavVisible(true);
+      }
     }, 500);
-  }, []);
+  }, [isForceHidden]);
 
   const onScrollEndHandler = useCallback(() => {
+    if (isForceHidden) return;
     if (scrollStopTimer.current) {
       clearTimeout(scrollStopTimer.current);
     }
     // When scroll drag or momentum finishes, restore nav bar
     scrollStopTimer.current = setTimeout(() => {
-      setIsNavVisible(true);
+      if (!isForceHidden) {
+        setIsNavVisible(true);
+      }
     }, 400);
-  }, []);
+  }, [isForceHidden]);
+
+  const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 
   return (
     <NavVisibilityContext.Provider
       value={{
-        isNavVisible,
+        isNavVisible: effectiveNavVisible,
         setNavVisible: setIsNavVisible,
+        setForceHideNav: setIsForceHidden,
         resetNavScroll,
         onScrollHandler,
         onScrollEndHandler,

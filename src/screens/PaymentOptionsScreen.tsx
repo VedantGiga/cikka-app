@@ -28,7 +28,9 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 
 export interface PaymentOptionsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -1154,7 +1156,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   upiCard: {
-    width: (SCREEN_WIDTH - 32 - 10) / 2,
+    width: '48%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,

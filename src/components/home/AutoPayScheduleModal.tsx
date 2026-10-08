@@ -15,7 +15,9 @@ import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 
 export interface AutoPayCard {
   id: number;
@@ -223,9 +225,9 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        {/* Blur Backdrop */}
+        {/* Blur Backdrop (Minimal frosted glass matching Photo 2) */}
         <BlurView
-          intensity={Platform.OS === 'ios' ? 24 : 28}
+          intensity={12}
           tint="dark"
           experimentalBlurMethod="dimezisBlurView"
           style={StyleSheet.absoluteFill}
@@ -526,9 +528,9 @@ export const AutoPaySuccessModal: React.FC<AutoPaySuccessModalProps> = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.successOverlay}>
-        {/* Blur Backdrop */}
+        {/* Blur Backdrop (Minimal frosted glass matching Photo 2) */}
         <BlurView
-          intensity={Platform.OS === 'ios' ? 28 : 34}
+          intensity={12}
           tint="dark"
           experimentalBlurMethod="dimezisBlurView"
           style={StyleSheet.absoluteFill}
@@ -569,7 +571,7 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(10, 8, 20, 0.32)',
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -991,7 +993,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(10, 8, 20, 0.32)',
     padding: 24,
   },
   successCard: {

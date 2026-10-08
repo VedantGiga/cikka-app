@@ -28,8 +28,7 @@ import { useNavVisibility } from '../context/NavVisibilityContext';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
-
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 /* ── 18 PRODUCTS CATALOG ── */
 export interface MallProduct {
@@ -1347,6 +1346,7 @@ export interface MallScreenProps {
 }
 
 export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps) {
+  const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const [cartCount, setCartCount] = useState<number>(1);
@@ -1975,14 +1975,14 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
               showsHorizontalScrollIndicator={false}
               scrollEventThrottle={16}
               onMomentumScrollEnd={(e) => {
-                const page = Math.round(e.nativeEvent.contentOffset.x / (SCREEN_W - 32));
+                const page = Math.round(e.nativeEvent.contentOffset.x / Math.max(appWidth - 32, 280));
                 setActiveBanner(page);
               }}
             >
               {BANNERS.map((banner) => (
                 <TouchableOpacity
                   key={banner.id}
-                  style={styles.bannerSlide}
+                  style={[styles.bannerSlide, { width: appWidth - 32 }]}
                   activeOpacity={0.94}
                   onPress={() => handleCategoryPress(banner.id)}
                 >
@@ -2348,9 +2348,9 @@ export default function MallScreen({ onNavigate, onSelectTab }: MallScreenProps)
 
       {/* ── 13. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       {previewProduct && (() => {
-        const TARGET_CARD_W = Math.min(SCREEN_W - 40, 360);
-        const targetCenterX = SCREEN_W / 2;
-        const targetCenterY = SCREEN_H / 2;
+        const TARGET_CARD_W = Math.min(appWidth - 40, 360);
+        const targetCenterX = appWidth / 2;
+        const targetCenterY = appHeight / 2;
 
         const originCenterX = originLayout ? originLayout.x + originLayout.width / 2 : targetCenterX;
         const originCenterY = originLayout ? originLayout.y + originLayout.height / 2 : targetCenterY + 40;
@@ -2684,7 +2684,6 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   bannerSlide: {
-    width: SCREEN_W - 32,
     height: 230,
     position: 'relative',
     justifyContent: 'space-between',

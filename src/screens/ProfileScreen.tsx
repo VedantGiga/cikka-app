@@ -33,7 +33,9 @@ import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useCards } from '@/context/CardContext';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 const CARD_WIDTH = Math.min(SCREEN_WIDTH - 52, 335);
 const CARD_GAP = 14;
@@ -4033,7 +4035,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
         <View style={styles.blurModalOverlay}>
           <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
             <BlurView
-              intensity={Platform.OS === 'ios' ? 45 : 30}
+              intensity={12}
               tint="dark"
               style={StyleSheet.absoluteFill}
             />
@@ -4085,7 +4087,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
 const styles = StyleSheet.create({
   blurModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(10, 8, 20, 0.32)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

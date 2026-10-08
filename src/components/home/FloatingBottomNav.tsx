@@ -14,8 +14,7 @@ import {
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 export interface FloatingBottomNavProps {
   activeTab: number; // 0: Home, 1: Pay, 2: Mall, 3: Rewards
@@ -198,10 +197,14 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     ]).start();
   }, [visible]);
 
+  const { appWidth, appHeight } = useResponsiveLayout();
+
   // Dock geometry:
-  // Margin horizontal: 14 on left, 14 on right. Gap between dock and circle: 10. Circle diameter: 68.
-  // Dock width = SCREEN_WIDTH - 28 - 68 - 10 = SCREEN_WIDTH - 106
-  const dockWidth = SCREEN_WIDTH - 106;
+  // Container has left: 14, right: 14, max 520px. Circle: 68px. Gap: 10px.
+  // Effective container width = Math.min(appWidth - 28, 520)
+  // Dock width = effective container width - 68 - 10 = effective container width - 78
+  const containerW = Math.min(appWidth - 28, 520);
+  const dockWidth = Math.max(containerW - 78, 220);
   const tabWidth = (dockWidth - 12) / 4;
   const pillTranslateX = useRef(new Animated.Value(activeTab * tabWidth)).current;
 
@@ -348,10 +351,11 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     const items = GENIE_CONFIG[tabIdx] || [];
     const count = items.length;
     const capsuleWidth = count * 68 + 20;
-    const tabCenter = 14 + 6 + (tabIdx + 0.5) * tabWidth;
+    const navOffsetLeft = Math.max(14, (appWidth - containerW) / 2);
+    const tabCenter = navOffsetLeft + 6 + (tabIdx + 0.5) * tabWidth;
     const halfWidth = capsuleWidth / 2;
-    const minLeft = 14;
-    const maxLeft = SCREEN_WIDTH - capsuleWidth - 14;
+    const minLeft = navOffsetLeft;
+    const maxLeft = navOffsetLeft + containerW - capsuleWidth;
     const capsuleLeft = Math.max(minLeft, Math.min(maxLeft, tabCenter - halfWidth));
     return { capsuleLeft, capsuleWidth, count, items };
   };
@@ -363,9 +367,9 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     if (count === 0) return -1;
 
     // Capsule: bottom: 100, height: 60
-    // In window coordinates, bottom edge is SCREEN_HEIGHT - 100, top edge is SCREEN_HEIGHT - 160
-    const capsuleTopY = SCREEN_HEIGHT - 160;
-    const capsuleBottomY = SCREEN_HEIGHT - 100;
+    // In window coordinates, bottom edge is appHeight - 100, top edge is appHeight - 160
+    const capsuleTopY = appHeight - 160;
+    const capsuleBottomY = appHeight - 100;
     const padY = 55; // Generous vertical buffer for thumb/finger scrubbing
 
     if (pageY < capsuleTopY - padY || pageY > capsuleBottomY + padY) {
@@ -835,13 +839,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 const styles = StyleSheet.create({
   /* Full-Screen Blur Backdrop (#genie-backdrop from HTML) */
   backdrop: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
+    ...StyleSheet.absoluteFillObject,
     zIndex: 140,
   },
   navContainer: {
@@ -849,6 +847,8 @@ const styles = StyleSheet.create({
     bottom: 26,
     left: 14,
     right: 14,
+    maxWidth: 520,
+    marginHorizontal: 'auto',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

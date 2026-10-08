@@ -407,13 +407,13 @@ export default function MallShareModal({
         {/* Backdrop with Profile Blur */}
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}>
           <BlurView
-            intensity={Platform.OS === 'ios' ? 18 : 22}
+            intensity={12}
             tint="dark"
             experimentalBlurMethod="dimezisBlurView"
             style={StyleSheet.absoluteFill}
           />
           <TouchableOpacity
-            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.40)' }]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10, 8, 20, 0.32)' }]}
             activeOpacity={1}
             onPress={handleClose}
           />

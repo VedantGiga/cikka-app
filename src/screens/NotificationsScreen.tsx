@@ -17,7 +17,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: WIN_WIDTH } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface NotificationsScreenProps {

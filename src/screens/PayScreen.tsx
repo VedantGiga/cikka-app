@@ -33,8 +33,6 @@ import {
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
 const USER_CARDS: CardItem[] = [
   {
     id: 'hdfc',
@@ -970,7 +968,7 @@ export default function PayScreen({
         <View style={styles.blurModalOverlay}>
           <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
             <BlurView
-              intensity={Platform.OS === 'ios' ? 45 : 30}
+              intensity={12}
               tint="dark"
               style={StyleSheet.absoluteFill}
             />
@@ -1026,7 +1024,7 @@ export default function PayScreen({
         <View style={styles.blurModalOverlay}>
           <TouchableWithoutFeedback onPress={() => setCardArtModalVisible(false)}>
             <BlurView
-              intensity={Platform.OS === 'ios' ? 24 : 32}
+              intensity={12}
               tint="dark"
               experimentalBlurMethod="dimezisBlurView"
               style={StyleSheet.absoluteFill}
@@ -1330,7 +1328,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   gridItem: {
-    width: (SCREEN_WIDTH - 40 - 24) / 4,
+    width: '23%',
     alignItems: 'center',
   },
   serviceIconSquircle: {
@@ -1540,7 +1538,7 @@ const styles = StyleSheet.create({
   /* Card Removal Warning Modal */
   blurModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(10, 8, 20, 0.32)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

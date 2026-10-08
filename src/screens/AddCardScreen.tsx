@@ -21,7 +21,9 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import { BankItem, CIKKA_BANKS, BankPickerModal } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
 const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
 

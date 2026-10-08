@@ -13,7 +13,8 @@ import Svg, { Path } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 import { BankItem, CIKKA_BANKS, BankPickerModal } from './BankPickerModal';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: WIN_WIDTH } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const CARD_WIDTH = Math.min(316, SCREEN_WIDTH - 48);
 const CARD_HEIGHT = CARD_WIDTH / 1.586; // Exact ISO/IEC 7810 ID-1 aspect ratio
 

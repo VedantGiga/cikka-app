@@ -22,7 +22,9 @@ import { CardShowcase } from '@/components/auth/CardShowcase';
 import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 
 export interface AuthMobileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;

@@ -16,16 +16,37 @@ import {
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Inject global Inter font for web rendering matching design system
+// Inject global Inter font & responsive resets for web rendering matching design system
 if (typeof document !== 'undefined') {
+  let meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.setAttribute('name', 'viewport');
+    document.head.appendChild(meta);
+  }
+  meta.setAttribute(
+    'content',
+    'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+  );
+
   const fontStyle = document.createElement('style');
   fontStyle.type = 'text/css';
   fontStyle.appendChild(document.createTextNode(`
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+    html, body, #root {
+      height: 100% !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      background-color: #040306 !important;
+      -webkit-tap-highlight-color: transparent;
+    }
     *, *::before, *::after {
       font-family: 'Inter', sans-serif !important;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      box-sizing: border-box;
     }
     input, textarea, button, select {
       font-family: 'Inter', sans-serif !important;

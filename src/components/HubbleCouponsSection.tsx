@@ -1,30 +1,30 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  Dimensions,
-  Image,
-  ActivityIndicator,
-  Modal,
-  Animated,
-  Platform,
+  View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+import { apiRequest } from '../api/client';
+import { useNavVisibility } from '../context/NavVisibilityContext';
+import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
-import { apiRequest } from '../api/client';
-import HelpSupportScreen from '../screens/HelpSupportScreen';
-import { useNavVisibility } from '../context/NavVisibilityContext';
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
-const PRESET_AMOUNTS = [100, 250, 500, 1000, 2000, 5000, 10000, 25000];
+const PRESET_AMOUNTS = [100, 200, 1000, 2000];
 
 const { height } = Dimensions.get('window');
 
@@ -483,7 +483,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setRecentSearches((prev) => {
         const filtered = prev.filter((item) => item.toLowerCase() !== clean.toLowerCase());
         const updated = [clean, ...filtered].slice(0, 8);
-        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => { });
         return updated;
       });
     } catch (e) {
@@ -495,7 +495,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     try {
       setRecentSearches((prev) => {
         const updated = prev.filter((item) => item.toLowerCase() !== query.toLowerCase());
-        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => {});
+        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => { });
         return updated;
       });
     } catch (e) {
@@ -635,33 +635,60 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   // Detail & Redemption Flow State
   const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
-  const [denomination, setDenomination] = useState<number>(250);
+  const [denomination, setDenomination] = useState<number>(100);
   const [showDenomPicker, setShowDenomPicker] = useState<boolean>(false);
 
   // Custom Amount Editing State (Capped at max ₹25,000)
   const [showEditAmountModal, setShowEditAmountModal] = useState<boolean>(false);
-  const [customAmountInput, setCustomAmountInput] = useState<string>('250');
+  const [customAmountInput, setCustomAmountInput] = useState<string>('100');
   const [customAmountError, setCustomAmountError] = useState<string | null>(null);
+  const customInputRef = useRef<TextInput | null>(null);
 
   // Scroll Nav Visibility Hook
-  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
+  const { isNavVisible, onScrollHandler, onScrollEndHandler, setForceHideNav } = useNavVisibility();
+
+  // Hide global bottom navigation bar whenever search view or brand modal is open
+  useEffect(() => {
+    if (isSearchOpen || !!selectedBrand) {
+      setForceHideNav(true);
+    } else {
+      setForceHideNav(false);
+    }
+    return () => {
+      setForceHideNav(false);
+    };
+  }, [isSearchOpen, selectedBrand, setForceHideNav]);
+
+  // Collapsible animation for Category Filter Pills matching bottom navigation bar behavior
+  const categoryPillsAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(categoryPillsAnim, {
+      toValue: isNavVisible ? 1 : 0,
+      duration: isNavVisible ? 220 : 180,
+      easing: isNavVisible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [isNavVisible]);
 
   const handleCustomAmountChange = (text: string) => {
     const cleanNum = text.replace(/[^0-9]/g, '');
     if (!cleanNum) {
       setCustomAmountInput('');
-      setCustomAmountError('Please enter an amount between ₹50 and ₹25,000');
+      setCustomAmountError(`Enter amount between ₹${MIN_GIFT_CARD_VALUE} and ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
       return;
     }
     const val = parseInt(cleanNum, 10);
     if (val > MAX_GIFT_CARD_VALUE) {
       setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
+      setDenomination(MAX_GIFT_CARD_VALUE);
       setCustomAmountError(`Maximum allowed value is ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
     } else {
       setCustomAmountInput(String(val));
       if (val < MIN_GIFT_CARD_VALUE) {
-        setCustomAmountError(`Minimum allowed value is ₹${MIN_GIFT_CARD_VALUE}`);
+        setCustomAmountError(`Minimum value is ₹${MIN_GIFT_CARD_VALUE}`);
       } else {
+        setDenomination(val);
         setCustomAmountError(null);
       }
     }
@@ -804,7 +831,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const handleSelectBrand = (brand: BrandItem) => {
     setSelectedBrand(brand);
-    setDenomination(250);
+    const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
+      ? (brand.defaultDenomination as number)
+      : 100;
+    setDenomination(initialDenom);
+    setCustomAmountInput(String(initialDenom));
+    setCustomAmountError(null);
     setRedeemError(null);
   };
 
@@ -815,18 +847,38 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const openConfirmModal = () => {
     setIsClosingConfirm(false);
+    setRedeemError(null);
+    fadeAnim.setValue(0);
+    slideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
     setConfirmModalVisible(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        tension: 70,
+        friction: 10,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start();
   };
 
   const closeConfirmModal = () => {
     setIsClosingConfirm(true);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 350,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start(() => {
       setConfirmModalVisible(false);
       setIsClosingConfirm(false);
@@ -836,17 +888,36 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const openInfoModal = (type: 'redeem' | 'terms') => {
     setIsClosingInfo(false);
     setInfoModalType(type);
+    infoFadeAnim.setValue(0);
+    infoSlideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
     Animated.parallel([
-      Animated.timing(infoFadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
-      Animated.spring(infoSlideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.timing(infoFadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.spring(infoSlideAnim, {
+        toValue: 0,
+        tension: 70,
+        friction: 10,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start();
   };
 
   const closeInfoModal = () => {
     setIsClosingInfo(true);
     Animated.parallel([
-      Animated.timing(infoFadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
-      Animated.timing(infoSlideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+      Animated.timing(infoFadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(infoSlideAnim, {
+        toValue: 350,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start(() => {
       setInfoModalType('none');
       setIsClosingInfo(false);
@@ -855,18 +926,39 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const openEditAmountModal = () => {
     setIsClosingEditAmount(false);
+    setCustomAmountInput(String(denomination));
+    setCustomAmountError(null);
+    editAmountFadeAnim.setValue(0);
+    editAmountSlideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
     setShowEditAmountModal(true);
     Animated.parallel([
-      Animated.timing(editAmountFadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
-      Animated.spring(editAmountSlideAnim, { toValue: 0, tension: 70, friction: 10, useNativeDriver: true }),
+      Animated.timing(editAmountFadeAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.spring(editAmountSlideAnim, {
+        toValue: 0,
+        tension: 70,
+        friction: 10,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start();
   };
 
   const closeEditAmountModal = () => {
     setIsClosingEditAmount(true);
     Animated.parallel([
-      Animated.timing(editAmountFadeAnim, { toValue: 0, duration: 220, useNativeDriver: true }),
-      Animated.timing(editAmountSlideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
+      Animated.timing(editAmountFadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(editAmountSlideAnim, {
+        toValue: 350,
+        duration: 200,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
     ]).start(() => {
       setShowEditAmountModal(false);
       setIsClosingEditAmount(false);
@@ -1308,6 +1400,267 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     chunkedBrands.push(brands.slice(i, i + 3));
   }
 
+  // Professional category spotlight configurations
+  const ZEPTO_SPOTLIGHTS = [
+    {
+      key: 'travel',
+      catKey: 'Travel',
+      badgeText: 'TRAVEL & COMMUTE',
+      title: 'Travel & Getaways',
+      subtitle: 'Flight, hotel & cab vouchers',
+      gradientColors: ['#111622', '#0C0E14'] as [string, string],
+      borderColor: 'rgba(148, 163, 184, 0.14)',
+      ctaText: 'Explore Travel Vouchers',
+    },
+    {
+      key: 'food',
+      catKey: 'Beverages',
+      badgeText: 'FOOD & DINING',
+      title: 'Food Delivery & Dining',
+      subtitle: 'Restaurants, cafes & food delivery',
+      gradientColors: ['#181313', '#0E0C0C'] as [string, string],
+      borderColor: 'rgba(245, 158, 11, 0.14)',
+      ctaText: 'Explore Dining Vouchers',
+    },
+    {
+      key: 'fashion',
+      catKey: 'Fashion',
+      badgeText: 'FASHION & APPAREL',
+      title: 'Fashion & Style',
+      subtitle: 'Top clothing, footwear & lifestyle brands',
+      gradientColors: ['#181116', '#0E0A0D'] as [string, string],
+      borderColor: 'rgba(244, 63, 94, 0.14)',
+      ctaText: 'Explore Fashion Vouchers',
+    },
+    {
+      key: 'grocery',
+      catKey: 'Grocery',
+      badgeText: 'GROCERY & ESSENTIALS',
+      title: 'Groceries & Marts',
+      subtitle: 'Instant groceries & supermarket savings',
+      gradientColors: ['#0E1712', '#0A0E0B'] as [string, string],
+      borderColor: 'rgba(16, 185, 129, 0.14)',
+      ctaText: 'Explore Grocery Vouchers',
+    },
+    {
+      key: 'gaming',
+      catKey: 'Gaming',
+      badgeText: 'GAMING & DIGITAL',
+      title: 'Gaming & Subscriptions',
+      subtitle: 'Digital game codes, wallet top-ups & passes',
+      gradientColors: ['#15111B', '#0C0A0E'] as [string, string],
+      borderColor: 'rgba(168, 85, 247, 0.14)',
+      ctaText: 'Explore Gaming Vouchers',
+    },
+    {
+      key: 'onestop',
+      catKey: 'One Stop',
+      badgeText: 'MEGA STORES & RETAIL',
+      title: 'One Stop Mega Stores',
+      subtitle: 'Department stores, electronics & multi-brand retail',
+      gradientColors: ['#161410', '#0E0C0A'] as [string, string],
+      borderColor: 'rgba(234, 179, 8, 0.14)',
+      ctaText: 'Explore Mega Store Vouchers',
+    },
+  ];
+
+  const segmentedBrands = useMemo(() => {
+    const pool = allCatalogBrands.length > 0 ? allCatalogBrands : brands;
+
+    const findBrands = (keywords: string[], fallbackTitles: string[]) => {
+      const matched = pool.filter((b) => {
+        const text = `${b.title} ${b.category} ${b.subCategory || ''} ${(b.tags || []).join(' ')}`.toLowerCase();
+        return keywords.some((k) => text.includes(k.toLowerCase()));
+      });
+
+      if (matched.length >= 3) {
+        return matched.slice(0, 3);
+      }
+
+      const additional = pool.filter((b) =>
+        fallbackTitles.some((t) => b.title.toLowerCase().includes(t.toLowerCase())) &&
+        !matched.some((m) => m.id === b.id)
+      );
+
+      const combined = [...matched, ...additional];
+      if (combined.length >= 3) return combined.slice(0, 3);
+
+      const fallbackInit = INITIAL_FEATURED_BRANDS.filter((b) =>
+        fallbackTitles.some((t) => b.title.toLowerCase().includes(t.toLowerCase())) &&
+        !combined.some((m) => m.id === b.id)
+      );
+
+      return [...combined, ...fallbackInit].slice(0, 3);
+    };
+
+    const result: Record<string, BrandItem[]> = {};
+
+    result['travel'] = findBrands(
+      ['travel', 'makemytrip', 'flight', 'hotel', 'uber', 'redbus', 'yatra', 'cleartrip', 'ola', 'easemytrip', 'holiday', 'stay', 'dpauls', 'thomas cook'],
+      ['MakeMyTrip', 'Uber', 'EaseMyTrip', 'Yatra']
+    );
+
+    result['food'] = findBrands(
+      ['food', 'dining', 'restaurant', 'swiggy', 'zomato', 'dominos', 'barbeque', 'beverages', 'coffee', 'starbucks', 'cafe', 'mcdonalds', 'kfc', 'pizza', 'eazydiner'],
+      ['Zomato', 'Swiggy', 'Starbucks', 'Dominos']
+    );
+
+    result['fashion'] = findBrands(
+      ['fashion', 'myntra', 'ajio', 'apparel', 'clothing', 'nykaa', 'beauty', 'zara', 'lifestyle', 'westside', 'pantaloons', 'trends', 'soch', 'biba'],
+      ['Myntra', 'AJIO', 'Nykaa', 'Lifestyle']
+    );
+
+    result['grocery'] = findBrands(
+      ['grocery', 'zepto', 'blinkit', 'mart', 'supermarket', 'bigbasket', 'jiomart', 'instamart', 'reliance smart', 'nature basket'],
+      ['Jio Mart', 'Zepto', 'BigBasket', 'Blinkit']
+    );
+
+    result['gaming'] = findBrands(
+      ['gaming', 'playstation', 'steam', 'game', 'xbox', 'valorant', 'unipin'],
+      ['Playstation', 'Steam wallet', 'Valorant']
+    );
+
+    result['onestop'] = findBrands(
+      ['amazon', 'flipkart', 'one stop', 'onestop', 'ikea', 'reliance digital', 'croma'],
+      ['Flipkart', 'Amazon shopping', 'IKEA']
+    );
+
+    result['featured'] = pool.length >= 3 ? pool.slice(0, 3) : INITIAL_FEATURED_BRANDS.slice(0, 3);
+
+    return result;
+  }, [allCatalogBrands, brands]);
+
+  // Zepto discovery feed batches:
+  const discoveryPool = useMemo(() => {
+    return brands.length > 0 ? brands : INITIAL_FEATURED_BRANDS;
+  }, [brands]);
+
+  // Helper to slice non-overlapping mixed brand batches for alternating feed
+  const getFeedBatch = useCallback((startIndex: number, count: number): BrandItem[] => {
+    if (discoveryPool.length === 0) return [];
+    if (discoveryPool.length >= startIndex + count) {
+      return discoveryPool.slice(startIndex, startIndex + count);
+    }
+    if (startIndex < discoveryPool.length) {
+      return discoveryPool.slice(startIndex);
+    }
+    const wrapped: BrandItem[] = [];
+    for (let i = 0; i < count; i++) {
+      wrapped.push(discoveryPool[(startIndex + i) % discoveryPool.length]);
+    }
+    return wrapped;
+  }, [discoveryPool]);
+
+  const mixedBatch1 = useMemo(() => getFeedBatch(0, 6), [getFeedBatch]);
+  const mixedBatch2 = useMemo(() => getFeedBatch(6, 6), [getFeedBatch]);
+  const mixedBatch3 = useMemo(() => getFeedBatch(12, 6), [getFeedBatch]);
+  const mixedBatch4 = useMemo(() => getFeedBatch(18, 6), [getFeedBatch]);
+  const mixedBatch5 = useMemo(() => getFeedBatch(24, 6), [getFeedBatch]);
+  const mixedBatch6 = useMemo(() => getFeedBatch(30, 6), [getFeedBatch]);
+  const remainingBrands = useMemo(() => {
+    return discoveryPool.length > 36 ? discoveryPool.slice(36) : [];
+  }, [discoveryPool]);
+
+  // Render 3-column rows for mixed batches
+  const renderGridRows = (items: BrandItem[]) => {
+    const rows: BrandItem[][] = [];
+    for (let i = 0; i < items.length; i += 3) {
+      rows.push(items.slice(i, i + 3));
+    }
+    return rows.map((row, rowIdx) => (
+      <View key={rowIdx} style={styles.gridRow}>
+        {row.map((brand) => (
+          <TouchableOpacity
+            key={brand.id}
+            style={styles.brandTileCard}
+            activeOpacity={0.85}
+            onPress={() => handleSelectBrand(brand)}
+          >
+            <View style={styles.tileImageContainer}>
+              {renderBrandLogo(brand)}
+            </View>
+            <Text style={styles.tileTitle} numberOfLines={1}>
+              {brand.title}
+            </Text>
+            <Text style={styles.tileRedeemText} numberOfLines={2}>
+              Redeem Against CI Points
+            </Text>
+          </TouchableOpacity>
+        ))}
+        {Array.from({ length: Math.max(0, 3 - row.length) }).map((_, emptyIdx) => (
+          <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
+        ))}
+      </View>
+    ));
+  };
+
+  // Render professional spotlight card for a specific category
+  const renderSpotlightCard = (spotlight: typeof ZEPTO_SPOTLIGHTS[0]) => {
+    const items = (segmentedBrands[spotlight.key] || []).slice(0, 3);
+    if (items.length === 0) return null;
+
+    return (
+      <LinearGradient
+        key={spotlight.key}
+        colors={spotlight.gradientColors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.zeptoSpotlightCard, { borderColor: spotlight.borderColor }]}
+      >
+        <View style={styles.zeptoSpotlightHeader}>
+          <View style={styles.zeptoSpotlightTitleWrap}>
+            <View style={styles.zeptoSpotlightBadge}>
+              <Text style={styles.zeptoSpotlightBadgeText}>{spotlight.badgeText}</Text>
+            </View>
+            <Text style={styles.zeptoSpotlightTitle}>{spotlight.title}</Text>
+            <Text style={styles.zeptoSpotlightSubtitle}>{spotlight.subtitle}</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.zeptoSeeAllBtn}
+            onPress={() => setActiveCategory(spotlight.catKey)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.zeptoSeeAllText}>See All</Text>
+            <CikkaIcon name="ChevronRight" size={13} color="#94A3B8" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.zeptoGridRow}>
+          {items.map((brand) => (
+            <TouchableOpacity
+              key={brand.id}
+              style={styles.brandTileCard}
+              activeOpacity={0.85}
+              onPress={() => handleSelectBrand(brand)}
+            >
+              <View style={styles.tileImageContainer}>
+                {renderBrandLogo(brand)}
+              </View>
+              <Text style={styles.tileTitle} numberOfLines={1}>
+                {brand.title}
+              </Text>
+              <Text style={styles.tileRedeemText} numberOfLines={2}>
+                Redeem Against CI Points
+              </Text>
+            </TouchableOpacity>
+          ))}
+          {Array.from({ length: Math.max(0, 3 - items.length) }).map((_, emptyIdx) => (
+            <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
+          ))}
+        </View>
+
+        <TouchableOpacity
+          style={styles.zeptoExploreMoreBtn}
+          onPress={() => setActiveCategory(spotlight.catKey)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.zeptoExploreMoreBtnText}>{spotlight.ctaText}</Text>
+          <CikkaIcon name="ArrowRight" size={14} color="#CBD5E1" />
+        </TouchableOpacity>
+      </LinearGradient>
+    );
+  };
+
   const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showEditAmountModal || showHelpSupport;
 
   return (
@@ -1651,8 +2004,31 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* 2. Category Filter Pills */}
-          <View style={styles.categoryPillsWrapper}>
+          {/* 2. Category Filter Pills (Collapses on scroll down, reappears on scroll up matching bottom navigation bar) */}
+          <Animated.View
+            style={[
+              styles.categoryPillsWrapper,
+              {
+                height: categoryPillsAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 48],
+                }),
+                opacity: categoryPillsAnim,
+                marginBottom: categoryPillsAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 8],
+                }),
+                transform: [
+                  {
+                    translateY: categoryPillsAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-16, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -1680,9 +2056,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 );
               })}
             </ScrollView>
-          </View>
+          </Animated.View>
 
-          {/* 3. 3-Column Grid matching Screenshot */}
+          {/* 3. Segmented / Grid Content */}
           <ScrollView
             contentContainerStyle={styles.gridScrollContent}
             showsVerticalScrollIndicator={false}
@@ -1696,48 +2072,153 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <ActivityIndicator size="large" color="#8B5CF6" />
                 <Text style={styles.loadingSub}>Loading verified gift card brands...</Text>
               </View>
+            ) : activeCategory === 'New Brands' ? (
+              /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
+              <View style={styles.gridContainer}>
+                {/* 1. COUPONS: Trending Brands */}
+                <View style={styles.feedSection}>
+                  <View style={styles.feedHeaderRow}>
+                    <Text style={styles.feedTitle}>Trending Brands</Text>
+                    <Text style={styles.feedSubtitle}>Most redeemed vouchers today</Text>
+                  </View>
+                  {renderGridRows(mixedBatch1)}
+                </View>
+
+                {/* 2. SEGMENT: Travel */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[0])}
+
+                {/* 3. COUPONS: Curated For You */}
+                {mixedBatch2.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>Curated For You</Text>
+                      <Text style={styles.feedSubtitle}>Selected brands across categories</Text>
+                    </View>
+                    {renderGridRows(mixedBatch2)}
+                  </View>
+                )}
+
+                {/* 4. SEGMENT: Food & Dining */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[1])}
+
+                {/* 5. COUPONS: Popular Deals */}
+                {mixedBatch3.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>Popular Deals</Text>
+                      <Text style={styles.feedSubtitle}>Verified instant savings with CI points</Text>
+                    </View>
+                    {renderGridRows(mixedBatch3)}
+                  </View>
+                )}
+
+                {/* 6. SEGMENT: Fashion */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[2])}
+
+                {/* 7. COUPONS: Editor's Selection */}
+                {mixedBatch4.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>Editor's Selection</Text>
+                      <Text style={styles.feedSubtitle}>Top verified merchant gift cards</Text>
+                    </View>
+                    {renderGridRows(mixedBatch4)}
+                  </View>
+                )}
+
+                {/* 8. SEGMENT: Groceries */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[3])}
+
+                {/* 9. COUPONS: Featured Stores */}
+                {mixedBatch5.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>Featured Stores</Text>
+                      <Text style={styles.feedSubtitle}>High demand gift vouchers</Text>
+                    </View>
+                    {renderGridRows(mixedBatch5)}
+                  </View>
+                )}
+
+                {/* 10. SEGMENT: Gaming */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[4])}
+
+                {/* 11. COUPONS: Special Collections */}
+                {mixedBatch6.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>Special Collections</Text>
+                      <Text style={styles.feedSubtitle}>Exclusive digital gift cards</Text>
+                    </View>
+                    {renderGridRows(mixedBatch6)}
+                  </View>
+                )}
+
+                {/* 12. SEGMENT: One Stop Mega Stores */}
+                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[5])}
+
+                {/* 13. ALL REMAINING BRANDS */}
+                {remainingBrands.length > 0 && (
+                  <View style={styles.feedSection}>
+                    <View style={styles.feedHeaderRow}>
+                      <Text style={styles.feedTitle}>All Verified Brands</Text>
+                      <Text style={styles.feedSubtitle}>Browse complete catalog</Text>
+                    </View>
+                    {renderGridRows(remainingBrands)}
+                  </View>
+                )}
+
+                {/* Bottom Discovery Footer Card */}
+                <View style={styles.catalogCtaCard}>
+                  <Text style={styles.catalogCtaTitle}>Looking for more brands?</Text>
+                  <Text style={styles.catalogCtaSub}>
+                    Browse over 400+ verified gift cards across all categories with instant CI Points redemption.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.catalogCtaBtn}
+                    onPress={() => setActiveCategory('Hot Deals')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.catalogCtaBtnText}>Browse All Categories</Text>
+                    <CikkaIcon name="ArrowRight" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              </View>
             ) : brands.length === 0 ? (
+              /* ---- EMPTY STATE ---- */
               <View style={styles.emptyContainer}>
                 <CikkaIcon name="Gift" size={40} color="#6B7280" />
                 <Text style={styles.emptyText}>No brands found in {activeCategory}</Text>
                 <TouchableOpacity
                   style={styles.resetBtn}
-                  onPress={() => {
-                    setActiveCategory('New Brands');
-                  }}
+                  onPress={() => setActiveCategory('New Brands')}
                 >
-                  <Text style={styles.resetBtnText}>View New Brands</Text>
+                  <Text style={styles.resetBtnText}>View All Brands</Text>
                 </TouchableOpacity>
               </View>
             ) : (
+              /* ---- CATEGORY-FILTERED 3-COL GRID ---- */
               <View style={styles.gridContainer}>
                 {chunkedBrands.map((row, rowIdx) => (
                   <View key={rowIdx} style={styles.gridRow}>
-                    {row.map((brand) => {
-                      return (
-                        <TouchableOpacity
-                          key={brand.id}
-                          style={styles.brandTileCard}
-                          activeOpacity={0.85}
-                          onPress={() => handleSelectBrand(brand)}
-                        >
-                          {/* Rounded Square Image Tile */}
-                          <View style={styles.tileImageContainer}>
-                            {renderBrandLogo(brand)}
-                          </View>
-
-                          {/* Brand Title */}
-                          <Text style={styles.tileTitle} numberOfLines={1}>
-                            {brand.title}
-                          </Text>
-
-                          {/* Redeem Against CI Points line */}
-                          <Text style={styles.tileRedeemText} numberOfLines={2}>
-                            Redeem Against CI Points
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
+                    {row.map((brand) => (
+                      <TouchableOpacity
+                        key={brand.id}
+                        style={styles.brandTileCard}
+                        activeOpacity={0.85}
+                        onPress={() => handleSelectBrand(brand)}
+                      >
+                        <View style={styles.tileImageContainer}>
+                          {renderBrandLogo(brand)}
+                        </View>
+                        <Text style={styles.tileTitle} numberOfLines={1}>
+                          {brand.title}
+                        </Text>
+                        <Text style={styles.tileRedeemText} numberOfLines={2}>
+                          Redeem Against CI Points
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
                     {Array.from({ length: 3 - row.length }).map((_, emptyIdx) => (
                       <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
                     ))}
@@ -1797,66 +2278,56 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 <TouchableOpacity
                   style={styles.heroAmountRow}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    setCustomAmountInput(String(denomination));
-                    setCustomAmountError(null);
-                    setShowEditAmountModal(true);
-                  }}
+                  activeOpacity={0.75}
+                  onPress={openEditAmountModal}
+                  accessibilityLabel="Customise Gift Card Amount"
+                  accessibilityRole="button"
                 >
                   <Text style={styles.heroAmountText}>₹{denomination.toLocaleString()}</Text>
-                  <View style={styles.heroEditPencilWrap}>
+                  <TouchableOpacity
+                    style={styles.heroEditPencilWrap}
+                    activeOpacity={0.7}
+                    onPress={openEditAmountModal}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    accessibilityLabel="Edit Amount"
+                  >
                     <CikkaIcon name="Edit2" size={13} color="#D1D5DB" />
-                  </View>
+                  </TouchableOpacity>
                 </TouchableOpacity>
 
-                {/* Denomination quick toggle popout */}
-                {showDenomPicker && (
-                  <View style={styles.denomPickerWrap}>
-                    <View style={styles.denomPickerHeaderRow}>
-                      <Text style={styles.denomPickerTitle}>Select Gift Card Value:</Text>
-                      <Text style={styles.denomPickerLimitBadge}>Max ₹25,000</Text>
-                    </View>
-                    <View style={styles.denomPillRow}>
-                      {PRESET_AMOUNTS.map((amt) => (
+                {/* Popular Denominations Selector */}
+                <View style={styles.detailDenomSection}>
+                  <Text style={styles.presetPillsLabel}>POPULAR DENOMINATIONS:</Text>
+                  <View style={styles.customPresetPillsRow}>
+                    {PRESET_AMOUNTS.map((amt) => {
+                      const isSelected = denomination === amt;
+                      return (
                         <TouchableOpacity
                           key={amt}
                           style={[
-                            styles.denomPill,
-                            denomination === amt && styles.denomPillActive,
+                            styles.customPresetPill,
+                            isSelected && styles.customPresetPillActive,
                           ]}
+                          activeOpacity={0.75}
                           onPress={() => {
                             setDenomination(amt);
-                            setShowDenomPicker(false);
+                            setCustomAmountInput(String(amt));
+                            setCustomAmountError(null);
                           }}
                         >
                           <Text
                             style={[
-                              styles.denomPillText,
-                              denomination === amt && styles.denomPillTextActive,
+                              styles.customPresetPillText,
+                              isSelected && styles.customPresetPillTextActive,
                             ]}
                           >
-                            ₹{amt >= 1000 ? `${amt / 1000}k` : amt}
+                            ₹{amt.toLocaleString()}
                           </Text>
                         </TouchableOpacity>
-                      ))}
-                      <TouchableOpacity
-                        style={[
-                          styles.denomPill,
-                          styles.customPillBtn,
-                        ]}
-                        onPress={() => {
-                          setCustomAmountInput(String(denomination));
-                          setCustomAmountError(null);
-                          openEditAmountModal();
-                        }}
-                      >
-                        <CikkaIcon name="Edit2" size={11} color="#A78BFA" />
-                        <Text style={styles.customPillBtnText}>Custom</Text>
-                      </TouchableOpacity>
-                    </View>
+                      );
+                    })}
                   </View>
-                )}
+                </View>
               </LinearGradient>
 
               {/* CI Points Price Section */}
@@ -1938,62 +2409,183 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
+
+            {/* ========================================================================= */}
+            {/* CUSTOM AMOUNT EDIT POPUP MODAL */}
+            {/* ========================================================================= */}
+            {showEditAmountModal && (
+              <View style={styles.nestedSheetOverlay}>
+                <CikkaBlurBackdrop
+                  opacityAnim={editAmountFadeAnim}
+                  isClosing={isClosingEditAmount}
+                  onPress={closeEditAmountModal}
+                  blurIntensity={12}
+                  blurRadius={5}
+                  darkness="rgba(10, 8, 20, 0.45)"
+                />
+                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: editAmountSlideAnim }] }]}>
+                  <View style={styles.customAmountModalCard}>
+                    <View style={styles.infoPillHandle} />
+
+                    <View style={styles.customAmountHeader}>
+                      <View>
+                        <Text style={styles.customAmountTitle}>Enter Gift Card Value</Text>
+                        <Text style={styles.customAmountSubtitle}>Set any amount between ₹50 and ₹25,000</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.infoCloseBtn}
+                        onPress={closeEditAmountModal}
+                        activeOpacity={0.7}
+                      >
+                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Editable Amount Input Box */}
+                    <View style={styles.customInputContainer}>
+                      <Text style={styles.customCurrencySymbol}>₹</Text>
+                      <TextInput
+                        style={styles.customTextInput}
+                        value={customAmountInput}
+                        onChangeText={handleCustomAmountChange}
+                        keyboardType="numeric"
+                        maxLength={6}
+                        selectTextOnFocus
+                        autoFocus
+                        placeholder="250"
+                        placeholderTextColor="rgba(255, 255, 255, 0.3)"
+                        underlineColorAndroid="transparent"
+                      />
+                    </View>
+
+                    {customAmountError ? (
+                      <Text style={styles.customErrorText}>{customAmountError}</Text>
+                    ) : null}
+
+                    {/* Apply Button */}
+                    <TouchableOpacity
+                      style={styles.applyCustomAmountBtn}
+                      activeOpacity={0.88}
+                      onPress={() => handleApplyCustomAmount()}
+                    >
+                      <Text style={styles.applyCustomAmountBtnText}>
+                        Apply ₹{(parseInt(customAmountInput, 10) || denomination).toLocaleString()}
+                      </Text>
+                      <CikkaIcon name="Check" size={18} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                </Animated.View>
+              </View>
+            )}
+
+            {/* ========================================================================= */}
+            {/* B. CONFIRMATION BOTTOM SHEET OVERLAY */}
+            {/* ========================================================================= */}
+            {confirmModalVisible && (
+              <View style={styles.nestedConfirmOverlay}>
+                <CikkaBlurBackdrop
+                  opacityAnim={fadeAnim}
+                  isClosing={isClosingConfirm}
+                  onPress={closeConfirmModal}
+                  blurIntensity={12}
+                  blurRadius={5}
+                  darkness="rgba(10, 8, 20, 0.32)"
+                />
+
+                <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
+                  <View style={styles.confirmSheetCard}>
+                    <Text style={styles.confirmPointsTitle}>
+                      {calculatedPts.toLocaleString()} CI Pts
+                    </Text>
+                    <Text style={styles.confirmSubtitle}>CONFIRM REDEMPTION</Text>
+
+                    <View style={styles.confirmShieldBox}>
+                      <View style={styles.shieldIconWrap}>
+                        <CikkaIcon name="ShieldCheck" size={24} color="#A78BFA" />
+                      </View>
+                      <Text style={styles.confirmShieldText}>
+                        You are exchanging your CI points for this premium reward.
+                      </Text>
+                    </View>
+
+                    {redeemError && (
+                      <Text style={styles.redeemErrorText}>{redeemError}</Text>
+                    )}
+
+                    <TouchableOpacity
+                      style={styles.confirmRedeemNowBtn}
+                      activeOpacity={0.88}
+                      onPress={handleExecuteRedeem}
+                      disabled={isRedeeming}
+                    >
+                      {isRedeeming ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                          <Text style={styles.confirmRedeemNowText}>Generating Voucher...</Text>
+                        </View>
+                      ) : (
+                        <>
+                          <Text style={styles.confirmRedeemNowText}>Redeem Now</Text>
+                          <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </Animated.View>
+              </View>
+            )}
+
+            {/* ========================================================================= */}
+            {/* C. INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) */}
+            {/* ========================================================================= */}
+            {infoModalType !== 'none' && (
+              <View style={styles.nestedSheetOverlay}>
+                <CikkaBlurBackdrop
+                  opacityAnim={infoFadeAnim}
+                  isClosing={isClosingInfo}
+                  onPress={closeInfoModal}
+                  blurIntensity={12}
+                  blurRadius={5}
+                  darkness="rgba(10, 8, 20, 0.32)"
+                />
+                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
+                  <View style={styles.infoSheetCard}>
+                    <View style={styles.infoPillHandle} />
+                    <View style={styles.infoSheetHeader}>
+                      <Text style={styles.infoSheetTitle}>
+                        {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.infoCloseBtn}
+                        onPress={closeInfoModal}
+                        activeOpacity={0.7}
+                      >
+                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView
+                      style={styles.infoListScroll}
+                      contentContainerStyle={styles.infoListContent}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {(infoModalType === 'redeem'
+                        ? getBrandRedeemInstructions(selectedBrand || generatedVoucher?.brand || null)
+                        : getBrandTerms(selectedBrand || generatedVoucher?.brand || null)
+                      ).map((item, index) => (
+                        <View key={index} style={styles.infoStepRow}>
+                          <View style={styles.stepNumberBadge}>
+                            <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
+                          </View>
+                          <Text style={styles.stepContentText}>{item}</Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
+                </Animated.View>
+              </View>
+            )}
           </View>
         )}
-      </Modal>
-
-      {/* ========================================================================= */}
-      {/* 5. CONFIRMATION BOTTOM SHEET MODAL matching Photo 3 */}
-      {/* ========================================================================= */}
-      <Modal visible={confirmModalVisible} transparent animationType="none">
-        <View style={styles.confirmModalOverlay}>
-          <CikkaBlurBackdrop
-            opacityAnim={fadeAnim}
-            isClosing={isClosingConfirm}
-            onPress={closeConfirmModal}
-          />
-
-          <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
-            <View style={styles.confirmSheetCard}>
-              <Text style={styles.confirmPointsTitle}>
-                {calculatedPts.toLocaleString()} CI Pts
-              </Text>
-              <Text style={styles.confirmSubtitle}>CONFIRM REDEMPTION</Text>
-
-              <View style={styles.confirmShieldBox}>
-                <View style={styles.shieldIconWrap}>
-                  <CikkaIcon name="ShieldCheck" size={24} color="#A78BFA" />
-                </View>
-                <Text style={styles.confirmShieldText}>
-                  You are exchanging your CI points for this premium reward.
-                </Text>
-              </View>
-
-              {redeemError && (
-                <Text style={styles.redeemErrorText}>{redeemError}</Text>
-              )}
-
-              <TouchableOpacity
-                style={styles.confirmRedeemNowBtn}
-                activeOpacity={0.88}
-                onPress={handleExecuteRedeem}
-                disabled={isRedeeming}
-              >
-                {isRedeeming ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                    <Text style={styles.confirmRedeemNowText}>Generating Voucher...</Text>
-                  </View>
-                ) : (
-                  <>
-                    <Text style={styles.confirmRedeemNowText}>Redeem Now</Text>
-                    <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          </Animated.View>
-        </View>
       </Modal>
 
       {/* ========================================================================= */}
@@ -2181,6 +2773,56 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
+
+            {/* ========================================================================= */}
+            {/* INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) – in success screen  */}
+            {/* ========================================================================= */}
+            {infoModalType !== 'none' && (
+              <View style={styles.nestedSheetOverlay}>
+                <CikkaBlurBackdrop
+                  opacityAnim={infoFadeAnim}
+                  isClosing={isClosingInfo}
+                  onPress={closeInfoModal}
+                  blurIntensity={12}
+                  blurRadius={5}
+                  darkness="rgba(10, 8, 20, 0.32)"
+                />
+                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
+                  <View style={styles.infoSheetCard}>
+                    <View style={styles.infoPillHandle} />
+                    <View style={styles.infoSheetHeader}>
+                      <Text style={styles.infoSheetTitle}>
+                        {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.infoCloseBtn}
+                        onPress={closeInfoModal}
+                        activeOpacity={0.7}
+                      >
+                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView
+                      style={styles.infoListScroll}
+                      contentContainerStyle={styles.infoListContent}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {(infoModalType === 'redeem'
+                        ? getBrandRedeemInstructions(generatedVoucher?.brand || null)
+                        : getBrandTerms(generatedVoucher?.brand || null)
+                      ).map((item, index) => (
+                        <View key={index} style={styles.infoStepRow}>
+                          <View style={styles.stepNumberBadge}>
+                            <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
+                          </View>
+                          <Text style={styles.stepContentText}>{item}</Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
+                </Animated.View>
+              </View>
+            )}
           </View>
         )}
       </Modal>
@@ -2199,210 +2841,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         />
       </Modal>
 
-      {/* ========================================================================= */}
-      {/* 7. INFO BOTTOM SHEET MODAL (How to redeem / Terms) matching Image 2 */}
-      {/* ========================================================================= */}
-      <Modal visible={infoModalType !== 'none'} transparent animationType="none">
-        <View style={styles.bottomSheetOverlay}>
-          <CikkaBlurBackdrop
-            opacityAnim={infoFadeAnim}
-            isClosing={isClosingInfo}
-            onPress={closeInfoModal}
-          />
-          <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
-            <View style={styles.infoSheetCard}>
-              {/* Gray drag pill handle matching Image 2 */}
-              <View style={styles.infoPillHandle} />
 
-              {/* Header row: Title + Circular Dark Close Button */}
-              <View style={styles.infoSheetHeader}>
-                <Text style={styles.infoSheetTitle}>
-                  {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
-                </Text>
-                <TouchableOpacity
-                  style={styles.infoCloseBtn}
-                  onPress={closeInfoModal}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="X" size={16} color="#9CA3AF" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Dynamic Step List with Numbered Badges (1, 2, 3...) from API */}
-              <ScrollView
-                style={styles.infoListScroll}
-                contentContainerStyle={styles.infoListContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {(infoModalType === 'redeem'
-                  ? getBrandRedeemInstructions(selectedBrand || generatedVoucher?.brand || null)
-                  : getBrandTerms(selectedBrand || generatedVoucher?.brand || null)
-                ).map((item, index) => (
-                  <View key={index} style={styles.infoStepRow}>
-                    <View style={styles.stepNumberBadge}>
-                      <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
-                    </View>
-                    <Text style={styles.stepContentText}>{item}</Text>
-                  </View>
-                ))}
-              </ScrollView>
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
-
-      {/* ========================================================================= */}
-      {/* 9. CUSTOM AMOUNT EDIT MODAL (up to ₹25,000) with blurred background */}
-      {/* ========================================================================= */}
-      <Modal visible={showEditAmountModal} transparent animationType="none">
-        <View style={styles.bottomSheetOverlay}>
-          <CikkaBlurBackdrop
-            opacityAnim={editAmountFadeAnim}
-            isClosing={isClosingEditAmount}
-            onPress={closeEditAmountModal}
-          />
-          <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: editAmountSlideAnim }] }]}>
-            <View style={styles.customAmountModalCard}>
-              <View style={styles.infoPillHandle} />
-
-              <View style={styles.customAmountHeader}>
-                <View>
-                  <Text style={styles.customAmountTitle}>Customise Gift Card Value</Text>
-                  <Text style={styles.customAmountSubtitle}>Set any value up to ₹25,000</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.infoCloseBtn}
-                  onPress={closeEditAmountModal}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="X" size={16} color="#9CA3AF" />
-                </TouchableOpacity>
-              </View>
-
-            {/* Editable Amount Input Box */}
-            <View style={styles.customInputContainer}>
-              <Text style={styles.customCurrencySymbol}>₹</Text>
-              <TextInput
-                style={styles.customTextInput}
-                value={customAmountInput}
-                onChangeText={handleCustomAmountChange}
-                keyboardType="numeric"
-                maxLength={6}
-                selectTextOnFocus
-                placeholder="250"
-                placeholderTextColor="rgba(255,255,255,0.3)"
-              />
-            </View>
-
-            {customAmountError ? (
-              <Text style={styles.customErrorText}>{customAmountError}</Text>
-            ) : null}
-
-            {/* Quick Stepper Adjusters */}
-            <View style={styles.quickStepRow}>
-              <TouchableOpacity
-                style={styles.stepBtn}
-                onPress={() => adjustCustomAmount(-500)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.stepBtnText}>- ₹500</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.stepBtn}
-                onPress={() => adjustCustomAmount(-100)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.stepBtnText}>- ₹100</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.stepBtn}
-                onPress={() => adjustCustomAmount(100)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.stepBtnText}>+ ₹100</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.stepBtn}
-                onPress={() => adjustCustomAmount(500)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.stepBtnText}>+ ₹500</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.stepBtn}
-                onPress={() => adjustCustomAmount(1000)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.stepBtnText}>+ ₹1,000</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Preset Value Pills */}
-            <Text style={styles.presetPillsLabel}>Popular Denominations:</Text>
-            <View style={styles.customPresetPillsRow}>
-              {PRESET_AMOUNTS.map((amt) => {
-                const isSelected = (parseInt(customAmountInput, 10) || denomination) === amt;
-                return (
-                  <TouchableOpacity
-                    key={amt}
-                    style={[
-                      styles.customPresetPill,
-                      isSelected && styles.customPresetPillActive,
-                    ]}
-                    onPress={() => {
-                      setCustomAmountInput(String(amt));
-                      setCustomAmountError(null);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.customPresetPillText,
-                        isSelected && styles.customPresetPillTextActive,
-                      ]}
-                    >
-                      ₹{amt.toLocaleString()}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Live Points Preview Card */}
-            <View style={styles.pointsPreviewCard}>
-              <View style={styles.pointsPreviewRow}>
-                <View>
-                  <Text style={styles.pointsPreviewLabel}>REQUIRED CI POINTS</Text>
-                  <Text style={styles.pointsPreviewPoints}>
-                    {Math.round((parseInt(customAmountInput, 10) || denomination) * 6.5).toLocaleString()} CI Pts
-                  </Text>
-                </View>
-                <View style={styles.originalPtsWrap}>
-                  <Text style={styles.originalPtsLabel}>Original</Text>
-                  <Text style={styles.originalPtsCrossed}>
-                    {Math.round((parseInt(customAmountInput, 10) || denomination) * 7.5).toLocaleString()} CI Pts
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.pointsSavingBadge}>
-                ✨ You save {Math.round((parseInt(customAmountInput, 10) || denomination) * 1.0).toLocaleString()} CI Pts (Special Offer)
-              </Text>
-            </View>
-
-            {/* Apply Button */}
-            <TouchableOpacity
-              style={styles.applyCustomAmountBtn}
-              activeOpacity={0.88}
-              onPress={() => handleApplyCustomAmount()}
-            >
-              <Text style={styles.applyCustomAmountBtnText}>
-                Apply ₹{(parseInt(customAmountInput, 10) || denomination).toLocaleString()} Gift Card
-              </Text>
-              <CikkaIcon name="Check" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
-      </View>
-    </Modal>
     </View>
   );
 };
@@ -2454,17 +2893,17 @@ const styles = StyleSheet.create({
   searchScreenRoot: {
     ...(Platform.OS === 'web'
       ? ({
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 99999,
-        } as any)
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 99999,
+      } as any)
       : {
-          ...StyleSheet.absoluteFillObject,
-          zIndex: 99999,
-        }),
+        ...StyleSheet.absoluteFillObject,
+        zIndex: 99999,
+      }),
     backgroundColor: '#090810',
     width: '100%',
     height: '100%',
@@ -2739,22 +3178,21 @@ const styles = StyleSheet.create({
 
   // Category Pills
   categoryPillsWrapper: {
-    height: 52,
-    minHeight: 52,
+    height: 48,
     flexGrow: 0,
     flexShrink: 0,
-    marginBottom: 10,
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   categoryPillsScroll: {
     flexGrow: 0,
     flexShrink: 0,
-    height: 52,
+    height: 48,
     ...(Platform.OS === 'web'
       ? ({
-          scrollbarWidth: 'none',
-          msOverflowStyle: 'none',
-        } as any)
+        scrollbarWidth: 'none',
+        msOverflowStyle: 'none',
+      } as any)
       : {}),
   },
   categoryPillsContent: {
@@ -2764,29 +3202,174 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   categoryPill: {
-    paddingHorizontal: 16,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#191826',
+    paddingHorizontal: 15,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   categoryPillActive: {
-    backgroundColor: '#D8E2ED',
-    borderColor: '#D8E2ED',
+    backgroundColor: '#F8FAFC',
+    borderColor: '#FFFFFF',
   },
   categoryPillText: {
-    color: '#E2E8F0',
-    fontSize: 13,
+    color: '#94A3B8',
+    fontSize: 12.5,
     fontWeight: '600',
+    letterSpacing: 0.1,
   },
   categoryPillTextActive: {
     color: '#0F172A',
     fontWeight: '700',
   },
 
+  // Discovery Feed Styles
+  feedSection: {
+    marginBottom: 20,
+  },
+  feedHeaderRow: {
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  feedTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  feedSubtitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  // Professional Category Spotlight Card Container
+  zeptoSpotlightCard: {
+    borderRadius: 20,
+    padding: 14,
+    marginBottom: 22,
+    marginTop: 4,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  zeptoSpotlightHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  zeptoSpotlightTitleWrap: {
+    flex: 1,
+    marginRight: 10,
+  },
+  zeptoSpotlightBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    marginBottom: 5,
+  },
+  zeptoSpotlightBadgeText: {
+    color: '#94A3B8',
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  zeptoSpotlightTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  zeptoSpotlightSubtitle: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  zeptoSeeAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  zeptoSeeAllText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  zeptoGridRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 12,
+    marginBottom: 10,
+  },
+  zeptoExploreMoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    gap: 6,
+    marginTop: 2,
+  },
+  zeptoExploreMoreBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#E2E8F0',
+    letterSpacing: 0.1,
+  },
+  catalogCtaCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  catalogCtaTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  catalogCtaSub: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 17,
+    marginBottom: 14,
+    maxWidth: 300,
+  },
+  catalogCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#8B5CF6',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 20,
+  },
+  catalogCtaBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   // 3-Column Grid matching user format
   gridScrollContent: {
     paddingHorizontal: 16,
@@ -3161,10 +3744,38 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 6,
   },
+  heroAmountCurrency: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontWeight: '900',
+  },
+  heroAmountTextInput: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    fontWeight: '900',
+    minWidth: 64,
+    textAlign: 'center',
+    paddingVertical: 0,
+    paddingHorizontal: 2,
+    margin: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+  },
   heroAmountText: {
     color: '#FFFFFF',
     fontSize: 36,
     fontWeight: '900',
+  },
+  heroAmountErrorText: {
+    color: '#F87171',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  detailDenomSection: {
+    width: '100%',
+    marginTop: 18,
+    alignItems: 'flex-start',
   },
   heroEditPencilWrap: {
     width: 26,
@@ -3173,6 +3784,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 4,
   },
 
   // Denom popout
@@ -3533,10 +4145,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.50)',
     ...(Platform.OS === 'web'
       ? ({
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-        } as any)
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+      } as any)
       : {}),
+  },
+
+  // Nested overlay sheets (inside detail / success screen modals)
+  nestedSheetOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  nestedConfirmOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
   },
   denomPickerHeaderRow: {
     flexDirection: 'row',
@@ -3606,8 +4233,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#1B182B',
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#7C3AED',
     paddingHorizontal: 20,
     paddingVertical: 10,
     marginBottom: 10,
@@ -3666,7 +4291,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 4,
   },
   customPresetPill: {
     paddingHorizontal: 14,

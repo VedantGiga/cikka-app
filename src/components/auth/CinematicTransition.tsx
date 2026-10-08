@@ -12,7 +12,9 @@ import {
 import { CikkaLogo } from './CikkaLogo';
 import { CikkaIcon } from '../CikkaComponents';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
+const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 const ORBIT_R = 125;
 
 export interface CinematicTransitionProps {

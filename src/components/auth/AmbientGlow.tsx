@@ -2,7 +2,8 @@ import React from 'react';
 import { View, StyleSheet, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: WIN_WIDTH } = Dimensions.get('window');
+const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 
 export interface AmbientGlowProps {
   variant?: 'topDual' | 'centerWhite' | 'centerViolet' | 'homeHeader';

@@ -77,6 +77,8 @@ export const getCandidateBaseUrls = (): string[] => {
   }
 
   // 6. Current local development Wi-Fi IP
+  candidates.push('http://172.20.10.2:8081/api');
+  candidates.push('http://172.20.10.2:4000/api');
   candidates.push('http://192.168.31.141:8081/api');
   candidates.push('http://192.168.31.141:4000/api');
 

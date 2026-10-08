@@ -37,10 +37,10 @@ export const getBackendHost = () => {
   }
 
   // Direct LAN Wi-Fi IP to Metro proxy port 8081 (or port 4000)
-  return 'http://192.168.31.141:8081/api';
+  return 'http://172.20.10.2:8081/api';
 };
 
 export const API_BASE_URL = getBackendHost();
-export const LOCAL_BACKEND_FALLBACK = 'http://192.168.31.141:4000/api';
+export const LOCAL_BACKEND_FALLBACK = 'http://172.20.10.2:4000/api';
 
 

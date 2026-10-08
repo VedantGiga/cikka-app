@@ -11,9 +11,9 @@ export interface CikkaBlurBackdropProps {
   onPress?: () => void;
   /** Blur intensity on native iOS/Android (default: 38) */
   blurIntensity?: number;
-  /** Dark overlay background color (default: rgba(0, 0, 0, 0.50)) */
+  /** Dark overlay background color (default: rgba(10, 8, 20, 0.32)) */
   darkness?: string;
-  /** Blur radius for web in pixels (default: 20) */
+  /** Blur radius for web in pixels (default: 5) */
   blurRadius?: number;
   /** Custom wrapper style */
   style?: StyleProp<ViewStyle>;
@@ -21,16 +21,15 @@ export interface CikkaBlurBackdropProps {
 
 /**
  * Universal, buttery-smooth blurred backdrop for popups, bottom sheets, and dialogs.
- * Uses hardware-accelerated CSS progressive blur interpolation (0px -> 20px) on Web,
- * and expo-blur BlurView with native opacity transition on Native.
+ * Minimal frosted glass blur matching Photo 2 where background text and numbers remain visible.
  */
 export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
   opacityAnim,
   isClosing = false,
   onPress,
-  blurIntensity = 38,
-  darkness = 'rgba(0, 0, 0, 0.50)',
-  blurRadius = 20,
+  blurIntensity = 12,
+  darkness = 'rgba(10, 8, 20, 0.32)',
+  blurRadius = 5,
   style,
 }) => {
   return (

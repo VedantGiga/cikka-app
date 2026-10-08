@@ -28,10 +28,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const CARD_WIDTH = Math.min(296, SCREEN_WIDTH - 44);
-const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // ISO/IEC 7810 ID-1 standard ratio
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -58,6 +55,10 @@ export default function HomeScreen({
   onToggleAddCard,
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
+  const { appWidth, appHeight } = useResponsiveLayout();
+  const cardWidth = Math.min(296, appWidth - 44);
+  const cardHeight = Math.round(cardWidth / 1.586);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.38), 280), 340);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
@@ -262,7 +263,7 @@ export default function HomeScreen({
   });
   const sheenTranslateX = cardSheenAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
+    outputRange: [-cardWidth, cardWidth * 1.5],
   });
   const sheenOpacity = cardSheenAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
@@ -521,8 +522,8 @@ export default function HomeScreen({
                 style={[
                   styles.liveCardPreview,
                   {
-                    width: CARD_WIDTH,
-                    height: CARD_HEIGHT,
+                    width: cardWidth,
+                    height: cardHeight,
                     transform: [{ translateY: cardFloatY }, { rotateZ: cardTilt }],
                   },
                 ]}
@@ -923,7 +924,8 @@ const styles = StyleSheet.create({
   },
   /* ── TOP SECTION: LUXURY OBSIDIAN PORTION (38% VIEWPORT) ── */
   blackSection: {
-    height: Math.round(SCREEN_HEIGHT * 0.38),
+    height: 310,
+    maxHeight: '38%',
     width: '100%',
     backgroundColor: '#06050a',
     paddingHorizontal: 20,
