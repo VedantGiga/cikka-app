@@ -57,7 +57,7 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.365), 290), 325);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.385), 315), 345);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
@@ -1385,7 +1385,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   duesInfoBlock: {
-    transform: [{ translateY: -32 }],
+    transform: [{ translateY: -22 }],
   },
   duesLine1: {
     flexDirection: 'row',
@@ -1450,7 +1450,8 @@ const styles = StyleSheet.create({
   actionPillsRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 12,
+    marginTop: 8,
+    transform: [{ translateY: -22 }],
   },
   payNowBtn: {
     flex: 1.15,
