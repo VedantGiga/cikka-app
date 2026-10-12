@@ -17,6 +17,7 @@ import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -28,7 +29,8 @@ export interface MallProductScreenProps {
 
 export default function MallProductScreen({ onNavigate, onBack, data }: MallProductScreenProps) {
   const { isFavorite, toggleWishlist } = useWishlist();
-  const [isAddedToBag, setIsAddedToBag] = useState(false);
+  const { addToCart, cartCount, isInCart } = useCart();
+  const [justAdded, setJustAdded] = useState(false);
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
 
   // Resolve Product Data
@@ -52,6 +54,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const defaultSizes = product.sizes && product.sizes.length > 0 ? product.sizes : ['XS', 'S', 'M', 'L', 'XL'];
   const [selectedSize, setSelectedSize] = useState<string>(defaultSizes[0]);
 
+  const isAddedToBag = justAdded || isInCart(product.id, selectedSize) || isInCart(product.id);
   const ciPts = getCIPointsForPrice(product.price, 1);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -61,7 +64,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   };
 
   const handleAddToCart = () => {
-    setIsAddedToBag(true);
+    addToCart(product, 1, selectedSize);
+    setJustAdded(true);
   };
 
   const handleSimilarProductPress = (simProduct: MallProduct) => {
@@ -123,6 +127,34 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   style={styles.floatingGlassBtn}
                   backgroundColor="rgba(255, 255, 255, 0.72)"
                 />
+
+                {/* Shopping Bag Button (Image 2 style with live badge) */}
+                <TouchableOpacity
+                  style={styles.floatingGlassBtn}
+                  activeOpacity={0.8}
+                  onPress={() => onNavigate?.('cart')}
+                  accessibilityLabel="Shopping Bag"
+                >
+                  <Svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#1e293b"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                    <Line x1="3" y1="6" x2="21" y2="6" />
+                    <Path d="M16 10a4 4 0 0 1-8 0" />
+                  </Svg>
+                  {cartCount > 0 && (
+                    <View style={styles.bagBadge}>
+                      <Text style={styles.bagBadgeText}>{cartCount}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -206,7 +238,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                       key={sz}
                       style={[styles.sizeBtn, isSel && styles.sizeBtnSelected]}
                       activeOpacity={0.8}
-                      onPress={() => setSelectedSize(sz)}
+                      onPress={() => {
+                        setSelectedSize(sz);
+                        setJustAdded(false);
+                      }}
                     >
                       <Text style={[styles.sizeBtnText, isSel && styles.sizeBtnTextSelected]}>
                         {sz}
@@ -381,12 +416,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           {isAddedToBag ? (
             <TouchableOpacity
               style={styles.addedToBagBtn}
-              activeOpacity={1}
+              activeOpacity={0.88}
+              onPress={() => onNavigate?.('cart')}
             >
               <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.8}>
                 <Polyline points="20 6 9 17 4 12" />
               </Svg>
-              <Text style={styles.addedToBagText}>Added to Bag</Text>
+              <Text style={styles.addedToBagText}>Added to Bag • View Cart</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -996,6 +1032,25 @@ const styles = StyleSheet.create({
   addedToBagText: {
     color: '#ffffff',
     fontSize: 13,
+    fontWeight: '800',
+  },
+  bagBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#7c3aed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
+  bagBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
     fontWeight: '800',
   },
 });

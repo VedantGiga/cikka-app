@@ -1,0 +1,749 @@
+import '@/utils/applyGlobalFont';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  StatusBar,
+  Platform,
+  Animated,
+  Dimensions,
+  Modal,
+  Share,
+} from 'react-native';
+import Svg, { Path, Rect, Line, Polyline, Polygon, Circle } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+export interface PaymentTransaction {
+  id: string;
+  name: string;
+  dateStr: string;
+  category: string;
+  amount: string;
+  status: 'Successful' | 'Pending' | 'Failed';
+  iconType: 'card' | 'electricity' | 'mobile' | 'gas' | 'broadband';
+  iconBg: string;
+  iconColor: string;
+  paymentMethod?: string;
+  referenceId?: string;
+  monthGroup: string;
+}
+
+const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] }[] = [
+  {
+    month: 'SEPTEMBER 2026',
+    transactions: [
+      {
+        id: 'tx-sep-1',
+        name: 'HDFC Regalia Bill Payment',
+        dateStr: '14 Sep 2026 · 04:30 PM',
+        category: 'Card Bill',
+        amount: '₹45,230.00',
+        status: 'Successful',
+        iconType: 'card',
+        iconBg: '#f3e8ff',
+        iconColor: '#7c3aed',
+        paymentMethod: 'UPI (Axis Bank ••4821)',
+        referenceId: 'CK-9948218942',
+        monthGroup: 'SEPTEMBER 2026',
+      },
+      {
+        id: 'tx-sep-2',
+        name: 'Tata Power Electricity',
+        dateStr: '10 Sep 2026 · 11:15 AM',
+        category: 'Electricity',
+        amount: '₹3,420.00',
+        status: 'Successful',
+        iconType: 'electricity',
+        iconBg: '#fef3c7',
+        iconColor: '#d97706',
+        paymentMethod: 'Cikka Instant Pay',
+        referenceId: 'CK-8832014521',
+        monthGroup: 'SEPTEMBER 2026',
+      },
+      {
+        id: 'tx-sep-3',
+        name: 'Airtel Postpaid Recharge',
+        dateStr: '02 Sep 2026 · 08:20 PM',
+        category: 'Mobile',
+        amount: '₹999.00',
+        status: 'Successful',
+        iconType: 'mobile',
+        iconBg: '#e0f2fe',
+        iconColor: '#0284c7',
+        paymentMethod: 'UPI AutoPay',
+        referenceId: 'CK-7719230018',
+        monthGroup: 'SEPTEMBER 2026',
+      },
+    ],
+  },
+  {
+    month: 'AUGUST 2026',
+    transactions: [
+      {
+        id: 'tx-aug-1',
+        name: 'ICICI Sapphiro Bill Payment',
+        dateStr: '12 Aug 2026 · 02:10 PM',
+        category: 'Card Bill',
+        amount: '₹14,200.00',
+        status: 'Successful',
+        iconType: 'card',
+        iconBg: '#fee2e2',
+        iconColor: '#dc2626',
+        paymentMethod: 'HDFC NetBanking',
+        referenceId: 'CK-6623190412',
+        monthGroup: 'AUGUST 2026',
+      },
+      {
+        id: 'tx-aug-2',
+        name: 'Adani Gas Connection',
+        dateStr: '04 Aug 2026 · 10:45 AM',
+        category: 'Piped Gas',
+        amount: '₹1,240.00',
+        status: 'Successful',
+        iconType: 'gas',
+        iconBg: '#ecfdf5',
+        iconColor: '#059669',
+        paymentMethod: 'Cikka Wallet Balance',
+        referenceId: 'CK-5510294821',
+        monthGroup: 'AUGUST 2026',
+      },
+    ],
+  },
+  {
+    month: 'JULY 2026',
+    transactions: [
+      {
+        id: 'tx-jul-1',
+        name: 'Axis Magnus Bill Payment',
+        dateStr: '18 Jul 2026 · 06:15 PM',
+        category: 'Card Bill',
+        amount: '₹32,100.00',
+        status: 'Successful',
+        iconType: 'card',
+        iconBg: '#f5f3ff',
+        iconColor: '#9333ea',
+        paymentMethod: 'UPI (ICICI Bank ••9012)',
+        referenceId: 'CK-4419208491',
+        monthGroup: 'JULY 2026',
+      },
+      {
+        id: 'tx-jul-2',
+        name: 'ACT Fibernet Broadband',
+        dateStr: '05 Jul 2026 · 09:30 AM',
+        category: 'Broadband',
+        amount: '₹1,415.00',
+        status: 'Successful',
+        iconType: 'broadband',
+        iconBg: '#eff6ff',
+        iconColor: '#2563eb',
+        paymentMethod: 'AutoPay Debit',
+        referenceId: 'CK-3301984201',
+        monthGroup: 'JULY 2026',
+      },
+    ],
+  },
+];
+
+export interface PaymentHistoryScreenProps {
+  onNavigate?: (screen: string, data?: any) => void;
+  onBack?: () => void;
+  data?: any;
+}
+
+export default function PaymentHistoryScreen({ onNavigate, onBack, data }: PaymentHistoryScreenProps) {
+  const insets = useSafeAreaInsets();
+  const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
+  const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities'>('all');
+
+  // Smooth entrance animation
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(24)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 260,
+        useNativeDriver: true,
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        damping: 24,
+        mass: 0.8,
+        stiffness: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  const handleShareReceipt = async (tx: PaymentTransaction) => {
+    try {
+      await Share.share({
+        message: `Cikka Payment Receipt #${tx.referenceId}\nBilled to: ${tx.name}\nAmount: ${tx.amount}\nStatus: ${tx.status}\nDate: ${tx.dateStr}`,
+        title: `Cikka Receipt - ${tx.name}`,
+      });
+    } catch (_) {}
+  };
+
+  const renderIcon = (type: PaymentTransaction['iconType'], color: string) => {
+    switch (type) {
+      case 'card':
+        return (
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Rect x="2" y="5" width="20" height="14" rx="3" />
+            <Line x1="2" y1="10" x2="22" y2="10" />
+          </Svg>
+        );
+      case 'electricity':
+        return (
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </Svg>
+        );
+      case 'mobile':
+        return (
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Rect x="5" y="2" width="14" height="20" rx="3" />
+            <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
+          </Svg>
+        );
+      case 'gas':
+        return (
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
+          </Svg>
+        );
+      case 'broadband':
+        return (
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M5 12.55a11 11 0 0 1 14.08 0" />
+            <Path d="M1.42 9a16 16 0 0 1 21.16 0" />
+            <Path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+            <Line x1="12" y1="20" x2="12.01" y2="20" strokeWidth={2.5} />
+          </Svg>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const filteredGroups = PAYMENT_HISTORY_DATA.map((group) => {
+    let txs = group.transactions;
+    if (activeFilter === 'cards') {
+      txs = txs.filter((t) => t.iconType === 'card');
+    } else if (activeFilter === 'utilities') {
+      txs = txs.filter((t) => t.iconType !== 'card');
+    }
+    return {
+      month: group.month,
+      transactions: txs,
+    };
+  }).filter((g) => g.transactions.length > 0);
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <View style={[styles.safeAreaTop, { height: Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) }]} />
+
+      {/* ── TOP HEADER (Matching Screenshot Exactly) ── */}
+      <View style={styles.headerBar}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          activeOpacity={0.7}
+          onPress={onBack}
+          accessibilityLabel="Back"
+        >
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="15 18 9 12 15 6" />
+          </Svg>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Payment History</Text>
+        <View style={styles.headerRightSpacer} />
+      </View>
+
+      <Animated.ScrollView
+        style={[styles.scrollBody, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* ── TOTAL SPENT WIDGET CARD (Matching Screenshot) ── */}
+        <View style={styles.totalSpentWidget}>
+          <View style={styles.totalSpentLeft}>
+            <Text style={styles.totalSpentTitle}>Total Spent this Month</Text>
+            <Text style={styles.totalSpentSub}>3 Transactions Completed</Text>
+          </View>
+          <Text style={styles.totalSpentAmount}>₹49,649.00</Text>
+        </View>
+
+        {/* Filter Pills */}
+        <View style={styles.filterPillsRow}>
+          <TouchableOpacity
+            style={[styles.filterPill, activeFilter === 'all' && styles.filterPillActive]}
+            activeOpacity={0.8}
+            onPress={() => setActiveFilter('all')}
+          >
+            <Text style={[styles.filterPillText, activeFilter === 'all' && styles.filterPillTextActive]}>
+              All Transactions
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterPill, activeFilter === 'cards' && styles.filterPillActive]}
+            activeOpacity={0.8}
+            onPress={() => setActiveFilter('cards')}
+          >
+            <Text style={[styles.filterPillText, activeFilter === 'cards' && styles.filterPillTextActive]}>
+              Credit Cards
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterPill, activeFilter === 'utilities' && styles.filterPillActive]}
+            activeOpacity={0.8}
+            onPress={() => setActiveFilter('utilities')}
+          >
+            <Text style={[styles.filterPillText, activeFilter === 'utilities' && styles.filterPillTextActive]}>
+              Bills &amp; Utilities
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ── TRANSACTION MONTH SECTIONS ── */}
+        {filteredGroups.map((group) => (
+          <View key={group.month} style={styles.monthSection}>
+            <Text style={styles.monthSectionTitle}>{group.month}</Text>
+
+            {group.transactions.map((tx) => (
+              <TouchableOpacity
+                key={tx.id}
+                style={styles.txRowCard}
+                activeOpacity={0.82}
+                onPress={() => setSelectedTx(tx)}
+              >
+                <View style={styles.txRowLeft}>
+                  <View style={[styles.txIconBox, { backgroundColor: tx.iconBg }]}>
+                    {renderIcon(tx.iconType, tx.iconColor)}
+                  </View>
+                  <View style={styles.txInfoWrap}>
+                    <Text style={styles.txNameText} numberOfLines={1}>
+                      {tx.name}
+                    </Text>
+                    <Text style={styles.txMetaText} numberOfLines={1}>
+                      {tx.dateStr} · {tx.category}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.txRowRight}>
+                  <Text style={styles.txAmountText}>{tx.amount}</Text>
+                  <View style={styles.successBadgeRow}>
+                    <View style={styles.greenDot} />
+                    <Text style={styles.txSuccessBadge}>Successful</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ))}
+
+        <View style={{ height: 48 }} />
+      </Animated.ScrollView>
+
+      {/* ── DETAILED RECEIPT MODAL SHEET ── */}
+      <Modal
+        visible={!!selectedTx}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedTx(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFillObject}
+            activeOpacity={1}
+            onPress={() => setSelectedTx(null)}
+          />
+          {selectedTx && (
+            <View style={styles.receiptCard}>
+              <View style={styles.receiptTopHandle} />
+              <View style={[styles.receiptIconCircle, { backgroundColor: selectedTx.iconBg }]}>
+                {renderIcon(selectedTx.iconType, selectedTx.iconColor)}
+              </View>
+
+              <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
+              <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
+
+              <View style={styles.receiptBadgeSuccess}>
+                <View style={styles.greenDot} />
+                <Text style={styles.receiptBadgeSuccessText}>Payment Completed &amp; Settled</Text>
+              </View>
+
+              <View style={styles.receiptDetailsBox}>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Transaction ID</Text>
+                  <Text style={styles.detailValue}>{selectedTx.referenceId}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Date &amp; Time</Text>
+                  <Text style={styles.detailValue}>{selectedTx.dateStr}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Category</Text>
+                  <Text style={styles.detailValue}>{selectedTx.category}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Payment Method</Text>
+                  <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
+                </View>
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                <TouchableOpacity
+                  style={styles.shareReceiptBtn}
+                  activeOpacity={0.8}
+                  onPress={() => handleShareReceipt(selectedTx)}
+                >
+                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2}>
+                    <Circle cx="18" cy="5" r="3" />
+                    <Circle cx="6" cy="12" r="3" />
+                    <Circle cx="18" cy="19" r="3" />
+                    <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  </Svg>
+                  <Text style={styles.shareReceiptBtnText}>Share Receipt</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.closeReceiptBtn}
+                  activeOpacity={0.88}
+                  onPress={() => setSelectedTx(null)}
+                >
+                  <Text style={styles.closeReceiptBtnText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  safeAreaTop: {
+    backgroundColor: '#ffffff',
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.2,
+  },
+  headerRightSpacer: {
+    width: 36,
+  },
+  scrollBody: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 16,
+  },
+
+  /* Total Spent Widget */
+  totalSpentWidget: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 18,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  totalSpentLeft: {
+    flex: 1,
+  },
+  totalSpentTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  totalSpentSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  totalSpentAmount: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#09090b',
+    letterSpacing: -0.4,
+  },
+
+  /* Filter Pills */
+  filterPillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 20,
+  },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  filterPillActive: {
+    backgroundColor: '#09090b',
+    borderColor: '#09090b',
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  filterPillTextActive: {
+    color: '#ffffff',
+  },
+
+  /* Month Section */
+  monthSection: {
+    marginBottom: 20,
+  },
+  monthSectionTitle: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#64748b',
+    letterSpacing: 0.8,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  txRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e8edf6',
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.02,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  txRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 10,
+  },
+  txIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  txInfoWrap: {
+    flex: 1,
+  },
+  txNameText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  txMetaText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  txRowRight: {
+    alignItems: 'flex-end',
+  },
+  txAmountText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  successBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
+  greenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#16a34a',
+  },
+  txSuccessBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#16a34a',
+  },
+
+  /* Receipt Modal */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(9, 9, 11, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  receiptCard: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    alignItems: 'center',
+  },
+  receiptTopHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  receiptIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  receiptTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+    textAlign: 'center',
+  },
+  receiptAmount: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#09090b',
+    marginTop: 4,
+    letterSpacing: -0.5,
+  },
+  receiptBadgeSuccess: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  receiptBadgeSuccessText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  receiptDetailsBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 20,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  detailDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 4,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  detailValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  modalActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  shareReceiptBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  shareReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  closeReceiptBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+});

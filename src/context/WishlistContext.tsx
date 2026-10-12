@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const STORAGE_KEY = '@cikka_mall_wishlist';
+const STORAGE_KEY = '@cikka_mall_wishlist_v2';
 
 export interface WishlistContextType {
   wishlist: Set<string>;

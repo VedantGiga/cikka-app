@@ -1,11 +1,11 @@
 import React from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import FavoritesScreen from '../../screens/FavoritesScreen';
+import MallCategoryScreen from '../../screens/MallCategoryScreen';
 
 export default function FavoritesScreenRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const ScreenComponent = FavoritesScreen as any;
+  const ScreenComponent = MallCategoryScreen as any;
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
@@ -15,8 +15,10 @@ export default function FavoritesScreenRoute() {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
         }
       }}
-      onBack={() => router.back()}
-      data={params}
+      onBack={() => {
+        router.replace('/(main)/(tabs)/mall' as any);
+      }}
+      data={{ category: 'wishlist', ...params }}
     />
   );
 }

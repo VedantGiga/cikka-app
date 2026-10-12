@@ -33,6 +33,18 @@ function TabsLayoutInner() {
   const { isNavVisible, setNavVisible, resetNavScroll } = useNavVisibility();
 
   const getTabFromPath = (path: string) => {
+    if (
+      path.includes('payment-history') ||
+      path.includes('history') ||
+      path.includes('mall-product') ||
+      path.includes('mall-category') ||
+      path.includes('cart') ||
+      path.includes('orders') ||
+      path.includes('wallet') ||
+      path.includes('help-support')
+    ) {
+      return null;
+    }
     if (path.includes('pay') || path.includes('upi')) return 'pay';
     if (path.includes('mall')) return 'mall';
     if (path.includes('rewards') || path.includes('reward') || path.includes('coupon')) return 'rewards';
@@ -147,7 +159,7 @@ function TabsLayoutInner() {
                 if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
                   handleTabPress(screen);
                 } else {
-                  router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
+                  router.push({ pathname: `/(main)/${screen}` as any, params: { ...data, from: 'profile' } } as any);
                 }
               }}
               onBack={() => handleTabPress(previousTab || 'home')}
@@ -173,10 +185,21 @@ function TabsLayoutInner() {
             } else if (act === 'card-art' || act === 'card art') {
               handleTabPress('pay');
               setPayInitialAction('card-art');
-            } else if (act === 'support' || act === 'help center' || act === 'about cikka' || act === 'terms' || act === 'history') {
-              handleTabPress('profile');
-            } else if (act === 'track order' || act === 'track-order' || act === 'cart' || act === 'favourites') {
+            } else if (act === 'support' || act === 'help center') {
+              router.push('/(main)/help-support' as any);
+            } else if (act === 'about cikka' || act === 'terms') {
+              router.push('/(main)/profile' as any);
+            } else if (act === 'history' || act === 'payment-history') {
+              router.push('/(main)/payment-history' as any);
+            } else if (act === 'track order' || act === 'track-order') {
               handleTabPress('mall');
+              router.push('/(main)/orders' as any);
+            } else if (act === 'cart') {
+              handleTabPress('mall');
+              router.push('/(main)/cart' as any);
+            } else if (act === 'favourites' || act === 'favorites' || act === 'wishlist') {
+              handleTabPress('mall');
+              router.push({ pathname: '/(main)/mall-category' as any, params: { category: 'wishlist' } } as any);
             } else if (act === 'products' || act === 'real-products' || act === 'coupons') {
               handleTabPress('rewards');
             } else if (act === 'overview' || act === 'insights') {

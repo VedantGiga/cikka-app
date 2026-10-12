@@ -16,7 +16,15 @@ export default function MallProductScreenRoute() {
         }
       }}
       onBack={() => {
-        router.replace({ pathname: '/(main)/mall-category', params: { category: 'Fashion' } } as any);
+        if (params?.fromCategory || params?.from === 'category') {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace({ pathname: '/(main)/mall-category', params: { category: params?.fromCategory || 'Fashion' } } as any);
+          }
+        } else {
+          router.replace('/(main)/(tabs)/mall' as any);
+        }
       }}
       data={params}
     />

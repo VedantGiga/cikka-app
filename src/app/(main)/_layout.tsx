@@ -20,7 +20,13 @@ export default function MainLayout() {
       <Stack.Screen name="payment-processing" />
       <Stack.Screen name="otp-verification" />
       <Stack.Screen name="mall-order-placed" />
-      <Stack.Screen name="mall-category" />
+      <Stack.Screen 
+        name="mall-category" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
       <Stack.Screen name="mall-product" />
       <Stack.Screen name="ratings-reviews" />
       <Stack.Screen 
@@ -31,8 +37,35 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen name="notifications" />
-      <Stack.Screen name="orders" />
+      <Stack.Screen 
+        name="orders" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
+      <Stack.Screen 
+        name="favorites" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
       <Stack.Screen name="saved-cards" />
+      <Stack.Screen 
+        name="payment-history" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
+      <Stack.Screen 
+        name="history" 
+        options={{
+          animation: 'slide_from_right',
+          animationDuration: 280,
+        }}
+      />
       <Stack.Screen name="profile" />
       <Stack.Screen 
         name="reward-product" 

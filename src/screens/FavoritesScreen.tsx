@@ -12,22 +12,13 @@ export interface FavoritesScreenProps {
   onBack?: () => void;
 }
 
-const INITIAL_FAVS = [
-  {
-    id: 'fav-1',
-    name: 'Sony WH-1000XM5',
-    price: '₹28,990',
-    iconName: 'Headphones',
-    bg: ['rgba(124,58,237,0.3)', 'rgba(79,70,229,0.2)'] as const,
-  },
-  {
-    id: 'fav-2',
-    name: 'Nike Air Jordan 1',
-    price: '₹8,499',
-    iconName: 'ShoppingBag',
-    bg: ['rgba(59,130,246,0.3)', 'rgba(6,182,212,0.2)'] as const,
-  },
-];
+const INITIAL_FAVS: Array<{
+  id: string;
+  name: string;
+  price: string;
+  iconName: string;
+  bg: readonly [string, string];
+}> = [];
 
 export default function FavoritesScreen({ onNavigate, onBack }: FavoritesScreenProps) {
   const [favs, setFavs] = useState(INITIAL_FAVS);

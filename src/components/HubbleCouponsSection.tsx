@@ -70,13 +70,19 @@ const CATEGORIES = [
   'Gaming',
 ];
 
-const ROTATING_PLACEHOLDERS = [
-  'Redeem for Fashion...',
-  'Redeem for Cosmetic...',
-  'Redeem for Watches...',
-  'Redeem for Gaming...',
-  'Redeem for Beverages...',
-  'Redeem for Flights...',
+const SMART_SEARCH_CATEGORIES = [
+  'Fashion...',
+  'Travel...',
+  'Beauty...',
+  'OTT...',
+  'Watches...',
+  'Grocery...',
+  'Electronics...',
+  'Dining...',
+  'Gaming...',
+  'Jewellery...',
+  'Beverages...',
+  'Flights...',
 ];
 
 const RECENT_SEARCHES_STORAGE_KEY = '@cikka_recent_searches';
@@ -623,15 +629,29 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return '';
   };
 
-  // Rotating search placeholder matching screenshot
-  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  // Smart Search ticker animation (vertical slide transition)
+  const [smartWordIdx, setSmartWordIdx] = useState(0);
+  const smartSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setPlaceholderIndex((prev) => (prev + 1) % ROTATING_PLACEHOLDERS.length);
+      smartSlideAnim.setValue(0);
+      Animated.timing(smartSlideAnim, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setSmartWordIdx((prev) => (prev + 1) % SMART_SEARCH_CATEGORIES.length);
+          smartSlideAnim.setValue(0);
+        }
+      });
     }, 2800);
     return () => clearInterval(timer);
-  }, []);
+  }, [smartSlideAnim]);
+
+  const nextSmartWordIdx = (smartWordIdx + 1) % SMART_SEARCH_CATEGORIES.length;
 
   // Detail & Redemption Flow State
   const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
@@ -1690,7 +1710,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 style={styles.searchScreenInput}
                 value={searchTerm}
                 onChangeText={setSearchTerm}
-                placeholder="What do you want to save on?"
+                placeholder={`Redeem for ${SMART_SEARCH_CATEGORIES[smartWordIdx]}`}
                 placeholderTextColor="#6B7280"
                 autoFocus={true}
                 autoCapitalize="none"
@@ -1778,10 +1798,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                           allCatalogBrands.find((b) => b.title.toLowerCase().includes(query.toLowerCase())) ||
                           brands.find((b) => b.title.toLowerCase().includes(query.toLowerCase()));
 
-                        const saveText = matchedBrand
-                          ? `SAVE ${matchedBrand.discountPercentage && matchedBrand.discountPercentage > 0 ? matchedBrand.discountPercentage : 5}%`
-                          : 'SAVE 5%';
-
                         const logoUri = matchedBrand
                           ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
                           : null;
@@ -1808,7 +1824,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               <Text style={styles.clusterTitle} numberOfLines={1}>
                                 {matchedBrand ? matchedBrand.title : query}
                               </Text>
-                              <Text style={styles.clusterSavingsText}>{saveText}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                               style={styles.removeRecentBtn}
@@ -1830,10 +1845,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         const logoUri = matchedBrand
                           ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
                           : null;
-
-                        const saveText = matchedBrand
-                          ? `SAVE ${matchedBrand.discountPercentage && matchedBrand.discountPercentage > 0 ? matchedBrand.discountPercentage : item.saveText}`
-                          : item.saveText;
 
                         return (
                           <View key={item.match} style={styles.recentClusterItemWrap}>
@@ -1859,7 +1870,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               <Text style={styles.clusterTitle} numberOfLines={1}>
                                 {matchedBrand ? matchedBrand.title : item.title}
                               </Text>
-                              <Text style={styles.clusterSavingsText}>{saveText}</Text>
                             </TouchableOpacity>
                           </View>
                         );
@@ -1889,9 +1899,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             </View>
                             <Text style={styles.topBrandTileTitle} numberOfLines={1}>
                               {item.title}
-                            </Text>
-                            <Text style={styles.topBrandSaveText}>
-                              {item.saveText}
                             </Text>
                           </TouchableOpacity>
                         ))}
@@ -1955,9 +1962,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             <Text style={styles.topBrandTileTitle} numberOfLines={1}>
                               {brand.title}
                             </Text>
-                            <Text style={styles.topBrandSaveText}>
-                              {`SAVE ${brand.discountPercentage && brand.discountPercentage > 0 ? brand.discountPercentage : 5}%`}
-                            </Text>
                           </TouchableOpacity>
                         ))}
                         {Array.from({ length: 4 - row.length }).map((_, idx) => (
@@ -1976,7 +1980,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         /* MAIN REWARDS / COUPONS VIEW                                               */
         /* ========================================================================= */
         <>
-          {/* 1. Search Bar matching Photo */}
+          {/* 1. Smart Animated Search Bar matching Photos */}
           <View style={styles.searchBarContainer}>
             <TouchableOpacity
               activeOpacity={0.82}
@@ -1986,9 +1990,63 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               accessibilityLabel="Search brands and gift cards"
             >
               <CikkaIcon name="Search" size={18} color="#94A3B8" />
-              <Text style={styles.searchBarPlaceholderText} numberOfLines={1}>
-                {searchTerm || 'What do you want to save on?'}
-              </Text>
+              {searchTerm ? (
+                <Text style={styles.searchBarActiveText} numberOfLines={1}>
+                  {searchTerm}
+                </Text>
+              ) : (
+                <View style={styles.smartSearchRow} pointerEvents="none">
+                  <Text style={styles.smartSearchPrefixText}>Redeem for </Text>
+                  <View style={styles.smartSearchClipper}>
+                    <Animated.View
+                      style={[
+                        styles.smartSearchWordWrapper,
+                        {
+                          transform: [
+                            {
+                              translateY: smartSlideAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, -22],
+                              }),
+                            },
+                          ],
+                          opacity: smartSlideAnim.interpolate({
+                            inputRange: [0, 0.75, 1],
+                            outputRange: [1, 0.2, 0],
+                          }),
+                        },
+                      ]}
+                    >
+                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                        {SMART_SEARCH_CATEGORIES[smartWordIdx]}
+                      </Text>
+                    </Animated.View>
+                    <Animated.View
+                      style={[
+                        styles.smartSearchWordWrapper,
+                        {
+                          transform: [
+                            {
+                              translateY: smartSlideAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [22, 0],
+                              }),
+                            },
+                          ],
+                          opacity: smartSlideAnim.interpolate({
+                            inputRange: [0, 0.25, 1],
+                            outputRange: [0, 0.8, 1],
+                          }),
+                        },
+                      ]}
+                    >
+                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                        {SMART_SEARCH_CATEGORIES[nextSmartWordIdx]}
+                      </Text>
+                    </Animated.View>
+                  </View>
+                </View>
+              )}
               {searchTerm.length > 0 && (
                 <TouchableOpacity
                   onPress={(e) => {
@@ -2884,6 +2942,48 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: 10,
     ...(Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'pointer' } as any) : {}),
+  },
+  searchBarActiveText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
+    marginLeft: 10,
+  },
+  smartSearchRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 10,
+    height: 36,
+    overflow: 'hidden',
+  },
+  smartSearchPrefixText: {
+    color: '#8E95A5',
+    fontSize: 14,
+    fontWeight: '500',
+    letterSpacing: -0.1,
+  },
+  smartSearchClipper: {
+    flex: 1,
+    height: 22,
+    overflow: 'hidden',
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  smartSearchWordWrapper: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  smartSearchWordText: {
+    color: '#8E95A5',
+    fontSize: 14,
+    fontWeight: '500',
+    letterSpacing: -0.1,
   },
   clearBtn: {
     padding: 4,

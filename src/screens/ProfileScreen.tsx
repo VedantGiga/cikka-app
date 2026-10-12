@@ -671,8 +671,7 @@ export default function ProfileScreen({ onNavigate, onBack }: ProfileScreenProps
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
-      handleDismiss();
-      setTimeout(() => onNavigate?.('pay', { scrollTo: 'history' }), 120);
+      onNavigate?.('payment-history', { from: 'profile' });
     } else if (itemKey === 'BankAccounts') {
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {

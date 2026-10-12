@@ -91,7 +91,85 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, [selectedCategory, selectedSort, wishlist, isWishlistMode]);
 
   const handleProductPress = (p: MallProduct) => {
-    onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p) });
+    onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
+  };
+
+  const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
+    const chunks: T[][] = [];
+    for (let i = 0; i < items.length; i += 2) {
+      chunks.push(items.slice(i, i + 2));
+    }
+    return chunks;
+  };
+
+  /* ── 2-COLUMN STANDARD PRODUCT CARD (Matching Cikka Mall Box Size & Color Exactly) ── */
+  const renderProductCard = (p: MallProduct) => {
+    const isFav = isFavorite(p.id);
+    const ciPts = getCIPointsForPrice(p.price, 1);
+
+    return (
+      <View
+        key={p.id}
+        ref={(el) => {
+          cardRefs.current[p.id] = el;
+        }}
+        collapsable={false}
+        style={{ flex: 1, position: 'relative' }}
+      >
+        <TouchableOpacity
+          style={styles.cardContainer}
+          activeOpacity={0.88}
+          onPress={() => handleProductPress(p)}
+          onLongPress={() => handleProductHold(p, p.id)}
+          delayLongPress={220}
+        >
+          {/* Card Image Container */}
+          <View style={styles.cardImageWrap}>
+            <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
+          </View>
+
+          {/* Card Info Container with Tinted Background */}
+          <View style={styles.cardInfoWrap}>
+            {/* Brand & Star Rating Row */}
+            <View style={styles.cardBrandRow}>
+              <Text style={styles.cardBrandText} numberOfLines={1}>
+                {p.brand?.toUpperCase() || 'OFFICIAL'}
+              </Text>
+              <View style={styles.cardRatingWrap}>
+                <Text style={styles.cardStar}>★</Text>
+                <Text style={styles.cardRatingScore}>{p.rating ? p.rating.toFixed(1) : '4.9'}</Text>
+              </View>
+            </View>
+
+            {/* Product Title */}
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {p.title}
+            </Text>
+
+            {/* Price & CI Points Badge Row */}
+            <View style={styles.cardPriceRow}>
+              <Text style={styles.cardPriceText}>
+                ₹{p.price.toLocaleString('en-IN')}
+              </Text>
+              <View style={styles.cardPointsBadge}>
+                <Text style={styles.cardPointsBadgeText}>
+                  +{ciPts}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {/* Wishlist Button floating top-right (Exact MallScreen Style) */}
+        <AnimatedHeartButton
+          isFav={isFav}
+          onPress={() => toggleWishlist(p.id)}
+          size={17}
+          buttonSize={36}
+          style={styles.cardHeartBtn}
+        />
+      </View>
+    );
   };
 
   const handleProductHold = (product: MallProduct, productId?: string) => {
@@ -265,67 +343,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
         {/* Product Grid or Empty State */}
         {filteredProducts.length > 0 ? (
-          <View style={styles.productGrid}>
-            {filteredProducts.map((p) => {
-              const isFav = isFavorite(p.id);
-              const ciPts = getCIPointsForPrice(p.price, 1);
-              return (
-                <View
-                  key={p.id}
-                  ref={(el) => {
-                    cardRefs.current[p.id] = el;
-                  }}
-                  collapsable={false}
-                  style={styles.cardContainerWrapper}
-                >
-                  <TouchableOpacity
-                    style={styles.cardContainer}
-                    activeOpacity={0.88}
-                    onPress={() => handleProductPress(p)}
-                    onLongPress={() => handleProductHold(p, p.id)}
-                    delayLongPress={240}
-                  >
-                    <View style={styles.cardInnerTop}>
-                      <View style={styles.cardImageWrap}>
-                        <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
-                      </View>
-
-                      <Text style={styles.cardTitle} numberOfLines={2}>
-                        {p.title}
-                      </Text>
-
-                      <View style={styles.cardBrandRow}>
-                        <Text style={styles.cardBrandText} numberOfLines={1}>
-                          {p.brand || 'Official Partner'}
-                        </Text>
-                        <View style={styles.cardRatingWrap}>
-                          <Text style={styles.cardStar}>★</Text>
-                          <Text style={styles.cardRatingScore}>{p.rating || '4.8'}</Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    <View style={styles.cardPriceRow}>
-                      <Text style={styles.cardPriceText}>
-                        ₹{p.price.toLocaleString('en-IN')}
-                      </Text>
-                      <Text style={styles.cardPointsText}>
-                        +{ciPts} CI Pts
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* Independent Floating Animated Heart Button */}
-                  <AnimatedHeartButton
-                    isFav={isFav}
-                    onPress={() => toggleWishlist(p.id)}
-                    size={16}
-                    buttonSize={34}
-                    style={styles.cardHeartBtn}
-                  />
-                </View>
-              );
-            })}
+          <View style={styles.gridContainer}>
+            {chunkProductsInPairs(filteredProducts).map((pair, rowIndex) => (
+              <View key={`row-${rowIndex}`} style={styles.gridRow}>
+                {pair.map(renderProductCard)}
+                {pair.length === 1 && (
+                  <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
+                )}
+              </View>
+            ))}
           </View>
         ) : (
           <View style={styles.emptyStateBox}>
@@ -685,36 +711,31 @@ const styles = StyleSheet.create({
   sortChipTextActive: {
     color: '#ffffff',
   },
-  productGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    justifyContent: 'space-between',
+  gridContainer: {
+    width: '100%',
   },
-  cardContainerWrapper: {
-    width: (SCREEN_W - 32 - 10) / 2,
-    position: 'relative',
+  gridRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 14,
+    marginBottom: 16,
   },
   cardContainer: {
-    width: '100%',
-    borderRadius: 16,
-    backgroundColor: 'rgba(226, 232, 240, 0.6)',
+    flex: 1,
+    borderRadius: 24,
+    backgroundColor: '#EDF3F9',
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.5)',
-    padding: 10,
-    justifyContent: 'space-between',
-  },
-  cardInnerTop: {
-    width: '100%',
+    borderColor: '#E2E8F0',
   },
   cardImageWrap: {
     width: '100%',
-    height: 125,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    marginBottom: 8,
+    height: 185,
+    backgroundColor: '#0F172A',
     position: 'relative',
+    overflow: 'hidden',
+    borderTopLeftRadius: 23,
+    borderTopRightRadius: 23,
   },
   cardImage: {
     width: '100%',
@@ -722,14 +743,8 @@ const styles = StyleSheet.create({
   },
   cardHeartBtn: {
     position: 'absolute',
-    top: 16,
-    right: 16,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    top: 10,
+    right: 10,
     zIndex: 25,
   },
   headerWishlistBtn: {
@@ -762,57 +777,65 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontFamily: 'Inter_800ExtraBold',
   },
-  cardTitle: {
-    fontSize: 12,
-    fontFamily: 'Inter_700Bold',
-    color: '#0f172a',
-    lineHeight: 16,
+  cardInfoWrap: {
+    backgroundColor: '#EDF3F9',
+    paddingHorizontal: 13,
+    paddingTop: 11,
+    paddingBottom: 14,
   },
   cardBrandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
+    marginBottom: 4,
   },
   cardBrandText: {
-    fontSize: 10,
-    fontFamily: 'Inter_500Medium',
-    color: '#94a3b8',
-    flex: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.8,
   },
   cardRatingWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   cardStar: {
-    color: '#fbbf24',
-    fontSize: 10,
+    color: '#F59E0B',
+    fontSize: 12,
   },
   cardRatingScore: {
-    fontSize: 9.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#475569',
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  cardTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 10,
+    lineHeight: 19,
   },
   cardPriceRow: {
-    marginTop: 8,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(203, 213, 225, 0.4)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   cardPriceText: {
-    fontSize: 12,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#0f172a',
+    fontSize: 16.5,
+    fontWeight: '900',
+    color: '#0F172A',
   },
-  cardPointsText: {
-    fontSize: 9.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#7c3aed',
-    letterSpacing: -0.2,
+  cardPointsBadge: {
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 10,
+  },
+  cardPointsBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#9333EA',
   },
   emptyStateBox: {
     paddingVertical: 36,

@@ -16,6 +16,7 @@ import {
 import Svg, { Path, Line, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import { useCart, CartItem } from '@/context/CartContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -25,18 +26,10 @@ export interface CartScreenProps {
   data?: any;
 }
 
-export interface CartItemType {
-  product: MallProduct;
-  qty: number;
-  color?: string;
-  size?: string;
-}
+export type CartItemType = CartItem;
 
 export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
-  const [cartItems, setCartItems] = useState<CartItemType[]>(() => [
-    { product: MALL_PRODUCTS[0], qty: 1, color: 'Obsidian Black', size: 'Standard' },
-    { product: MALL_PRODUCTS[5], qty: 1, color: 'Crimson Red', size: 'UK 9' },
-  ]);
+  const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
 
   const [payWithCIPoints, setPayWithCIPoints] = useState(false);
 
@@ -62,24 +55,15 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   }, []);
 
   const handleUpdateQty = (index: number, diff: number) => {
-    setCartItems((prev) => {
-      const next = [...prev];
-      const newQty = next[index].qty + diff;
-      if (newQty <= 0) {
-        next.splice(index, 1);
-      } else {
-        next[index] = { ...next[index], qty: newQty };
-      }
-      return next;
-    });
+    updateQuantity(index, diff);
   };
 
   const handleRemoveItem = (index: number) => {
-    setCartItems((prev) => prev.filter((_, idx) => idx !== index));
+    removeFromCart(index);
   };
 
   const handleClearAll = () => {
-    setCartItems([]);
+    clearCart();
   };
 
   // Calculations matching HTML
@@ -168,6 +152,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     </View>
 
                     <Text style={styles.itemTitle} numberOfLines={1}>{item.product.title}</Text>
+                    {item.size ? (
+                      <View style={styles.itemSizeBadge}>
+                        <Text style={styles.itemSizeText}>Size: {item.size}</Text>
+                      </View>
+                    ) : null}
 
                     <View style={styles.itemBottomRow}>
                       <Text style={styles.itemPrice}>
@@ -648,5 +637,19 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13.5,
     fontWeight: '800',
+  },
+  itemSizeBadge: {
+    backgroundColor: '#f1f5f9',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  itemSizeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748b',
   },
 });

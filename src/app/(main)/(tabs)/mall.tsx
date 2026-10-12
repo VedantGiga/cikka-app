@@ -18,7 +18,13 @@ export default function MallRoute({
         router.push('/(main)/cart' as any);
         break;
       case 'favorites':
-        router.push('/(main)/favorites' as any);
+      case 'favourites':
+      case 'wishlist':
+        router.push({ pathname: '/(main)/mall-category' as any, params: { category: 'wishlist' } } as any);
+        break;
+      case 'orders':
+      case 'track-order':
+        router.push('/(main)/orders' as any);
         break;
       case 'mall-category':
         router.push({ pathname: '/(main)/mall-category' as any, params: data } as any);

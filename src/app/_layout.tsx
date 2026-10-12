@@ -58,6 +58,7 @@ if (typeof document !== 'undefined') {
 import { CardProvider } from '../context/CardContext';
 
 import { WishlistProvider } from '../context/WishlistContext';
+import { CartProvider } from '../context/CartContext';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -92,9 +93,11 @@ export default function RootLayout() {
     <AuthProvider>
       <CardProvider>
         <WishlistProvider>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
-            <Stack.Screen name="index" />
-          </Stack>
+          <CartProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
+              <Stack.Screen name="index" />
+            </Stack>
+          </CartProvider>
         </WishlistProvider>
       </CardProvider>
     </AuthProvider>

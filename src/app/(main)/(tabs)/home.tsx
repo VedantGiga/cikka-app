@@ -21,8 +21,7 @@ export default function HomeRoute({
         router.push('/(main)/notifications');
         break;
       case 'profile':
-        if (onSelectTab) onSelectTab('profile');
-        else router.push('/(main)/profile');
+        router.push('/(main)/profile');
         break;
       case 'wallet':
         router.push('/(main)/wallet');

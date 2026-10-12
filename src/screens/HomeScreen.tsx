@@ -309,18 +309,23 @@ export default function HomeScreen({
   });
 
   const handleActionSelect = (action: string) => {
-    if (action === 'Cards') {
+    const act = action.toLowerCase();
+    if (act === 'cards') {
       openAddCard();
-    } else if (action === 'Support' || action === 'Help Center') {
+    } else if (act === 'support' || act === 'help center') {
       onNavigate?.('help-support');
     } else if (
-      action === 'About Cikka' ||
-      action === 'Terms' ||
-      action === 'History'
+      act === 'about cikka' ||
+      act === 'terms' ||
+      act === 'history'
     ) {
       onNavigate?.('profile');
-    } else if (action === 'Track Order') {
-      onNavigate?.('mall');
+    } else if (act === 'track order' || act === 'track-order') {
+      onNavigate?.('orders');
+    } else if (act === 'cart') {
+      onNavigate?.('cart');
+    } else if (act === 'favourites' || act === 'favorites' || act === 'wishlist') {
+      onNavigate?.('mall-category', { category: 'wishlist' });
     }
   };
 

@@ -6,13 +6,13 @@ export default function ProfileRoute() {
   const router = useRouter();
   return (
     <ProfileScreen
-      onNavigate={(screen) => {
-        switch (screen) {
-          case 'pay': router.push('/(main)/(tabs)/pay'); break;
-          case 'wallet': router.push('/(main)/wallet'); break;
-          case 'notifications': router.push('/(main)/notifications'); break;
-          case 'help-support': router.push('/(main)/help-support'); break;
-          default: break;
+      onNavigate={(screen, data) => {
+        if (screen === 'payment-history' || screen === 'history') {
+          router.push({ pathname: '/(main)/payment-history' as any, params: { ...data, from: 'profile' } } as any);
+        } else if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
+          router.replace(('/(main)/(tabs)/' + screen) as any);
+        } else {
+          router.push({ pathname: ('/(main)/' + screen) as any, params: { ...data, from: 'profile' } } as any);
         }
       }}
       onBack={() => router.back()}

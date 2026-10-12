@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -37,6 +37,7 @@ import { useNavVisibility } from '../context/NavVisibilityContext';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 /* ── 18 PRODUCTS CATALOG ── */
@@ -56,6 +57,20 @@ export interface MallProduct {
   sizes?: string[];
   sale?: boolean;
 }
+
+export const MALL_SMART_SEARCH_ITEMS = [
+  'style...',
+  'trends...',
+  'brands...',
+  'categories...',
+  'points...',
+  'fashion...',
+  'products...',
+  'electronics...',
+  'sneakers...',
+  'luxury...',
+  'watches...',
+];
 
 export const MALL_PRODUCTS: MallProduct[] = [
   {
@@ -1358,14 +1373,82 @@ export interface MallScreenProps {
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
+  const searchInputRef = useRef<TextInput>(null);
+
+  // Smart Search ticker animation (vertical slide transition matching Reward Store)
+  const [smartWordIdx, setSmartWordIdx] = useState(0);
+  const smartSlideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      smartSlideAnim.setValue(0);
+      Animated.timing(smartSlideAnim, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setSmartWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
+          smartSlideAnim.setValue(0);
+        }
+      });
+    }, 2800);
+    return () => clearInterval(timer);
+  }, [smartSlideAnim]);
+
+  const nextSmartWordIdx = (smartWordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length;
+
+  const filteredProducts = useMemo(() => {
+    if (!search.trim()) return [];
+    const q = search.trim().toLowerCase();
+    return MALL_PRODUCTS.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+    );
+  }, [search]);
+
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
-  const [cartCount, setCartCount] = useState<number>(1);
+  const { cartCount } = useCart();
   const badgeScaleAnim = useRef(new Animated.Value(1)).current;
   const prevWishlistCount = useRef(wishlistCount);
 
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
   const [activeBanner, setActiveBanner] = useState(0);
+  const activeBannerRef = useRef(0);
+  const bannerScrollRef = useRef<ScrollView>(null);
+  const isUserInteractingWithBannerRef = useRef(false);
+  const bannerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    activeBannerRef.current = activeBanner;
+  }, [activeBanner]);
+
+  const startBannerAutoSlide = useCallback(() => {
+    if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+    if (!isActive) return;
+
+    bannerIntervalRef.current = setInterval(() => {
+      if (isUserInteractingWithBannerRef.current) return;
+      const slideWidth = Math.max(appWidth - 32, 280);
+      const nextIdx = (activeBannerRef.current + 1) % BANNERS.length;
+      bannerScrollRef.current?.scrollTo({
+        x: nextIdx * slideWidth,
+        animated: true,
+      });
+      setActiveBanner(nextIdx);
+    }, 3600);
+  }, [isActive, appWidth]);
+
+  useEffect(() => {
+    startBannerAutoSlide();
+    return () => {
+      if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+    };
+  }, [startBannerAutoSlide]);
 
   // Infinite Scroll State
   const [infiniteProducts, setInfiniteProducts] = useState<MallProduct[]>(MALL_PRODUCTS);
@@ -1442,12 +1525,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   const shareMorphAnim = useRef(new Animated.Value(0)).current;
   const cardRefs = useRef<Record<string, View | null>>({});
 
-  const bannerScrollRef = useRef<ScrollView>(null);
-
   // Open Product Details on normal tap
   const handleProductPress = (product: MallProduct) => {
     if (onNavigate) {
-      onNavigate('mall-product', { id: product.id, product: JSON.stringify(product) });
+      onNavigate('mall-product', { id: product.id, product: JSON.stringify(product), from: 'mall' });
     }
   };
 
@@ -1526,7 +1607,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
 
   const handleCartPress = () => {
     if (onNavigate) {
-      onNavigate('mall-cart');
+      onNavigate('cart');
     }
   };
 
@@ -1703,12 +1784,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           onLongPress={() => handleProductHold(item as any, item.id)}
           delayLongPress={220}
         >
-          {/* Card Image with Purple Rewards Pill Badge (as seen in Image 2) */}
+          {/* Card Image Container (Clean Image Match) */}
           <View style={styles.cardImageWrap}>
             <Image source={{ uri: item.image }} style={styles.cardImage} resizeMode="cover" />
-            <View style={styles.beautyRewardBadge}>
-              <Text style={styles.beautyRewardBadgeText}>{item.rewardBadge}</Text>
-            </View>
           </View>
 
           {/* Card Info Area with Soft Tinted Ice-Blue Slate Background (#EDF3F9) */}
@@ -1915,13 +1993,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="#1e293b"
-                  strokeWidth={2.2}
+                  strokeWidth={2}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <Path d="M6 3h12l2 5v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8l2-5z" />
-                  <Line x1="4" y1="8" x2="20" y2="8" />
-                  <Path d="M9 11a3 3 0 0 0 6 0" />
+                  <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                  <Line x1="3" y1="6" x2="21" y2="6" />
+                  <Path d="M16 10a4 4 0 0 1-8 0" />
                 </Svg>
                 {cartCount > 0 && (
                   <View style={styles.cartBadge}>
@@ -1932,28 +2010,107 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             </View>
           </View>
 
-          {/* Search Bar with Filter Sliders */}
+          {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
           <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
-            <View style={styles.searchBarInner}>
+            <TouchableOpacity
+              style={styles.searchBarInner}
+              activeOpacity={0.9}
+              onPress={() => searchInputRef.current?.focus()}
+            >
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
                 <Circle cx={11} cy={11} r={8} />
                 <Line x1="21" y1="21" x2="16.65" y2="16.65" />
               </Svg>
 
-              <TextInput
-                style={styles.searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search by trends..."
-                placeholderTextColor="#64748b"
-                returnKeyType="search"
-                autoCapitalize="none"
-              />
+              <View style={styles.searchInputContainer}>
+                {!search ? (
+                  <View style={styles.smartSearchRow} pointerEvents="none">
+                    <Text style={styles.smartSearchPrefixText}>SEARCH BY </Text>
+                    <View style={styles.smartSearchClipper}>
+                      <Animated.View
+                        style={[
+                          styles.smartSearchWordWrapper,
+                          {
+                            transform: [
+                              {
+                                translateY: smartSlideAnim.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [0, -22],
+                                }),
+                              },
+                            ],
+                            opacity: smartSlideAnim.interpolate({
+                              inputRange: [0, 0.75, 1],
+                              outputRange: [1, 0.2, 0],
+                            }),
+                          },
+                        ]}
+                      >
+                        <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                          {MALL_SMART_SEARCH_ITEMS[smartWordIdx]}
+                        </Text>
+                      </Animated.View>
+                      <Animated.View
+                        style={[
+                          styles.smartSearchWordWrapper,
+                          {
+                            transform: [
+                              {
+                                translateY: smartSlideAnim.interpolate({
+                                  inputRange: [0, 1],
+                                  outputRange: [22, 0],
+                                }),
+                              },
+                            ],
+                            opacity: smartSlideAnim.interpolate({
+                              inputRange: [0, 0.25, 1],
+                              outputRange: [0, 0.8, 1],
+                            }),
+                          },
+                        ]}
+                      >
+                        <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                          {MALL_SMART_SEARCH_ITEMS[nextSmartWordIdx]}
+                        </Text>
+                      </Animated.View>
+                    </View>
+                  </View>
+                ) : null}
+
+                <TextInput
+                  ref={searchInputRef}
+                  style={styles.searchInput}
+                  value={search}
+                  onChangeText={setSearch}
+                  returnKeyType="search"
+                  autoCapitalize="none"
+                />
+              </View>
+
+              {search.length > 0 && (
+                <TouchableOpacity
+                  style={styles.searchClearBtn}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setSearch('');
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.7}
+                >
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                    <Line x1="18" y1="6" x2="6" y2="18" />
+                    <Line x1="6" y1="6" x2="18" y2="18" />
+                  </Svg>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={styles.filterBtn}
                 activeOpacity={0.8}
-                onPress={() => handleCategoryPress('all')}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  handleCategoryPress('all');
+                }}
               >
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.2}>
                   <Line x1="4" y1="21" x2="4" y2="14" />
@@ -1967,10 +2124,30 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                   <Line x1="17" y1="16" x2="23" y2="16" />
                 </Svg>
               </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
           </View>
         </Reanimated.View>
 
+        {search.trim().length > 0 ? (
+          <View style={styles.sectionWrap}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>
+                {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
+              </Text>
+            </View>
+            {filteredProducts.length === 0 ? (
+              <View style={styles.emptySearchContainer}>
+                <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
+                <Text style={styles.emptySearchSubtitle}>
+                  Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
+                </Text>
+              </View>
+            ) : (
+              renderProductGrid(filteredProducts)
+            )}
+          </View>
+        ) : (
+          <>
         {/* ── 2. HERO AD BANNER CAROUSEL (Image 1) ── */}
         <Reanimated.View style={bannerAnimatedStyle}>
           <View style={styles.bannerContainer}>
@@ -1980,9 +2157,22 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               scrollEventThrottle={16}
+              onScrollBeginDrag={() => {
+                isUserInteractingWithBannerRef.current = true;
+                if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+              }}
+              onScrollEndDrag={() => {
+                setTimeout(() => {
+                  isUserInteractingWithBannerRef.current = false;
+                  startBannerAutoSlide();
+                }, 2200);
+              }}
               onMomentumScrollEnd={(e) => {
-                const page = Math.round(e.nativeEvent.contentOffset.x / Math.max(appWidth - 32, 280));
+                const slideWidth = Math.max(appWidth - 32, 280);
+                const page = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
                 setActiveBanner(page);
+                isUserInteractingWithBannerRef.current = false;
+                startBannerAutoSlide();
               }}
             >
               {BANNERS.map((banner) => (
@@ -2041,13 +2231,24 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             {/* Pagination Dots */}
             <View style={styles.bannerDotsWrap}>
               {BANNERS.map((_, idx) => (
-                <View
+                <TouchableOpacity
                   key={idx}
-                  style={[
-                    styles.bannerDot,
-                    idx === activeBanner && styles.bannerDotActive,
-                  ]}
-                />
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    const slideWidth = Math.max(appWidth - 32, 280);
+                    bannerScrollRef.current?.scrollTo({ x: idx * slideWidth, animated: true });
+                    setActiveBanner(idx);
+                    startBannerAutoSlide();
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <View
+                    style={[
+                      styles.bannerDot,
+                      idx === activeBanner && styles.bannerDotActive,
+                    ]}
+                  />
+                </TouchableOpacity>
               ))}
             </View>
           </View>
@@ -2275,6 +2476,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             'Cosmetic'
           )}
         </Reanimated.View>
+        </>
+        )}
 
         {/* Generous bottom spacing for floating bottom navigation bar */}
         <View style={{ height: 130 }} />
@@ -2587,13 +2790,83 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.8)',
   },
-  searchInput: {
+  searchInputContainer: {
     flex: 1,
     height: '100%',
     marginLeft: 10,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  searchInput: {
+    width: '100%',
+    height: '100%',
     fontSize: 14,
     fontWeight: '500',
     color: '#09090b',
+    backgroundColor: 'transparent',
+    zIndex: 2,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+  },
+  smartSearchRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    zIndex: 1,
+    ...(Platform.OS === 'web' ? ({ userSelect: 'none' } as any) : {}),
+  },
+  smartSearchPrefixText: {
+    color: '#64748b',
+    fontSize: 13.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  smartSearchClipper: {
+    flex: 1,
+    height: 24,
+    overflow: 'hidden',
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  smartSearchWordWrapper: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  smartSearchWordText: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  searchClearBtn: {
+    padding: 6,
+    marginRight: 6,
+  },
+  emptySearchContainer: {
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptySearchTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1e293b',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  emptySearchSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 18,
   },
   filterBtn: {
     width: 32,

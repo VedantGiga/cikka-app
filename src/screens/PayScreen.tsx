@@ -32,6 +32,7 @@ import {
   AutoPaySuccessModal,
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
+import PaymentHistoryScreen from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -741,7 +742,17 @@ export default function PayScreen({
               >
                 <View style={styles.historyHeaderRow}>
                   <Text style={styles.segmentHeading}>RECENT HISTORY</Text>
-                  <TouchableOpacity style={styles.seeMoreBtn} activeOpacity={0.7} onPress={() => setPaymentHistoryVisible(true)}>
+                  <TouchableOpacity
+                    style={styles.seeMoreBtn}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      if (onNavigate) {
+                        onNavigate('payment-history', { from: 'pay' });
+                      } else {
+                        setPaymentHistoryVisible(true);
+                      }
+                    }}
+                  >
                     <Text style={styles.seeMoreLink}>See More</Text>
                     <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="9 18 15 12 9 6" />
@@ -824,143 +835,10 @@ export default function PayScreen({
         presentationStyle="pageSheet"
         onRequestClose={() => setPaymentHistoryVisible(false)}
       >
-        <View style={styles.historyModalContainer}>
-          {/* Header */}
-          <View style={[styles.historyModalHeader, { paddingTop: Math.max(insets.top, 20) }]}>
-            <TouchableOpacity
-              style={styles.historyBackBtn}
-              onPress={() => setPaymentHistoryVisible(false)}
-              activeOpacity={0.7}
-            >
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="15 18 9 12 15 6" />
-              </Svg>
-            </TouchableOpacity>
-            <Text style={styles.historyModalTitle}>Payment History</Text>
-            <View style={{ width: 36 }} />
-          </View>
-
-          <ScrollView style={styles.historyModalScroll} showsVerticalScrollIndicator={false}>
-            {/* Total Spent Widget */}
-            <View style={styles.totalSpentWidget}>
-              <View>
-                <Text style={styles.totalSpentTitle}>Total Spent this Month</Text>
-                <Text style={styles.totalSpentSub}>3 Transactions Completed</Text>
-              </View>
-              <Text style={styles.totalSpentAmount}>₹49,649.00</Text>
-            </View>
-
-            {/* September 2026 Section */}
-            <View style={styles.monthSection}>
-              <Text style={styles.monthSectionTitle}>SEPTEMBER 2026</Text>
-
-              {/* Tx 1 */}
-              <View style={styles.txRowCard}>
-                <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: '#f3e8ff' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="3" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txNameText}>HDFC Regalia Bill Payment</Text>
-                    <Text style={styles.txMetaText}>14 Sep 2026 · 04:30 PM · Card Bill</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmountText}>₹45,230.00</Text>
-                  <Text style={styles.txSuccessBadge}>● Successful</Text>
-                </View>
-              </View>
-
-              {/* Tx 2 */}
-              <View style={styles.txRowCard}>
-                <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: '#fef3c7' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txNameText}>Tata Power Electricity</Text>
-                    <Text style={styles.txMetaText}>10 Sep 2026 · 11:15 AM · Electricity</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmountText}>₹3,420.00</Text>
-                  <Text style={styles.txSuccessBadge}>● Successful</Text>
-                </View>
-              </View>
-
-              {/* Tx 3 */}
-              <View style={styles.txRowCard}>
-                <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: '#e0f2fe' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="5" y="2" width="14" height="20" rx="3" />
-                      <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txNameText}>Airtel Postpaid Recharge</Text>
-                    <Text style={styles.txMetaText}>02 Sep 2026 · 08:20 PM · Mobile</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmountText}>₹999.00</Text>
-                  <Text style={styles.txSuccessBadge}>● Successful</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* August 2026 Section */}
-            <View style={styles.monthSection}>
-              <Text style={styles.monthSectionTitle}>AUGUST 2026</Text>
-
-              {/* Tx 4 */}
-              <View style={styles.txRowCard}>
-                <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: '#fee2e2' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="3" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txNameText}>ICICI Sapphiro Bill Payment</Text>
-                    <Text style={styles.txMetaText}>12 Aug 2026 · 02:10 PM · Card Bill</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmountText}>₹14,200.00</Text>
-                  <Text style={styles.txSuccessBadge}>● Successful</Text>
-                </View>
-              </View>
-
-              {/* Tx 5 */}
-              <View style={styles.txRowCard}>
-                <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: '#ecfdf5' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.txNameText}>Adani Gas Connection</Text>
-                    <Text style={styles.txMetaText}>04 Aug 2026 · 10:45 AM · Piped Gas</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.txAmountText}>₹1,240.00</Text>
-                  <Text style={styles.txSuccessBadge}>● Successful</Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={{ height: 40 }} />
-          </ScrollView>
-        </View>
+        <PaymentHistoryScreen
+          onBack={() => setPaymentHistoryVisible(false)}
+          onNavigate={onNavigate}
+        />
       </Modal>
 
       {/* ── 2. CARD REMOVAL BLURRED WARNING POPUP ── */}

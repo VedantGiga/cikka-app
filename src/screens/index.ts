@@ -21,6 +21,7 @@ export { default as OtpVerificationScreen } from './OtpVerificationScreen';
 export { default as PaymentOptionsScreen } from './PaymentOptionsScreen';
 export { default as PaymentProcessingScreen } from './PaymentProcessingScreen';
 export { default as PaymentSuccessScreen } from './PaymentSuccessScreen';
+export { default as PaymentHistoryScreen } from './PaymentHistoryScreen';
 export { default as PayScreen } from './PayScreen';
 export { default as ProfileScreen } from './ProfileScreen';
 export { default as RatingsReviewsScreen } from './RatingsReviewsScreen';
