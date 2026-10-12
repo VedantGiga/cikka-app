@@ -27,6 +27,7 @@ import Svg, {
 } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
+import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -89,6 +90,7 @@ export default function PaymentOptionsScreen({
   // ── CINEMATIC FULL-SCREEN PAYMENT OVERLAY STATE ──
   const [isOverlayVisible, setIsOverlayVisible] = useState(false);
   const [overlayStage, setOverlayStage] = useState<'processing' | 'telemetry' | 'rewards'>('processing');
+  const [isSweepingUp, setIsSweepingUp] = useState(false);
   const [procTitle, setProcTitle] = useState('Redirecting to Google Pay...');
   const [procSubtext, setProcSubtext] = useState(`Opening secure gateway for ₹${amountInput}`);
 
@@ -212,6 +214,7 @@ export default function PaymentOptionsScreen({
     setTimestamp(`${dateStr}, ${timeStr}`);
     setPartnerTxnId('TXN' + Math.floor(100000000000 + Math.random() * 900000000000));
 
+    setIsSweepingUp(false);
     setProcTitle(`Redirecting to ${methodName}...`);
     setProcSubtext(`Opening secure gateway for ₹${amountInput}`);
     setOverlayStage('processing');
@@ -226,24 +229,19 @@ export default function PaymentOptionsScreen({
 
     startAuroraDrift();
 
-    // ── SCREEN 1 (STEP A): 700ms - Verifying transaction status
-    setTimeout(() => {
+    // ── SCREEN 2 (STEP A): VERIFYING TRANSACTION STATUS (AT 700ms) ──
+    const t1 = setTimeout(() => {
       setProcTitle('Verifying transaction status...');
       setProcSubtext('Validating NPCI settlement & bank authorization...');
     }, 700);
 
-    // ── SCREEN 1 (STEP B): 1400ms - AURORA SWEEPS UP!
-    setTimeout(() => {
-      Animated.timing(auroraSweepUp, {
-        toValue: 1,
-        duration: 800,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }).start();
+    // ── SCREEN 2 (STEP B): AURORA GOES UP! (TRIGGER SWEEP UP AT 1400ms) ──
+    const t2 = setTimeout(() => {
+      setIsSweepingUp(true);
     }, 1400);
 
-    // ── SCREEN 2 (STEP C): 2200ms - SHOW TELEMETRY SCREEN
-    setTimeout(() => {
+    // ── SCREEN 2 (STEP C): SHOW TELEMETRY (AT 2200ms) ──
+    const t3 = setTimeout(() => {
       setOverlayStage('telemetry');
       Animated.parallel([
         Animated.timing(telemetryFade, {
@@ -338,12 +336,16 @@ export default function PaymentOptionsScreen({
 
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.85, 1.3],
+    outputRange: [0.92, 1.15],
+  });
+  const pulseOpacity = pulseAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.82, 1.0],
   });
 
-  // Smooth SVG aurora wave translations
-  const auroraTranslateY1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -35] });
-  const auroraScale1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] });
+  // Smooth SVG aura gentle ambient breathing (zero distortion)
+  const auroraTranslateY1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const auroraScale1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
 
   const sweepTranslateY = auroraSweepUp.interpolate({
     inputRange: [0, 1],
@@ -769,102 +771,46 @@ export default function PaymentOptionsScreen({
             overlayStage === 'rewards' ? styles.overlayWhite : styles.overlayDark,
           ]}
         >
-          {/* 1. Screen 1: Pure Mathematical SVG Radial Gradient Matching HTML 1-to-1 */}
-          {overlayStage === 'processing' && (
-            <View style={StyleSheet.absoluteFill}>
-              <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-                <Defs>
-                  <RadialGradient
-                    id="htmlRadialBg"
-                    cx="50%"
-                    cy="40%"
-                    rx="80%"
-                    ry="70%"
-                    fx="50%"
-                    fy="40%"
-                  >
-                    <Stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.36" />
-                    <Stop offset="45%" stopColor="#db2777" stopOpacity="0.18" />
-                    <Stop offset="85%" stopColor="#050508" stopOpacity="1" />
-                    <Stop offset="100%" stopColor="#050508" stopOpacity="1" />
-                  </RadialGradient>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#htmlRadialBg)" />
-              </Svg>
-            </View>
-          )}
-
-          {/* 2. Screen 2: Pure Mathematical SVG Radial Luminance Gradient */}
-          {overlayStage === 'telemetry' && (
-            <View style={StyleSheet.absoluteFill}>
-              <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-                <Defs>
-                  <RadialGradient
-                    id="htmlTelemetryBg"
-                    cx="50%"
-                    cy="30%"
-                    rx="75%"
-                    ry="65%"
-                    fx="50%"
-                    fy="30%"
-                  >
-                    <Stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-                    <Stop offset="50%" stopColor="#18181b" stopOpacity="0.95" />
-                    <Stop offset="90%" stopColor="#09090b" stopOpacity="1" />
-                    <Stop offset="100%" stopColor="#050508" stopOpacity="1" />
-                  </RadialGradient>
-                </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#htmlTelemetryBg)" />
-              </Svg>
-            </View>
-          )}
-
-          {/* ── FULL-BLEED MULTI-COLOUR AURORA SVG GLOW SYSTEM (ACTIVE DRIFT & SWEEP UP) ── */}
+          {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
           {overlayStage !== 'rewards' && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.auroraSweepContainer,
-                {
-                  transform: [
-                    { translateY: sweepTranslateY },
-                    { scale: sweepScale },
-                  ],
-                  opacity: sweepOpacity,
-                },
-              ]}
-            >
-              <Animated.View
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      { translateY: auroraTranslateY1 },
-                      { scale: auroraScale1 },
-                    ],
-                  },
-                ]}
-              >
-                <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-                  <Defs>
-                    <RadialGradient id="auroraGlowSvg" cx="50%" cy="100%" rx="65%" ry="70%">
-                      <Stop offset="0%" stopColor="#ec4899" stopOpacity="0.55" />
-                      <Stop offset="30%" stopColor="#8b5cf6" stopOpacity="0.5" />
-                      <Stop offset="60%" stopColor="#f59e0b" stopOpacity="0.38" />
-                      <Stop offset="80%" stopColor="#06b6d4" stopOpacity="0.25" />
-                      <Stop offset="100%" stopColor="#050508" stopOpacity="0" />
-                    </RadialGradient>
-                  </Defs>
-                  <Rect x="0" y="0" width="100%" height="100%" fill="url(#auroraGlowSvg)" />
-                </Svg>
-              </Animated.View>
-            </Animated.View>
+            <View style={StyleSheet.absoluteFill}>
+              <LinearGradient
+                colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
+                locations={[0, 0.22, 0.45, 0.65, 0.85, 1]}
+                style={StyleSheet.absoluteFill}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+              />
+              <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <RadialGradient
+                    id="purpleAmbientGlow"
+                    cx="50%"
+                    cy="36%"
+                    rx="75%"
+                    ry="50%"
+                    fx="50%"
+                    fy="36%"
+                  >
+                    <Stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.22" />
+                    <Stop offset="45%" stopColor="#c026d3" stopOpacity="0.08" />
+                    <Stop offset="100%" stopColor="#180718" stopOpacity="0" />
+                  </RadialGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="100%" fill="url(#purpleAmbientGlow)" />
+              </Svg>
+            </View>
           )}
 
-          {/* ── OVERLAY STAGE 1: DYNAMIC REDIRECTION & PROCESSING ── */}
+          {/* ── DYNAMIC VIBRANT LOWER AURORA GLOW (ALL V.1.0.0. HTML) ── */}
+          {overlayStage !== 'rewards' && (
+            <CikkaAuroraGlow isSweepingUp={isSweepingUp} />
+          )}
+
+          {/* ── OVERLAY STAGE 1: DYNAMIC REDIRECTION & PROCESSING (ALL V.1.0.0. HTML) ── */}
           {overlayStage === 'processing' && (
             <View style={styles.overlayCenterWrap}>
-              {/* Spinner & Core Pulse Dot */}
+              {/* Spinner & Core Pulse Dot (w-13 h-13 with w-2.5 h-2.5 dot) */}
               <View style={styles.spinnerContainer}>
                 <Animated.View
                   style={[
@@ -885,6 +831,9 @@ export default function PaymentOptionsScreen({
                 <Text style={styles.procTitleText}>{procTitle}</Text>
                 <Text style={styles.procSubText}>{procSubtext}</Text>
               </View>
+
+              {/* iOS Home Indicator Bar */}
+              <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
             </View>
           )}
 
@@ -1408,44 +1357,35 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   overlayDark: {
-    backgroundColor: '#050508',
+    backgroundColor: '#180718',
   },
   overlayWhite: {
     backgroundColor: '#ffffff',
   },
 
-  /* ── Full-Bleed Multi-Colour Aurora Gradient Layer Container ── */
-  auroraSweepContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: SCREEN_HEIGHT * 0.75,
-    overflow: 'hidden',
-  },
-
-  /* ── Overlay Stage 1: Processing ── */
+  /* ── Overlay Stage 1: Processing (All V.1.0.0. HTML) ── */
   overlayCenterWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
     zIndex: 10,
+    marginTop: -20,
   },
   spinnerContainer: {
-    width: 64,
-    height: 64,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 26,
+    marginBottom: 24,
     position: 'relative',
   },
   spinnerOuterRing: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 2.5,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     borderTopColor: '#ffffff',
   },
   spinnerInnerDot: {
@@ -1454,24 +1394,37 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: '#ffffff',
+    shadowColor: '#ffffff',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 5,
+    elevation: 3,
   },
   procTextWrap: {
     alignItems: 'center',
     width: '100%',
   },
   procTitleText: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.4,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   procSubText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '500',
     color: '#cbd5e1',
     textAlign: 'center',
+  },
+  homeIndicatorBar: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: 134,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
   },
 
   /* ── Overlay Stage 2: Telemetry ── */

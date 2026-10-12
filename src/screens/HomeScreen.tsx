@@ -26,7 +26,7 @@ import {
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
@@ -57,7 +57,7 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.41), 325), 370);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.365), 290), 325);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
@@ -306,6 +306,8 @@ export default function HomeScreen({
     <View style={styles.container}>
       {/* ── TOP SECTION WITH NATURAL SUBTLE VIOLET-OBSIDIAN GRADIENT ── */}
       <Animated.View
+        nativeID="home-black-section"
+        {...(Platform.OS === 'web' ? { id: 'home-black-section' } : {})}
         style={[
           styles.blackSection,
           {
@@ -316,21 +318,48 @@ export default function HomeScreen({
           },
         ]}
       >
-        {/* Seamless smooth gradient matching All V.1.0.0. html white.html */}
-        <LinearGradient
-          colors={['#1c1333', '#140e24', '#0d0a17', '#08070e', '#06050a']}
-          locations={[0, 0.22, 0.48, 0.75, 1]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <LinearGradient
-          colors={['rgba(139, 92, 246, 0.20)', 'rgba(124, 58, 237, 0.08)', 'transparent']}
-          locations={[0, 0.38, 0.85]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+        {/* Seamless ambient purple glow matching reference screenshot and luxury fintech palette */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: '#09090B',
+              ...(Platform.OS === 'web'
+                ? {
+                    backgroundImage:
+                      'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                    backgroundRepeat: 'no-repeat',
+                    backgroundSize: '100% 100%',
+                  }
+                : {}),
+            } as any,
+          ]}
+          pointerEvents="none"
+        >
+          {Platform.OS !== 'web' && (
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+              <Defs>
+                <RadialGradient
+                  id="homeAmbientPurpleGlow"
+                  cx="52%"
+                  cy="5%"
+                  rx="105%"
+                  ry="90%"
+                  r="105%"
+                  fx="52%"
+                  fy="5%"
+                >
+                  <Stop offset="0%" stopColor="#28183D" stopOpacity={0.78} />
+                  <Stop offset="30%" stopColor="#211631" stopOpacity={0.68} />
+                  <Stop offset="55%" stopColor="#1B1427" stopOpacity={0.42} />
+                  <Stop offset="78%" stopColor="#09090B" stopOpacity={0.12} />
+                  <Stop offset="100%" stopColor="#09090B" stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#homeAmbientPurpleGlow)" />
+            </Svg>
+          )}
+        </View>
 
         {/* HOME STAGE VIEW 0 (Dues, Greeting, Action Pills) */}
         <Animated.View
@@ -903,12 +932,12 @@ export default function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   /* ── TOP SECTION: LUXURY OBSIDIAN PORTION (38% VIEWPORT) ── */
   blackSection: {
     width: '100%',
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
     paddingHorizontal: 20,
     paddingBottom: 16,
     position: 'relative',
@@ -1307,7 +1336,7 @@ const styles = StyleSheet.create({
     borderRadius: 4.5,
     backgroundColor: '#c084fc',
     borderWidth: 2,
-    borderColor: '#06050a',
+    borderColor: '#09090B',
     shadowColor: '#c084fc',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,

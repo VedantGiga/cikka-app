@@ -242,7 +242,7 @@ export default function PayScreen({
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
-        scrollEnabled={!isDeckDragging}
+        scrollEnabled={!isDeckDragging && !isExpanded}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
