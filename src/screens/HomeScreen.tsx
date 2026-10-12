@@ -663,7 +663,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Rect x="2" y="5" width="20" height="14" rx="3" />
                         <Line x1="2" y1="10" x2="22" y2="10" />
                         <Circle cx="6.5" cy="14.5" r="1.5" fill="#7c3aed" />
@@ -691,7 +691,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                         <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
                         <Circle cx="12" cy="14" r="1.5" fill="#db2777" />
@@ -717,7 +717,7 @@ export default function HomeScreen({
                 >
                   <View style={styles.serviceLeft}>
                     <View style={styles.serviceIconBox}>
-                      <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="20 12 20 22 4 22 4 12" />
                         <Rect x="2" y="7" width="20" height="5" />
                         <Line x1="12" y1="22" x2="12" y2="7" />
@@ -1614,12 +1614,17 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   serviceIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: 'transparent',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   serviceChevronBox: {
     width: 32,
