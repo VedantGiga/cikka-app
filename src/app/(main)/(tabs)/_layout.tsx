@@ -59,10 +59,37 @@ function TabsLayoutInner() {
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
+  // Lazy tab mounting: mount the initial active tab first to ensure instant 0ms render
+  const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
+    const initial = getTabFromPath(pathname) || globalLastActiveTab || 'home';
+    return {
+      home: true,
+      pay: initial === 'pay',
+      mall: initial === 'mall',
+      rewards: initial === 'rewards',
+      profile: initial === 'profile',
+    };
+  });
+
+  // After the active screen mounts and paints smoothly, warm up background tabs during idle
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMountedTabs({
+        home: true,
+        pay: true,
+        mall: true,
+        rewards: true,
+        profile: true,
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     const currentTab = getTabFromPath(pathname);
     if (currentTab) {
       globalLastActiveTab = currentTab;
+      setMountedTabs((prev) => (prev[currentTab] ? prev : { ...prev, [currentTab]: true }));
       if (currentTab !== activeTab) {
         setActiveTab(currentTab);
         resetNavScroll();
@@ -75,6 +102,7 @@ function TabsLayoutInner() {
 
   const handleTabPress = (tabName: string) => {
     resetNavScroll();
+    setMountedTabs((prev) => (prev[tabName] ? prev : { ...prev, [tabName]: true }));
     if (activeTab === tabName) {
       if (tabName === 'home' && isAddCardOpen) {
         setIsAddCardOpen(false);
@@ -92,72 +120,100 @@ function TabsLayoutInner() {
     <View style={styles.container}>
       {/* Active Screen Container — Zero Flicker Coordinated Stages */}
       <View style={styles.screenContainer}>
-        {/* Layer 0: Home Screen (kept mounted for seamless crossfade/slide with Pay) */}
+        {/* Layer 0: Home Screen */}
         <View
           style={[
             styles.stageLayer,
             {
-              zIndex: activeTab === 'home' ? 2 : (activeTab === 'profile' && previousTab === 'home') ? 2 : 1,
-              opacity: (activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')) ? 0 : 1,
+              zIndex: activeTab === 'home' ? 10 : (activeTab === 'profile' && (previousTab === 'home' || !previousTab)) ? 1 : 0,
+              opacity: (activeTab === 'home' || (activeTab === 'profile' && (previousTab === 'home' || !previousTab))) ? 1 : 0,
             },
           ]}
           pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
         >
           <HomeRoute
             onSelectTab={handleTabPress}
-            isActive={activeTab === 'home' || (activeTab === 'profile' && previousTab === 'home')}
+            isActive={activeTab === 'home'}
             isAddCardOpen={isAddCardOpen}
             onToggleAddCard={setIsAddCardOpen}
           />
         </View>
 
-        {/* Layer 1: Pay Screen (kept mounted for seamless crossfade/slide with Home) */}
-        <View
-          style={[
-            styles.stageLayer,
-            {
-              zIndex: activeTab === 'pay' ? 2 : (activeTab === 'profile' && previousTab === 'pay') ? 2 : 0,
-              opacity: (activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')) ? 1 : 0,
-            },
-          ]}
-          pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
-        >
-          <PayRoute
-            onSelectTab={handleTabPress}
-            isActive={activeTab === 'pay' || (activeTab === 'profile' && previousTab === 'pay')}
-            action={payInitialAction}
-            onClearAction={() => setPayInitialAction(null)}
-          />
-        </View>
+        {/* Layer 1: Pay Screen */}
+        {mountedTabs.pay && (
+          <View
+            style={[
+              styles.stageLayer,
+              {
+                zIndex: activeTab === 'pay' ? 10 : 0,
+                opacity: activeTab === 'pay' ? 1 : 0,
+              },
+            ]}
+            pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
+          >
+            <PayRoute
+              onSelectTab={handleTabPress}
+              isActive={activeTab === 'pay'}
+              action={payInitialAction}
+              onClearAction={() => setPayInitialAction(null)}
+            />
+          </View>
+        )}
 
-        {/* Layer 2: Mall Subpage (kept mounted for instant zero-latency silky transition) */}
-        <View
-          style={[
-            styles.stageLayer,
-            { zIndex: activeTab === 'mall' ? 5 : 0 },
-          ]}
-          pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
-        >
-          <MallRoute
-            onSelectTab={handleTabPress}
-            isActive={activeTab === 'mall' || (activeTab === 'profile' && previousTab === 'mall')}
-          />
-        </View>
+        {/* Layer 2: Mall Subpage */}
+        {mountedTabs.mall && (
+          <View
+            style={[
+              styles.stageLayer,
+              {
+                zIndex: activeTab === 'mall' ? 10 : 0,
+                opacity: activeTab === 'mall' ? 1 : 0,
+              },
+            ]}
+            pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
+          >
+            <MallRoute
+              onSelectTab={handleTabPress}
+              isActive={activeTab === 'mall'}
+            />
+          </View>
+        )}
 
         {/* Layer 3: Rewards Subpage */}
-        {activeTab === 'rewards' && (
-          <View style={[styles.stageLayer, { zIndex: 10 }]}>
+        {mountedTabs.rewards && (
+          <View
+            style={[
+              styles.stageLayer,
+              {
+                zIndex: activeTab === 'rewards' ? 10 : 0,
+                opacity: activeTab === 'rewards' ? 1 : 0,
+              },
+            ]}
+            pointerEvents={activeTab === 'rewards' ? 'auto' : 'none'}
+          >
             <RewardsRoute onSelectTab={handleTabPress} />
           </View>
         )}
 
         {/* Layer 4: Profile Subpage */}
-        {activeTab === 'profile' && (
-          <View style={[styles.stageLayer, { zIndex: 10 }]}>
+        {mountedTabs.profile && (
+          <View
+            style={[
+              styles.stageLayer,
+              {
+                zIndex: activeTab === 'profile' ? 10 : 0,
+                opacity: activeTab === 'profile' ? 1 : 0,
+              },
+            ]}
+            pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}
+          >
             <ProfileScreen
+              isActive={activeTab === 'profile'}
               onNavigate={(screen, data) => {
                 if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
                   handleTabPress(screen);
+                } else if (screen === 'auth') {
+                  router.replace('/(auth)/onboarding');
                 } else {
                   router.push({ pathname: `/(main)/${screen}` as any, params: { ...data, from: 'profile' } } as any);
                 }

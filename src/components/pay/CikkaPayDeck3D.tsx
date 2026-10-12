@@ -57,6 +57,9 @@ export function CikkaPayDeck3D({
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
 
+  const isExpandedRef = useRef(isExpanded);
+  isExpandedRef.current = isExpanded;
+
   const isDraggingRef = useRef(false);
   const hasMovedRef = useRef(false);
   const animatingToIndexRef = useRef<number | null>(null);
@@ -99,7 +102,7 @@ export function CikkaPayDeck3D({
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => {
-        if (isExpanded) return false;
+        if (isExpandedRef.current) return false;
         // Claim as soon as horizontal swipe exceeds 4px and dominates vertical motion
         return (
           Math.abs(gesture.dx) > 4 &&
@@ -107,7 +110,7 @@ export function CikkaPayDeck3D({
         );
       },
       onMoveShouldSetPanResponderCapture: (_, gesture) => {
-        if (isExpanded) return false;
+        if (isExpandedRef.current) return false;
         return (
           Math.abs(gesture.dx) > 4 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 0.6
@@ -117,6 +120,7 @@ export function CikkaPayDeck3D({
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
+        if (isExpandedRef.current) return;
         isDraggingRef.current = true;
         hasMovedRef.current = false;
         setIsDraggingState(true);
@@ -124,7 +128,7 @@ export function CikkaPayDeck3D({
         animX.stopAnimation();
       },
       onPanResponderMove: (_, gesture) => {
-        if (!isDraggingRef.current) return;
+        if (isExpandedRef.current || !isDraggingRef.current) return;
         if (Math.abs(gesture.dx) > 4) {
           hasMovedRef.current = true;
         }
@@ -143,6 +147,7 @@ export function CikkaPayDeck3D({
         animX.setValue(newX);
       },
       onPanResponderRelease: (_, gesture) => {
+        if (isExpandedRef.current || !isDraggingRef.current) return;
         const curIdx = currentIndexRef.current;
         const totalCards = cardsRef.current.length;
         let nextIndex = curIdx;
@@ -182,6 +187,7 @@ export function CikkaPayDeck3D({
         }, 120);
       },
       onPanResponderTerminate: () => {
+        if (!isDraggingRef.current) return;
         const curIdx = currentIndexRef.current;
         isDraggingRef.current = false;
         setIsDraggingState(false);
@@ -256,13 +262,14 @@ export function CikkaPayDeck3D({
   // s_i = (animX + i * SPACING) / SPACING
   return (
     <View
+      pointerEvents={isExpanded ? 'none' : 'auto'}
       style={[
         styles.deckContainer,
         Platform.OS === 'web' && ({
-          cursor: isDraggingState ? 'grabbing' : 'grab',
+          cursor: isExpanded ? 'default' : (isDraggingState ? 'grabbing' : 'grab'),
         } as any),
       ]}
-      {...panResponder.panHandlers}
+      {...(!isExpanded ? panResponder.panHandlers : {})}
     >
       {cards.map((card, index) => {
         const cardOffset = index * SPACING;
@@ -301,14 +308,14 @@ export function CikkaPayDeck3D({
         const translateY = isCurrentCenter
           ? expandAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, -20],
+              outputRange: [0, -22],
             })
           : 0;
 
         const expandScale = isCurrentCenter
           ? expandAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [1, 1.08],
+              outputRange: [1, 1.15],
             })
           : 1;
 
@@ -366,9 +373,10 @@ export function CikkaPayDeck3D({
             />
             
             <TouchableOpacity
-              activeOpacity={0.96}
+              activeOpacity={isExpanded ? 1 : 0.96}
+              disabled={isExpanded}
               onPress={() => {
-                if (hasMovedRef.current) return;
+                if (hasMovedRef.current || isExpanded) return;
                 if (isCurrentCenter) {
                   onToggleExpand();
                 } else {

@@ -19,9 +19,10 @@ import {
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
-import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
+import { HoldableCard } from '@/components/mall/HoldableCard';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -45,19 +46,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
 
-  // Hold / Long Press Preview Modal State
-  interface OriginLayout {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }
+  // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
-  const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
-  const animProgress = useRef(new Animated.Value(0)).current;
-  const shareMorphAnim = useRef(new Animated.Value(0)).current;
-  const cardRefs = useRef<Record<string, View | null>>({});
+  const [isPreviewVisible, setIsPreviewVisible] = useState(false);
 
   const isWishlistMode =
     selectedCategory.toLowerCase() === 'wishlist' ||
@@ -110,18 +102,13 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     return (
       <View
         key={p.id}
-        ref={(el) => {
-          cardRefs.current[p.id] = el;
-        }}
         collapsable={false}
         style={{ flex: 1, position: 'relative' }}
       >
-        <TouchableOpacity
+        <HoldableCard
           style={styles.cardContainer}
-          activeOpacity={0.88}
           onPress={() => handleProductPress(p)}
-          onLongPress={() => handleProductHold(p, p.id)}
-          delayLongPress={220}
+          onHold={(origin) => handleProductHold(p, origin)}
         >
           {/* Card Image Container */}
           <View style={styles.cardImageWrap}>
@@ -158,7 +145,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
               </View>
             </View>
           </View>
-        </TouchableOpacity>
+        </HoldableCard>
 
         {/* Wishlist Button floating top-right (Exact MallScreen Style) */}
         <AnimatedHeartButton
@@ -172,70 +159,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     );
   };
 
-  const handleProductHold = (product: MallProduct, productId?: string) => {
-    try {
-      Vibration.vibrate(25);
-    } catch (_) {}
-
-    const key = productId || product.id;
-    const targetRef = cardRefs.current[key];
-
-    const triggerOpen = (layout: OriginLayout | null) => {
-      setOriginLayout(layout);
-      setModalMode('preview');
-      setPreviewProduct(product);
-      animProgress.setValue(0);
-      shareMorphAnim.setValue(0);
-
-      Animated.spring(animProgress, {
-        toValue: 1,
-        damping: 20,
-        mass: 0.8,
-        stiffness: 155,
-        useNativeDriver: true,
-      }).start();
-    };
-
-    if (targetRef && targetRef.measureInWindow) {
-      targetRef.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) {
-          triggerOpen({ x, y, width, height });
-        } else {
-          triggerOpen(null);
-        }
-      });
-    } else {
-      triggerOpen(null);
-    }
+  const handleProductHold = (product: MallProduct, layout: OriginLayout | null) => {
+    setOriginLayout(layout);
+    setPreviewProduct(product);
+    setIsPreviewVisible(true);
   };
 
-  const handleOpenShareDirect = () => {
-    try {
-      Vibration.vibrate(20);
-    } catch (_) {}
-    setModalMode('share');
-    shareMorphAnim.setValue(0);
-    Animated.spring(shareMorphAnim, {
-      toValue: 1,
-      damping: 20,
-      mass: 0.8,
-      stiffness: 160,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const closePreview = () => {
-    Animated.timing(animProgress, {
-      toValue: 0,
-      duration: 200,
-      easing: Easing.bezier(0.2, 0, 0, 1),
-      useNativeDriver: true,
-    }).start(() => {
-      setPreviewProduct(null);
-      setOriginLayout(null);
-      setModalMode('preview');
-      shareMorphAnim.setValue(0);
-    });
+  const handleClosePreview = () => {
+    setIsPreviewVisible(false);
   };
 
   const triggerNativeShare = async (prod: MallProduct) => {
@@ -381,229 +312,16 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         <View style={{ height: 60 }} />
       </ScrollView>
 
-      {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL (Profile Blur & Smooth Origin Morph Animation) ── */}
-      {previewProduct && (() => {
-        const TARGET_CARD_W = Math.min(SCREEN_W - 40, 360);
-        const targetCenterX = SCREEN_W / 2;
-        const targetCenterY = SCREEN_H / 2;
-
-        const originCenterX = originLayout ? originLayout.x + originLayout.width / 2 : targetCenterX;
-        const originCenterY = originLayout ? originLayout.y + originLayout.height / 2 : targetCenterY + 40;
-        const deltaX = originCenterX - targetCenterX;
-        const deltaY = originCenterY - targetCenterY;
-        const initialScale = originLayout
-          ? Math.max(0.35, Math.min(0.85, originLayout.width / TARGET_CARD_W))
-          : 0.88;
-
-        const cardScale = animProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [initialScale, 1],
-        });
-
-        const cardTranslateX = animProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [deltaX, 0],
-        });
-
-        const cardTranslateY = animProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [deltaY, 0],
-        });
-
-        const cardOpacity = animProgress.interpolate({
-          inputRange: [0, 0.15, 1],
-          outputRange: [0, 0.95, 1],
-        });
-
-        const backdropOpacity = animProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [0, 1],
-        });
-
-        return (
-          <Modal
-            visible={!!previewProduct}
-            transparent
-            animationType="none"
-            onRequestClose={closePreview}
-            statusBarTranslucent
-          >
-            <View style={styles.previewModalContainer}>
-              {/* Stationary Ambient Blur Backdrop (Exact Profile Screen Blur Effect) */}
-              <Animated.View
-                style={[
-                  StyleSheet.absoluteFill,
-                  { opacity: backdropOpacity },
-                ]}
-              >
-                <BlurView
-                  intensity={Platform.OS === 'ios' ? 18 : 22}
-                  tint="dark"
-                  experimentalBlurMethod="dimezisBlurView"
-                  style={StyleSheet.absoluteFill}
-                />
-                <TouchableOpacity
-                  style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.40)' }]}
-                  activeOpacity={1}
-                  onPress={closePreview}
-                />
-              </Animated.View>
-
-              {/* Mode 1: Product Preview Card with Origin-Based Scale and Fly-Back Animation */}
-              {modalMode === 'preview' && (
-                <Animated.View
-                  style={[
-                    styles.previewCardOuter,
-                    {
-                      opacity: cardOpacity,
-                      transform: [
-                        { translateX: cardTranslateX },
-                        { translateY: cardTranslateY },
-                        { scale: cardScale },
-                      ],
-                    },
-                  ]}
-                  pointerEvents="box-none"
-                >
-                  <TouchableOpacity
-                    style={styles.previewCardTouchable}
-                    activeOpacity={0.96}
-                    onPress={closePreview}
-                  >
-                    {/* Main Card */}
-                    <View style={styles.previewCard}>
-                      {/* Top Product Image Container */}
-                      <View style={styles.previewImageWrap}>
-                        <Image
-                          key={`preview-img-${previewProduct.id}`}
-                          source={{
-                            uri:
-                              previewProduct.image ||
-                              (previewProduct as any).imageUrl ||
-                              (previewProduct as any).img ||
-                              'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-                          }}
-                          style={styles.previewImage}
-                          resizeMode="cover"
-                        />
-
-                        {/* Wishlist Button floating top-right */}
-                        <AnimatedHeartButton
-                          isFav={isFavorite(previewProduct.id)}
-                          onPress={() => toggleWishlist(previewProduct.id)}
-                          size={18}
-                          buttonSize={38}
-                          style={styles.previewHeartBtn}
-                        />
-                      </View>
-
-                      {/* Card Body */}
-                      <View style={styles.previewBody}>
-                        {/* Brand & Star Rating Row */}
-                        <View style={styles.previewBrandRow}>
-                          <Text style={styles.previewBrandText}>
-                            {previewProduct.brand?.toUpperCase() || 'OFFICIAL STORE'}
-                          </Text>
-                          <View style={styles.previewRatingWrap}>
-                            <Text style={styles.previewStar}>★</Text>
-                            <Text style={styles.previewRatingScore}>
-                              {previewProduct.rating ? previewProduct.rating.toFixed(1) : '4.9'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* Full Product Title */}
-                        <Text style={styles.previewTitle} numberOfLines={2}>
-                          {previewProduct.title}
-                        </Text>
-
-                        {/* Specs / Subtitle */}
-                        <Text style={styles.previewSubtitle} numberOfLines={1}>
-                          {previewProduct.specs?.join(' • ') || 'Premium Quality • Official Cikka Mall'}
-                        </Text>
-
-                        {/* Price and CI Points Offer Row */}
-                        <View style={styles.previewPriceRow}>
-                          <View>
-                            <Text style={styles.previewPriceLabel}>EXCLUSIVE PRICE</Text>
-                            <Text style={styles.previewPriceValue}>
-                              ₹{previewProduct.price.toLocaleString('en-IN')}
-                            </Text>
-                          </View>
-
-                          <View style={styles.previewOfferPill}>
-                            <Text style={styles.previewOfferPillText}>
-                              +{getCIPointsForPrice(previewProduct.price, 1)} CI Pts
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-                    </View>
-
-                    {/* Circular Share Button Centered in Middle Below Card */}
-                    <View style={styles.previewShareCenterWrap}>
-                      <TouchableOpacity
-                        style={styles.previewShareCircleBtn}
-                        activeOpacity={0.8}
-                        onPress={handleOpenShareDirect}
-                      >
-                        <Svg
-                          width={22}
-                          height={22}
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="#FFFFFF"
-                          strokeWidth={2.2}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                          <Polyline points="16 6 12 2 8 6" />
-                          <Line x1="12" y1="2" x2="12" y2="15" />
-                        </Svg>
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                </Animated.View>
-              )}
-
-              {/* Mode 2: Direct Share Modal (Seamlessly mounted in same blur backdrop) */}
-              {modalMode === 'share' && (
-                <Animated.View
-                  style={[
-                    styles.previewCardOuter,
-                    {
-                      opacity: shareMorphAnim,
-                      transform: [
-                        {
-                          scale: shareMorphAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0.92, 1],
-                          }),
-                        },
-                        {
-                          translateY: shareMorphAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [16, 0],
-                          }),
-                        },
-                      ],
-                    },
-                  ]}
-                  pointerEvents="box-none"
-                >
-                  <MallShareModal
-                    visible={true}
-                    product={previewProduct}
-                    onClose={closePreview}
-                    isDirectContent={true}
-                  />
-                </Animated.View>
-              )}
-            </View>
-          </Modal>
-        );
-      })()}
+      {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
+      <ProductHoldPreviewModal
+        visible={isPreviewVisible}
+        product={previewProduct}
+        originLayout={originLayout}
+        onClose={handleClosePreview}
+        isFav={previewProduct ? isFavorite(previewProduct.id) : false}
+        onToggleWishlist={previewProduct ? () => toggleWishlist(previewProduct.id) : undefined}
+        onPressProduct={handleProductPress}
+      />
     </View>
   );
 }

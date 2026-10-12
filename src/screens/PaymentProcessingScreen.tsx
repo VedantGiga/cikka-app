@@ -23,6 +23,7 @@ import Svg, {
 } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
+import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -51,6 +52,7 @@ export default function PaymentProcessingScreen({
 
   // Stage state: 'processing' -> 'telemetry' -> 'rewards'
   const [stage, setStage] = useState<'processing' | 'telemetry' | 'rewards'>('processing');
+  const [isSweepingUp, setIsSweepingUp] = useState(false);
   const [procTitle, setProcTitle] = useState(`Redirecting to ${method}...`);
   const [procSubtext, setProcSubtext] = useState(`Opening secure gateway for ₹${cleanAmount}`);
 
@@ -153,12 +155,7 @@ export default function PaymentProcessingScreen({
 
     // Step B: 1400ms - Aurora sweep up across screen
     const t2 = setTimeout(() => {
-      Animated.timing(auroraSweepUp, {
-        toValue: 1,
-        duration: 800,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }).start();
+      setIsSweepingUp(true);
     }, 1400);
 
     // Step C: 2200ms - Transition to Screen 2 (Telemetry)
@@ -258,11 +255,15 @@ export default function PaymentProcessingScreen({
 
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.85, 1.3],
+    outputRange: [0.92, 1.15],
+  });
+  const pulseOpacity = pulseAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.82, 1.0],
   });
 
-  const auroraTranslateY1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -35] });
-  const auroraScale1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] });
+  const auroraTranslateY1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const auroraScale1 = auroraDriftAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
 
   const sweepTranslateY = auroraSweepUp.interpolate({
     inputRange: [0, 1],
@@ -295,98 +296,40 @@ export default function PaymentProcessingScreen({
     >
       <StatusBar barStyle={stage === 'rewards' ? 'dark-content' : 'light-content'} />
 
-      {/* ── ACTUAL FULL-SCREEN SVG RADIAL GRADIENT BACKGROUNDS ── */}
-
-      {/* 1. Screen 1 Processing Background Gradient */}
-      {stage === 'processing' && (
-        <View style={StyleSheet.absoluteFill}>
-          <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-            <Defs>
-              <RadialGradient
-                id="procRadialBg"
-                cx="50%"
-                cy="40%"
-                rx="80%"
-                ry="70%"
-                fx="50%"
-                fy="40%"
-              >
-                <Stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.36" />
-                <Stop offset="45%" stopColor="#db2777" stopOpacity="0.18" />
-                <Stop offset="85%" stopColor="#050508" stopOpacity="1" />
-                <Stop offset="100%" stopColor="#050508" stopOpacity="1" />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#procRadialBg)" />
-          </Svg>
-        </View>
-      )}
-
-      {/* 2. Screen 2 Telemetry Background Gradient */}
-      {stage === 'telemetry' && (
-        <View style={StyleSheet.absoluteFill}>
-          <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-            <Defs>
-              <RadialGradient
-                id="procTelemetryBg"
-                cx="50%"
-                cy="30%"
-                rx="75%"
-                ry="65%"
-                fx="50%"
-                fy="30%"
-              >
-                <Stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-                <Stop offset="50%" stopColor="#18181b" stopOpacity="0.95" />
-                <Stop offset="90%" stopColor="#09090b" stopOpacity="1" />
-                <Stop offset="100%" stopColor="#050508" stopOpacity="1" />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#procTelemetryBg)" />
-          </Svg>
-        </View>
-      )}
-
-      {/* ── FULL-SCREEN MULTI-COLOUR AURORA SVG GLOW (ZERO BANDING) ── */}
+      {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
       {stage !== 'rewards' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.auroraSweepContainer,
-            {
-              transform: [
-                { translateY: sweepTranslateY },
-                { scale: sweepScale },
-              ],
-              opacity: sweepOpacity,
-            },
-          ]}
-        >
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                transform: [
-                  { translateY: auroraTranslateY1 },
-                  { scale: auroraScale1 },
-                ],
-              },
-            ]}
-          >
-            <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
-              <Defs>
-                <RadialGradient id="auroraProcSvg" cx="50%" cy="100%" rx="65%" ry="70%">
-                  <Stop offset="0%" stopColor="#ec4899" stopOpacity="0.55" />
-                  <Stop offset="30%" stopColor="#8b5cf6" stopOpacity="0.5" />
-                  <Stop offset="60%" stopColor="#f59e0b" stopOpacity="0.38" />
-                  <Stop offset="80%" stopColor="#06b6d4" stopOpacity="0.25" />
-                  <Stop offset="100%" stopColor="#050508" stopOpacity="0" />
-                </RadialGradient>
-              </Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#auroraProcSvg)" />
-            </Svg>
-          </Animated.View>
-        </Animated.View>
+        <View style={StyleSheet.absoluteFill}>
+          <LinearGradient
+            colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
+            locations={[0, 0.22, 0.45, 0.65, 0.85, 1]}
+            style={StyleSheet.absoluteFill}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+          />
+          <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
+            <Defs>
+              <RadialGradient
+                id="htmlProcBg"
+                cx="50%"
+                cy="36%"
+                rx="75%"
+                ry="50%"
+                fx="50%"
+                fy="36%"
+              >
+                <Stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.22" />
+                <Stop offset="45%" stopColor="#c026d3" stopOpacity="0.08" />
+                <Stop offset="100%" stopColor="#180718" stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#htmlProcBg)" />
+          </Svg>
+        </View>
+      )}
+
+      {/* ── DYNAMIC VIBRANT LOWER AURORA GLOW (ALL V.1.0.0. HTML) ── */}
+      {stage !== 'rewards' && (
+        <CikkaAuroraGlow isSweepingUp={isSweepingUp} />
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
@@ -394,7 +337,7 @@ export default function PaymentProcessingScreen({
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'processing' && (
         <View style={styles.centerStageWrap}>
-          {/* Spinner & Pulsing Core Dot */}
+          {/* Spinner & Core Pulse Dot (52px ring, 10px dot) */}
           <View style={styles.spinnerContainer}>
             <Animated.View
               style={[
@@ -415,6 +358,9 @@ export default function PaymentProcessingScreen({
             <Text style={styles.procTitleText}>{procTitle}</Text>
             <Text style={styles.procSubText}>{procSubtext}</Text>
           </View>
+
+          {/* iOS Home Indicator Bar */}
+          <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
         </View>
       )}
 
@@ -503,44 +449,35 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   containerDark: {
-    backgroundColor: '#050508',
+    backgroundColor: '#180718',
   },
   containerWhite: {
     backgroundColor: '#ffffff',
   },
 
-  /* ── Multi-Layer Aurora Glow Background System (Full bleed, NO CIRCLES) ── */
-  auroraSweepContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: SCREEN_HEIGHT * 0.75,
-    overflow: 'hidden',
-  },
-
-  /* ── 1. Processing Screen ── */
+  /* ── 1. Processing Screen (All V.1.0.0. HTML) ── */
   centerStageWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
     zIndex: 10,
+    marginTop: -20,
   },
   spinnerContainer: {
-    width: 64,
-    height: 64,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 26,
+    marginBottom: 24,
     position: 'relative',
   },
   spinnerOuterRing: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 2.5,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     borderTopColor: '#ffffff',
   },
   spinnerInnerDot: {
@@ -549,21 +486,34 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: '#ffffff',
+    shadowColor: '#ffffff',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  homeIndicatorBar: {
+    position: 'absolute',
+    alignSelf: 'center',
+    width: 134,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
   },
   procTextWrap: {
     alignItems: 'center',
     width: '100%',
   },
   procTitleText: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.4,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   procSubText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '500',
     color: '#cbd5e1',
     textAlign: 'center',
