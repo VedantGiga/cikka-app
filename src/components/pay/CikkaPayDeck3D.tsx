@@ -262,11 +262,11 @@ export function CikkaPayDeck3D({
   // s_i = (animX + i * SPACING) / SPACING
   return (
     <View
-      pointerEvents={isExpanded ? 'none' : 'auto'}
+      pointerEvents="auto"
       style={[
         styles.deckContainer,
         Platform.OS === 'web' && ({
-          cursor: isExpanded ? 'default' : (isDraggingState ? 'grabbing' : 'grab'),
+          cursor: isDraggingState ? 'grabbing' : 'pointer',
         } as any),
       ]}
       {...(!isExpanded ? panResponder.panHandlers : {})}
@@ -308,21 +308,21 @@ export function CikkaPayDeck3D({
         const translateY = isCurrentCenter
           ? expandAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, -22],
+              outputRange: [0, -10],
             })
           : 0;
 
         const expandScale = isCurrentCenter
           ? expandAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [1, 1.15],
+              outputRange: [1, 1.05],
             })
           : 1;
 
         const expandTranslateX = !isCurrentCenter
           ? expandAnim.interpolate({
               inputRange: [0, 1],
-              outputRange: [0, index < currentIndex ? -400 : 400],
+              outputRange: [0, index < currentIndex ? -360 : 360],
             })
           : 0;
 
@@ -373,17 +373,23 @@ export function CikkaPayDeck3D({
             />
             
             <TouchableOpacity
-              activeOpacity={isExpanded ? 1 : 0.96}
-              disabled={isExpanded}
+              activeOpacity={0.94}
               onPress={() => {
-                if (hasMovedRef.current || isExpanded) return;
+                if (hasMovedRef.current) return;
                 if (isCurrentCenter) {
                   onToggleExpand();
                 } else {
-                  onCardChange(index);
+                  if (!isExpanded) {
+                    onCardChange(index);
+                  }
                 }
               }}
-              style={styles.touchArea}
+              style={[
+                styles.touchArea,
+                Platform.OS === 'web' && ({
+                  cursor: isCurrentCenter ? 'pointer' : (isExpanded ? 'default' : 'pointer'),
+                } as any),
+              ]}
             >
               {renderCardContent(card)}
             </TouchableOpacity>

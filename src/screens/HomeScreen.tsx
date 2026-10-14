@@ -57,7 +57,7 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.385), 315), 345);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.37), 295), 325);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
@@ -474,7 +474,7 @@ export default function HomeScreen({
                 onPress={() => onNavigate?.('payment-options', { amount: '₹48,250.00', bank: 'HDFC Bank', dueText: 'Due in 4 days • 19 Sep 2026' })}
               >
                 <Text style={styles.payNowBtnText}>Pay Now</Text>
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                   <Line x1="5" y1="12" x2="19" y2="12" />
                   <Polyline points="12 5 19 12 12 19" />
                 </Svg>
@@ -486,7 +486,7 @@ export default function HomeScreen({
                 activeOpacity={0.85}
                 onPress={() => setAutoPayModalVisible(true)}
               >
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="3" y="4" width="18" height="18" rx="2" />
                   <Line x1="16" y1="2" x2="16" y2="6" />
                   <Line x1="8" y1="2" x2="8" y2="6" />
@@ -501,7 +501,7 @@ export default function HomeScreen({
                 activeOpacity={0.85}
                 onPress={openAddCard}
               >
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="2" y="7" width="18" height="13" rx="2.5" />
                   <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
                   <Line x1="2" y1="12" x2="20" y2="12" />
@@ -1390,7 +1390,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   duesInfoBlock: {
-    transform: [{ translateY: -22 }],
+    transform: [{ translateY: -12 }],
   },
   duesLine1: {
     flexDirection: 'row',
@@ -1456,7 +1456,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 8,
-    transform: [{ translateY: -22 }],
+    transform: [{ translateY: -12 }],
   },
   payNowBtn: {
     flex: 1.15,
@@ -1468,21 +1468,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     shadowColor: '#ffffff',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
     elevation: 3,
   },
   payNowBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '800',
     color: '#000000',
+    letterSpacing: -0.2,
   },
   scheduleBtn: {
-    flex: 1.1,
+    flex: 1.15,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     flexDirection: 'row',
@@ -1495,15 +1496,16 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
   },
   scheduleBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: -0.2,
   },
   cardsBtn: {
-    flex: 1,
+    flex: 1.15,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     flexDirection: 'row',
@@ -1516,9 +1518,10 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
   },
   cardsBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: -0.2,
   },
   /* Add Card Header */
   stageAddCardHeader: {
@@ -1562,8 +1565,8 @@ const styles = StyleSheet.create({
   whiteSheet: {
     flex: 1,
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 48,
-    borderTopRightRadius: 48,
+    borderTopLeftRadius: 36,
+    borderTopRightRadius: 36,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -14 },
@@ -1578,13 +1581,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sheetScrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 26,
-    paddingBottom: 130,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 95,
   },
   sectionHeadingRow: {
-    marginTop: 2,
-    marginBottom: 18,
+    marginTop: 0,
+    marginBottom: 10,
     paddingHorizontal: 2,
   },
   sectionHeadingText: {
@@ -1595,16 +1598,16 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   serviceStack: {
-    gap: 12,
+    gap: 10,
   },
   serviceCard: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    borderRadius: 22,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 18,
     backgroundColor: '#D1D7E2',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
@@ -1617,12 +1620,12 @@ const styles = StyleSheet.create({
   serviceLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
   },
   serviceIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1633,9 +1636,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   serviceChevronBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1643,39 +1646,39 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   serviceTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#09090b',
     letterSpacing: -0.2,
   },
   serviceSub: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     color: '#52525b',
-    marginTop: 3,
+    marginTop: 2,
     fontWeight: '400',
-    lineHeight: 17,
+    lineHeight: 16,
   },
   addCardBtn: {
     width: '100%',
-    height: 56,
-    borderRadius: 20,
+    height: 50,
+    borderRadius: 18,
     backgroundColor: '#252430',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    marginTop: 14,
+    gap: 8,
+    marginTop: 10,
     marginBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.16,
-    shadowRadius: 20,
+    shadowRadius: 18,
     elevation: 4,
   },
   addCardBtnText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#ffffff',
   },

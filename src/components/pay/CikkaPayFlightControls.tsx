@@ -18,7 +18,8 @@ interface CikkaPayFlightControlsProps {
   onStatement: () => void;
   onCardArt: () => void;
   onRemoveCard: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  progressAnim?: Animated.Value;
 }
 
 export function CikkaPayFlightControls({
@@ -30,69 +31,61 @@ export function CikkaPayFlightControls({
   onCardArt,
   onRemoveCard,
   onClose,
+  progressAnim,
 }: CikkaPayFlightControlsProps) {
-  // Fluid entrance animation from bottom
+  // Fluid fallback entrance animation if progressAnim is not passed
   const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.spring(slideAnim, {
-        toValue: 1,
-        damping: 22,
-        stiffness: 180,
-        mass: 0.85,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 260,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
+    if (!progressAnim) {
+      Animated.parallel([
+        Animated.spring(slideAnim, {
+          toValue: 1,
+          damping: 22,
+          stiffness: 180,
+          mass: 0.85,
+          useNativeDriver: true,
+        }),
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 260,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [progressAnim]);
 
-  const handleClose = () => {
-    Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.bezier(0.25, 1, 0.5, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      onClose();
-    });
-  };
+  const pillTranslateY = progressAnim
+    ? progressAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [70, 0],
+      })
+    : slideAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [60, 0],
+      });
 
-  const pillTranslateY = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [60, 0],
-  });
+  const listTranslateY = progressAnim
+    ? progressAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [110, 0],
+      })
+    : slideAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [90, 0],
+      });
 
-  const listTranslateY = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [90, 0],
-  });
-
-  const closeTranslateY = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [120, 0],
-  });
-
-  const closeScale = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.75, 1],
-  });
+  const effectiveOpacity = progressAnim
+    ? progressAnim.interpolate({
+        inputRange: [0, 0.35, 1],
+        outputRange: [0, 0.45, 1],
+      })
+    : fadeAnim;
 
   return (
-    <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
+    <Animated.View style={[styles.container, { opacity: effectiveOpacity }]}>
       {/* 2 Compact Horizontal Buttons */}
       <Animated.View
         style={[
@@ -219,30 +212,6 @@ export function CikkaPayFlightControls({
             </Svg>
           </View>
           <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
-        </TouchableOpacity>
-      </Animated.View>
-
-      {/* Centered Dark Circular Close Cross Button */}
-      <Animated.View
-        style={[
-          styles.closeWrap,
-          {
-            transform: [
-              { translateY: closeTranslateY },
-              { scale: closeScale },
-            ],
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.closeBtn}
-          activeOpacity={0.88}
-          onPress={handleClose}
-        >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Line x1="18" y1="6" x2="6" y2="18" />
-            <Line x1="6" y1="6" x2="18" y2="18" />
-          </Svg>
         </TouchableOpacity>
       </Animated.View>
     </Animated.View>

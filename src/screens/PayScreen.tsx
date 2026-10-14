@@ -137,6 +137,24 @@ export default function PayScreen({
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
+  const expandProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(expandProgress, {
+      toValue: isExpanded ? 1 : 0,
+      damping: 22,
+      stiffness: 180,
+      mass: 0.85,
+      useNativeDriver: true,
+    }).start();
+  }, [isExpanded]);
+
+  const handleToggleExpand = () => {
+    if (!isExpanded) {
+      mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    }
+    setIsExpanded((prev) => !prev);
+  };
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -328,7 +346,7 @@ export default function PayScreen({
               currentIndex={currentCardIdx}
               onCardChange={setCurrentCardIdx}
               isExpanded={isExpanded}
-              onToggleExpand={() => setIsExpanded(!isExpanded)}
+              onToggleExpand={handleToggleExpand}
               onDragStart={() => setIsDeckDragging(true)}
               onDragEnd={() => setIsDeckDragging(false)}
             />
@@ -347,35 +365,67 @@ export default function PayScreen({
             },
           ]}
         >
-          <View
-            style={[
-              styles.sheetContent,
-              isExpanded && styles.sheetContentExpanded,
-            ]}
-          >
-            {isExpanded ? (
-              /* ── EXPANDED CARD FLIGHT CONTROLS ── */
+          <View style={styles.sheetContent}>
+            {/* ── EXPANDED CARD FLIGHT CONTROLS (Slides up from downwards) ── */}
+            <Animated.View
+              pointerEvents={isExpanded ? 'auto' : 'none'}
+              style={[
+                styles.expandedContainer,
+                {
+                  opacity: expandProgress.interpolate({
+                    inputRange: [0, 0.25, 1],
+                    outputRange: [0, 0.45, 1],
+                  }),
+                  transform: [
+                    {
+                      translateY: expandProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [120, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
               <CikkaPayFlightControls
-              onPayBill={handlePayBill}
-              onSchedule={() => setAutoPayModalVisible(true)}
-              onViewDetails={() => onNavigate?.('payment-options')}
-              onCreditLimit={() => onNavigate?.('payment-options')}
-              onStatement={() => onNavigate?.('payment-options')}
-              onCardArt={() => setCardArtModalVisible(true)}
-              onRemoveCard={() => setCardToRemove(currentCard)}
-              onClose={() => setIsExpanded(false)}
-            />
-          ) : (
-            /* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */
-            <View style={styles.defaultContentWrap}>
-              {/* Refined Luxury Helper Instruction Pill */}
+                onPayBill={handlePayBill}
+                onSchedule={() => setAutoPayModalVisible(true)}
+                onViewDetails={() => onNavigate?.('payment-options')}
+                onCreditLimit={() => onNavigate?.('payment-options')}
+                onStatement={() => onNavigate?.('payment-options')}
+                onCardArt={() => setCardArtModalVisible(true)}
+                onRemoveCard={() => setCardToRemove(currentCard)}
+                onClose={() => setIsExpanded(false)}
+                progressAnim={expandProgress}
+              />
+            </Animated.View>
+
+            {/* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */}
+            <Animated.View
+              pointerEvents={isExpanded ? 'none' : 'auto'}
+              style={[
+                styles.defaultContentWrap,
+                {
+                  opacity: expandProgress.interpolate({
+                    inputRange: [0, 0.45, 1],
+                    outputRange: [1, 0.2, 0],
+                  }),
+                  transform: [
+                    {
+                      translateY: expandProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -16],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              {/* Refined Luxury Helper Instruction (Matches Image 1) */}
               <View style={styles.instructionWrap}>
-                <View style={styles.instructionPill}>
-                  <View style={styles.instructionDot} />
-                  <Text style={styles.instructionText}>
-                    Tap on a card for detail &amp; action
-                  </Text>
-                </View>
+                <Text style={styles.instructionText}>
+                  Tap on a card for detail &amp; action
+                </Text>
               </View>
 
               {/* High-Contrast Executive Quick-Pay Card Widget */}
@@ -696,8 +746,7 @@ export default function PayScreen({
                   <Text style={styles.historyAmountText}>₹999.00</Text>
                 </TouchableOpacity>
               </Animated.View>
-            </View>
-          )}
+            </Animated.View>
           </View>
         </Animated.View>
       </ScrollView>
@@ -992,11 +1041,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
-    paddingTop: 58,
+    paddingTop: 52,
     paddingBottom: 130,
+    position: 'relative',
   },
-  sheetContentExpanded: {
-    paddingTop: 78,
+  expandedContainer: {
+    position: 'absolute',
+    top: 52,
+    left: 20,
+    right: 20,
+    zIndex: 20,
   },
   defaultContentWrap: {
     width: '100%',
@@ -1008,29 +1062,14 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 4,
     marginBottom: 4,
   },
-  instructionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  instructionDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#8b5cf6',
-  },
   instructionText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    fontStyle: 'italic',
+    color: '#334155',
     letterSpacing: -0.1,
   },
 
