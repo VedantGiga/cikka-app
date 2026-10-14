@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Rect, Path, Line, Polyline, Circle } from 'react-native-svg';
+import Svg, { Rect, Path, Line, Polyline, Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { BankItem, CIKKA_BANKS, BankPickerModal } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
@@ -226,19 +226,49 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             },
           ]}
         >
-          {/* Subtle multi-layer luxury obsidian gradients */}
-          <LinearGradient
-            colors={['#181028', '#0e0a1b', '#06050a']}
-            start={{ x: 0.65, y: 0 }}
-            end={{ x: 0.35, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <LinearGradient
-            colors={['rgba(168, 85, 247, 0.16)', 'rgba(99, 102, 241, 0.05)', 'transparent']}
-            start={{ x: 0.85, y: 0 }}
-            end={{ x: 0.15, y: 0.8 }}
-            style={StyleSheet.absoluteFill}
-          />
+          {/* Seamless ambient purple glow matching HomeScreen & luxury fintech palette */}
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#09090B',
+                overflow: 'hidden',
+                ...(Platform.OS === 'web'
+                  ? {
+                      backgroundImage:
+                        'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                      backgroundRepeat: 'no-repeat',
+                      backgroundSize: '100% 100%',
+                    }
+                  : {}),
+              } as any,
+            ]}
+            pointerEvents="none"
+          >
+            {Platform.OS !== 'web' && (
+              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <RadialGradient
+                    id="addCardAmbientPurpleGlow"
+                    cx="52%"
+                    cy="5%"
+                    rx="105%"
+                    ry="90%"
+                    r="105%"
+                    fx="52%"
+                    fy="5%"
+                  >
+                    <Stop offset="0%" stopColor="#28183D" stopOpacity={0.78} />
+                    <Stop offset="30%" stopColor="#211631" stopOpacity={0.68} />
+                    <Stop offset="55%" stopColor="#1B1427" stopOpacity={0.42} />
+                    <Stop offset="78%" stopColor="#09090B" stopOpacity={0.12} />
+                    <Stop offset="100%" stopColor="#09090B" stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#addCardAmbientPurpleGlow)" />
+              </Svg>
+            )}
+          </View>
 
           {/* Top Bar: Back Button & Centered Title (No SSL pill) */}
           <View style={styles.topBar}>
@@ -516,20 +546,21 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   scrollView: {
     flex: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   scrollContent: {
     flexGrow: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
 
   /* ── Upper Black Stage ── */
   topBlackStage: {
     width: '100%',
+    backgroundColor: '#09090B',
     paddingHorizontal: 20,
     paddingBottom: 24,
     alignItems: 'center',
