@@ -57,7 +57,7 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.37), 295), 325);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
   const { user } = useAuth();
   const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
 
@@ -944,7 +944,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#09090B',
     paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingBottom: 20,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1390,7 +1390,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   duesInfoBlock: {
-    transform: [{ translateY: -12 }],
+    transform: [{ translateY: -20 }],
   },
   duesLine1: {
     flexDirection: 'row',
@@ -1602,12 +1602,13 @@ const styles = StyleSheet.create({
   },
   serviceCard: {
     width: '100%',
+    minHeight: 84,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 18,
     paddingHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 22,
     backgroundColor: '#D1D7E2',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
@@ -1623,9 +1624,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   serviceIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1660,8 +1661,8 @@ const styles = StyleSheet.create({
   },
   addCardBtn: {
     width: '100%',
-    height: 50,
-    borderRadius: 18,
+    height: 56,
+    borderRadius: 20,
     backgroundColor: '#252430',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
@@ -1669,7 +1670,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 10,
+    marginTop: 12,
     marginBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -1678,7 +1679,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   addCardBtnText: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
   },
