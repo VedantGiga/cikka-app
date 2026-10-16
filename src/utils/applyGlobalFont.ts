@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text as RNText, TextInput as RNTextInput, StyleSheet } from 'react-native';
+import { Text as RNText, TextInput as RNTextInput, StyleSheet, Platform } from 'react-native';
 import * as jsxDevRuntime from 'react/jsx-dev-runtime';
 import * as jsxRuntime from 'react/jsx-runtime';
 
@@ -53,17 +53,76 @@ export const resolveInterFont = (fontWeight?: string | number, currentFont?: str
 };
 
 /**
- * Normalizes style objects to guarantee Inter font family and remove redundant fontWeight
- * which causes Android native font lookup fallback to system Roboto.
+ * Resolves standard CSS numeric/keyword font-weight for Web rendering.
+ */
+export const resolveWebFontWeight = (fontWeight?: string | number, currentFont?: string): any => {
+  if (currentFont) {
+    const fontLower = currentFont.toLowerCase();
+    if (fontLower.includes('300') || fontLower.includes('light')) return '300';
+    if (fontLower.includes('500') || fontLower.includes('medium')) return '500';
+    if (fontLower.includes('600') || fontLower.includes('semibold') || fontLower.includes('semi-bold')) return '600';
+    if (fontLower.includes('800') || fontLower.includes('extrabold') || fontLower.includes('extra-bold')) return '800';
+    if (fontLower.includes('900') || fontLower.includes('black')) return '900';
+    if (fontLower.includes('700') || fontLower.includes('bold')) return '700';
+    if (fontLower.includes('regular') || fontLower.includes('400')) return '400';
+  }
+
+  const weight = String(fontWeight || '400').toLowerCase().trim();
+  switch (weight) {
+    case '100':
+    case '200':
+    case '300':
+    case 'light':
+    case 'ultralight':
+    case 'thin':
+      return '300';
+    case '500':
+    case 'medium':
+      return '500';
+    case '600':
+    case 'semibold':
+    case 'semi-bold':
+      return '600';
+    case '700':
+    case 'bold':
+      return '700';
+    case '800':
+    case 'extrabold':
+    case 'extra-bold':
+    case 'heavy':
+      return '800';
+    case '900':
+    case 'black':
+      return '900';
+    default:
+      return '400';
+  }
+};
+
+/**
+ * Normalizes style objects to guarantee Inter font family and proper font weight across platforms.
  */
 export const patchStyle = (style: any): any => {
   if (!style) {
-    return { fontFamily: 'Inter_400Regular' };
+    return Platform.OS === 'web'
+      ? { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }
+      : { fontFamily: 'Inter_400Regular' };
   }
 
   const flattened = StyleSheet.flatten(style);
   if (!flattened || typeof flattened !== 'object') {
-    return { fontFamily: 'Inter_400Regular' };
+    return Platform.OS === 'web'
+      ? { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif' }
+      : { fontFamily: 'Inter_400Regular' };
+  }
+
+  if (Platform.OS === 'web') {
+    const webWeight = resolveWebFontWeight(flattened.fontWeight, flattened.fontFamily);
+    return {
+      ...flattened,
+      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+      fontWeight: webWeight,
+    };
   }
 
   const targetFont = resolveInterFont(flattened.fontWeight, flattened.fontFamily);
@@ -100,12 +159,21 @@ const originalStyleSheetCreate = StyleSheet.create;
           rule.textDecorationLine !== undefined;
 
         if (hasTextProp) {
-          const font = resolveInterFont(rule.fontWeight, rule.fontFamily);
-          const { fontWeight, ...restRule } = rule;
-          modifiedStyles[key] = {
-            ...restRule,
-            fontFamily: font,
-          };
+          if (Platform.OS === 'web') {
+            const webWeight = resolveWebFontWeight(rule.fontWeight, rule.fontFamily);
+            modifiedStyles[key] = {
+              ...rule,
+              fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
+              fontWeight: webWeight,
+            };
+          } else {
+            const font = resolveInterFont(rule.fontWeight, rule.fontFamily);
+            const { fontWeight, ...restRule } = rule;
+            modifiedStyles[key] = {
+              ...restRule,
+              fontFamily: font,
+            };
+          }
         } else {
           modifiedStyles[key] = rule;
         }

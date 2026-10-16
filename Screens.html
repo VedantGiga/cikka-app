@@ -2403,20 +2403,14 @@
                                         <span>Schedule</span>
                                     </button>
 
-                                    <!-- 3. Authentic Mini Credit Card Tile (Under Linked Cards) -->
-                                    <button id="dues-cards-btn" onclick="openGenieSubpage('cards')" class="w-full h-[42px] rounded-[14px] bg-gradient-to-br from-[#1c1a29] via-[#12101c] to-[#0a0912] hover:from-[#262338] hover:to-[#100e1c] border border-white/20 active:scale-95 flex items-center justify-between px-3 transition-all duration-200 cursor-pointer shadow-md group" title="View Linked Cards">
-                                        <!-- Left: Golden EMV Chip & Label -->
-                                        <div class="flex items-center gap-2 min-w-0">
-                                            <!-- Metallic Golden EMV Chip -->
-                                            <div class="w-4 h-3 rounded-[2.5px] bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 border border-amber-300/70 shrink-0 shadow-2xs"></div>
-                                            <span class="text-[12px] font-extrabold text-white tracking-tight truncate" style="font-family:'Inter',sans-serif;">Cards</span>
-                                        </div>
-                                        
-                                        <!-- Right: Overlapping Card Brand Emblem -->
-                                        <div class="flex items-center -space-x-1.5 shrink-0 opacity-80 group-hover:opacity-100 transition-opacity">
-                                            <div class="w-3.5 h-3.5 rounded-full bg-red-500/90"></div>
-                                            <div class="w-3.5 h-3.5 rounded-full bg-amber-400/90"></div>
-                                        </div>
+                                    <!-- 3. Cards -->
+                                    <button id="dues-cards-btn" onclick="openGenieSubpage('cards')" class="w-full h-[42px] px-3 rounded-full bg-white/[0.10] hover:bg-white/[0.16] border border-white/[0.15] active:scale-95 text-white font-bold text-[13px] flex items-center justify-center gap-1.5 transition-all duration-200 ease-out cursor-pointer whitespace-nowrap">
+                                        <svg class="w-3.5 h-3.5 text-white/70 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="2" y="7" width="18" height="13" rx="2.5"></rect>
+                                            <path d="M6 4h14a2 2 0 0 1 2 2v10"></path>
+                                            <line x1="2" y1="12" x2="20" y2="12"></line>
+                                        </svg>
+                                        <span>Cards</span>
                                     </button>
                                 </div>
                             </div>
@@ -12303,7 +12297,7 @@ window.createRewardProductCardHTML = function(p) {
                                             <div class="flex items-center justify-between">
                                                 <h3 class="text-[15px] font-bold text-slate-900" style="font-family:'Inter',sans-serif;">Ratings &amp; Reviews</h3>
                                                 <button onclick="openProductReviewsPage('${p.id}')" class="text-[12px] font-extrabold text-purple-600 hover:underline cursor-pointer flex items-center gap-1">
-                                                    <span>View All (${p.reviews || 280}) &rarr;</span>
+                                                    <span>View All (${p.reviews || 2840}) &rarr;</span>
                                                 </button>
                                             </div>
 
@@ -12355,7 +12349,7 @@ window.createRewardProductCardHTML = function(p) {
 
                                             <!-- View All Reviews Button -->
                                             <button onclick="openProductReviewsPage('${p.id}')" class="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-900 text-[12.5px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-slate-200/80 shadow-2xs">
-                                                <span>View All Reviews (${p.reviews || 280})</span>
+                                                <span>View All Reviews (${p.reviews || 2840})</span>
                                                 <svg class="w-3.5 h-3.5 text-slate-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"></path></svg>
                                             </button>
 
@@ -12624,8 +12618,8 @@ window.createRewardProductCardHTML = function(p) {
             'product-reviews': {
                 title: 'Verified Customer Reviews',
                 render: () => {
-                    const p = (window.mallProducts || []).find(item => item.id === window.activeMallProductId) || (window.mallProducts && window.mallProducts[0]) || { title: 'Product', rating: 4.8, reviews: 280, image: '' };
-                    const totalRev = p.reviews || 280;
+                    const p = (window.mallProducts || []).find(item => item.id === window.activeMallProductId || item.id === window.selectedMallProductId) || (window.mallProducts && window.mallProducts[0]) || { title: 'Product', rating: 4.9, reviews: 2840, image: '' };
+                    const totalRev = p.reviews || 2840;
                     
                     return `
                         <div class="space-y-4 text-left pb-6">

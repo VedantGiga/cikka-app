@@ -24,6 +24,9 @@ import Svg, {
   Polygon,
   Polyline,
   Path,
+  Defs,
+  RadialGradient,
+  Stop,
 } from 'react-native-svg';
 import { CikkaPayDeck3D, CardItem } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
@@ -137,6 +140,24 @@ export default function PayScreen({
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
+  const expandProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.spring(expandProgress, {
+      toValue: isExpanded ? 1 : 0,
+      damping: 22,
+      stiffness: 180,
+      mass: 0.85,
+      useNativeDriver: true,
+    }).start();
+  }, [isExpanded]);
+
+  const handleToggleExpand = () => {
+    if (!isExpanded) {
+      mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    }
+    setIsExpanded((prev) => !prev);
+  };
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -262,18 +283,49 @@ export default function PayScreen({
             },
           ]}
         >
-          <LinearGradient
-            colors={['#181028', '#0e0a1b', '#06050a']}
-            start={{ x: 0.65, y: 0 }}
-            end={{ x: 0.35, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <LinearGradient
-            colors={['rgba(168, 85, 247, 0.16)', 'rgba(99, 102, 241, 0.05)', 'transparent']}
-            start={{ x: 0.85, y: 0 }}
-            end={{ x: 0.15, y: 0.8 }}
-            style={StyleSheet.absoluteFill}
-          />
+          {/* Seamless ambient purple glow matching HomeScreen & luxury fintech palette */}
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#09090B',
+                overflow: 'hidden',
+                ...(Platform.OS === 'web'
+                  ? {
+                      backgroundImage:
+                        'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                      backgroundRepeat: 'no-repeat',
+                      backgroundSize: '100% 100%',
+                    }
+                  : {}),
+              } as any,
+            ]}
+            pointerEvents="none"
+          >
+            {Platform.OS !== 'web' && (
+              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <RadialGradient
+                    id="payAmbientPurpleGlow"
+                    cx="52%"
+                    cy="5%"
+                    rx="105%"
+                    ry="90%"
+                    r="105%"
+                    fx="52%"
+                    fy="5%"
+                  >
+                    <Stop offset="0%" stopColor="#28183D" stopOpacity={0.78} />
+                    <Stop offset="30%" stopColor="#211631" stopOpacity={0.68} />
+                    <Stop offset="55%" stopColor="#1B1427" stopOpacity={0.42} />
+                    <Stop offset="78%" stopColor="#09090B" stopOpacity={0.12} />
+                    <Stop offset="100%" stopColor="#09090B" stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#payAmbientPurpleGlow)" />
+              </Svg>
+            )}
+          </View>
 
           {/* Top Header Row with entrance animation */}
           <Animated.View
@@ -328,7 +380,7 @@ export default function PayScreen({
               currentIndex={currentCardIdx}
               onCardChange={setCurrentCardIdx}
               isExpanded={isExpanded}
-              onToggleExpand={() => setIsExpanded(!isExpanded)}
+              onToggleExpand={handleToggleExpand}
               onDragStart={() => setIsDeckDragging(true)}
               onDragEnd={() => setIsDeckDragging(false)}
             />
@@ -347,35 +399,67 @@ export default function PayScreen({
             },
           ]}
         >
-          <View
-            style={[
-              styles.sheetContent,
-              isExpanded && styles.sheetContentExpanded,
-            ]}
-          >
-            {isExpanded ? (
-              /* ── EXPANDED CARD FLIGHT CONTROLS ── */
+          <View style={styles.sheetContent}>
+            {/* ── EXPANDED CARD FLIGHT CONTROLS (Slides up from downwards) ── */}
+            <Animated.View
+              pointerEvents={isExpanded ? 'auto' : 'none'}
+              style={[
+                styles.expandedContainer,
+                {
+                  opacity: expandProgress.interpolate({
+                    inputRange: [0, 0.25, 1],
+                    outputRange: [0, 0.45, 1],
+                  }),
+                  transform: [
+                    {
+                      translateY: expandProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [120, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
               <CikkaPayFlightControls
-              onPayBill={handlePayBill}
-              onSchedule={() => setAutoPayModalVisible(true)}
-              onViewDetails={() => onNavigate?.('payment-options')}
-              onCreditLimit={() => onNavigate?.('payment-options')}
-              onStatement={() => onNavigate?.('payment-options')}
-              onCardArt={() => setCardArtModalVisible(true)}
-              onRemoveCard={() => setCardToRemove(currentCard)}
-              onClose={() => setIsExpanded(false)}
-            />
-          ) : (
-            /* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */
-            <View style={styles.defaultContentWrap}>
-              {/* Refined Luxury Helper Instruction Pill */}
+                onPayBill={handlePayBill}
+                onSchedule={() => setAutoPayModalVisible(true)}
+                onViewDetails={() => onNavigate?.('payment-options')}
+                onCreditLimit={() => onNavigate?.('payment-options')}
+                onStatement={() => onNavigate?.('payment-options')}
+                onCardArt={() => setCardArtModalVisible(true)}
+                onRemoveCard={() => setCardToRemove(currentCard)}
+                onClose={() => setIsExpanded(false)}
+                progressAnim={expandProgress}
+              />
+            </Animated.View>
+
+            {/* ── DEFAULT CIKKA PAY SECTIONS CASCADE ── */}
+            <Animated.View
+              pointerEvents={isExpanded ? 'none' : 'auto'}
+              style={[
+                styles.defaultContentWrap,
+                {
+                  opacity: expandProgress.interpolate({
+                    inputRange: [0, 0.45, 1],
+                    outputRange: [1, 0.2, 0],
+                  }),
+                  transform: [
+                    {
+                      translateY: expandProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -16],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              {/* Refined Luxury Helper Instruction (Matches Image 1) */}
               <View style={styles.instructionWrap}>
-                <View style={styles.instructionPill}>
-                  <View style={styles.instructionDot} />
-                  <Text style={styles.instructionText}>
-                    Tap on a card for detail &amp; action
-                  </Text>
-                </View>
+                <Text style={styles.instructionText}>
+                  Tap on a card for detail &amp; action
+                </Text>
               </View>
 
               {/* High-Contrast Executive Quick-Pay Card Widget */}
@@ -696,8 +780,7 @@ export default function PayScreen({
                   <Text style={styles.historyAmountText}>₹999.00</Text>
                 </TouchableOpacity>
               </Animated.View>
-            </View>
-          )}
+            </Animated.View>
           </View>
         </Animated.View>
       </ScrollView>
@@ -886,20 +969,20 @@ export default function PayScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   mainScrollView: {
     flex: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   mainScrollContent: {
     flexGrow: 1,
-    backgroundColor: '#06050a',
+    backgroundColor: '#09090B',
   },
   /* ── UPPER BLACK STAGE ── */
   blackSection: {
     width: '100%',
-    backgroundColor: 'transparent',
+    backgroundColor: '#09090B',
     paddingHorizontal: 20,
     position: 'relative',
     overflow: 'visible',
@@ -942,24 +1025,26 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 4.5,
     backgroundColor: '#c084fc',
+    borderWidth: 1.5,
+    borderColor: '#09090B',
     shadowColor: '#c084fc',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
-    shadowRadius: 8,
+    shadowRadius: 6,
   },
   cardsCountText: {
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.65)',
-    marginTop: 3,
+    color: '#948ea5',
+    marginTop: 2,
   },
   addCardBtn: {
     height: 38,
     paddingHorizontal: 16,
     borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -992,11 +1077,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
-    paddingTop: 58,
+    paddingTop: 52,
     paddingBottom: 130,
+    position: 'relative',
   },
-  sheetContentExpanded: {
-    paddingTop: 78,
+  expandedContainer: {
+    position: 'absolute',
+    top: 52,
+    left: 20,
+    right: 20,
+    zIndex: 20,
   },
   defaultContentWrap: {
     width: '100%',
@@ -1008,29 +1098,14 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 4,
     marginBottom: 4,
   },
-  instructionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  instructionDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#8b5cf6',
-  },
   instructionText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    fontStyle: 'italic',
+    color: '#334155',
     letterSpacing: -0.1,
   },
 

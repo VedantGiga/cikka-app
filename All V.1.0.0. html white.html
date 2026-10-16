@@ -10376,7 +10376,9 @@
                                         <div class="space-y-3 pt-1">
                                             <div class="flex items-center justify-between">
                                                 <h3 class="text-[15px] font-bold text-slate-900" style="font-family:'Inter',sans-serif;">Ratings &amp; Reviews</h3>
-                                                <span class="text-[12px] font-semibold text-slate-500">${p.reviews || 65} Reviews</span>
+                                                <button onclick="openProductReviewsPage('${p.id}')" class="text-[12px] font-extrabold text-purple-600 hover:underline cursor-pointer flex items-center gap-1">
+                                                    <span>View All (${p.reviews || 2840}) &rarr;</span>
+                                                </button>
                                             </div>
 
                                             <div class="p-4 rounded-2xl bg-slate-50 flex items-center gap-4">
@@ -10424,6 +10426,12 @@
                                                     <button onclick="this.classList.toggle('text-purple-600');" class="hover:text-slate-900 cursor-pointer">👎 No (1)</button>
                                                 </div>
                                             </div>
+
+                                            <!-- View All Reviews Button -->
+                                            <button onclick="openProductReviewsPage('${p.id}')" class="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-900 text-[12.5px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-slate-200/80 shadow-2xs">
+                                                <span>View All Reviews (${p.reviews || 2840})</span>
+                                                <svg class="w-3.5 h-3.5 text-slate-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"></path></svg>
+                                            </button>
 
                                             <!-- Recommendation Rail (Similar Products & Trending) -->
                                             <div class="space-y-2.5 pt-4">
@@ -10481,6 +10489,98 @@
                             </div>
 
                         </div>`;
+                }
+            },
+            'product-reviews': {
+                title: 'Verified Customer Reviews',
+                render: () => {
+                    const p = (window.mallProducts || []).find(item => item.id === window.activeMallProductId || item.id === window.selectedMallProductId) || (window.mallProducts && window.mallProducts[0]) || { title: 'Product', rating: 4.9, reviews: 2840, image: '' };
+                    const totalRev = p.reviews || 2840;
+                    
+                    return `
+                        <div class="space-y-4 text-left pb-6">
+                            <!-- Product Context Bar -->
+                            <div class="p-3 rounded-2xl bg-slate-100/90 border border-slate-200/80 flex items-center gap-3">
+                                <img src="${p.image}" alt="${p.title}" class="w-11 h-11 object-cover rounded-xl shrink-0 bg-white shadow-2xs">
+                                <div class="min-w-0 flex-1">
+                                    <h4 class="text-[13px] font-extrabold text-slate-900 truncate" style="font-family:'Inter',sans-serif;">${p.title}</h4>
+                                    <div class="flex items-center gap-1.5 text-[11px] text-slate-600 font-bold mt-0.5">
+                                        <span class="text-amber-500">★ ${p.rating || 4.9}</span>
+                                        <span>&middot;</span>
+                                        <span class="text-purple-600 font-extrabold">${totalRev.toLocaleString('en-IN')} Verified Ratings</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Rating Breakdown Card -->
+                            <div class="p-4 rounded-2xl bg-slate-50 flex items-center gap-4 border border-slate-200/60 shadow-2xs">
+                                <div class="text-center shrink-0 pr-4 border-r border-slate-200">
+                                    <span class="text-[34px] font-black text-slate-900 leading-none">${p.rating || 4.9}</span>
+                                    <div class="flex items-center justify-center text-amber-500 text-[12px] my-1">
+                                        ★★★★<span class="text-amber-400">★</span>
+                                    </div>
+                                    <span class="text-[10.5px] text-slate-500 font-medium">Overall Rating</span>
+                                </div>
+                                <div class="flex-1 space-y-1.5 text-[11px] text-slate-600 font-medium">
+                                    <div class="flex items-center gap-2">
+                                        <span>5★</span>
+                                        <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-amber-500 rounded-full w-[85%]"></div></div>
+                                        <span class="w-7 text-right font-bold">85%</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span>4★</span>
+                                        <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-amber-500 rounded-full w-[10%]"></div></div>
+                                        <span class="w-7 text-right font-bold">10%</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <span>3★</span>
+                                        <div class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full bg-amber-500 rounded-full w-[5%]"></div></div>
+                                        <span class="w-7 text-right font-bold">5%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Review Filter Tabs -->
+                            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                                <button class="px-3.5 py-1.5 rounded-full bg-[#09090b] text-white text-[11.5px] font-bold shrink-0 shadow-2xs">All (${totalRev.toLocaleString('en-IN')})</button>
+                                <button class="px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11.5px] font-bold shrink-0">5 Star (238)</button>
+                                <button class="px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11.5px] font-bold shrink-0">4 Star (28)</button>
+                                <button class="px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11.5px] font-bold shrink-0">With Photos (14)</button>
+                            </div>
+
+                            <!-- Verified Reviews List (Exact match to Image 2) -->
+                            <div class="space-y-3 pt-1">
+                                ${[
+                                    { name: 'Ananya R.', date: '2 days ago', rating: 5, comment: 'Excellent quality product with great fitting and finish. Completely worth the purchase!', helpful: 14 },
+                                    { name: 'Vikram S.', date: '4 days ago', rating: 5, comment: 'Superior luxury feel! Arrived in immaculate condition within 2 days. Highly recommended.', helpful: 22 },
+                                    { name: 'Meera K.', date: '1 week ago', rating: 5, comment: 'Authentic quality product. Packaging was pristine and point bonus delivered instantly!', helpful: 9 },
+                                    { name: 'Rohan M.', date: '2 weeks ago', rating: 4, comment: 'Worth every rupee spent. Exceptional craftsmanship and premium finish.', helpful: 18 },
+                                    { name: 'Priyanka D.', date: '3 weeks ago', rating: 5, comment: '100% genuine item, fits perfectly. Cikka points offer made it an unbelievable deal.', helpful: 31 }
+                                ].map(rev => `
+                                    <div class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2 text-left">
+                                        <div class="flex items-center justify-between text-[12px]">
+                                            <div class="flex items-center gap-2">
+                                                <span class="font-extrabold text-slate-900">${rev.name}</span>
+                                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9.5px] font-bold">✓ Verified Buyer</span>
+                                            </div>
+                                            <span class="text-slate-400 text-[11px]">${rev.date}</span>
+                                        </div>
+                                        <div class="flex items-center text-amber-500 text-[11px]">
+                                            ${'★'.repeat(rev.rating)}${'☆'.repeat(5 - rev.rating)}
+                                        </div>
+                                        <p class="text-[12.5px] text-slate-700 leading-relaxed font-medium">
+                                            "${rev.comment}"
+                                        </p>
+                                        <div class="flex items-center gap-3 pt-1 text-[11px] text-slate-500 font-medium">
+                                            <span>Was this helpful?</span>
+                                            <button onclick="this.classList.toggle('text-purple-600');" class="hover:text-slate-900 cursor-pointer">👍 Yes (${rev.helpful})</button>
+                                            <button onclick="this.classList.toggle('text-purple-600');" class="hover:text-slate-900 cursor-pointer">👎 No (0)</button>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
                 }
             },
             'mall-category': {
@@ -13810,6 +13910,13 @@
                     window.selectedProductSize = p.sizes ? p.sizes[0] : 'Standard';
                 }
                 openGenieSubpage('mall-product');
+            };
+
+            window.openProductReviewsPage = function(id) {
+                const targetId = id || window.selectedMallProductId || (window.mallProducts && window.mallProducts[0].id);
+                window.selectedMallProductId = targetId;
+                window.activeMallProductId = targetId;
+                openGenieSubpage('product-reviews');
             };
 
             window.openMallCategory = function(catName) {

@@ -52,262 +52,308 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
     /* Minimal Luxury Ambient Background Bloom */
     .bg-bloom {
-      position: absolute;
-      inset: 0;
-      background: 
-        radial-gradient(circle at 50% 35%, rgba(139, 92, 246, 0.09) 0%, rgba(5, 4, 8, 0) 70%),
-        #050408;
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    /* App Outer Stage */
-    .app-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 2;
-    }
-
-    /* Titanium Mobile Frame Container */
-    .mobile-frame {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      background: transparent;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    /* Minimal Ambient Bloom Inside Mobile Screen (Deep Obsidian) */
-    .mobile-bg-bloom {
-      position: absolute;
+      position: fixed;
       inset: 0;
       background: 
         radial-gradient(circle at 50% 35%, rgba(139, 92, 246, 0.12) 0%, rgba(5, 4, 8, 0) 70%),
         #050408;
       pointer-events: none;
       z-index: 1;
-      transition: opacity 0.6s ease;
     }
 
-    /* 3D WebGL Canvas Container */
+    /* 3D WebGL Canvas Container - Full screen background */
     #canvas-container {
-      position: absolute;
+      position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
       z-index: 2;
     }
 
-    /* Ultra-Aesthetic Frosted Glass Rewards Overlay Card */
+    /* App Outer Stage - Centers UI across all screen sizes */
+    .app-stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Titanium Mobile Frame Container - Strictly mobile dimensioned */
+    .mobile-frame {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      height: 100%;
+      margin: 0 auto;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+    }
+
+    /* Minimal Ambient Bloom Inside Mobile Screen */
+    .mobile-bg-bloom {
+      position: absolute;
+      inset: 0;
+      background: 
+        radial-gradient(circle at 50% 35%, rgba(139, 92, 246, 0.14) 0%, rgba(5, 4, 8, 0) 70%);
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.6s ease;
+    }
+
+    /* Skip Sequence Quick Button */
+    .btn-skip-sequence {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      z-index: 50;
+      pointer-events: auto;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: all 0.2s ease;
+    }
+
+    .btn-skip-sequence:hover, .btn-skip-sequence:active {
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.35);
+      transform: translateY(-1px);
+    }
+
+    /* Frameless Floating Reward Display - Zero Boxes, Pure Floating Luxury Typography */
     .reward-overlay-card {
       position: absolute;
-      bottom: 48px;
-      left: 18px;
-      right: 18px;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%) translateY(24px) scale(0.96);
+      width: calc(100% - 32px);
+      max-width: 384px;
       z-index: 25;
-      padding: 26px 20px 22px 20px;
-      border-radius: 30px;
-      background: linear-gradient(160deg, rgba(28, 20, 44, 0.88) 0%, rgba(14, 10, 24, 0.94) 100%);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      border: 1px solid rgba(233, 213, 255, 0.22);
-      box-shadow: 
-        0 24px 60px rgba(0, 0, 0, 0.95),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28),
-        inset 0 -1px 0 rgba(168, 85, 247, 0.15),
-        0 0 40px rgba(147, 51, 234, 0.14);
+      padding: 12px 16px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       opacity: 0;
-      transform: translateY(32px) scale(0.96) translateZ(0);
       pointer-events: none;
       will-change: transform, opacity;
       backface-visibility: hidden;
-      transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .reward-overlay-card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 25%;
-      right: 25%;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(233, 213, 255, 0.65), transparent);
+      display: none;
     }
 
     .reward-overlay-card.show {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translateX(-50%) translateY(0) scale(1);
       pointer-events: auto;
     }
 
-    .btn-close-card {
-      position: absolute;
-      top: 14px;
-      right: 14px;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: rgba(255, 255, 255, 0.6);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 14px;
-      line-height: 1;
-      transition: all 0.2s ease;
-      z-index: 50;
-    }
-
-    .btn-close-card:hover {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.18);
+    /* Distinct Gold Accent for CI Points Stage */
+    #cipoints-card {
+      background: transparent;
+      border: none;
+      box-shadow: none;
     }
 
     .reward-badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 14px;
-      border-radius: 20px;
-      background: linear-gradient(135deg, rgba(233, 213, 255, 0.12) 0%, rgba(168, 85, 247, 0.08) 100%);
-      border: 1px solid rgba(233, 213, 255, 0.25);
-      color: #e9d5ff;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 1.5px;
+      gap: 7px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(216, 180, 254, 0.12);
+      border: 1px solid rgba(216, 180, 254, 0.3);
+      color: #f3e8ff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
       text-transform: uppercase;
       margin-bottom: 12px;
-      box-shadow: 0 2px 10px rgba(168, 85, 247, 0.15);
+      box-shadow: 0 0 20px rgba(168, 85, 247, 0.35);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
     }
 
     .reward-badge-dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #e9d5ff;
-      box-shadow: 0 0 10px #e9d5ff;
+      background: #c084fc;
+      box-shadow: 0 0 10px #c084fc;
+    }
+
+    /* CI Points Badge Warm Gold Theme */
+    .badge-ci-points {
+      background: rgba(254, 240, 138, 0.12);
+      border-color: rgba(252, 211, 77, 0.38);
+      color: #fef08a;
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
+    }
+
+    .badge-ci-points .reward-badge-dot {
+      background: #fbbf24;
+      box-shadow: 0 0 10px #fbbf24;
     }
 
     .points-number {
-      font-size: 44px;
-      font-weight: 800;
-      letter-spacing: -1.2px;
-      line-height: 1.05;
-      margin-bottom: 4px;
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -2px;
+      line-height: 1.02;
+      margin-bottom: 6px;
       font-feature-settings: "tnum";
       font-variant-numeric: tabular-nums;
-      background: linear-gradient(180deg, #ffffff 0%, #edd9ff 60%, #c4a1ff 100%);
+      background: linear-gradient(180deg, #ffffff 20%, #edd9ff 65%, #c084fc 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      filter: drop-shadow(0 6px 15px rgba(168, 85, 247, 0.3));
+      filter: drop-shadow(0 8px 24px rgba(168, 85, 247, 0.45));
+    }
+
+    .points-number-gold {
+      background: linear-gradient(180deg, #ffffff 20%, #fef08a 65%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 8px 24px rgba(245, 158, 11, 0.5));
     }
 
     .points-label {
-      font-size: 11px;
-      font-weight: 600;
-      color: rgba(233, 213, 255, 0.85);
-      letter-spacing: 2px;
+      font-size: 12px;
+      font-weight: 800;
+      color: rgba(233, 213, 255, 0.9);
+      letter-spacing: 2.2px;
       text-transform: uppercase;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
+    }
+
+    .points-label-gold {
+      color: rgba(253, 224, 71, 0.95);
     }
 
     .reward-subtitle {
-      font-size: 11px;
-      color: rgba(255, 255, 255, 0.55);
-      line-height: 1.4;
-      margin-bottom: 0px;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.65);
+      line-height: 1.45;
+      max-width: 300px;
+      margin: 0 auto;
     }
 
-    /* Final Summary Stacked Container */
+    /* Final Summary Stacked Container - Frameless Floating Layout */
     .final-summary-container {
       position: absolute;
-      top: 60px;
-      bottom: 24px;
-      left: 18px;
-      right: 18px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.96);
+      width: calc(100% - 32px);
+      max-width: 384px;
       z-index: 35;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
       opacity: 0;
-      transform: translateY(24px) scale(0.96) translateZ(0);
       pointer-events: none;
       will-change: transform, opacity;
       backface-visibility: hidden;
-      transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .final-summary-container.show {
       opacity: 1;
-      transform: translateY(0) scale(1) translateZ(0);
+      transform: translate(-50%, -50%) scale(1);
       pointer-events: auto;
     }
 
     .summary-card {
       position: relative;
-      padding: 22px 20px;
-      border-radius: 28px;
-      background: linear-gradient(160deg, rgba(28, 20, 44, 0.88) 0%, rgba(14, 10, 24, 0.94) 100%);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      border: 1px solid rgba(233, 213, 255, 0.22);
-      box-shadow: 
-        0 20px 50px rgba(0, 0, 0, 0.9),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28),
-        inset 0 -1px 0 rgba(168, 85, 247, 0.15),
-        0 0 30px rgba(147, 51, 234, 0.12);
+      width: 100%;
+      padding: 8px 12px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
       opacity: 0;
-      overflow: hidden;
       will-change: transform, opacity;
       backface-visibility: hidden;
     }
 
     .summary-card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 25%;
-      right: 25%;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(233, 213, 255, 0.65), transparent);
+      display: none;
     }
 
-    /* White Button with Bold Black Text */
+    #summary-card-1 {
+      border: none;
+      box-shadow: none;
+    }
+
+    #summary-card-2 {
+      border: none;
+      box-shadow: none;
+    }
+
+    .summary-divider {
+      width: 55%;
+      height: 1px;
+      margin: 2px auto;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    }
+
+    /* Luxury Sleek White CTA Button */
     .btn-explore-store {
       width: 100%;
-      padding: 16px 20px;
-      border-radius: 28px;
-      background: #ffffff;
-      color: #000000;
+      height: 52px;
+      margin-top: 12px;
+      padding: 0 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
+      color: #050408;
       font-size: 15px;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: 0.3px;
       border: none;
       cursor: pointer;
-      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       opacity: 0;
-      box-shadow: 0 12px 35px rgba(255, 255, 255, 0.25);
-      transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+      box-shadow: 0 12px 35px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.5);
+      transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      pointer-events: auto;
     }
 
     .btn-explore-store:hover, .btn-explore-store:active {
       background: #f4f4f5;
-      transform: translateY(-2px);
-      box-shadow: 0 16px 45px rgba(255, 255, 255, 0.38);
+      transform: translateY(-2px) scale(1.01);
+      box-shadow: 0 16px 45px rgba(255, 255, 255, 0.42);
     }
   </style>
 </head>
@@ -315,14 +361,18 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
   <div class="bg-bloom"></div>
 
+  <!-- 3D WebGL Canvas Container - Full screen background -->
+  <div id="canvas-container"></div>
+
   <div class="app-stage">
     <!-- Titanium Mobile UI Phone Frame -->
     <div class="mobile-frame">
       <div class="mobile-bg-bloom"></div>
 
-      <div id="canvas-container"></div>
+      <!-- Quick Skip Button -->
+      <button class="btn-skip-sequence" onclick="skipToSummary()">Skip →</button>
 
-      <!-- STAGE 1: Frosted Glass Cashback Offer Overlay Card -->
+      <!-- STAGE 1: Frameless Floating Cashback Display -->
       <div id="cashback-card" class="reward-overlay-card">
         <div class="reward-badge">
           <span class="reward-badge-dot"></span>
@@ -337,24 +387,24 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
         </div>
       </div>
 
-      <!-- STAGE 2: Frosted Glass CI Points Offer Overlay Card -->
+      <!-- STAGE 2: Frameless Floating CI Points Display -->
       <div id="cipoints-card" class="reward-overlay-card">
-        <div class="reward-badge">
+        <div class="reward-badge badge-ci-points">
           <span class="reward-badge-dot"></span>
           <span>CI Points Unlocked</span>
         </div>
 
-        <div id="cipoints-counter" class="points-number">0</div>
-        <div class="points-label">CI Points Offered</div>
+        <div id="cipoints-counter" class="points-number points-number-gold">0</div>
+        <div class="points-label points-label-gold">CI Points Offered</div>
         
         <div class="reward-subtitle">
           ${subtitleCiPoints}
         </div>
       </div>
 
-      <!-- FINAL STAGE: Stacked Rewards Summary Cards & Explore Store Button -->
+      <!-- FINAL STAGE: Frameless Summary Display & Explore Store Button -->
       <div id="final-summary-stage" class="final-summary-container">
-        <!-- 1st Card: Cashback Card (Slow Movement Slide Down from Top) -->
+        <!-- 1st Reward: Frameless Cashback -->
         <div id="summary-card-1" class="summary-card">
           <div class="reward-badge">
             <span class="reward-badge-dot"></span>
@@ -365,20 +415,24 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
           <div class="reward-subtitle">${subtitleCashback}</div>
         </div>
 
-        <!-- 2nd Card: CI Points Card (Slow Movement Slide Up Below Card 1) -->
+        <!-- Sleek Luminous Divider -->
+        <div class="summary-divider"></div>
+
+        <!-- 2nd Reward: Frameless CI Points -->
         <div id="summary-card-2" class="summary-card">
-          <div class="reward-badge">
+          <div class="reward-badge badge-ci-points">
             <span class="reward-badge-dot"></span>
             <span>CI Points Unlocked</span>
           </div>
-          <div class="points-number">${formattedCiPoints}</div>
-          <div class="points-label">CI Points Offered</div>
+          <div class="points-number points-number-gold">${formattedCiPoints}</div>
+          <div class="points-label points-label-gold">CI Points Offered</div>
           <div class="reward-subtitle">${subtitleCiPoints}</div>
         </div>
 
-        <!-- White Button with Bold Black Text at Bottom of Screen -->
+        <!-- Luxury White CTA Button -->
         <button id="btn-explore-store" class="btn-explore-store" onclick="handleExploreStoreClick()">
-          Explore Rewards Store
+          <span>Explore Rewards Store</span>
+          <span style="font-size: 17px; margin-left: 2px;">→</span>
         </button>
       </div>
     </div>
@@ -842,7 +896,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     const coinsPhysics = [];
     const notesPhysics = [];
 
-    const gravity = -0.0040;       // Elegant slow-motion gravity acceleration
+    const gravity = -0.0065;       // Snappy, satisfying gravity acceleration
     const baseFloorY = -5.4;       // True bottom floor level of mobile screen
     const pyramidPeakHeight = 3.3;  // Mountain height filling EXACTLY 33% (1/3rd) of screen height from bottom!
     const pyramidRadius = 5.8;      // Wide mountain spread across bottom screen floor
@@ -878,7 +932,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
       coinsPhysics.length = 0;
       notesPhysics.length = 0;
 
-      // 1. All 2,400 Coins start WAY ABOVE top of screen (y >= 12.0) in a live slow-motion waterfall rain cascade
+      // 1. All 2,400 Coins cascade down in an energetic, shimmering waterfall shower
       for (let i = 0; i < NUM_COINS; i++) {
         const c = {};
 
@@ -888,10 +942,10 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
         c.x = Math.cos(theta) * dist;
         c.z = Math.sin(theta) * dist - 0.2;
         
-        c.y = 12.0 + (i * 0.0035) + (Math.random() * 2.0);
+        c.y = 8.0 + (i * 0.0022) + (Math.random() * 1.5);
 
         c.vx = (Math.random() - 0.5) * 0.015;
-        c.vy = -(Math.random() * 0.024 + 0.032); // Graceful slow downward float
+        c.vy = -(Math.random() * 0.035 + 0.05); // Energetic cascading fall
         c.vz = (Math.random() - 0.5) * 0.015;
 
         c.rx = Math.random() * Math.PI * 2;
@@ -908,7 +962,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
         coinsPhysics.push(c);
       }
 
-      // 2. All 240 Banknotes start WAY ABOVE top of screen (y >= 12.5) in slow motion
+      // 2. All 240 Banknotes flutter down in harmony
       for (let i = 0; i < NUM_NOTES; i++) {
         const n = {};
 
@@ -918,10 +972,10 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
         n.x = Math.cos(theta) * dist;
         n.z = Math.sin(theta) * dist - 0.2;
 
-        n.y = 12.5 + (i * 0.028) + (Math.random() * 2.0);
+        n.y = 9.0 + (i * 0.016) + (Math.random() * 1.5);
 
         n.vx = (Math.random() - 0.5) * 0.012;
-        n.vy = -(Math.random() * 0.024 + 0.024); // Graceful slow fluttering float
+        n.vy = -(Math.random() * 0.030 + 0.04); // Graceful fluttering float
         n.vz = (Math.random() - 0.5) * 0.012;
 
         n.rx = Math.random() * Math.PI * 2;
@@ -1096,21 +1150,22 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
     // --- 9. TWO-STAGE REWARD SEQUENCE: STAGE 1 (CASHBACK) THEN STAGE 2 (CI POINTS) ---
     let sequenceStarted = false;
+    let stage2Started = false;
 
     function showCashbackCard() {
       const card = document.getElementById('cashback-card');
       if (card) card.classList.add('show');
       postBridgeMessage('STAGE_CHANGE', { stage: 1, name: 'CASHBACK' });
 
-      // Count-up to Cashback
+      // Silky smooth count-up to Cashback
       const obj = { val: 0 };
       const counterEl = document.getElementById('cashback-counter');
       gsap.to(obj, {
         val: ${cashback},
-        duration: 1.8,
+        duration: 1.0,
         ease: "power2.out",
         onUpdate: () => {
-          counterEl.textContent = '₹' + Math.floor(obj.val).toLocaleString('en-IN');
+          if (counterEl) counterEl.textContent = '₹' + Math.floor(obj.val).toLocaleString('en-IN');
         }
       });
     }
@@ -1120,146 +1175,255 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
       if (card) card.classList.add('show');
       postBridgeMessage('STAGE_CHANGE', { stage: 2, name: 'CI_POINTS' });
 
-      // Count-up to CI Points
+      // Silky smooth count-up to CI Points
       const obj = { val: 0 };
       const counterEl = document.getElementById('cipoints-counter');
       gsap.to(obj, {
         val: ${ciPoints},
-        duration: 1.8,
+        duration: 1.0,
         ease: "power2.out",
         onUpdate: () => {
-          counterEl.textContent = Math.floor(obj.val).toLocaleString('en-IN');
+          if (counterEl) counterEl.textContent = Math.floor(obj.val).toLocaleString('en-IN');
         }
       });
     }
 
-    // STAGE 1: BANKNOTE EMERGES TO DEAD CENTER (BIG MASTER SCALE) THEN MERGES INTO CASHBACK CARD BOX
+    // STAGE 1: 3D MASTER BANKNOTE SPINS UP TO UPPER-CENTER -> GLIDES DOWN INTO CASHBACK CARD
     function startStage1Cashback() {
       if (sequenceStarted) return;
       sequenceStarted = true;
 
-      // 1. Standalone 3D Banknote emerges UP out from mountain pile to DEAD CENTER OF SCREEN (CLEAN SEMI-HORIZONTAL POSE)!
-      masterNoteMesh.position.set(0, -3.0, 0.5);
+      // 1. Standalone 3D Banknote emerges UP out from mountain pile with elegant 3D spin
+      masterNoteMesh.position.set(0, -2.5, 0.5);
       masterNoteMesh.scale.set(0, 0, 0);
-      masterNoteMesh.rotation.set(0.35, 0, 0);
+      masterNoteMesh.rotation.set(-0.25, -Math.PI * 2, 0);
 
       gsap.to(masterNoteMesh.position, {
-        y: 1.8,
-        z: 2.2, // Dead center of mobile screen UI!
-        duration: 1.6,
-        ease: "power3.out"
+        y: 1.5,
+        z: 2.8, // Upper-center of mobile screen UI, leaving bottom clear for card
+        duration: 1.1,
+        ease: "power2.out"
       });
 
       gsap.to(masterNoteMesh.scale, {
-        x: 1.8,
-        y: 1.8,
-        z: 1.8, // Elegant master scale fitting comfortably within screen bounds!
-        duration: 1.6,
-        ease: "power3.out"
+        x: 1.85,
+        y: 1.85,
+        z: 1.85,
+        duration: 1.1,
+        ease: "power2.out"
       });
 
       gsap.to(masterNoteMesh.rotation, {
-        x: 0.35,
+        x: 0.22,
         y: 0,
-        z: 0,
-        duration: 1.6,
-        ease: "power3.out",
+        z: 0.04,
+        duration: 1.1,
+        ease: "power2.out",
         onComplete: () => {
-          // 2. Reveal Cashback Offer Card Box at bottom of screen
-          showCashbackCard();
-
-          // 3. Banknote glides straight DOWN FROM CENTER INTO the Cashback Card Box & dissolves 100% into it!
+          // Hover showcase for 0.7s so user can admire the banknote
           gsap.to(masterNoteMesh.position, {
-            y: -1.8,
-            z: 1.0,
-            duration: 1.2,
-            delay: 0.25,
-            ease: "power2.inOut"
+            y: 1.56,
+            duration: 0.7,
+            yoyo: true,
+            repeat: 1,
+            ease: "sine.inOut"
           });
-          gsap.to(masterNoteMesh.scale, {
-            x: 0,
-            y: 0,
-            z: 0,
-            duration: 1.2,
-            delay: 0.25,
-            ease: "power2.inOut",
-            onComplete: () => {
-              // AUTOMATICALLY PROCEED TO STAGE 2 (CI POINTS) AFTER 1.5 SECOND SHOWCASE PAUSE!
-              setTimeout(() => {
-                proceedToStage2();
-              }, 1500);
-            }
-          });
+
+          // Banknote glides gracefully DOWN into the Cashback Card Box & dissolves
+          setTimeout(() => {
+            gsap.to(masterNoteMesh.position, {
+              y: -2.0,
+              z: 1.0,
+              duration: 0.75,
+              ease: "power2.in"
+            });
+            gsap.to(masterNoteMesh.rotation, {
+              x: 0.55,
+              duration: 0.75,
+              ease: "power2.in"
+            });
+            gsap.to(masterNoteMesh.scale, {
+              x: 0,
+              y: 0,
+              z: 0,
+              duration: 0.75,
+              ease: "power2.in",
+              onComplete: () => {
+                // Card impact pulse!
+                const card = document.getElementById('cashback-card');
+                if (card) {
+                  gsap.fromTo(card, { scale: 1 }, { scale: 1.03, duration: 0.15, yoyo: true, repeat: 1, ease: "power1.out" });
+                }
+                setTimeout(proceedToStage2, 400);
+              }
+            });
+          }, 700);
         }
       });
+
+      // Reveal Cashback card with count-up starting slightly after banknote appears
+      setTimeout(() => {
+        showCashbackCard();
+      }, 250);
     }
 
-    // STAGE 2: GOLD COIN EMERGES TO DEAD CENTER (BIG MASTER SCALE) THEN MERGES INTO CI POINTS CARD BOX
-    let stage2Started = false;
+    // STAGE 2: 3D MASTER GOLD COIN SPINS UP TO UPPER-CENTER -> GLIDES DOWN INTO CI POINTS CARD
     function proceedToStage2() {
       if (stage2Started) return;
       stage2Started = true;
 
       // Hide Cashback Card Box
-      document.getElementById('cashback-card').classList.remove('show');
+      const cbCard = document.getElementById('cashback-card');
+      if (cbCard) cbCard.classList.remove('show');
 
-      // Quick 250ms transition
+      // 250ms transition to Stage 2
       setTimeout(() => {
-        // 1. 3D Master Gold Coin emerges UP out from mountain pile to DEAD CENTER OF SCREEN (CLEAN SEMI-HORIZONTAL POSE)!
-        masterCoinGroup.position.set(0, -3.0, 0.5);
+        // 1. 3D Master Gold Coin emerges UP with rapid metallic spin
+        masterCoinGroup.position.set(0, -2.5, 0.5);
         masterCoinGroup.scale.set(0, 0, 0);
-        masterCoinGroup.rotation.set(0.35, 0, 0);
+        masterCoinGroup.rotation.set(0.2, -Math.PI * 2.5, 0);
 
         gsap.to(masterCoinGroup.position, {
-          y: 1.8,
-          z: 2.2, // Dead center of mobile screen UI!
-          duration: 1.6,
-          ease: "power3.out"
+          y: 1.5,
+          z: 2.8,
+          duration: 1.1,
+          ease: "power2.out"
         });
 
         gsap.to(masterCoinGroup.scale, {
-          x: 0.58,
-          y: 0.58,
-          z: 0.58, // Perfectly scaled coin that fits comfortably within screen bounds!
-          duration: 1.6,
-          ease: "power3.out"
+          x: 0.65,
+          y: 0.65,
+          z: 0.65,
+          duration: 1.1,
+          ease: "power2.out"
         });
 
         gsap.to(masterCoinGroup.rotation, {
-          x: 0.35,
+          x: 0.22,
           y: 0,
           z: 0,
-          duration: 1.6,
-          ease: "power3.out",
+          duration: 1.1,
+          ease: "power2.out",
           onComplete: () => {
-            // 2. Reveal CI Points Offer Card Box at bottom of screen
-            showCIPointsCard();
-
-            // 3. Gold Coin glides straight DOWN FROM CENTER INTO the CI Points Card Box & dissolves 100% into it!
+            // Hover showcase
             gsap.to(masterCoinGroup.position, {
-              y: -1.8,
-              z: 1.0,
-              duration: 1.2,
-              delay: 0.25,
-              ease: "power2.inOut"
+              y: 1.56,
+              duration: 0.7,
+              yoyo: true,
+              repeat: 1,
+              ease: "sine.inOut"
             });
-            gsap.to(masterCoinGroup.scale, {
-              x: 0,
-              y: 0,
-              z: 0,
-              duration: 1.2,
-              delay: 0.25,
-              ease: "power2.inOut",
-              onComplete: () => {
-                // WAIT 1.0s SHOWCASE PAUSE THEN BLAST ALL REWARDS OUTWARD AND STACK BOTH CARDS + BUTTON!
-                setTimeout(() => {
-                  triggerRewardsBlast();
-                }, 1000);
-              }
-            });
+
+            // Gold Coin glides straight DOWN into CI Points Card Box & dissolves
+            setTimeout(() => {
+              gsap.to(masterCoinGroup.position, {
+                y: -2.0,
+                z: 1.0,
+                duration: 0.75,
+                ease: "power2.in"
+              });
+              gsap.to(masterCoinGroup.rotation, {
+                x: 0.55,
+                duration: 0.75,
+                ease: "power2.in"
+              });
+              gsap.to(masterCoinGroup.scale, {
+                x: 0,
+                y: 0,
+                z: 0,
+                duration: 0.75,
+                ease: "power2.in",
+                onComplete: () => {
+                  const card = document.getElementById('cipoints-card');
+                  if (card) {
+                    gsap.fromTo(card, { scale: 1 }, { scale: 1.03, duration: 0.15, yoyo: true, repeat: 1, ease: "power1.out" });
+                  }
+                  setTimeout(triggerRewardsBlast, 400);
+                }
+              });
+            }, 700);
           }
         });
+
+        // Reveal CI Points card
+        setTimeout(() => {
+          showCIPointsCard();
+        }, 250);
       }, 250);
+    }
+
+    // AESTHETIC REWARD DISPERSION: Zero-gravity float of background pile & reveal final summary
+    function triggerRewardsBlast() {
+      // Hide single stage cards
+      const cbCard = document.getElementById('cashback-card');
+      const ciCard = document.getElementById('cipoints-card');
+      if (cbCard) cbCard.classList.remove('show');
+      if (ciCard) ciCard.classList.remove('show');
+
+      const cx = 0, cy = -3.0, cz = 0;
+
+      // Soft zero-gravity float for Coins
+      for (let i = 0; i < NUM_COINS; i++) {
+        const c = coinsPhysics[i];
+        const dx = c.x - cx;
+        const dz = c.z - cz;
+        const dist = Math.sqrt(dx * dx + dz * dz) + 0.1;
+
+        c.settled = false;
+        c.vx = (dx / dist) * (0.04 + Math.random() * 0.08);
+        c.vy = 0.08 + Math.random() * 0.12;
+        c.vz = (dz / dist) * (0.04 + Math.random() * 0.08);
+
+        c.vrx = (Math.random() - 0.5) * 0.06;
+        c.vry = (Math.random() - 0.5) * 0.06;
+        c.vrz = (Math.random() - 0.5) * 0.06;
+
+        gsap.to(c, {
+          scale: 0,
+          duration: 1.0,
+          ease: "power1.out"
+        });
+      }
+
+      // Soft zero-gravity float for Banknotes
+      for (let i = 0; i < NUM_NOTES; i++) {
+        const n = notesPhysics[i];
+        const dx = n.x - cx;
+        const dz = n.z - cz;
+        const dist = Math.sqrt(dx * dx + dz * dz) + 0.1;
+
+        n.settled = false;
+        n.vx = (dx / dist) * (0.05 + Math.random() * 0.09);
+        n.vy = 0.09 + Math.random() * 0.14;
+        n.vz = (dz / dist) * (0.05 + Math.random() * 0.09);
+
+        n.vrx = (Math.random() - 0.5) * 0.05;
+        n.vry = (Math.random() - 0.5) * 0.05;
+        n.vrz = (Math.random() - 0.5) * 0.05;
+
+        gsap.to(n, {
+          scale: 0,
+          duration: 1.0,
+          ease: "power1.out"
+        });
+      }
+
+      // Ambient Lavender Bloom Flash Pulse
+      const bloom = document.querySelector('.mobile-bg-bloom');
+      if (bloom) {
+        gsap.to(bloom, {
+          opacity: 1.3,
+          duration: 0.5,
+          yoyo: true,
+          repeat: 1,
+          ease: "sine.inOut"
+        });
+      }
+
+      // Smooth transition to final summary
+      setTimeout(() => {
+        revealSummarySlowFlow();
+      }, 600);
     }
 
     // Butter-smooth movement choreography for stacked summary cards and Explore button
@@ -1273,94 +1437,47 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
       const btn = document.getElementById('btn-explore-store');
 
       // 1. Butter-smooth slide-down for Card 1 (Cashback)
-      gsap.fromTo(card1, 
-        { y: -40, opacity: 0, scale: 0.95 },
-        { y: 0, opacity: 1, scale: 1, duration: 1.6, ease: "power3.out", force3D: true }
-      );
+      if (card1) {
+        gsap.fromTo(card1, 
+          { y: -30, opacity: 0, scale: 0.96 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.85, ease: "power2.out", force3D: true }
+        );
+      }
 
       // 2. Butter-smooth slide-up for Card 2 (CI Points)
-      gsap.fromTo(card2, 
-        { y: 40, opacity: 0, scale: 0.95 },
-        { y: 0, opacity: 1, scale: 1, duration: 1.6, delay: 0.28, ease: "power3.out", force3D: true }
-      );
+      if (card2) {
+        gsap.fromTo(card2, 
+          { y: 30, opacity: 0, scale: 0.96 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.85, delay: 0.15, ease: "power2.out", force3D: true }
+        );
+      }
 
       // 3. Butter-smooth slide-up for White Explore Store Button
-      gsap.fromTo(btn, 
-        { y: 50, opacity: 0 },
-        { y: 0, opacity: 1, duration: 1.6, delay: 0.56, ease: "power3.out", force3D: true }
-      );
+      if (btn) {
+        gsap.fromTo(btn, 
+          { y: 25, opacity: 0, scale: 0.95 },
+          { y: 0, opacity: 1, scale: 1, duration: 0.85, delay: 0.3, ease: "power2.out", force3D: true }
+        );
+      }
     }
 
-    // AESTHETIC REWARD DISPERSION: Pure zero-gravity float & soft dissolve of 3D coins & banknotes
-    function triggerRewardsBlast() {
-      // Hide single stage cards
-      document.getElementById('cashback-card').classList.remove('show');
-      document.getElementById('cipoints-card').classList.remove('show');
-      
-      const cx = 0, cy = -3.0, cz = 0;
+    // Instant Skip Sequence Function
+    function skipToSummary() {
+      sequenceStarted = true;
+      stage2Started = true;
 
-      // 1. Soft zero-gravity float for 2,400 Coins
-      for (let i = 0; i < NUM_COINS; i++) {
-        const c = coinsPhysics[i];
-        const dx = c.x - cx;
-        const dz = c.z - cz;
-        const dist = Math.sqrt(dx * dx + dz * dz) + 0.1;
+      const cbCard = document.getElementById('cashback-card');
+      const ciCard = document.getElementById('cipoints-card');
+      if (cbCard) cbCard.classList.remove('show');
+      if (ciCard) ciCard.classList.remove('show');
 
-        c.settled = false;
-        c.vx = (dx / dist) * (0.04 + Math.random() * 0.08);
-        c.vy = 0.08 + Math.random() * 0.12; // Floating gently upward!
-        c.vz = (dz / dist) * (0.04 + Math.random() * 0.08);
+      masterNoteMesh.scale.set(0, 0, 0);
+      masterCoinGroup.scale.set(0, 0, 0);
 
-        c.vrx = (Math.random() - 0.5) * 0.06;
-        c.vry = (Math.random() - 0.5) * 0.06;
-        c.vrz = (Math.random() - 0.5) * 0.06;
+      for (let i = 0; i < NUM_COINS; i++) coinsPhysics[i].scale = 0;
+      for (let i = 0; i < NUM_NOTES; i++) notesPhysics[i].scale = 0;
 
-        gsap.to(c, {
-          scale: 0,
-          duration: 1.5,
-          ease: "power1.out"
-        });
-      }
-
-      // 2. Soft zero-gravity float for 240 Banknotes
-      for (let i = 0; i < NUM_NOTES; i++) {
-        const n = notesPhysics[i];
-        const dx = n.x - cx;
-        const dz = n.z - cz;
-        const dist = Math.sqrt(dx * dx + dz * dz) + 0.1;
-
-        n.settled = false;
-        n.vx = (dx / dist) * (0.05 + Math.random() * 0.09);
-        n.vy = 0.09 + Math.random() * 0.14; // Soft fluttering ribbon upward breeze!
-        n.vz = (dz / dist) * (0.05 + Math.random() * 0.09);
-
-        n.vrx = (Math.random() - 0.5) * 0.05;
-        n.vry = (Math.random() - 0.5) * 0.05;
-        n.vrz = (Math.random() - 0.5) * 0.05;
-
-        gsap.to(n, {
-          scale: 0,
-          duration: 1.5,
-          ease: "power1.out"
-        });
-      }
-
-      // 3. Ambient Lavender Bloom Soft Flash Pulse
-      const bloom = document.querySelector('.mobile-bg-bloom');
-      if (bloom) {
-        gsap.to(bloom, {
-          opacity: 1.25,
-          duration: 0.6,
-          yoyo: true,
-          repeat: 1,
-          ease: "sine.inOut"
-        });
-      }
-
-      // 4. CALM 1.6 SECOND CLEAN SCREEN PAUSE -> THEN TRIGGER SLOW SMOOTH MOVEMENT OF CARDS AT THEIR PLACES!
-      setTimeout(() => {
-        revealSummarySlowFlow();
-      }, 1600);
+      revealSummarySlowFlow();
     }
 
     // Window Resize Handler for Mobile Container
@@ -1374,7 +1491,6 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
     // --- 10. Main Render Loop ---
     let rainStartTime = null;
-    let pileSettledTime = null;
 
     function animate() {
       requestAnimationFrame(animate);
@@ -1383,19 +1499,8 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
       if (!rainStartTime) rainStartTime = clock.getElapsedTime();
 
-      // Dynamically detect when mountain pile completes landing
-      if (!pileSettledTime) {
-        let settledCount = 0;
-        for (let i = 0; i < NUM_COINS; i++) {
-          if (coinsPhysics[i].settled) settledCount++;
-        }
-        if (settledCount >= NUM_COINS * 0.95) {
-          pileSettledTime = clock.getElapsedTime();
-        }
-      }
-
-      // Rest motionless for EXACTLY 2.0 seconds after landing before starting Stage 1 emergence!
-      if (pileSettledTime && (clock.getElapsedTime() - pileSettledTime) >= 2.0 && !sequenceStarted) {
+      // Reliable trigger: Start Stage 1 at 1.2s after rain begins
+      if (!sequenceStarted && (clock.getElapsedTime() - rainStartTime) >= 1.2) {
         startStage1Cashback();
       }
 
