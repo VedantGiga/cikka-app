@@ -52,6 +52,7 @@ export interface MallProduct {
   reviews?: number;
   multiplier?: number;
   image: string;
+  description?: string;
   specs?: string[];
   colors?: string[];
   sizes?: string[];
@@ -80,12 +81,13 @@ export const MALL_PRODUCTS: MallProduct[] = [
     category: 'Electronics',
     price: 144900,
     rating: 4.9,
-    reviews: 3210,
-    multiplier: 12,
-    image: 'https://images.unsplash.com/photo-1591337676887-a217a6970a8a?w=800&q=80',
+    reviews: 2840,
+    multiplier: 15,
+    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
+    description: 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.',
     specs: ['Titanium Frame', 'A18 Pro Chip', '48MP Fusion Camera'],
-    colors: ['Natural Titanium', 'Black Titanium'],
-    sizes: ['256GB'],
+    colors: ['Black Titanium', 'Natural Titanium'],
+    sizes: ['256GB', '512GB', '1TB'],
   },
   {
     id: 'p2',
@@ -513,7 +515,7 @@ const TRENDY_PICKS = [
     brand: 'APPLE',
     title: 'iPhone 16 Pro Max 2...',
     price: 144900,
-    image: 'https://images.unsplash.com/photo-1591337676887-a217a6970a8a?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
     category: 'Electronics',
     rating: 4.9,
   },
@@ -1380,6 +1382,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   const smartSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (!isActive) return;
     const timer = setInterval(() => {
       smartSlideAnim.setValue(0);
       Animated.timing(smartSlideAnim, {
@@ -1395,7 +1398,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
       });
     }, 2800);
     return () => clearInterval(timer);
-  }, [smartSlideAnim]);
+  }, [isActive, smartSlideAnim]);
 
   const nextSmartWordIdx = (smartWordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length;
 
@@ -2225,34 +2228,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           </View>
         </Reanimated.View>
 
-        {/* ── 5. SEARCH BY BRANDS (Circular Badges - Image 2) ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionCategoryHeader}>SEARCH BY BRANDS</Text>
-              <Text style={styles.brandSwipeHeader}>Swipe →</Text>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.brandsCircleScrollContent}
-            >
-              {SEARCH_BRANDS.map((b) => (
-                <TouchableOpacity
-                  key={b.id}
-                  style={styles.brandCircleItem}
-                  activeOpacity={0.85}
-                  onPress={() => handleCategoryPress(b.id)}
-                >
-                  <View style={styles.brandCircleBadge}>
-                    {renderBrandLogo(b.type)}
-                  </View>
-                  <Text style={styles.brandCircleLabel} numberOfLines={1}>{b.name}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </Reanimated.View>
 
         {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
         <Reanimated.View style={catalogAnimatedStyle}>

@@ -2,12 +2,14 @@ import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
 export default function MainLayout() {
+  const isWeb = Platform.OS === 'web';
+
   return (
     <Stack
       screenOptions={{
         headerShown: false,
-        animation: Platform.OS === 'ios' ? 'default' : 'fade_from_bottom',
-        animationDuration: 180,
+        animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'default' : 'fade_from_bottom'),
+        animationDuration: isWeb ? 0 : 180,
         contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
       }}
     >
@@ -16,8 +18,8 @@ export default function MainLayout() {
       <Stack.Screen 
         name="add-card" 
         options={{
-          animation: 'fade',
-          animationDuration: 260,
+          animation: isWeb ? 'none' : 'fade',
+          animationDuration: isWeb ? 0 : 260,
         }}
       />
       <Stack.Screen name="schedule-options" />
@@ -31,8 +33,8 @@ export default function MainLayout() {
       <Stack.Screen 
         name="mall-category" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="mall-product" />
@@ -40,38 +42,38 @@ export default function MainLayout() {
       <Stack.Screen 
         name="cart" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="notifications" />
       <Stack.Screen 
         name="orders" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen 
         name="favorites" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="saved-cards" />
       <Stack.Screen 
         name="payment-history" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen 
         name="history" 
         options={{
-          animation: 'slide_from_right',
-          animationDuration: 280,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="profile" />
@@ -79,7 +81,7 @@ export default function MainLayout() {
         name="reward-product" 
         options={{ 
           presentation: 'modal',
-          animation: 'slide_from_bottom',
+          animation: isWeb ? 'none' : 'slide_from_bottom',
         }} 
       />
       <Stack.Screen name="reward-cart" />
@@ -89,7 +91,7 @@ export default function MainLayout() {
         name="coupon-success" 
         options={{ 
           presentation: 'modal',
-          animation: 'slide_from_bottom',
+          animation: isWeb ? 'none' : 'slide_from_bottom',
         }} 
       />
       <Stack.Screen name="help-support" />

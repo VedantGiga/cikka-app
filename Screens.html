@@ -12297,7 +12297,7 @@ window.createRewardProductCardHTML = function(p) {
                                             <div class="flex items-center justify-between">
                                                 <h3 class="text-[15px] font-bold text-slate-900" style="font-family:'Inter',sans-serif;">Ratings &amp; Reviews</h3>
                                                 <button onclick="openProductReviewsPage('${p.id}')" class="text-[12px] font-extrabold text-purple-600 hover:underline cursor-pointer flex items-center gap-1">
-                                                    <span>View All (${p.reviews || 280}) &rarr;</span>
+                                                    <span>View All (${p.reviews || 2840}) &rarr;</span>
                                                 </button>
                                             </div>
 
@@ -12349,7 +12349,7 @@ window.createRewardProductCardHTML = function(p) {
 
                                             <!-- View All Reviews Button -->
                                             <button onclick="openProductReviewsPage('${p.id}')" class="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-900 text-[12.5px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-slate-200/80 shadow-2xs">
-                                                <span>View All Reviews (${p.reviews || 280})</span>
+                                                <span>View All Reviews (${p.reviews || 2840})</span>
                                                 <svg class="w-3.5 h-3.5 text-slate-800" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"></path></svg>
                                             </button>
 
@@ -12618,8 +12618,8 @@ window.createRewardProductCardHTML = function(p) {
             'product-reviews': {
                 title: 'Verified Customer Reviews',
                 render: () => {
-                    const p = (window.mallProducts || []).find(item => item.id === window.activeMallProductId) || (window.mallProducts && window.mallProducts[0]) || { title: 'Product', rating: 4.8, reviews: 280, image: '' };
-                    const totalRev = p.reviews || 280;
+                    const p = (window.mallProducts || []).find(item => item.id === window.activeMallProductId || item.id === window.selectedMallProductId) || (window.mallProducts && window.mallProducts[0]) || { title: 'Product', rating: 4.9, reviews: 2840, image: '' };
+                    const totalRev = p.reviews || 2840;
                     
                     return `
                         <div class="space-y-4 text-left pb-6">

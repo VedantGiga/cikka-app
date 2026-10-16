@@ -33,27 +33,6 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
 
   const [payWithCIPoints, setPayWithCIPoints] = useState(false);
 
-  // Smooth slide-in from right animation
-  const slideAnim = useRef(new Animated.Value(SCREEN_W * 0.35)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.spring(slideAnim, {
-        toValue: 0,
-        damping: 24,
-        mass: 0.8,
-        stiffness: 175,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
-
   const handleUpdateQty = (index: number, diff: number) => {
     updateQuantity(index, diff);
   };
@@ -84,7 +63,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   };
 
   return (
-    <Animated.View style={[styles.container, { opacity: fadeAnim, transform: [{ translateX: slideAnim }] }]}>
+    <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#f3f4f8" />
       <View style={styles.safeAreaTop} />
 
@@ -260,7 +239,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
           </View>
         </View>
       )}
-    </Animated.View>
+    </View>
   );
 }
 

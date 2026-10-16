@@ -1,7 +1,7 @@
 import '../../../utils/applyGlobalFont';
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, useLocalSearchParams } from 'expo-router';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import HomeRoute from './home';
 import PayRoute from './pay';
@@ -9,7 +9,10 @@ import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
 
-let globalLastActiveTab = 'home';
+export let globalLastActiveTab = 'home';
+export function setGlobalLastActiveTab(tab: string) {
+  globalLastActiveTab = tab;
+}
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
   home: 0,
@@ -30,9 +33,13 @@ import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVis
 function TabsLayoutInner() {
   const pathname = usePathname();
   const router = useRouter();
+  const localParams = useLocalSearchParams<{ tab?: string }>();
   const { isNavVisible, setNavVisible, resetNavScroll } = useNavVisibility();
 
-  const getTabFromPath = (path: string) => {
+  const getTabFromPath = (path: string, paramTab?: string) => {
+    if (paramTab && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(paramTab)) {
+      return paramTab;
+    }
     if (
       path.includes('payment-history') ||
       path.includes('history') ||
@@ -54,14 +61,14 @@ function TabsLayoutInner() {
   };
 
   const [activeTab, setActiveTab] = useState(() => {
-    const fromPath = getTabFromPath(pathname);
+    const fromPath = getTabFromPath(pathname, localParams?.tab);
     return fromPath || globalLastActiveTab || 'home';
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
   // Lazy tab mounting: mount the initial active tab first to ensure instant 0ms render
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
-    const initial = getTabFromPath(pathname) || globalLastActiveTab || 'home';
+    const initial = getTabFromPath(pathname, localParams?.tab) || globalLastActiveTab || 'home';
     return {
       home: true,
       pay: initial === 'pay',
@@ -71,22 +78,8 @@ function TabsLayoutInner() {
     };
   });
 
-  // After the active screen mounts and paints smoothly, warm up background tabs during idle
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setMountedTabs({
-        home: true,
-        pay: true,
-        mall: true,
-        rewards: true,
-        profile: true,
-      });
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const currentTab = getTabFromPath(pathname);
+    const currentTab = getTabFromPath(pathname, localParams?.tab);
     if (currentTab) {
       globalLastActiveTab = currentTab;
       setMountedTabs((prev) => (prev[currentTab] ? prev : { ...prev, [currentTab]: true }));
@@ -95,7 +88,7 @@ function TabsLayoutInner() {
         resetNavScroll();
       }
     }
-  }, [pathname]);
+  }, [pathname, localParams?.tab]);
 
   const [previousTab, setPreviousTab] = useState('home');
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
@@ -116,6 +109,8 @@ function TabsLayoutInner() {
     setActiveTab(tabName);
   };
 
+  const isHomeVisible = activeTab === 'home' || (activeTab === 'profile' && (previousTab === 'home' || !previousTab));
+
   return (
     <View style={styles.container}>
       {/* Active Screen Container — Zero Flicker Coordinated Stages */}
@@ -126,7 +121,8 @@ function TabsLayoutInner() {
             styles.stageLayer,
             {
               zIndex: activeTab === 'home' ? 10 : (activeTab === 'profile' && (previousTab === 'home' || !previousTab)) ? 1 : 0,
-              opacity: (activeTab === 'home' || (activeTab === 'profile' && (previousTab === 'home' || !previousTab))) ? 1 : 0,
+              opacity: isHomeVisible ? 1 : 0,
+              display: isHomeVisible ? 'flex' : 'none',
             },
           ]}
           pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
@@ -147,6 +143,7 @@ function TabsLayoutInner() {
               {
                 zIndex: activeTab === 'pay' ? 10 : 0,
                 opacity: activeTab === 'pay' ? 1 : 0,
+                display: activeTab === 'pay' ? 'flex' : 'none',
               },
             ]}
             pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
@@ -168,6 +165,7 @@ function TabsLayoutInner() {
               {
                 zIndex: activeTab === 'mall' ? 10 : 0,
                 opacity: activeTab === 'mall' ? 1 : 0,
+                display: activeTab === 'mall' ? 'flex' : 'none',
               },
             ]}
             pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
@@ -187,11 +185,15 @@ function TabsLayoutInner() {
               {
                 zIndex: activeTab === 'rewards' ? 10 : 0,
                 opacity: activeTab === 'rewards' ? 1 : 0,
+                display: activeTab === 'rewards' ? 'flex' : 'none',
               },
             ]}
             pointerEvents={activeTab === 'rewards' ? 'auto' : 'none'}
           >
-            <RewardsRoute onSelectTab={handleTabPress} />
+            <RewardsRoute
+              onSelectTab={handleTabPress}
+              isActive={activeTab === 'rewards'}
+            />
           </View>
         )}
 
@@ -203,6 +205,7 @@ function TabsLayoutInner() {
               {
                 zIndex: activeTab === 'profile' ? 10 : 0,
                 opacity: activeTab === 'profile' ? 1 : 0,
+                display: activeTab === 'profile' ? 'flex' : 'none',
               },
             ]}
             pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}

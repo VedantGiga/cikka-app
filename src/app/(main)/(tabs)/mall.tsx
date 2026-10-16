@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect } from 'react';
 import MallScreen from '../../../screens/MallScreen';
+import { setGlobalLastActiveTab } from './_layout';
 
 export default function MallRoute({
   onSelectTab,
@@ -11,15 +12,23 @@ export default function MallRoute({
 }) {
   const router = useRouter();
 
+  useEffect(() => {
+    if (isActive) {
+      setGlobalLastActiveTab('mall');
+    }
+  }, [isActive]);
+
   const handleNavigate = (screen: string, data?: any) => {
     switch (screen) {
       case 'cart':
       case 'mall-cart':
-        router.push('/(main)/cart' as any);
+        setGlobalLastActiveTab('mall');
+        router.push({ pathname: '/(main)/cart' as any, params: { from: 'mall' } } as any);
         break;
       case 'favorites':
       case 'favourites':
       case 'wishlist':
+        setGlobalLastActiveTab('mall');
         router.push({ pathname: '/(main)/mall-category' as any, params: { category: 'wishlist' } } as any);
         break;
       case 'orders':

@@ -21,6 +21,7 @@ import { useNavVisibility } from '../context/NavVisibilityContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import CasinoSlotCounter from './common/CasinoSlotCounter';
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
@@ -35,6 +36,7 @@ export interface HubbleCouponsSectionProps {
   searchQuery?: string;
   onOrderSuccess?: (orderData: any) => void;
   onNavigate?: (screen: string, data?: any) => void;
+  isActive?: boolean;
 }
 
 interface BrandItem {
@@ -457,6 +459,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   searchQuery: externalSearch = '',
   onOrderSuccess,
   onNavigate,
+  isActive = true,
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('New Brands');
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');
@@ -634,6 +637,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const smartSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (!isActive) return;
     const timer = setInterval(() => {
       smartSlideAnim.setValue(0);
       Animated.timing(smartSlideAnim, {
@@ -649,7 +653,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       });
     }, 2800);
     return () => clearInterval(timer);
-  }, [smartSlideAnim]);
+  }, [isActive, smartSlideAnim]);
 
   const nextSmartWordIdx = (smartWordIdx + 1) % SMART_SEARCH_CATEGORIES.length;
 
@@ -2341,7 +2345,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   accessibilityLabel="Customise Gift Card Amount"
                   accessibilityRole="button"
                 >
-                  <Text style={styles.heroAmountText}>₹{denomination.toLocaleString()}</Text>
+                  <CasinoSlotCounter
+                    value={denomination}
+                    currency="₹"
+                    fontSize={36}
+                    color="#FFFFFF"
+                    fontWeight="900"
+                    digitHeight={46}
+                    digitWidth={23}
+                  />
                   <TouchableOpacity
                     style={styles.heroEditPencilWrap}
                     activeOpacity={0.7}
@@ -2392,7 +2404,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <View style={styles.pointsOfferSection}>
                 <View style={styles.pointsPriceRow}>
                   <Text style={styles.pointsOldText}>{originalPts.toLocaleString()} CI Pts</Text>
-                  <Text style={styles.pointsNewText}>{calculatedPts.toLocaleString()} CI Pts</Text>
+                  <CasinoSlotCounter
+                    value={calculatedPts}
+                    currency=""
+                    suffix=" CI Pts"
+                    fontSize={28}
+                    color="#FFFFFF"
+                    fontWeight="900"
+                    digitHeight={34}
+                    digitWidth={18}
+                  />
                 </View>
                 <Text style={styles.pointsOfferBadge}>SPECIALLY OFFERED FOR YOU!</Text>
               </View>
@@ -3933,7 +3954,8 @@ const styles = StyleSheet.create({
   },
   pointsPriceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 12,
   },
   pointsOldText: {

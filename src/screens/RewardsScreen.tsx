@@ -98,9 +98,10 @@ export interface RewardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   data?: any;
+  isActive?: boolean;
 }
 
-export default function RewardsScreen({ onNavigate, data }: RewardsScreenProps) {
+export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const [tab, setTab] = useState<RewardTab>(data?.tab || 'coupons');
   const [search, setSearch] = useState('');
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
@@ -290,6 +291,7 @@ export default function RewardsScreen({ onNavigate, data }: RewardsScreenProps) 
             userPhone="9876543210"
             userName="Cikka Customer"
             onNavigate={onNavigate}
+            isActive={isActive && tab === 'coupons'}
             onOrderSuccess={(order) => {
               console.log('Hubble Order Success:', order);
             }}
