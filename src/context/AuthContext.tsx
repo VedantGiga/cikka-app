@@ -13,8 +13,8 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  sendOtp: (phone: string) => Promise<{ devOtp?: string }>;
-  verifyOtp: (phone: string, otp: string) => Promise<void>;
+  sendOtp: (phone: string) => Promise<{ devOtp?: string; isExistingUser?: boolean; message?: string }>;
+  verifyOtp: (phone: string, otp: string) => Promise<{ token?: string; user?: any; isExistingUser?: boolean }>;
   logout: () => Promise<void>;
 }
 
@@ -74,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.setItem('cikka_user_token', res.token);
         await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(res.user));
       }
+      return res;
     } catch (err: any) {
       console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
       const devUser = { id: 'dev-user-1', name: 'Sujal P', phone };
@@ -83,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(devUser);
       await AsyncStorage.setItem('cikka_user_token', devToken);
       await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
+      return { token: devToken, user: devUser, isExistingUser: true };
     }
   };
 
