@@ -15,10 +15,11 @@ export default function MobileRoute() {
       setLoading(true);
       const res = await sendOtp(phone);
       const devOtp = res?.devOtp || '';
+      const isExisting = Boolean(res?.isExistingUser || isSignIn || params.isSignIn === 'true');
 
       router.push({
         pathname: '/(auth)/otp',
-        params: { phone, devOtp, isSignIn: isSignIn ? 'true' : (params.isSignIn as string || 'false') },
+        params: { phone, devOtp, isSignIn: isExisting ? 'true' : 'false' },
       });
     } catch (err: any) {
       alert(err.message || 'Failed to send OTP. Please check backend connection.');

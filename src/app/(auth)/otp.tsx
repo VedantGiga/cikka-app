@@ -15,8 +15,9 @@ export default function OtpRoute() {
     if (loading) return;
     try {
       setLoading(true);
-      await verifyOtp(phone, otp);
-      if (isSignIn) {
+      const res = await verifyOtp(phone, otp);
+      const isExisting = isSignIn || res?.isExistingUser || Boolean(res?.user?.name);
+      if (isExisting) {
         // Existing user: direct access to main dashboard
         router.replace('/(main)/(tabs)/home');
       } else {
