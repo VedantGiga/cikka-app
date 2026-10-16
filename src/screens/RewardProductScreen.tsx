@@ -7,6 +7,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import CasinoSlotCounter from '@/components/common/CasinoSlotCounter';
 
 const { height } = Dimensions.get('window');
 
@@ -208,7 +209,15 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             </View>
             <Text style={styles.giftCardText}>GIFT CARD WORTH</Text>
             <TouchableOpacity style={styles.priceRow} onPress={() => openModal('edit-value')} activeOpacity={0.7}>
-              <Text style={styles.priceText}>₹{mrpValue.toLocaleString()}</Text>
+              <CasinoSlotCounter
+                value={mrpValue}
+                currency="₹"
+                fontSize={32}
+                color="#FFFFFF"
+                fontWeight="900"
+                digitHeight={40}
+                digitWidth={20}
+              />
               <CikkaIcon name="Edit2" size={16} color="#9CA3AF" style={{marginTop: 6}} />
             </TouchableOpacity>
           </AnimatedLinearGradient>
@@ -221,7 +230,16 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         }]}>
           <View style={styles.ptsRow}>
             <Text style={styles.oldPtsText}>{oldPts}</Text>
-            <Text style={styles.newPtsText}>{calculatedPts.toLocaleString()} CI Pts</Text>
+            <CasinoSlotCounter
+              value={calculatedPts}
+              currency=""
+              suffix=" CI Pts"
+              fontSize={24}
+              color="#FFFFFF"
+              fontWeight="900"
+              digitHeight={30}
+              digitWidth={15}
+            />
           </View>
           <Text style={styles.offerText}>SPECIALLY OFFERED FOR YOU!</Text>
         </Animated.View>
@@ -528,8 +546,8 @@ const styles = StyleSheet.create({
   },
 
   ptsContainer: { alignItems: 'center', marginBottom: 28 },
-  ptsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 8 },
-  oldPtsText: { fontSize: 16, fontWeight: '600', color: 'rgba(255,255,255,0.3)', textDecorationLine: 'line-through', marginBottom: 4 },
+  ptsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 },
+  oldPtsText: { fontSize: 16, fontWeight: '600', color: 'rgba(255,255,255,0.3)', textDecorationLine: 'line-through' },
   newPtsText: { fontSize: 26, fontWeight: '800', color: '#fff' },
   offerText: { fontSize: 11, fontWeight: '800', color: '#D97706', letterSpacing: 0.5 },
 

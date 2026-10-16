@@ -22,28 +22,32 @@ const NavVisibilityContext = createContext<NavVisibilityContextType>({
 export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isNavVisible, setIsNavVisible] = useState(true);
   const [isForceHidden, setIsForceHidden] = useState(false);
+  const isNavVisibleRef = useRef(true);
   const lastScrollY = useRef(0);
   const scrollStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setNavVisibleDeduplicated = useCallback((visible: boolean) => {
+    if (isNavVisibleRef.current !== visible) {
+      isNavVisibleRef.current = visible;
+      setIsNavVisible(visible);
+    }
+  }, []);
 
   const resetNavScroll = useCallback(() => {
     if (scrollStopTimer.current) {
       clearTimeout(scrollStopTimer.current);
+      scrollStopTimer.current = null;
     }
     lastScrollY.current = 0;
     if (!isForceHidden) {
-      setIsNavVisible(true);
+      setNavVisibleDeduplicated(true);
     }
-  }, [isForceHidden]);
+  }, [isForceHidden, setNavVisibleDeduplicated]);
 
   const onScrollHandler = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (isForceHidden) return;
     const currentY = event.nativeEvent?.contentOffset?.y ?? 0;
     const diff = currentY - lastScrollY.current;
-
-    // Reset the "stopped scrolling" timer
-    if (scrollStopTimer.current) {
-      clearTimeout(scrollStopTimer.current);
-    }
 
     // Ignore abnormal single-frame jump that happens on screen mount/tab switch
     if (Math.abs(diff) > 200 && currentY < 150) {
@@ -51,39 +55,45 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    if (currentY <= 10) {
+    if (currentY <= 15) {
       // Reached near top — always show nav bar
-      setIsNavVisible(true);
-    } else if (diff > 2 && currentY > 15) {
-      // User is scrolling down — hide the nav bar smoothly
-      setIsNavVisible(false);
-    } else if (diff < -3) {
-      // User is scrolling other ways (scrolling back up) — show the nav bar immediately
-      setIsNavVisible(true);
+      setNavVisibleDeduplicated(true);
+    } else if (diff > 5 && currentY > 30) {
+      // User is scrolling down with intent — hide nav bar smoothly
+      setNavVisibleDeduplicated(false);
+    } else if (diff < -8) {
+      // User is scrolling back up — show nav bar immediately
+      setNavVisibleDeduplicated(true);
     }
 
     lastScrollY.current = currentY;
 
-    // When user holds or stops scrolling, automatically restore nav bar after a brief delay
-    scrollStopTimer.current = setTimeout(() => {
-      if (!isForceHidden) {
-        setIsNavVisible(true);
+    // Only schedule timer if nav bar is currently hidden
+    if (!isNavVisibleRef.current) {
+      if (scrollStopTimer.current) {
+        clearTimeout(scrollStopTimer.current);
       }
-    }, 500);
-  }, [isForceHidden]);
+      scrollStopTimer.current = setTimeout(() => {
+        if (!isForceHidden) {
+          setNavVisibleDeduplicated(true);
+        }
+      }, 600);
+    }
+  }, [isForceHidden, setNavVisibleDeduplicated]);
 
   const onScrollEndHandler = useCallback(() => {
     if (isForceHidden) return;
-    if (scrollStopTimer.current) {
-      clearTimeout(scrollStopTimer.current);
-    }
-    // When scroll drag or momentum finishes, restore nav bar
-    scrollStopTimer.current = setTimeout(() => {
-      if (!isForceHidden) {
-        setIsNavVisible(true);
+    if (!isNavVisibleRef.current) {
+      if (scrollStopTimer.current) {
+        clearTimeout(scrollStopTimer.current);
       }
-    }, 400);
-  }, [isForceHidden]);
+      scrollStopTimer.current = setTimeout(() => {
+        if (!isForceHidden) {
+          setNavVisibleDeduplicated(true);
+        }
+      }, 350);
+    }
+  }, [isForceHidden, setNavVisibleDeduplicated]);
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 

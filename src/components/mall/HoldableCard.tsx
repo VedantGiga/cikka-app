@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Pressable, ViewStyle, StyleProp, View, Vibration } from 'react-native';
+import { Pressable, ViewStyle, StyleProp, View, Vibration, Platform } from 'react-native';
 import Reanimated, {
   useSharedValue,
   useAnimatedStyle,
@@ -22,7 +22,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
   containerStyle,
   onPress,
   onHold,
-  delayLongPress = 180,
+  delayLongPress = 360,
 }) => {
   const containerRef = useRef<View>(null);
   const scale = useSharedValue(1);
@@ -81,7 +81,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
     >
       <Reanimated.View style={[{ flex: 1 }, animatedStyle]}>
         <Pressable
-          style={style}
+          style={[style, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
           onPress={onPress}
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}

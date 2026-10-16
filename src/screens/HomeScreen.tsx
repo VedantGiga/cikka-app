@@ -115,9 +115,11 @@ export default function HomeScreen({
     }
   }, [isAddCardOpen]);
 
-  // Interactive Live Card continuous float and periodic metallic sheen sweep
+  // Interactive Live Card continuous float and periodic metallic sheen sweep (only when screen is active)
   useEffect(() => {
-    Animated.loop(
+    if (!isActive) return;
+
+    const floatLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(cardFloatAnim, {
           toValue: 1,
@@ -132,9 +134,10 @@ export default function HomeScreen({
           useNativeDriver: true,
         }),
       ])
-    ).start();
+    );
+    floatLoop.start();
 
-    Animated.loop(
+    const sheenLoop = Animated.loop(
       Animated.sequence([
         Animated.delay(1400),
         Animated.timing(cardSheenAnim, {
@@ -145,8 +148,14 @@ export default function HomeScreen({
         }),
         Animated.delay(2600),
       ])
-    ).start();
-  }, []);
+    );
+    sheenLoop.start();
+
+    return () => {
+      floatLoop.stop();
+      sheenLoop.stop();
+    };
+  }, [isActive]);
 
   const openAddCard = () => {
     setIsAddCardMounted(true);

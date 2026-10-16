@@ -2,7 +2,13 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import RewardsScreen from '../../../screens/RewardsScreen';
 
-export default function RewardsRoute({ onSelectTab }: { onSelectTab?: (tab: string) => void }) {
+export default function RewardsRoute({
+  onSelectTab,
+  isActive = true,
+}: {
+  onSelectTab?: (tab: string) => void;
+  isActive?: boolean;
+}) {
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
 
@@ -33,5 +39,12 @@ export default function RewardsRoute({ onSelectTab }: { onSelectTab?: (tab: stri
     }
   };
 
-  return <RewardsScreen data={{ tab }} onNavigate={handleNavigate} onBack={() => router.back()} />;
+  return (
+    <RewardsScreen
+      data={{ tab }}
+      isActive={isActive}
+      onNavigate={handleNavigate}
+      onBack={() => router.back()}
+    />
+  );
 }

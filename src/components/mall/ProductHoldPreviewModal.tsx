@@ -61,7 +61,6 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
   const isClosingRef = useRef(false);
-  const originMetricsRef = useRef({ deltaX: 0, deltaY: 0, initialScale: 0.85 });
 
   // Reanimated shared values running 100% on GPU/UI thread
   const backdropOpacity = useSharedValue(0);
@@ -77,31 +76,17 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       setActiveProduct(product);
       setModalMode('preview');
 
-      const targetCardWidth = Math.min(SCREEN_W - 44, 356);
-      const targetCenterX = SCREEN_W / 2;
-      const targetCenterY = SCREEN_H / 2;
-
-      const originCenterX = originLayout ? originLayout.x + originLayout.width / 2 : targetCenterX;
-      const originCenterY = originLayout ? originLayout.y + originLayout.height / 2 : targetCenterY + 30;
-      const deltaX = originCenterX - targetCenterX;
-      const deltaY = originCenterY - targetCenterY;
-      const initialScale = originLayout
-        ? Math.max(0.42, Math.min(0.85, originLayout.width / targetCardWidth))
-        : 0.82;
-
-      originMetricsRef.current = { deltaX, deltaY, initialScale };
-
-      // Initialize animation state at card origin
-      previewScale.value = initialScale;
-      previewTranslateX.value = deltaX;
-      previewTranslateY.value = deltaY;
+      // Initialize animation state centered directly in the middle
+      previewScale.value = 0.82;
+      previewTranslateX.value = 0;
+      previewTranslateY.value = 0;
       previewOpacity.value = 0;
       backdropOpacity.value = 0;
       shareMorphProgress.value = 0;
 
-      // Butter-smooth iOS Peek & Pop spring curves
+      // Butter-smooth backdrop fade in
       backdropOpacity.value = withTiming(1, {
-        duration: 220,
+        duration: 200,
         easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
       });
 
@@ -110,26 +95,17 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
         easing: ReanimatedEasing.out(ReanimatedEasing.quad),
       });
 
-      // Snappy, silky spring with subtle natural settle
+      // Pop up smoothly from the middle with spring
       previewScale.value = withSpring(1, {
         damping: 22,
-        stiffness: 260,
-        mass: 0.72,
+        stiffness: 280,
+        mass: 0.7,
       });
 
-      previewTranslateX.value = withSpring(0, {
-        damping: 22,
-        stiffness: 260,
-        mass: 0.72,
-      });
-
-      previewTranslateY.value = withSpring(0, {
-        damping: 22,
-        stiffness: 260,
-        mass: 0.72,
-      });
+      previewTranslateX.value = 0;
+      previewTranslateY.value = 0;
     }
-  }, [visible, product, originLayout]);
+  }, [visible, product]);
 
   const handleFinishClose = (callback?: () => void) => {
     isClosingRef.current = false;
@@ -144,8 +120,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
     if (isClosingRef.current) return;
     isClosingRef.current = true;
 
-    const { deltaX: targetX, deltaY: targetY, initialScale: targetScale } = originMetricsRef.current;
-    const EXIT_DURATION = 180;
+    const EXIT_DURATION = 160;
     const exitEasing = ReanimatedEasing.bezier(0.2, 0, 0, 1);
 
     // Synchronously fade out backdrop without stuttering
@@ -154,25 +129,18 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       easing: exitEasing,
     });
 
-    // Fade out card opacity in locked synchronization
+    // Fade out card opacity
     previewOpacity.value = withTiming(0, {
-      duration: 150,
+      duration: 130,
       easing: exitEasing,
     });
 
-    // Shrink and glide seamlessly back into the original card coordinates
-    previewTranslateX.value = withTiming(targetX, {
-      duration: EXIT_DURATION,
-      easing: exitEasing,
-    });
-
-    previewTranslateY.value = withTiming(targetY, {
-      duration: EXIT_DURATION,
-      easing: exitEasing,
-    });
+    // Shrink seamlessly back into the middle
+    previewTranslateX.value = 0;
+    previewTranslateY.value = 0;
 
     previewScale.value = withTiming(
-      targetScale,
+      0.82,
       {
         duration: EXIT_DURATION,
         easing: exitEasing,
@@ -414,16 +382,17 @@ const styles = StyleSheet.create({
   },
   previewCard: {
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0F172A',
     borderRadius: 24,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.35,
     shadowRadius: 28,
     elevation: Platform.OS === 'android' ? 6 : 0,
+    ...(Platform.OS === 'web' ? ({ outline: 'none', border: 'none' } as any) : {}),
   },
   previewImageWrap: {
     width: '100%',
@@ -431,10 +400,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     position: 'relative',
     overflow: 'hidden',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   previewImage: {
     width: '100%',
     height: '100%',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   previewHeartBtn: {
     position: 'absolute',
@@ -456,6 +429,8 @@ const styles = StyleSheet.create({
   previewBody: {
     padding: 18,
     backgroundColor: '#FFFFFF',
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   previewBrandRow: {
     flexDirection: 'row',
