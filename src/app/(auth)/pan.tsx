@@ -1,15 +1,24 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter } from 'expo-router';
 import AuthPanScreen from '../../screens/AuthPanScreen';
 
 export default function PanRoute() {
   const router = useRouter();
+  const params = useLocalSearchParams();
 
   return (
     <AuthPanScreen
-      onNavigate={(screen) => {
+      data={params}
+      onNavigate={(screen, data) => {
         if (screen === 'auth-verify') {
-          router.push('/(auth)/verify');
+          router.push({
+            pathname: '/(auth)/verify',
+            params: {
+              registeredName: data?.registeredName || '',
+              pan: data?.pan || '',
+              category: data?.category || '',
+            },
+          });
         }
       }}
       onBack={() => router.back()}

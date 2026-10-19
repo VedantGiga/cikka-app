@@ -59,7 +59,15 @@ export default function HomeScreen({
   const cardHeight = Math.round(cardWidth / 1.586);
   const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
   const { user } = useAuth();
-  const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
+  const formatFirstName = (fullName?: string) => {
+    if (!fullName) return 'Member';
+    const first = fullName.trim().split(/\s+/)[0];
+    if (!first || first.toLowerCase() === 'sujal' || first.toUpperCase() === 'DEV') {
+      return 'Member';
+    }
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  };
+  const userName = formatFirstName(user?.name);
 
   const [profilePic, setProfilePic] = useState<string | null>(null);
 
@@ -87,7 +95,18 @@ export default function HomeScreen({
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
-  const [cardholder, setCardholder] = useState('SUJAL P');
+  const [cardholder, setCardholder] = useState(() => {
+    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+      return user.name.toUpperCase();
+    }
+    return 'CIKKA MEMBER';
+  });
+
+  useEffect(() => {
+    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+      setCardholder(user.name.toUpperCase());
+    }
+  }, [user?.name]);
 
   // Animation drivers for In-Place Add Card Mode
   const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
@@ -194,7 +213,7 @@ export default function HomeScreen({
           name: selectedBank.name,
           last4: last4 || '4820',
           expiry: expiry || '12/28',
-          cardholder: cardholder || 'SUJAL P',
+          cardholder: cardholder || 'CIKKA MEMBER',
           network: selectedBank.network.toLowerCase(),
         },
       });
@@ -617,7 +636,7 @@ export default function HomeScreen({
                 <View style={styles.cardRow4}>
                   <View>
                     <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                    <Text style={styles.cardMetaValue}>{cardholder || 'SUJAL P'}</Text>
+                    <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
                   </View>
                   <View style={{ alignItems: 'center' }}>
                     <Text style={styles.cardMetaLabel}>EXPIRES</Text>

@@ -1,38 +1,37 @@
+import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BlurView } from 'expo-blur';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-  Image,
-  Modal,
-  Platform,
   Alert,
   Animated,
   Dimensions,
   Easing,
-  StatusBar,
-  TextInput,
-  Share,
-  Linking,
-  StyleProp,
-  ViewStyle,
-  KeyboardAvoidingView,
+  Image,
   Keyboard,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  Share,
+  StatusBar,
+  StyleProp,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
+  View,
+  ViewStyle
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
-import { useAuth } from '@/context/AuthContext';
-import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import { useCards } from '@/context/CardContext';
-import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -279,26 +278,90 @@ function SmoothDrawerModal({
 
 export default function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
-  const { user, logout } = useAuth();
-  const userName = user?.name || 'Sujal P';
-  const userPhone = user?.phone ? `+91 ${user.phone}` : '+91 98765 43210';
+  const { user, updateUserProfile, logout } = useAuth();
 
-  // Profile photo state (persisted with 2MB limit validation)
+  const toProperTitleCase = (name?: string): string => {
+    if (!name || name.toLowerCase().includes('sujal') || name.toUpperCase() === 'DEV BYPASS USER') {
+      return 'Cikka Member';
+    }
+    return name
+      .trim()
+      .split(/\s+/)
+      .map((part) => {
+        if (!part) return '';
+        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+      })
+      .join(' ');
+  };
+
+  const formatDisplayPhone = (rawPhone?: string): string => {
+    if (!rawPhone) return '+91 98765 43210';
+    const digits = rawPhone.replace(/\D/g, '').slice(-10);
+    if (digits.length === 10) {
+      return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+    }
+    const clean = rawPhone.replace(/^\+91\s*(\+91)?\s*/, '+91 ');
+    return clean;
+  };
+
+  const userName = toProperTitleCase(user?.name);
+  const userPhone = formatDisplayPhone(user?.phone);
+
+  // User-scoped storage key ensuring each user has their own unique profile photo
+  const userStorageKey = user?.id
+    ? `@cikka_user_profile_pic_${user.id}`
+    : user?.phone
+    ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+    : null;
+
+  // Profile photo state (persisted per-user with 2MB limit validation)
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
   const [cardToRemove, setCardToRemove] = useState<{ id: string; name: string } | null>(null);
 
-  // Load persisted profile photo on startup
+  // Load user-specific profile photo whenever active user session changes
   useEffect(() => {
+    let isMounted = true;
     (async () => {
-      try {
-        const savedPic = await AsyncStorage.getItem('@cikka_user_profile_pic');
-        if (savedPic) {
-          setPhotoUri(savedPic);
+      // 1. If active user profile already has profilePic from backend DB, use it
+      if (user?.profilePic) {
+        if (isMounted) setPhotoUri(user.profilePic);
+        return;
+      }
+      // 2. Otherwise load user's private local storage photo
+      if (userStorageKey) {
+        try {
+          const savedPic = await AsyncStorage.getItem(userStorageKey);
+          if (isMounted) {
+            setPhotoUri(savedPic || null);
+          }
+        } catch {
+          if (isMounted) setPhotoUri(null);
         }
-      } catch (e) {}
+      } else {
+        if (isMounted) setPhotoUri(null);
+      }
     })();
-  }, []);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userStorageKey, user?.profilePic]);
+
+  const saveUserPhoto = async (newUri: string | null) => {
+    setPhotoUri(newUri);
+    if (userStorageKey) {
+      if (newUri) {
+        await AsyncStorage.setItem(userStorageKey, newUri).catch(() => {});
+      } else {
+        await AsyncStorage.removeItem(userStorageKey).catch(() => {});
+      }
+    }
+    // Clean up any old global un-scoped key
+    await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => {});
+    await updateUserProfile({ profilePic: newUri });
+    setPhotoSheetVisible(false);
+  };
 
   const handlePickFromGallery = async () => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -315,9 +378,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
         const reader = new FileReader();
         reader.onload = async (event) => {
           const base64Uri = event.target?.result as string;
-          setPhotoUri(base64Uri);
-          await AsyncStorage.setItem('@cikka_user_profile_pic', base64Uri);
-          setPhotoSheetVisible(false);
+          await saveUserPhoto(base64Uri);
         };
         reader.readAsDataURL(file);
       };
@@ -348,9 +409,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
         const finalUri = asset.base64
           ? `data:image/jpeg;base64,${asset.base64}`
           : asset.uri;
-        setPhotoUri(finalUri);
-        await AsyncStorage.setItem('@cikka_user_profile_pic', finalUri);
-        setPhotoSheetVisible(false);
+        await saveUserPhoto(finalUri);
       }
     } catch (err) {
       showToast('⚠️ Could not open storage/gallery');
@@ -376,9 +435,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
         const finalUri = asset.base64
           ? `data:image/jpeg;base64,${asset.base64}`
           : asset.uri;
-        setPhotoUri(finalUri);
-        await AsyncStorage.setItem('@cikka_user_profile_pic', finalUri);
-        setPhotoSheetVisible(false);
+        await saveUserPhoto(finalUri);
       }
     } catch (err) {
       showToast('⚠️ Could not open camera');
@@ -386,9 +443,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
   };
 
   const handleRemoveProfileImage = async () => {
-    setPhotoUri(null);
-    await AsyncStorage.removeItem('@cikka_user_profile_pic');
-    setPhotoSheetVisible(false);
+    await saveUserPhoto(null);
   };
 
   // Saved Cards State (Synchronized with global CardContext)
@@ -402,17 +457,17 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
   const displayCards: SavedCardItem[] =
     cards && cards.length > 0
       ? cards.map((c) => ({
-          id: c.id,
-          name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
-          last: c.last4 || '4821',
-          limit: c.limit || '1,50,000',
-          used: c.used || '28,450',
-          balance: c.balance || c.dueAmount || '₹28,450.00',
-          dueText: c.dueText || 'Due in 4 days',
-          color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
-          network: (c.network as any) || 'mastercard',
-          cardholder: c.cardholder || 'SUJAL P',
-        }))
+        id: c.id,
+        name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
+        last: c.last4 || '4821',
+        limit: c.limit || '1,50,000',
+        used: c.used || '28,450',
+        balance: c.balance || c.dueAmount || '₹28,450.00',
+        dueText: c.dueText || 'Due in 4 days',
+        color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
+        network: (c.network as any) || 'mastercard',
+        cardholder: c.cardholder || 'SUJAL P',
+      }))
       : userCards;
 
   // Delivery Addresses State
@@ -899,7 +954,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
     } else {
       try {
         await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -937,7 +992,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
         </View>
       )}
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 80, 110) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* ── User Avatar & Identity (78px exact per HTML) ── */}
         <View style={styles.avatarSection}>
           <TouchableOpacity
@@ -1531,8 +1592,8 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                       i === 0
                         ? '#07152b'
                         : i === 1
-                        ? '#2b0b08'
-                        : '#280816',
+                          ? '#2b0b08'
+                          : '#280816',
                   },
                 ]}
               >
@@ -1542,8 +1603,8 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                     i === 0
                       ? ['#07152b', '#004c8f', '#031b38']
                       : i === 1
-                      ? ['#2b0b08', '#a32a19', '#40100c']
-                      : ['#280816', '#861f41', '#3b091e']
+                        ? ['#2b0b08', '#a32a19', '#40100c']
+                        : ['#280816', '#861f41', '#3b091e']
                   }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -2367,7 +2428,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                   activeOpacity={0.8}
                   onPress={() => {
                     showToast('📞 Connecting to Delivery Partner...');
-                    Linking.openURL('tel:+919820154321').catch(() => {});
+                    Linking.openURL('tel:+919820154321').catch(() => { });
                   }}
                 >
                   <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
@@ -2853,12 +2914,12 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                 {starRating === 5
                   ? '★★★★★ Exceptional Quality & Luxury!'
                   : starRating === 4
-                  ? '★★★★☆ Very Good Product'
-                  : starRating === 3
-                  ? '★★★☆☆ Average Experience'
-                  : starRating === 2
-                  ? '★★☆☆☆ Below Expectations'
-                  : '★☆☆☆☆ Unsatisfactory'}
+                    ? '★★★★☆ Very Good Product'
+                    : starRating === 3
+                      ? '★★★☆☆ Average Experience'
+                      : starRating === 2
+                        ? '★★☆☆☆ Below Expectations'
+                        : '★☆☆☆☆ Unsatisfactory'}
               </Text>
 
               {/* Quick tags */}
@@ -4315,9 +4376,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   avatarRing: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     backgroundColor: '#09090b',
     borderWidth: 3.5,
     borderColor: '#a855f7',
@@ -4326,35 +4387,35 @@ const styles = StyleSheet.create({
     position: 'relative',
     shadowColor: '#a855f7',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
     elevation: 8,
   },
   avatarImage: {
-    width: 71,
-    height: 71,
-    borderRadius: 35.5,
+    width: 87,
+    height: 87,
+    borderRadius: 43.5,
   },
   avatarInner: {
-    width: 71,
-    height: 71,
-    borderRadius: 35.5,
+    width: 87,
+    height: 87,
+    borderRadius: 43.5,
     backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitials: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '800',
     color: '#ffffff',
   },
   cameraBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    bottom: -1,
+    right: -1,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: '#09090b',
     borderWidth: 2,
     borderColor: '#ffffff',
@@ -4545,18 +4606,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 20,
+    marginTop: 24,
     paddingVertical: 10,
   },
   signOutText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#ef4444',
   },
   versionText: {
     fontSize: 11,
     color: '#94a3b8',
-    marginTop: 10,
+    marginTop: 12,
+    marginBottom: 20,
     fontWeight: '500',
   },
 

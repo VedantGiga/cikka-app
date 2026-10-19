@@ -1,7 +1,7 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import AuthOtpScreen from '../../screens/AuthOtpScreen';
 import { useAuth } from '../../context/AuthContext';
+import AuthOtpScreen from '../../screens/AuthOtpScreen';
 
 export default function OtpRoute() {
   const router = useRouter();
@@ -16,13 +16,21 @@ export default function OtpRoute() {
     try {
       setLoading(true);
       const res = await verifyOtp(phone, otp);
-      const isExisting = isSignIn || res?.isExistingUser || Boolean(res?.user?.name);
-      if (isExisting) {
-        // Existing user: direct access to main dashboard
+      const isVerified = Boolean(
+        res?.isVerified ||
+        (res?.user?.panVerified && res?.user?.name && res.user.name !== 'DEV BYPASS USER') ||
+        (res?.user?.name && res.user.name !== 'DEV BYPASS USER' && params.isVerified === 'true')
+      );
+
+      if (isVerified) {
+        // Verified user: direct access to main dashboard
         router.replace('/(main)/(tabs)/home');
       } else {
-        // New user: verify details via PAN
-        router.push('/(auth)/pan');
+        // Unverified user: proceed to PAN card verification, then greeting & profile verified
+        router.push({
+          pathname: '/(auth)/pan',
+          params: { phone },
+        });
       }
     } catch (err: any) {
       alert(err.message || 'OTP verification failed. Please try again.');

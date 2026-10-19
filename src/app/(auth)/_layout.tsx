@@ -17,11 +17,15 @@ export default function AuthLayout() {
       <Stack.Screen
         name="mobile"
         options={{
-          animation: 'slide_from_bottom',
-          animationDuration: 420,
+          animation: 'none',
         }}
       />
-      <Stack.Screen name="otp" />
+      <Stack.Screen
+        name="otp"
+        options={{
+          animation: 'none',
+        }}
+      />
       <Stack.Screen name="pan" />
       <Stack.Screen name="verify" />
     </Stack>

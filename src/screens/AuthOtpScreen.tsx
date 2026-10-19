@@ -27,13 +27,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
 
-  // Default to 842916 matching reference screenshot and Auth.html
-  const [otp, setOtp] = useState<string>(() => {
-    if (data?.devOtp !== undefined && data?.devOtp !== null) {
-      return String(data.devOtp);
-    }
-    return '842916';
-  });
+  // User enters real OTP received via SMS
+  const [otp, setOtp] = useState<string>('');
 
   // 2 minutes countdown logic (120 seconds)
   const [countdown, setCountdown] = useState(120);
@@ -44,17 +39,11 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   // Keyboard elevation animation for Continue button
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
 
-  const phone = data?.phone || '9876543210';
+  const phone = data?.phone || '';
   const maskedPhone =
     phone.length >= 10
       ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`
       : '+91 98765 43210';
-
-  useEffect(() => {
-    if (data?.devOtp !== undefined && data?.devOtp !== null) {
-      setOtp(String(data.devOtp));
-    }
-  }, [data?.devOtp]);
 
   // 2-minute countdown timer effect
   useEffect(() => {
@@ -68,18 +57,19 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
     return () => clearInterval(timer);
   }, [countdown]);
 
-  // Keyboard show / hide listener for smooth button lifting
+  // Keyboard show / hide listener to lift the Continue button above the keyboard
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
       const keyboardHeight = e?.endCoordinates?.height || 280;
-      const lift = Math.max(keyboardHeight - insets.bottom + 6, 0);
+      // Lift button cleanly above the keyboard with a slight 12px margin
+      const lift = Math.min(keyboardHeight - insets.bottom + 12, keyboardHeight);
       const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 220;
 
       Animated.timing(keyboardShiftAnim, {
-        toValue: lift,
+        toValue: -lift,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -90,7 +80,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
         toValue: 0,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -152,7 +142,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
         style={StyleSheet.absoluteFill}
       />
 
-      <TouchableWithoutFeedback onPress={() => inputRef.current?.focus()}>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={[styles.mainLayout, { paddingTop: insets.top + 12 }]}>
           {/* ── Top Bar: Back Button on Left ── */}
           <View style={styles.topBar}>
@@ -206,7 +196,6 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                 onChangeText={handleOtpChange}
                 keyboardType="number-pad"
                 maxLength={6}
-                autoFocus
                 caretHidden
                 cursorColor="transparent"
                 selectionColor="transparent"
@@ -260,7 +249,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             style={[
               styles.bottomArea,
               {
-                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+                paddingBottom: baseBottomPadding,
+                transform: [{ translateY: keyboardShiftAnim }],
               },
             ]}
           >
