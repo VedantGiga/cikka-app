@@ -69,16 +69,51 @@ export default function HomeScreen({
   };
   const userName = formatFirstName(user?.name);
 
+  // User-scoped storage key ensuring the active user's profile photo is loaded
+  const userStorageKey = user?.id
+    ? `@cikka_user_profile_pic_${user.id}`
+    : user?.phone
+    ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+    : null;
+
   const [profilePic, setProfilePic] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
     (async () => {
+      // 1. If user object in AuthContext already has profilePic, use it directly
+      if (user?.profilePic) {
+        if (isMounted) setProfilePic(user.profilePic);
+        return;
+      }
+      // 2. Otherwise load from user's scoped storage key
+      if (userStorageKey) {
+        try {
+          const saved = await AsyncStorage.getItem(userStorageKey);
+          if (isMounted && saved) {
+            setProfilePic(saved);
+            return;
+          }
+        } catch (e) {}
+      }
+      // 3. Fallback to legacy global key if any exists
       try {
-        const saved = await AsyncStorage.getItem('@cikka_user_profile_pic');
-        if (saved) setProfilePic(saved);
+        const legacy = await AsyncStorage.getItem('@cikka_user_profile_pic');
+        if (isMounted && legacy) {
+          setProfilePic(legacy);
+          return;
+        }
       } catch (e) {}
+      if (isMounted && !user?.profilePic) {
+        setProfilePic(null);
+      }
     })();
-  }, [isActive]);
+    return () => {
+      isMounted = false;
+    };
+  }, [isActive, user?.profilePic, userStorageKey]);
+
+  const activeProfilePic = user?.profilePic || profilePic;
 
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
@@ -312,6 +347,8 @@ export default function HomeScreen({
     const act = action.toLowerCase();
     if (act === 'cards') {
       openAddCard();
+    } else if (act === 'due' || act === 'dues') {
+      onNavigate?.('pay');
     } else if (act === 'support' || act === 'help center') {
       onNavigate?.('help-support');
     } else if (
@@ -326,6 +363,8 @@ export default function HomeScreen({
       onNavigate?.('cart');
     } else if (act === 'favourites' || act === 'favorites' || act === 'wishlist') {
       onNavigate?.('mall-category', { category: 'wishlist' });
+    } else if (act === 'real-products' || act === 'products' || act === 'coupons') {
+      onNavigate?.('rewards', { tab: act === 'coupons' ? 'coupons' : 'real' });
     }
   };
 
@@ -450,9 +489,9 @@ export default function HomeScreen({
                 activeOpacity={0.75}
                 accessibilityLabel="Profile"
               >
-                {profilePic ? (
+                {activeProfilePic ? (
                   <Image
-                    source={{ uri: profilePic }}
+                    source={{ uri: activeProfilePic }}
                     style={styles.profileAvatarImg}
                     resizeMode="cover"
                   />
@@ -499,7 +538,12 @@ export default function HomeScreen({
               <TouchableOpacity
                 style={styles.payNowBtn}
                 activeOpacity={0.88}
-                onPress={() => onNavigate?.('payment-options', { amount: '₹48,250.00', bank: 'HDFC Bank', dueText: 'Due in 4 days • 19 Sep 2026' })}
+                onPress={() => onNavigate?.('payment-options', {
+                  amount: '₹48,250.00',
+                  bank: 'HDFC Bank',
+                  dueText: 'Due in 4 days • 19 Sep 2026',
+                  from: 'home',
+                })}
               >
                 <Text style={styles.payNowBtnText}>Pay Now</Text>
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">

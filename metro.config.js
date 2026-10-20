@@ -1,12 +1,12 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const http = require('http');
+const https = require('https');
 
 const config = getDefaultConfig(__dirname);
 
 const originalEnhanceMiddleware = config.server.enhanceMiddleware;
 
-// Metro Reverse Proxy: Proxies all /api requests directly to cikka-backend on port 4000.
-// This allows the mobile app to hit the real backend over LAN, Wi-Fi, or Expo Cloud Tunnel.
+// Metro Reverse Proxy: Proxies all /api requests to api.cikka.club (or local backend if explicitly enabled)
 config.server.enhanceMiddleware = (metroMiddleware, server) => {
   const enhanced = originalEnhanceMiddleware
     ? originalEnhanceMiddleware(metroMiddleware, server)
@@ -14,32 +14,37 @@ config.server.enhanceMiddleware = (metroMiddleware, server) => {
 
   return (req, res, next) => {
     if (req.url && req.url.startsWith('/api')) {
-      console.log(`[Metro Proxy] Forwarding ${req.method} ${req.url} -> http://localhost:4000${req.url}`);
+      const useLocal = process.env.USE_LOCAL_BACKEND === 'true';
+      const targetHost = useLocal ? 'localhost' : 'api.cikka.club';
+      const targetPort = useLocal ? 4000 : 443;
+      const client = useLocal ? http : https;
 
-      const proxyReq = http.request(
+      console.log(`[Metro Proxy] Forwarding ${req.method} ${req.url} -> ${useLocal ? 'http' : 'https'}://${targetHost}${req.url}`);
+
+      const cleanedHeaders = { ...req.headers, host: targetHost };
+      delete cleanedHeaders['content-length'];
+
+      const proxyReq = client.request(
         {
-          hostname: 'localhost',
-          port: 4000,
+          hostname: targetHost,
+          port: targetPort,
           path: req.url,
           method: req.method,
-          headers: {
-            ...req.headers,
-            host: 'localhost:4000',
-          },
+          headers: cleanedHeaders,
         },
         (proxyRes) => {
-          console.log(`[Metro Proxy] Response ${proxyRes.statusCode} from backend for ${req.url}`);
+          console.log(`[Metro Proxy] Response ${proxyRes.statusCode} from ${targetHost} for ${req.url}`);
           res.writeHead(proxyRes.statusCode, proxyRes.headers);
           proxyRes.pipe(res, { end: true });
         }
       );
 
       proxyReq.on('error', (err) => {
-        console.error(`[Metro Proxy Error] Could not connect to backend at localhost:4000:`, err.message);
+        console.error(`[Metro Proxy Error] Could not connect to backend at ${targetHost}:`, err.message);
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
-            error: 'Backend API on port 4000 is not reachable. Make sure cikka-backend is running.',
+            error: `Backend API at ${targetHost} is not reachable.`,
           })
         );
       });

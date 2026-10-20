@@ -5,12 +5,19 @@ import RewardsScreen from '../../../screens/RewardsScreen';
 export default function RewardsRoute({
   onSelectTab,
   isActive = true,
+  action,
 }: {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
+  action?: string | null;
 }) {
   const router = useRouter();
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
+  const derivedTab = action === 'real-products' || action === 'products'
+    ? 'real'
+    : action === 'coupons'
+    ? 'coupons'
+    : paramTab || 'coupons';
 
   const handleNavigate = (screen: string, data?: any) => {
     switch (screen) {
@@ -41,7 +48,7 @@ export default function RewardsRoute({
 
   return (
     <RewardsScreen
-      data={{ tab }}
+      data={{ tab: derivedTab }}
       isActive={isActive}
       onNavigate={handleNavigate}
       onBack={() => router.back()}

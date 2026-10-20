@@ -1,7 +1,7 @@
 import React from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import MallProductScreen from '../../screens/MallProductScreen';
-import { setGlobalLastActiveTab } from './(tabs)/_layout';
+import { setGlobalLastActiveTab } from '../../utils/activeTabState';
 
 export default function MallProductScreenRoute() {
   const router = useRouter();

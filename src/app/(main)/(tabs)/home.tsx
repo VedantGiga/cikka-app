@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 import HomeScreen from '../../../screens/HomeScreen';
+import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
 export default function HomeRoute({
   onSelectTab,
@@ -44,6 +45,10 @@ export default function HomeRoute({
         } else {
           router.push('/(main)/add-card');
         }
+        break;
+      case 'payment-options':
+        setGlobalLastActiveTab('home');
+        router.push({ pathname: '/(main)/payment-options', params: { from: 'home', ...data } } as any);
         break;
       default:
         router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);

@@ -17,78 +17,93 @@ const extractIp = (str?: string | null): string | null => {
 };
 
 export const getCandidateBaseUrls = (): string[] => {
+  const isDev = __DEV__;
   const candidates: string[] = [];
 
-  // 1. Explicit environment variable if provided
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    candidates.push(process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, ''));
-  }
+  if (isDev) {
+    // ── DEVELOPMENT MODE ──
+    // Prioritize localhost 4000 and local machine IP addresses
 
-  // 2. Previously working URL from current session
-  if (activeBaseUrl) {
-    candidates.push(activeBaseUrl);
-  }
-
-  // 3. For Web, prioritize same-origin proxy (Metro) or local port 4000
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      candidates.push(`${window.location.origin}/api`);
+    // 1. Explicit local override if provided and not explicitly pointing to cloud
+    if (process.env.EXPO_PUBLIC_API_URL && !process.env.EXPO_PUBLIC_API_URL.includes('cikka.club')) {
+      candidates.push(process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, ''));
     }
-    candidates.push('http://localhost:4000/api');
-  }
 
-  // 4. Metro host from Expo Constants (Expo Cloud Tunnel, LAN Wi-Fi, or Emulators)
-  const hostUri =
-    Constants.expoConfig?.hostUri ||
-    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
-    (Constants as any).manifest?.debuggerHost ||
-    (Constants as any).experienceUrl;
+    // 2. Active working URL from this session
+    if (activeBaseUrl) {
+      candidates.push(activeBaseUrl);
+    }
 
-  if (hostUri && typeof hostUri === 'string') {
-    const cleanHost = hostUri.replace(/^(exp|exps|http|https):\/\//, '').replace(/\/.*$/, '');
-    if (cleanHost) {
-      const isTunnel =
-        cleanHost.includes('.exp.direct') ||
-        cleanHost.includes('.ngrok') ||
-        cleanHost.includes('.dev') ||
-        cleanHost.includes('.direct') ||
-        cleanHost.includes('localtunnel') ||
-        cleanHost.includes('trycloudflare.com');
-
-      const protocol = isTunnel ? 'https' : 'http';
-
-      // 4a. Hit Metro /api proxy on active host (tunnel or LAN)
-      candidates.push(`${protocol}://${cleanHost}/api`);
-
-      // 4b. Direct backend on host machine
-      const hostWithoutPort = cleanHost.split(':')[0];
-      if (!isTunnel && hostWithoutPort) {
-        candidates.push(`http://${hostWithoutPort}:4000/api`);
-        candidates.push(`http://${hostWithoutPort}:8081/api`);
+    // 3. Web browser: localhost:4000
+    if (Platform.OS === 'web') {
+      candidates.push('http://localhost:4000/api');
+      if (typeof window !== 'undefined' && window.location?.origin) {
+        candidates.push(`${window.location.origin}/api`);
       }
     }
+
+    // 4. Metro host from Expo Constants (extract host from debuggerHost / hostUri)
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+      (Constants as any).manifest?.debuggerHost ||
+      (Constants as any).experienceUrl;
+
+    if (hostUri && typeof hostUri === 'string') {
+      const cleanHost = hostUri.replace(/^(exp|exps|http|https):\/\//, '').replace(/\/.*$/, '');
+      if (cleanHost) {
+        const isTunnel =
+          cleanHost.includes('.exp.direct') ||
+          cleanHost.includes('.ngrok') ||
+          cleanHost.includes('.dev') ||
+          cleanHost.includes('.direct') ||
+          cleanHost.includes('localtunnel') ||
+          cleanHost.includes('trycloudflare.com');
+
+        // Direct backend on host machine (for LAN / USB devices)
+        const hostWithoutPort = cleanHost.split(':')[0];
+        if (!isTunnel && hostWithoutPort) {
+          candidates.push(`http://${hostWithoutPort}:4000/api`);
+        }
+
+        const protocol = isTunnel ? 'https' : 'http';
+        candidates.push(`${protocol}://${cleanHost}/api`);
+      }
+    }
+
+    // 5. Detected IP from host string if IPv4
+    const detectedIp = extractIp(hostUri);
+    if (detectedIp && detectedIp !== '127.0.0.1') {
+      candidates.push(`http://${detectedIp}:4000/api`);
+    }
+
+    // 6. Current local development Wi-Fi IP (host machine running backend)
+    candidates.push('http://192.168.31.141:4000/api');
+    candidates.push('http://10.212.39.142:4000/api');
+
+    // 7. Android Emulator loopback
+    if (Platform.OS === 'android') {
+      candidates.push('http://10.0.2.2:4000/api');
+    }
+
+    // 8. Localhost fallbacks (iOS Simulator, Web, Mac/Windows native)
+    candidates.push('http://localhost:4000/api');
+    candidates.push('http://127.0.0.1:4000/api');
+
+    // 9. Cloud fallback if local server is unreachable
+    candidates.push('https://api.cikka.club/api');
+  } else {
+    // ── PRODUCTION / BUILD MODE ──
+    // When the app is built, always use api.cikka.club
+    if (process.env.EXPO_PUBLIC_API_URL) {
+      candidates.push(process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, ''));
+    }
+    candidates.push('https://api.cikka.club/api');
+
+    if (activeBaseUrl) {
+      candidates.push(activeBaseUrl);
+    }
   }
-
-  // 5. Detected IP from host string if IPv4
-  const detectedIp = extractIp(hostUri);
-  if (detectedIp && detectedIp !== '127.0.0.1') {
-    candidates.push(`http://${detectedIp}:4000/api`);
-    candidates.push(`http://${detectedIp}:8081/api`);
-  }
-
-  // 6. Current local development Wi-Fi IP
-  candidates.push('http://10.212.39.142:4000/api');
-  candidates.push('http://192.168.31.141:4000/api');
-  candidates.push('http://192.168.31.141:8081/api');
-
-  // 7. Android Emulator loopback
-  if (Platform.OS === 'android') {
-    candidates.push('http://10.0.2.2:4000/api');
-  }
-
-  // 8. Localhost fallbacks (iOS Simulator, Web, Mac/Windows native)
-  candidates.push('http://localhost:4000/api');
-  candidates.push('http://127.0.0.1:4000/api');
 
   return Array.from(new Set(candidates));
 };
@@ -128,8 +143,8 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        // If 502 / 503 / 504 / 404 proxy or gateway error, try next candidate baseUrl
-        if ([502, 503, 504, 404].includes(response.status)) {
+        // If 5xx or 404 proxy or server error, try next candidate baseUrl
+        if ([500, 502, 503, 504, 404].includes(response.status)) {
           console.warn(`[API Client] Endpoint ${url} returned ${response.status}. Trying next candidate...`);
           continue;
         }
@@ -168,11 +183,11 @@ export const apiRequest = async (path: string, options: RequestInit = {}) => {
     lastError?.message?.includes('Failed to fetch') ||
     lastError?.message?.includes('Network request failed')
   ) {
-    throw new Error('Backend server is not running on port 4000. Please run "npm run dev" inside cikka-backend.');
+    throw new Error('Unable to connect to Cikka API at https://api.cikka.club. Please check your internet connection.');
   }
 
   throw (
     lastError ||
-    new Error('Unable to reach backend at port 4000. Please ensure "npm run dev" is running in cikka-backend.')
+    new Error('Unable to connect to Cikka API at https://api.cikka.club. Please check your internet connection.')
   );
 };

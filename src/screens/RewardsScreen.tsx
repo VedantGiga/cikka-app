@@ -106,6 +106,13 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [search, setSearch] = useState('');
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
+  // Sync tab whenever selected externally (e.g. from bottom navigation drag)
+  React.useEffect(() => {
+    if (data?.tab && (data.tab === 'real' || data.tab === 'coupons')) {
+      setTab(data.tab);
+    }
+  }, [data?.tab]);
+
   // Pre-warm Hubble SSO session in background for instant opening
   React.useEffect(() => {
     HubbleAppService.fetchSSOToken().catch(() => {});

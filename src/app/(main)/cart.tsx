@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import CartScreen from '../../screens/CartScreen';
-import { setGlobalLastActiveTab } from './(tabs)/_layout';
+import { setGlobalLastActiveTab } from '../../utils/activeTabState';
 
 export default function CartScreenRoute() {
   const router = useRouter();

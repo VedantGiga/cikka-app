@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import MallScreen from '../../../screens/MallScreen';
-import { setGlobalLastActiveTab } from './_layout';
+import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
 export default function MallRoute({
   onSelectTab,

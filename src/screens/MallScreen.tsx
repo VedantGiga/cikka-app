@@ -5,6 +5,7 @@ import {
   Text,
   View,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   ScrollView,
   TextInput,
   Dimensions,
@@ -1372,10 +1373,50 @@ export interface MallScreenProps {
   isActive?: boolean;
 }
 
+export type MallSortOption = 'popularity' | 'price_low_high' | 'price_high_low' | 'highest_rated';
+
+export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
+  { id: 'popularity', label: 'Popularity' },
+  { id: 'price_low_high', label: 'Price: Low to High' },
+  { id: 'price_high_low', label: 'Price: High to Low' },
+  { id: 'highest_rated', label: 'Highest Rated' },
+];
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
   const searchInputRef = useRef<TextInput>(null);
+
+  // Filter Dropdown state (matching reference image)
+  const filterBtnRef = useRef<View>(null);
+  const [isSortDropdownVisible, setIsSortDropdownVisible] = useState(false);
+  const [sortBy, setSortBy] = useState<MallSortOption>('popularity');
+  const [dropdownCoords, setDropdownCoords] = useState<{ top: number; right: number }>({
+    top: 135,
+    right: 16,
+  });
+
+  const toggleFilterDropdown = useCallback(() => {
+    if (isSortDropdownVisible) {
+      setIsSortDropdownVisible(false);
+      return;
+    }
+    if (filterBtnRef.current?.measureInWindow) {
+      filterBtnRef.current.measureInWindow((x, y, width, height) => {
+        if (y !== undefined && height !== undefined && y > 0) {
+          const windowWidth = Dimensions.get('window').width;
+          const rightOffset = Math.max(16, windowWidth - (x + width));
+          setDropdownCoords({
+            top: y + height + 6,
+            right: rightOffset,
+          });
+        }
+        setIsSortDropdownVisible(true);
+      });
+    } else {
+      setIsSortDropdownVisible(true);
+    }
+  }, [isSortDropdownVisible]);
 
   // Smart Search ticker animation (vertical slide transition matching Reward Store)
   const [smartWordIdx, setSmartWordIdx] = useState(0);
@@ -1403,15 +1444,32 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   const nextSmartWordIdx = (smartWordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length;
 
   const filteredProducts = useMemo(() => {
-    if (!search.trim()) return [];
-    const q = search.trim().toLowerCase();
-    return MALL_PRODUCTS.filter(
-      (p) =>
-        p.title.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
-    );
-  }, [search]);
+    let list: MallProduct[] = [];
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = MALL_PRODUCTS.filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.brand.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+      );
+    } else if (sortBy !== 'popularity') {
+      list = [...MALL_PRODUCTS];
+    } else {
+      return [];
+    }
+
+    if (sortBy === 'price_low_high') {
+      return [...list].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === 'price_high_low') {
+      return [...list].sort((a, b) => b.price - a.price);
+    }
+    if (sortBy === 'highest_rated') {
+      return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    }
+    return list;
+  }, [search, sortBy]);
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
@@ -2002,14 +2060,22 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               )}
 
               <TouchableOpacity
-                style={styles.filterBtn}
-                activeOpacity={0.8}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleCategoryPress('all');
-                }}
+                ref={filterBtnRef}
+                style={[
+                  styles.filterBtn,
+                  sortBy !== 'popularity' && styles.filterBtnActive,
+                ]}
+                activeOpacity={0.75}
+                onPress={toggleFilterDropdown}
               >
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.2}>
+                <Svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={sortBy !== 'popularity' ? '#7C3AED' : '#334155'}
+                  strokeWidth={2.2}
+                >
                   <Line x1="4" y1="21" x2="4" y2="14" />
                   <Line x1="4" y1="10" x2="4" y2="3" />
                   <Line x1="12" y1="21" x2="12" y2="12" />
@@ -2025,12 +2091,23 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           </View>
         </Reanimated.View>
 
-        {search.trim().length > 0 ? (
+        {search.trim().length > 0 || sortBy !== 'popularity' ? (
           <View style={styles.sectionWrap}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>
-                {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
+                {search.trim().length > 0
+                  ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
+                  : `SORTED BY: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toUpperCase()}`}
               </Text>
+              {sortBy !== 'popularity' && (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setSortBy('popularity')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
+                </TouchableOpacity>
+              )}
             </View>
             {filteredProducts.length === 0 ? (
               <View style={styles.emptySearchContainer}>
@@ -2352,7 +2429,62 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         <View style={{ height: 130 }} />
       </ScrollView>
 
-      {/* ── 13. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
+      {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
+      <Modal
+        visible={isSortDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsSortDropdownVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <View
+              style={[
+                styles.sortDropdownCard,
+                {
+                  top: dropdownCoords.top,
+                  right: dropdownCoords.right,
+                },
+              ]}
+            >
+              <TouchableWithoutFeedback>
+                <View style={styles.sortDropdownInner}>
+                  {MALL_SORT_OPTIONS.map((opt, idx) => {
+                    const isSelected = sortBy === opt.id;
+                    const isLast = idx === MALL_SORT_OPTIONS.length - 1;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[
+                          styles.sortDropdownItem,
+                          !isLast && styles.sortDropdownItemDivider,
+                          isSelected && styles.sortDropdownItemActive,
+                        ]}
+                        activeOpacity={0.7}
+                        onPress={() => {
+                          setSortBy(opt.id);
+                          setIsSortDropdownVisible(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.sortDropdownText,
+                            isSelected && styles.sortDropdownTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* ── 14. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal
         visible={isPreviewVisible}
         product={previewProduct}
@@ -2558,6 +2690,53 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  filterBtnActive: {
+    backgroundColor: '#EDE9FE',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  sortDropdownCard: {
+    position: 'absolute',
+    width: 215,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.85)',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 16,
+    zIndex: 99999,
+  },
+  sortDropdownInner: {
+    backgroundColor: '#FFFFFF',
+  },
+  sortDropdownItem: {
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  sortDropdownItemDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  sortDropdownItemActive: {
+    backgroundColor: '#FAF5FF',
+  },
+  sortDropdownText: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#1E293B',
+    letterSpacing: -0.2,
+  },
+  sortDropdownTextActive: {
+    color: '#7C3AED',
   },
 
   /* ── 3. HERO DROP BANNER (Image 1) ── */

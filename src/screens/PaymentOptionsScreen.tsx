@@ -13,6 +13,7 @@ import {
   Dimensions,
   Modal,
   StatusBar,
+  Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -123,27 +124,6 @@ export default function PaymentOptionsScreen({
   // Count-up display numbers
   const [displayCashback, setDisplayCashback] = useState(0);
   const [displayCiPoints, setDisplayCiPoints] = useState(0);
-
-  // Entrance slide-in for Checkout Page
-  const pageSlideAnim = useRef(new Animated.Value(300)).current;
-  const pageFadeAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(pageSlideAnim, {
-        toValue: 0,
-        duration: 340,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(pageFadeAnim, {
-        toValue: 1,
-        duration: 300,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
 
   const startAuroraDrift = () => {
     Animated.loop(
@@ -326,6 +306,17 @@ export default function PaymentOptionsScreen({
     }
   };
 
+  const handleCloseButton = () => {
+    Keyboard.dismiss();
+    if (onBack) {
+      onBack();
+    } else if (data?.from === 'pay') {
+      onNavigate?.('pay');
+    } else {
+      onNavigate?.('home');
+    }
+  };
+
   const formattedTotalChip = `Total: ₹${Math.round(numBalance).toLocaleString('en-IN')}`;
   const formattedMinChip = `Min: ₹${Math.round(numBalance * 0.1).toLocaleString('en-IN')}`;
 
@@ -370,22 +361,14 @@ export default function PaymentOptionsScreen({
   });
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          opacity: pageFadeAnim,
-          transform: [{ translateX: pageSlideAnim }],
-        },
-      ]}
-    >
+    <View style={styles.container}>
       {/* ── 1. CLEAN TOP BAR WITH CLOSE BUTTON (Pure White) ── */}
       <View style={[styles.headerBar, { paddingTop: topPadding }]}>
         <Text style={styles.headerTitle}>Checkout &amp; Pay Dues</Text>
         <TouchableOpacity
           style={styles.closeBtn}
           activeOpacity={0.7}
-          onPress={onBack}
+          onPress={handleCloseButton}
         >
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
             <Line x1="18" y1="6" x2="6" y2="18" />
@@ -911,7 +894,7 @@ export default function PaymentOptionsScreen({
           )}
         </View>
       </Modal>
-    </Animated.View>
+    </View>
   );
 }
 

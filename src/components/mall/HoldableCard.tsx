@@ -1,8 +1,8 @@
 import React, { useRef } from 'react';
-import { Pressable, ViewStyle, StyleProp, View, Vibration, Platform } from 'react-native';
+import { Platform, Pressable, StyleProp, Vibration, View, ViewStyle } from 'react-native';
 import Reanimated, {
-  useSharedValue,
   useAnimatedStyle,
+  useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
 import type { OriginLayout } from './ProductHoldPreviewModal';
@@ -52,7 +52,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
   const handleLongPress = () => {
     try {
       Vibration.vibrate(22);
-    } catch (_) {}
+    } catch (_) { }
 
     // Bounce back to 1
     scale.value = withSpring(1, {

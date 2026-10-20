@@ -253,11 +253,12 @@ export default function PayScreen({
       amount: currentCard.balance,
       cardName: currentCard.name,
       dueText: currentCard.dueText,
+      from: 'pay',
     });
   };
 
   const handleServicePress = (serviceName: string) => {
-    onNavigate?.('payment-options', { service: serviceName });
+    onNavigate?.('payment-options', { service: serviceName, from: 'pay' });
   };
 
   return (
@@ -424,9 +425,9 @@ export default function PayScreen({
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
                 onSchedule={() => setAutoPayModalVisible(true)}
-                onViewDetails={() => onNavigate?.('payment-options')}
-                onCreditLimit={() => onNavigate?.('payment-options')}
-                onStatement={() => onNavigate?.('payment-options')}
+                onViewDetails={() => onNavigate?.('payment-options', { from: 'pay' })}
+                onCreditLimit={() => onNavigate?.('payment-options', { from: 'pay' })}
+                onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onCardArt={() => setCardArtModalVisible(true)}
                 onRemoveCard={() => setCardToRemove(currentCard)}
                 onClose={() => setIsExpanded(false)}
