@@ -255,12 +255,25 @@ export default function MallShareModal({
             {product.title}
           </Text>
           <View style={styles.productPriceRow}>
-            <Text style={styles.productPriceVal}>
-              ₹{product.price.toLocaleString('en-IN')}
-            </Text>
-            <Text style={styles.productPointsVal}>
-              ● +{ciPts} Pts
-            </Text>
+            {isRewardStore ? (
+              <>
+                <Text style={[styles.productPriceVal, { color: '#8B5CF6' }]}>
+                  {(product as any).pts || `${(product.price * 12).toLocaleString('en-IN')} Pts`}
+                </Text>
+                <Text style={[styles.productPointsVal, { color: '#10B981', fontWeight: '800' }]}>
+                  ● ₹0 CASH
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.productPriceVal}>
+                  ₹{product.price.toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.productPointsVal}>
+                  ● +{ciPts} Pts
+                </Text>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -593,16 +606,17 @@ const styles = StyleSheet.create({
   },
   linkContainerBox: {
     height: 232,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 18,
     borderRadius: 16,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 18,
   },
   fieldSection: {
-    gap: 6,
+    gap: 8,
   },
   fieldLabel: {
     fontSize: 9.5,

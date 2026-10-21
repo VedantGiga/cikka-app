@@ -1382,6 +1382,94 @@ export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
   { id: 'highest_rated', label: 'Highest Rated' },
 ];
 
+/**
+ * Isolated, high-performance smart search ticker.
+ * Sliding upward animation running strictly on UI thread without re-rendering MallScreen.
+ */
+const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => {
+  const [wordIdx, setWordIdx] = useState(0);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!isActive) return;
+    const timer = setInterval(() => {
+      slideAnim.setValue(0);
+      Animated.timing(slideAnim, {
+        toValue: 1,
+        duration: 400,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
+          slideAnim.setValue(0);
+        }
+      });
+    }, 2800);
+    return () => clearInterval(timer);
+  }, [isActive, slideAnim]);
+
+  const currentWord = MALL_SMART_SEARCH_ITEMS[wordIdx];
+  const nextWord = MALL_SMART_SEARCH_ITEMS[(wordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length];
+
+  return (
+    <View style={styles.smartSearchRow} pointerEvents="none">
+      <Text style={styles.smartSearchPrefixText}>search by </Text>
+      <View style={styles.smartSearchClipper}>
+        {/* Outgoing word smoothly sliding UP */}
+        <Animated.View
+          style={[
+            styles.smartSearchWordWrapper,
+            {
+              transform: [
+                {
+                  translateY: slideAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -22],
+                  }),
+                },
+              ],
+              opacity: slideAnim.interpolate({
+                inputRange: [0, 0.75, 1],
+                outputRange: [1, 0.2, 0],
+              }),
+            },
+          ]}
+        >
+          <Text style={styles.smartSearchWordText} numberOfLines={1}>
+            {currentWord}
+          </Text>
+        </Animated.View>
+
+        {/* Incoming word smoothly sliding UP from below */}
+        <Animated.View
+          style={[
+            styles.smartSearchWordWrapper,
+            {
+              transform: [
+                {
+                  translateY: slideAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [22, 0],
+                  }),
+                },
+              ],
+              opacity: slideAnim.interpolate({
+                inputRange: [0, 0.25, 1],
+                outputRange: [0, 0.8, 1],
+              }),
+            },
+          ]}
+        >
+          <Text style={styles.smartSearchWordText} numberOfLines={1}>
+            {nextWord}
+          </Text>
+        </Animated.View>
+      </View>
+    </View>
+  );
+});
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
@@ -1396,11 +1484,15 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     right: 16,
   });
 
+  // Zero-latency instant toggle
   const toggleFilterDropdown = useCallback(() => {
     if (isSortDropdownVisible) {
       setIsSortDropdownVisible(false);
       return;
     }
+    // Instant open with zero delay
+    setIsSortDropdownVisible(true);
+
     if (filterBtnRef.current?.measureInWindow) {
       filterBtnRef.current.measureInWindow((x, y, width, height) => {
         if (y !== undefined && height !== undefined && y > 0) {
@@ -1411,37 +1503,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             right: rightOffset,
           });
         }
-        setIsSortDropdownVisible(true);
       });
-    } else {
-      setIsSortDropdownVisible(true);
     }
   }, [isSortDropdownVisible]);
-
-  // Smart Search ticker animation (vertical slide transition matching Reward Store)
-  const [smartWordIdx, setSmartWordIdx] = useState(0);
-  const smartSlideAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = setInterval(() => {
-      smartSlideAnim.setValue(0);
-      Animated.timing(smartSlideAnim, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setSmartWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
-          smartSlideAnim.setValue(0);
-        }
-      });
-    }, 2800);
-    return () => clearInterval(timer);
-  }, [isActive, smartSlideAnim]);
-
-  const nextSmartWordIdx = (smartWordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length;
 
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
@@ -1810,7 +1874,46 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     );
   };
 
-  /* ── REUSABLE CURATED CATEGORY SECTION (Dark Partner Section + 2-Col Essentials) ── */
+  /* ── CURATED CATEGORY STRIPE THEMES (Unique colors for each stripe) ── */
+  const CATEGORY_STRIPE_THEMES: Record<string, {
+    bgGradient: [string, string];
+    cardBg: string;
+    cardBorder: string;
+    accentColor: string;
+  }> = {
+    beauty: {
+      bgGradient: ['#1e0a24', '#0d0414'],
+      cardBg: '#1f0d26',
+      cardBorder: 'rgba(244, 114, 182, 0.25)',
+      accentColor: '#f472b6',
+    },
+    fashion: {
+      bgGradient: ['#0c1533', '#050a1a'],
+      cardBg: '#111b3d',
+      cardBorder: 'rgba(96, 165, 250, 0.25)',
+      accentColor: '#60a5fa',
+    },
+    bags: {
+      bgGradient: ['#241506', '#0e0802'],
+      cardBg: '#2a1a08',
+      cardBorder: 'rgba(251, 191, 36, 0.25)',
+      accentColor: '#fbbf24',
+    },
+    shoeswear: {
+      bgGradient: ['#072119', '#030f0b'],
+      cardBg: '#0c2e23',
+      cardBorder: 'rgba(52, 211, 153, 0.25)',
+      accentColor: '#34d399',
+    },
+    perfumes: {
+      bgGradient: ['#1a0930', '#0a0314'],
+      cardBg: '#220e3d',
+      cardBorder: 'rgba(192, 132, 252, 0.25)',
+      accentColor: '#c084fc',
+    },
+  };
+
+  /* ── REUSABLE CURATED CATEGORY SECTION (Themed Stripe + 2-Col Essentials) ── */
   const renderCuratedCategoryGroup = (
     sectionTitle: string,
     exploreTitle: string,
@@ -1819,14 +1922,29 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     essentials: CuratedEssentialItem[],
     categoryId: string
   ) => {
+    const sTitle = sectionTitle.toLowerCase();
+    let themeKey = 'beauty';
+    if (sTitle.includes('fashion')) themeKey = 'fashion';
+    else if (sTitle.includes('bag')) themeKey = 'bags';
+    else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
+    else if (sTitle.includes('perfume')) themeKey = 'perfumes';
+    const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
+
     return (
       <View style={{ gap: 16 }}>
-        {/* Dark Partner Container ("Earn More on ...") */}
-        <View style={styles.beautyPartnerSection}>
+        {/* Curated Stripe Container with distinctive theme color gradient */}
+        <LinearGradient
+          colors={theme.bgGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.beautyPartnerSection}
+        >
           <View style={styles.beautyPartnerHeaderRow}>
             <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
             <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress(categoryId)}>
-              <Text style={styles.beautyPartnerExploreBtn}>{exploreTitle} →</Text>
+              <Text style={styles.beautyPartnerExploreBtn}>
+                {exploreTitle} →
+              </Text>
             </TouchableOpacity>
           </View>
           <ScrollView
@@ -1834,28 +1952,39 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.beautyPartnerScrollContent}
           >
-            {brands.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.beautyBrandCard}
-                activeOpacity={0.88}
-                onPress={() => handleCategoryPress(categoryId)}
-              >
-                <View style={styles.beautyBrandImageWrap}>
-                  <Image source={{ uri: item.image }} style={styles.beautyBrandImg} resizeMode="cover" />
-                  <View style={styles.beautyBrandOverlayBadge}>
-                    <Text style={styles.beautyBrandOverlayText}>{item.overlayTitle}</Text>
+            {brands.map((item) => {
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[
+                    styles.beautyBrandCard,
+                    {
+                      backgroundColor: theme.cardBg,
+                      borderColor: theme.cardBorder,
+                      borderWidth: 1.2,
+                    },
+                  ]}
+                  activeOpacity={0.88}
+                  onPress={() => handleCategoryPress(categoryId)}
+                >
+                  <View style={styles.beautyBrandImageWrap}>
+                    <Image source={{ uri: item.image }} style={styles.beautyBrandImg} resizeMode="cover" />
+                    <View style={styles.beautyBrandOverlayBadge}>
+                      <Text style={styles.beautyBrandOverlayText}>{item.overlayTitle}</Text>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.beautyBrandInfo}>
-                  <Text style={styles.beautyBrandName}>{item.name}</Text>
-                  <Text style={styles.beautyBrandCategory}>{item.category}</Text>
-                  <Text style={styles.beautyBrandReward}>{item.reward}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                  <View style={styles.beautyBrandInfo}>
+                    <Text style={styles.beautyBrandName} numberOfLines={1}>{item.name}</Text>
+                    <Text style={styles.beautyBrandCategory}>{item.category}</Text>
+                    <Text style={styles.beautyBrandReward}>
+                      {item.reward}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
-        </View>
+        </LinearGradient>
 
         {/* Essentials 2-Column Grid */}
         <View style={styles.sectionWrap}>
@@ -1967,80 +2096,30 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
 
           {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
           <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
-            <TouchableOpacity
-              style={styles.searchBarInner}
-              activeOpacity={0.9}
-              onPress={() => searchInputRef.current?.focus()}
-            >
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                <Circle cx={11} cy={11} r={8} />
-                <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </Svg>
+            <View style={styles.searchBarInner}>
+              <TouchableOpacity
+                style={styles.searchBarLeftClickArea}
+                activeOpacity={0.9}
+                onPress={() => searchInputRef.current?.focus()}
+              >
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                  <Circle cx={11} cy={11} r={8} />
+                  <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </Svg>
 
-              <View style={styles.searchInputContainer}>
-                {!search ? (
-                  <View style={styles.smartSearchRow} pointerEvents="none">
-                    <Text style={styles.smartSearchPrefixText}>SEARCH BY </Text>
-                    <View style={styles.smartSearchClipper}>
-                      <Animated.View
-                        style={[
-                          styles.smartSearchWordWrapper,
-                          {
-                            transform: [
-                              {
-                                translateY: smartSlideAnim.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [0, -22],
-                                }),
-                              },
-                            ],
-                            opacity: smartSlideAnim.interpolate({
-                              inputRange: [0, 0.75, 1],
-                              outputRange: [1, 0.2, 0],
-                            }),
-                          },
-                        ]}
-                      >
-                        <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                          {MALL_SMART_SEARCH_ITEMS[smartWordIdx]}
-                        </Text>
-                      </Animated.View>
-                      <Animated.View
-                        style={[
-                          styles.smartSearchWordWrapper,
-                          {
-                            transform: [
-                              {
-                                translateY: smartSlideAnim.interpolate({
-                                  inputRange: [0, 1],
-                                  outputRange: [22, 0],
-                                }),
-                              },
-                            ],
-                            opacity: smartSlideAnim.interpolate({
-                              inputRange: [0, 0.25, 1],
-                              outputRange: [0, 0.8, 1],
-                            }),
-                          },
-                        ]}
-                      >
-                        <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                          {MALL_SMART_SEARCH_ITEMS[nextSmartWordIdx]}
-                        </Text>
-                      </Animated.View>
-                    </View>
-                  </View>
-                ) : null}
+                <View style={styles.searchInputContainer}>
+                  {!search ? <MallSmartSearchTicker isActive={isActive} /> : null}
 
-                <TextInput
-                  ref={searchInputRef}
-                  style={styles.searchInput}
-                  value={search}
-                  onChangeText={setSearch}
-                  returnKeyType="search"
-                  autoCapitalize="none"
-                />
-              </View>
+                  <TextInput
+                    ref={searchInputRef}
+                    style={styles.searchInput}
+                    value={search}
+                    onChangeText={setSearch}
+                    returnKeyType="search"
+                    autoCapitalize="none"
+                  />
+                </View>
+              </TouchableOpacity>
 
               {search.length > 0 && (
                 <TouchableOpacity
@@ -2087,7 +2166,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                   <Line x1="17" y1="16" x2="23" y2="16" />
                 </Svg>
               </TouchableOpacity>
-            </TouchableOpacity>
+            </View>
           </View>
         </Reanimated.View>
 
@@ -2097,7 +2176,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               <Text style={styles.sectionTitle}>
                 {search.trim().length > 0
                   ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
-                  : `SORTED BY: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toUpperCase()}`}
+                  : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
               </Text>
               {sortBy !== 'popularity' && (
                 <TouchableOpacity
@@ -2336,10 +2415,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             >
               {TRENDY_PICKS.map((item) => (
                 <View key={item.id} style={{ position: 'relative' }}>
-                  <TouchableOpacity
+                  <HoldableCard
                     style={styles.trendyPickCard}
-                    activeOpacity={0.88}
                     onPress={() => handleProductPress(item as any)}
+                    onHold={(origin) => handleProductHold(item as any, origin)}
                   >
                     <View style={styles.trendyPickImgWrap}>
                       <Image source={{ uri: item.image }} style={styles.trendyPickImg} resizeMode="cover" />
@@ -2349,7 +2428,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                       <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
                       <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
                     </View>
-                  </TouchableOpacity>
+                  </HoldableCard>
                   <AnimatedHeartButton
                     isFav={isFavorite(item.id)}
                     onPress={() => toggleWishlist(item.id)}
@@ -2605,6 +2684,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.8)',
   },
+  searchBarLeftClickArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    height: '100%',
+  },
   searchInputContainer: {
     flex: 1,
     height: '100%',
@@ -2635,9 +2720,9 @@ const styles = StyleSheet.create({
   },
   smartSearchPrefixText: {
     color: '#64748b',
-    fontSize: 13.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontSize: 14,
+    fontWeight: '500',
+    letterSpacing: -0.1,
   },
   smartSearchClipper: {
     flex: 1,
@@ -3093,10 +3178,9 @@ const styles = StyleSheet.create({
 
   /* ── 8. DARK PARTNER SECTIONS ("Earn More on ...") ── */
   beautyPartnerSection: {
-    backgroundColor: '#090D16',
     marginHorizontal: -16,
-    paddingVertical: 20,
-    marginVertical: 10,
+    paddingVertical: 22,
+    marginVertical: 12,
   },
   beautyPartnerHeaderRow: {
     flexDirection: 'row',
@@ -3106,10 +3190,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   beautyPartnerTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   beautyPartnerExploreBtn: {
     fontSize: 13,
@@ -3118,18 +3202,23 @@ const styles = StyleSheet.create({
   },
   beautyPartnerScrollContent: {
     paddingHorizontal: 16,
-    gap: 10,
-    paddingBottom: 4,
+    gap: 12,
+    paddingBottom: 6,
   },
   beautyBrandCard: {
-    width: 130,
-    borderRadius: 18,
+    width: 162,
+    borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: '#121826',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
   beautyBrandImageWrap: {
     width: '100%',
-    height: 124,
+    height: 154,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -3139,40 +3228,40 @@ const styles = StyleSheet.create({
   },
   beautyBrandOverlayBadge: {
     position: 'absolute',
-    top: 10,
+    top: 12,
     left: 10,
     right: 10,
     alignItems: 'center',
   },
   beautyBrandOverlayText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 1.2,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    letterSpacing: 1.4,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 5,
     textAlign: 'center',
   },
   beautyBrandInfo: {
-    padding: 10,
-    gap: 2,
+    padding: 12,
+    gap: 3,
   },
   beautyBrandName: {
-    fontSize: 14,
+    fontSize: 15.5,
     fontWeight: '800',
     color: '#FFFFFF',
   },
   beautyBrandCategory: {
-    fontSize: 11.5,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '600',
     color: '#94A3B8',
   },
   beautyBrandReward: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#C084FC',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
     marginTop: 4,
   },
 

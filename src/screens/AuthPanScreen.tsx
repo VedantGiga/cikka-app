@@ -127,6 +127,17 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         lastError = err.message || 'Network request failed.';
       }
 
+      // Dev Bypass PAN: AAAAA1111A
+      if (!verificationSuccess && formattedPan === 'AAAAA1111A') {
+        verificationSuccess = true;
+        resData = {
+          pan: 'AAAAA1111A',
+          registeredName: 'DEV BYPASS USER',
+          category: 'INDIVIDUAL',
+          valid: true,
+        };
+      }
+
       if (verificationSuccess && resData) {
         if (resData.registeredName) {
           updateUserProfile({

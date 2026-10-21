@@ -12,6 +12,7 @@ import {
   Platform,
   Animated,
   Easing,
+  Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
@@ -101,34 +102,32 @@ const SOURCES = [
 
 /* ── Bank Logos ── */
 export const HdfcBankLogo = ({ size = 28 }: { size?: number }) => (
-  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#004c8f' }]}>
-    <Svg width={size * 0.75} height={size * 0.75} viewBox="0 0 24 24">
-      <Rect x="0" y="0" width="24" height="24" fill="#004c8f" rx="3" />
-      <Rect x="2" y="9" width="20" height="6" fill="#ffffff" />
-      <Rect x="9" y="2" width="6" height="20" fill="#ffffff" />
-      <Rect x="8" y="8" width="8" height="8" fill="#ed1c24" />
-    </Svg>
+  <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size * 0.22, overflow: 'hidden' }]}>
+    <Image
+      source={require('../../../assets/images/banks/hdfc.png')}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+      resizeMode="contain"
+    />
   </View>
 );
 
 export const IciciBankLogo = ({ size = 26 }: { size?: number }) => (
-  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#f37021' }]}>
-    <Svg width={size * 0.8} height={size * 0.8} viewBox="0 0 24 24">
-      <Rect x="0" y="0" width="24" height="24" fill="#f37021" rx="3" />
-      <Circle cx="12" cy="12" r="7" fill="#004c8f" />
-      <Circle cx="12" cy="12" r="4.2" fill="#f37021" />
-      <Circle cx="12" cy="12" r="2.2" fill="#ffffff" />
-    </Svg>
+  <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size * 0.22, overflow: 'hidden' }]}>
+    <Image
+      source={require('../../../assets/images/banks/icici.png')}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+      resizeMode="contain"
+    />
   </View>
 );
 
 export const AxisBankLogo = ({ size = 26 }: { size?: number }) => (
-  <View style={[styles.bankLogoWrap, { width: size, height: size, backgroundColor: '#97144d' }]}>
-    <Svg width={size * 0.8} height={size * 0.8} viewBox="0 0 24 24">
-      <Rect x="0" y="0" width="24" height="24" fill="#97144d" rx="3" />
-      <Path d="M12 4L4 20h7l5-10z" fill="#ffffff" />
-      <Path d="M14.5 15l2.5 5h4L14.5 7z" fill="#ffffff" opacity={0.9} />
-    </Svg>
+  <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size * 0.22, overflow: 'hidden' }]}>
+    <Image
+      source={require('../../../assets/images/banks/axis.png')}
+      style={{ width: size, height: size, borderRadius: size * 0.22 }}
+      resizeMode="contain"
+    />
   </View>
 );
 

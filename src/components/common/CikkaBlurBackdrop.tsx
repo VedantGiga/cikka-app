@@ -17,6 +17,8 @@ export interface CikkaBlurBackdropProps {
   blurRadius?: number;
   /** Custom wrapper style */
   style?: StyleProp<ViewStyle>;
+  /** Optional nested children components */
+  children?: React.ReactNode;
 }
 
 /**
@@ -31,6 +33,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
   darkness = 'rgba(10, 8, 20, 0.32)',
   blurRadius = 5,
   style,
+  children,
 }) => {
   return (
     <Animated.View
@@ -56,12 +59,21 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
             } as any,
           ]}
         />
-      ) : (
+      ) : Platform.OS === 'ios' ? (
         <BlurView
           intensity={blurIntensity}
           tint="dark"
-          experimentalBlurMethod="dimezisBlurView"
           style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        /* Android: Safe translucent dark overlay to avoid dimezisBlurView Activity-capture bleed-through inside Modals */
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: darkness ? darkness : 'rgba(9, 8, 16, 0.82)',
+            },
+          ]}
         />
       )}
 
@@ -72,6 +84,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
           onPress={onPress}
         />
       )}
+      {children}
     </Animated.View>
   );
 };

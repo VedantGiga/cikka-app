@@ -92,8 +92,9 @@ export default function MainLayout() {
       <Stack.Screen 
         name="reward-product" 
         options={{ 
-          presentation: 'modal',
-          animation: isWeb ? 'none' : 'slide_from_bottom',
+          presentation: 'card',
+          animation: 'none',
+          animationDuration: 0,
         }} 
       />
       <Stack.Screen name="reward-cart" />

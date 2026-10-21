@@ -24,7 +24,6 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isForceHidden, setIsForceHidden] = useState(false);
   const isNavVisibleRef = useRef(true);
   const lastScrollY = useRef(0);
-  const scrollStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setNavVisibleDeduplicated = useCallback((visible: boolean) => {
     if (isNavVisibleRef.current !== visible) {
@@ -34,10 +33,6 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const resetNavScroll = useCallback(() => {
-    if (scrollStopTimer.current) {
-      clearTimeout(scrollStopTimer.current);
-      scrollStopTimer.current = null;
-    }
     lastScrollY.current = 0;
     if (!isForceHidden) {
       setNavVisibleDeduplicated(true);
@@ -67,33 +62,11 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     lastScrollY.current = currentY;
-
-    // Only schedule timer if nav bar is currently hidden
-    if (!isNavVisibleRef.current) {
-      if (scrollStopTimer.current) {
-        clearTimeout(scrollStopTimer.current);
-      }
-      scrollStopTimer.current = setTimeout(() => {
-        if (!isForceHidden) {
-          setNavVisibleDeduplicated(true);
-        }
-      }, 600);
-    }
   }, [isForceHidden, setNavVisibleDeduplicated]);
 
   const onScrollEndHandler = useCallback(() => {
-    if (isForceHidden) return;
-    if (!isNavVisibleRef.current) {
-      if (scrollStopTimer.current) {
-        clearTimeout(scrollStopTimer.current);
-      }
-      scrollStopTimer.current = setTimeout(() => {
-        if (!isForceHidden) {
-          setNavVisibleDeduplicated(true);
-        }
-      }, 350);
-    }
-  }, [isForceHidden, setNavVisibleDeduplicated]);
+    // When scroll finishes, keep current visibility state steady without abrupt timer popping
+  }, []);
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 

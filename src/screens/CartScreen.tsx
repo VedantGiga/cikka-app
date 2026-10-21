@@ -32,6 +32,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
 
   const [payWithCIPoints, setPayWithCIPoints] = useState(false);
+  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
 
   const handleUpdateQty = (index: number, diff: number) => {
     updateQuantity(index, diff);
@@ -49,7 +50,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.qty, 0);
   const ciPtsEarned = getCIPointsForPrice(subtotal, 1);
   const ciPointsDiscount = payWithCIPoints ? Math.min(Math.round(subtotal * 0.2), 2500) : 0;
-  const deliveryFee = 0; // Standard FREE
+  const deliveryFee = deliveryOption === 'express' ? 50 : 0;
   const finalTotal = Math.max(0, subtotal - ciPointsDiscount + deliveryFee);
 
   const handleProceedToCheckout = () => {
@@ -57,6 +58,9 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
       cartItems: JSON.stringify(cartItems),
       subtotal,
       ciPointsDiscount,
+      deliveryOption,
+      deliveryMode: deliveryOption,
+      deliveryFee,
       finalTotal,
       payWithCIPoints,
     });
@@ -106,9 +110,50 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
         /* ── SCROLLABLE CART BODY ── */
         <View style={styles.contentWrap}>
           <ScrollView style={styles.mainScroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Section Header */}
+            {/* Delivery Option Cards (Placed above Shopping Items and Clear All) */}
+            <View style={styles.deliveryCardsGap}>
+              {/* Standard Delivery */}
+              <TouchableOpacity
+                style={[
+                  styles.delOptionBox,
+                  deliveryOption === 'standard' ? styles.delOptionActive : styles.delOptionInactive,
+                ]}
+                onPress={() => setDeliveryOption('standard')}
+                activeOpacity={0.85}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.delOptionTitle}>Standard Delivery (FREE)</Text>
+                  <Text style={styles.delOptionSub}>Delivered in 4-5 business days</Text>
+                </View>
+                <Text style={styles.freeBadge}>FREE</Text>
+              </TouchableOpacity>
+
+              {/* Express Delivery (36 Hours) */}
+              <TouchableOpacity
+                style={[
+                  styles.delOptionBox,
+                  deliveryOption === 'express' ? styles.delOptionActiveExpress : styles.delOptionInactiveExpress,
+                ]}
+                onPress={() => setDeliveryOption('express')}
+                activeOpacity={0.85}
+              >
+                <View style={{ gap: 4, flex: 1, paddingRight: 8 }}>
+                  <View style={styles.expressRow}>
+                    <Text style={styles.expressTitle}>Express Delivery (36 Hours)</Text>
+                    <View style={styles.expressBadge}>
+                      <Text style={styles.expressBadgeText}>⚡ 36-HR EXPRESS</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.expressSub}>⚡ Guaranteed delivery within 36 hours</Text>
+                </View>
+                <Text style={styles.expressPrice}>+₹50</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Section Header: Shopping Items & Clear All */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Shopping Items ({cartItems.length})</Text>
+
               <TouchableOpacity activeOpacity={0.7} onPress={handleClearAll}>
                 <Text style={styles.clearAllBtn}>Clear All</Text>
               </TouchableOpacity>
@@ -208,14 +253,14 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
 
               <View style={styles.breakdownRow}>
                 <Text style={styles.breakdownLabel}>Delivery Charge</Text>
-                <Text style={[styles.breakdownValue, { color: '#059669' }]}>FREE</Text>
-              </View>
-
-              <View style={styles.breakdownDivider} />
-
-              <View style={styles.breakdownFinalRow}>
-                <Text style={styles.finalLabel}>Final Payable</Text>
-                <Text style={styles.finalValue}>₹{finalTotal.toLocaleString('en-IN')}</Text>
+                <Text
+                  style={[
+                    styles.breakdownValue,
+                    { color: deliveryOption === 'express' ? '#09090b' : '#059669' },
+                  ]}
+                >
+                  {deliveryOption === 'express' ? '+₹50' : 'FREE'}
+                </Text>
               </View>
             </View>
 
@@ -356,6 +401,132 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#f43f5e',
+  },
+  deliveryToggleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 20,
+    padding: 2.5,
+  },
+  deliveryToggleBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryToggleBtnActiveStandard: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  deliveryToggleBtnActiveExpress: {
+    backgroundColor: '#7C3AED',
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  deliveryToggleText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  deliveryToggleTextActiveStandard: {
+    color: '#059669',
+    fontWeight: '800',
+  },
+  deliveryToggleTextActiveExpress: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  deliveryCardsGap: {
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 6,
+  },
+  delOptionBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+  },
+  delOptionActive: {
+    borderWidth: 2,
+    borderColor: '#7c3aed',
+    backgroundColor: 'rgba(245, 243, 255, 0.75)',
+  },
+  delOptionInactive: {
+    borderWidth: 1.2,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  delOptionActiveExpress: {
+    borderWidth: 2,
+    borderColor: '#7c3aed',
+    backgroundColor: '#faf5ff',
+  },
+  delOptionInactiveExpress: {
+    borderWidth: 1.5,
+    borderColor: '#e9d5ff',
+    backgroundColor: 'rgba(250, 245, 255, 0.4)',
+  },
+  delOptionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  delOptionSub: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 3,
+  },
+  freeBadge: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  expressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexWrap: 'wrap',
+  },
+  expressTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  expressBadge: {
+    backgroundColor: '#7c3aed',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  expressBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#ffffff',
+    textTransform: 'uppercase',
+  },
+  expressSub: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#475569',
+    marginTop: 3,
+  },
+  expressPrice: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#09090b',
   },
   itemsListWrap: {
     gap: 10,

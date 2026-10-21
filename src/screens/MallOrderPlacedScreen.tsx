@@ -5,15 +5,22 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { apiRequest } from '../api/client';
+import { useAuth } from '@/context/AuthContext';
+
+import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
 
 export interface MallOrderPlacedScreenProps {
-
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   data?: any;
 }
 
 export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: MallOrderPlacedScreenProps) {
+  // If this is a Reward Store redemption, show the dedicated RewardOrderPlacedScreen matching Image 4
+  if (data?.redemptionId || data?.isReward) {
+    return <RewardOrderPlacedScreen onNavigate={onNavigate} onBack={onBack} data={data} />;
+  }
+
   const initialStep = (data?.step as 'connecting' | 'otp' | 'order-placed' | 'rewards') || 'connecting';
   const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
 
@@ -45,9 +52,10 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const btnY = useRef(new Animated.Value(24)).current;
   const btnOpacity = useRef(new Animated.Value(0)).current;
 
-  // Dynamic registered phone number from backend/props
-  const userPhone = data?.phone || data?.userPhone || '9876549812';
-  const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : '9812';
+  // Dynamic registered phone number from backend/props or AuthContext
+  const { user } = useAuth();
+  const userPhone = data?.phone || data?.userPhone || user?.phone || '';
+  const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
   const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
 
   // Shipway Experience Live Tracking State
