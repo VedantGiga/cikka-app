@@ -104,12 +104,14 @@ export interface RewardsScreenProps {
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const [tab, setTab] = useState<RewardTab>(data?.tab || 'coupons');
   const [search, setSearch] = useState('');
+  const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
   // Sync tab whenever selected externally (e.g. from bottom navigation drag)
   React.useEffect(() => {
     if (data?.tab && (data.tab === 'real' || data.tab === 'coupons')) {
       setTab(data.tab);
+      setIsCouponsSearchOpen(false);
     }
   }, [data?.tab]);
 
@@ -120,9 +122,9 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   return (
     <View style={styles.container}>
-      {/* 1. Fixed Executive Header */}
-      <View style={styles.stickyHeader}>
-        <View style={styles.headerRow}>
+      {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
+      <View style={[styles.stickyHeader, isCouponsSearchOpen && { paddingBottom: 4 }]}>
+        <View style={[styles.headerRow, isCouponsSearchOpen && { marginBottom: 4 }]}>
           <Text style={styles.headerTitle}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
             <View style={styles.balanceSummaryWrap}>
@@ -140,27 +142,35 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           </View>
         </View>
 
-        {/* 2. Sleek Floating Segment Switcher (Zero Clunky Boxes, No Box Icon) */}
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => setTab('coupons')}
-          >
-            <CikkaIcon name="Gift" color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
-            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => setTab('real')}
-          >
-            <CikkaIcon name="ShoppingBag" color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
-            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
-          </TouchableOpacity>
-        </View>
+        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) - Hidden during search */}
+        {!isCouponsSearchOpen && (
+          <View style={styles.tabBar}>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
+              activeOpacity={0.85}
+              onPress={() => {
+                setTab('coupons');
+                setIsCouponsSearchOpen(false);
+              }}
+            >
+              <CikkaIcon name="Gift" color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
+              <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
+              activeOpacity={0.85}
+              onPress={() => {
+                setTab('real');
+                setIsCouponsSearchOpen(false);
+              }}
+            >
+              <CikkaIcon name="ShoppingBag" color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
+              <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-        {/* 3. Sleek Floating Search Bar */}
+        {/* 3. Sleek Floating Search Bar for Products Tab */}
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>
@@ -293,12 +303,13 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </ScrollView>
       ) : (
         /* Inline Hubble Money Coupons Section */
-        <View style={styles.couponsTabWrap}>
+        <View style={[styles.couponsTabWrap, isCouponsSearchOpen && { paddingBottom: 0 }]}>
           <HubbleCouponsSection
             userPhone="9876543210"
             userName="Cikka Customer"
             onNavigate={onNavigate}
             isActive={isActive && tab === 'coupons'}
+            onSearchOpenChange={setIsCouponsSearchOpen}
             onOrderSuccess={(order) => {
               console.log('Hubble Order Success:', order);
             }}
