@@ -30,7 +30,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
-  const [cardholder, setCardholder] = useState('SUJAL P');
+  const [cardholder, setCardholder] = useState('CIKKA MEMBER');
 
   const handleLast4Change = (val: string) => {
     const cleaned = val.replace(/\D/g, '').slice(0, 4);
@@ -121,7 +121,7 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
           <View style={styles.cardRow4}>
             <View>
               <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-              <Text style={styles.cardMetaVal}>{cardholder || 'SUJAL P'}</Text>
+              <Text style={styles.cardMetaVal}>{cardholder || 'CIKKA MEMBER'}</Text>
             </View>
             <View style={{ alignItems: 'center' }}>
               <Text style={styles.cardMetaLabel}>EXPIRES</Text>

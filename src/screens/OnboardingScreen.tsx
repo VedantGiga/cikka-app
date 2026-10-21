@@ -118,21 +118,8 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   }, [goToPage]);
 
   const handleStartAuth = useCallback((isSignIn = false) => {
-    Animated.parallel([
-      Animated.timing(textTranslateY, {
-        toValue: 24,
-        duration: 220,
-        useNativeDriver: true,
-      }),
-      Animated.timing(textOpacity, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      onNavigate?.('auth-mobile', { isSignIn });
-    });
-  }, [onNavigate, textTranslateY, textOpacity]);
+    onNavigate?.('auth-mobile', { isSignIn });
+  }, [onNavigate]);
 
   const handlePrimaryCta = useCallback(() => {
     if (currentPage < ONBOARDING_PAGES.length - 1) {

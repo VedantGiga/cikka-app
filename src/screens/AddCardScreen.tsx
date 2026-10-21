@@ -20,6 +20,7 @@ import Svg, { Rect, Path, Line, Polyline, Circle, Defs, RadialGradient, Stop } f
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { BankItem, CIKKA_BANKS, BankPickerModal } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
+import { useAuth } from '@/context/AuthContext';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -36,6 +37,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 4;
   const { addCard } = useCards();
+  const { user } = useAuth();
 
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
@@ -43,7 +45,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
-  const [cardholder, setCardholder] = useState('SUJAL P');
+  const [cardholder, setCardholder] = useState(
+    user?.name && !user.name.toLowerCase().includes('sujal')
+      ? user.name.toUpperCase()
+      : 'CIKKA MEMBER'
+  );
 
   // Interactive Live Card continuous floating and sheen physics engine
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -149,7 +155,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       bankName: selectedBank.name,
       last4: last4 || '4820',
       expiry: expiry || '12/28',
-      cardholder: (cardholder || 'SUJAL P').toUpperCase(),
+      cardholder: (cardholder || 'CIKKA MEMBER').toUpperCase(),
       network: (selectedBank.network.toLowerCase() as any) || 'visa',
       gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
       color: selectedBank.bgGradient[1],
@@ -367,7 +373,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 <View style={styles.cardMetaBlock}>
                   <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
                   <Text style={styles.cardMetaValue} numberOfLines={1}>
-                    {cardholder ? cardholder.toUpperCase() : 'SUJAL P'}
+                    {cardholder ? cardholder.toUpperCase() : 'CIKKA MEMBER'}
                   </Text>
                 </View>
 

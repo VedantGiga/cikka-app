@@ -57,20 +57,63 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.37), 295), 325);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
   const { user } = useAuth();
-  const userName = user?.name ? user.name.split(' ')[0] : 'Sujal';
+  const formatFirstName = (fullName?: string) => {
+    if (!fullName) return 'Member';
+    const first = fullName.trim().split(/\s+/)[0];
+    if (!first || first.toLowerCase() === 'sujal' || first.toUpperCase() === 'DEV') {
+      return 'Member';
+    }
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  };
+  const userName = formatFirstName(user?.name);
+
+  // User-scoped storage key ensuring the active user's profile photo is loaded
+  const userStorageKey = user?.id
+    ? `@cikka_user_profile_pic_${user.id}`
+    : user?.phone
+    ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+    : null;
 
   const [profilePic, setProfilePic] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
     (async () => {
+      // 1. If user object in AuthContext already has profilePic, use it directly
+      if (user?.profilePic) {
+        if (isMounted) setProfilePic(user.profilePic);
+        return;
+      }
+      // 2. Otherwise load from user's scoped storage key
+      if (userStorageKey) {
+        try {
+          const saved = await AsyncStorage.getItem(userStorageKey);
+          if (isMounted && saved) {
+            setProfilePic(saved);
+            return;
+          }
+        } catch (e) {}
+      }
+      // 3. Fallback to legacy global key if any exists
       try {
-        const saved = await AsyncStorage.getItem('@cikka_user_profile_pic');
-        if (saved) setProfilePic(saved);
+        const legacy = await AsyncStorage.getItem('@cikka_user_profile_pic');
+        if (isMounted && legacy) {
+          setProfilePic(legacy);
+          return;
+        }
       } catch (e) {}
+      if (isMounted && !user?.profilePic) {
+        setProfilePic(null);
+      }
     })();
-  }, [isActive]);
+    return () => {
+      isMounted = false;
+    };
+  }, [isActive, user?.profilePic, userStorageKey]);
+
+  const activeProfilePic = user?.profilePic || profilePic;
 
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
@@ -87,7 +130,18 @@ export default function HomeScreen({
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
-  const [cardholder, setCardholder] = useState('SUJAL P');
+  const [cardholder, setCardholder] = useState(() => {
+    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+      return user.name.toUpperCase();
+    }
+    return 'CIKKA MEMBER';
+  });
+
+  useEffect(() => {
+    if (user?.name && !user.name.toLowerCase().includes('sujal') && !user.name.includes('DEV BYPASS')) {
+      setCardholder(user.name.toUpperCase());
+    }
+  }, [user?.name]);
 
   // Animation drivers for In-Place Add Card Mode
   const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
@@ -194,7 +248,7 @@ export default function HomeScreen({
           name: selectedBank.name,
           last4: last4 || '4820',
           expiry: expiry || '12/28',
-          cardholder: cardholder || 'SUJAL P',
+          cardholder: cardholder || 'CIKKA MEMBER',
           network: selectedBank.network.toLowerCase(),
         },
       });
@@ -293,6 +347,8 @@ export default function HomeScreen({
     const act = action.toLowerCase();
     if (act === 'cards') {
       openAddCard();
+    } else if (act === 'due' || act === 'dues') {
+      onNavigate?.('pay');
     } else if (act === 'support' || act === 'help center') {
       onNavigate?.('help-support');
     } else if (
@@ -307,6 +363,8 @@ export default function HomeScreen({
       onNavigate?.('cart');
     } else if (act === 'favourites' || act === 'favorites' || act === 'wishlist') {
       onNavigate?.('mall-category', { category: 'wishlist' });
+    } else if (act === 'real-products' || act === 'products' || act === 'coupons') {
+      onNavigate?.('rewards', { tab: act === 'coupons' ? 'coupons' : 'real' });
     }
   };
 
@@ -431,9 +489,9 @@ export default function HomeScreen({
                 activeOpacity={0.75}
                 accessibilityLabel="Profile"
               >
-                {profilePic ? (
+                {activeProfilePic ? (
                   <Image
-                    source={{ uri: profilePic }}
+                    source={{ uri: activeProfilePic }}
                     style={styles.profileAvatarImg}
                     resizeMode="cover"
                   />
@@ -480,7 +538,12 @@ export default function HomeScreen({
               <TouchableOpacity
                 style={styles.payNowBtn}
                 activeOpacity={0.88}
-                onPress={() => onNavigate?.('payment-options', { amount: '₹48,250.00', bank: 'HDFC Bank', dueText: 'Due in 4 days • 19 Sep 2026' })}
+                onPress={() => onNavigate?.('payment-options', {
+                  amount: '₹48,250.00',
+                  bank: 'HDFC Bank',
+                  dueText: 'Due in 4 days • 19 Sep 2026',
+                  from: 'home',
+                })}
               >
                 <Text style={styles.payNowBtnText}>Pay Now</Text>
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
@@ -617,7 +680,7 @@ export default function HomeScreen({
                 <View style={styles.cardRow4}>
                   <View>
                     <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                    <Text style={styles.cardMetaValue}>{cardholder || 'SUJAL P'}</Text>
+                    <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
                   </View>
                   <View style={{ alignItems: 'center' }}>
                     <Text style={styles.cardMetaLabel}>EXPIRES</Text>
@@ -953,7 +1016,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#09090B',
     paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingBottom: 20,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1399,7 +1462,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   duesInfoBlock: {
-    transform: [{ translateY: -12 }],
+    transform: [{ translateY: -20 }],
   },
   duesLine1: {
     flexDirection: 'row',
@@ -1611,12 +1674,13 @@ const styles = StyleSheet.create({
   },
   serviceCard: {
     width: '100%',
+    minHeight: 84,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: 18,
     paddingHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 22,
     backgroundColor: '#D1D7E2',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
@@ -1632,9 +1696,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   serviceIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1669,8 +1733,8 @@ const styles = StyleSheet.create({
   },
   addCardBtn: {
     width: '100%',
-    height: 50,
-    borderRadius: 18,
+    height: 56,
+    borderRadius: 20,
     backgroundColor: '#252430',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
@@ -1678,7 +1742,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 10,
+    marginTop: 12,
     marginBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -1687,7 +1751,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   addCardBtnText: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
   },

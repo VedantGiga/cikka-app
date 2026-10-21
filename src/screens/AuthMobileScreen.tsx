@@ -39,7 +39,7 @@ export interface AuthMobileScreenProps {
 export default function AuthMobileScreen({ onNavigate, onBack, loading = false, data }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
   const isSignIn = data?.isSignIn === 'true' || data?.isSignIn === true;
-  const [mobileNumber, setMobileNumber] = useState('98765 43210');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(true);
   const [isFocused, setIsFocused] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);

@@ -106,6 +106,13 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [search, setSearch] = useState('');
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
+  // Sync tab whenever selected externally (e.g. from bottom navigation drag)
+  React.useEffect(() => {
+    if (data?.tab && (data.tab === 'real' || data.tab === 'coupons')) {
+      setTab(data.tab);
+    }
+  }, [data?.tab]);
+
   // Pre-warm Hubble SSO session in background for instant opening
   React.useEffect(() => {
     HubbleAppService.fetchSSOToken().catch(() => {});
@@ -213,7 +220,6 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                       <CikkaIcon name="Star" color="#FBBF24" size={12} />
                       <Text style={styles.ptsText}>{p.pts}</Text>
                     </View>
-                    <Text style={styles.leftText}>{p.left}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -445,7 +451,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   recImageWrap: {
-    height: 120,
+    height: 138,
     position: 'relative',
     backgroundColor: '#161224',
   },
@@ -461,7 +467,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   recInfoArea: {
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 16,
   },
   catText: {
     fontSize: 9.5,
@@ -486,10 +494,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   ptsText: {
     fontSize: 11.5,

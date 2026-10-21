@@ -13,7 +13,13 @@ export default function MainLayout() {
         contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
       }}
     >
-      <Stack.Screen name="(tabs)" />
+      <Stack.Screen 
+        name="(tabs)" 
+        options={{
+          animation: 'none',
+          animationDuration: 0,
+        }}
+      />
       <Stack.Screen name="wallet" />
       <Stack.Screen 
         name="add-card" 
@@ -23,7 +29,13 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen name="schedule-options" />
-      <Stack.Screen name="payment-options" />
+      <Stack.Screen 
+        name="payment-options" 
+        options={{
+          animation: 'none',
+          animationDuration: 0,
+        }}
+      />
       <Stack.Screen name="reward-3d-experience" />
       <Stack.Screen name="upi-processing" />
       <Stack.Screen name="payment-success" />

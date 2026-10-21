@@ -1,30 +1,30 @@
-import React, { useEffect, useState, useRef } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  Modal,
-  Platform,
-  Pressable,
-  TouchableOpacity,
-  Vibration,
-  Dimensions,
-} from 'react-native';
-import { BlurView } from 'expo-blur';
-import { Image } from 'expo-image';
-import Svg, { Path, Polyline, Line } from 'react-native-svg';
-import Reanimated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withTiming,
-  interpolate,
-  runOnJS,
-  Easing as ReanimatedEasing,
-} from 'react-native-reanimated';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
 import type { MallProduct } from '@/screens/MallScreen';
+import { BlurView } from 'expo-blur';
+import { Image } from 'expo-image';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from 'react-native';
+import Reanimated, {
+  interpolate,
+  Easing as ReanimatedEasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -156,7 +156,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const handleOpenShare = () => {
     try {
       Vibration.vibrate(20);
-    } catch (_) {}
+    } catch (_) { }
     setModalMode('share');
     shareMorphProgress.value = 0;
     shareMorphProgress.value = withSpring(1, {

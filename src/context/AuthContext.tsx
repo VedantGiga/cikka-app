@@ -7,14 +7,18 @@ interface User {
   phone: string;
   name?: string;
   email?: string;
+  panNumber?: string;
+  panVerified?: boolean;
+  profilePic?: string | null;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  sendOtp: (phone: string) => Promise<{ devOtp?: string }>;
-  verifyOtp: (phone: string, otp: string) => Promise<void>;
+  sendOtp: (phone: string) => Promise<{ devOtp?: string; isExistingUser?: boolean; isVerified?: boolean; message?: string }>;
+  verifyOtp: (phone: string, otp: string) => Promise<{ token?: string; user?: any; isExistingUser?: boolean; isVerified?: boolean }>;
+  updateUserProfile: (updates: Partial<User>) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -33,9 +37,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const savedUser = await AsyncStorage.getItem('cikka_user_profile');
 
         if (savedToken && savedUser) {
+          const parsed = JSON.parse(savedUser);
+          // Purge any stale mock names from earlier testing
+          if (parsed?.name && (parsed.name.toLowerCase().includes('sujal') || parsed.name.includes('DEV BYPASS'))) {
+            parsed.name = '';
+            AsyncStorage.setItem('cikka_user_profile', JSON.stringify(parsed)).catch(() => {});
+          }
           setToken(savedToken);
           setAuthToken(savedToken);
-          setUser(JSON.parse(savedUser));
+          setUser(parsed);
         }
       } catch (e) {
         console.error('Failed to load auth session:', e);
@@ -54,8 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       return res;
     } catch (err: any) {
-      console.warn('[AuthContext] Backend offline or slow. Using dev OTP 1234:', err?.message);
-      return { devOtp: '1234', message: 'Dev Mode: Default OTP 1234' };
+      console.warn('[AuthContext] Backend offline or slow. Using dev OTP 123456:', err?.message);
+      return { devOtp: '123456', message: 'Dev Mode: Default OTP 123456' };
     }
   };
 
@@ -74,15 +84,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.setItem('cikka_user_token', res.token);
         await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(res.user));
       }
+      return res;
     } catch (err: any) {
-      console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
-      const devUser = { id: 'dev-user-1', name: 'Sujal P', phone };
-      const devToken = 'dev-local-jwt-token';
-      setToken(devToken);
-      setAuthToken(devToken);
-      setUser(devUser);
-      await AsyncStorage.setItem('cikka_user_token', devToken);
-      await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
+      const isNetworkFailure =
+        err?.message?.includes('Network request failed') ||
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('timed out') ||
+        err?.message?.includes('AbortError') ||
+        err?.message?.includes('ECONNREFUSED') ||
+        err?.message?.includes('Unable to connect');
+
+      if (isNetworkFailure) {
+        console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
+        const devUser = { id: 'dev-user-1', name: '', phone };
+        const devToken = 'dev-local-jwt-token';
+        setToken(devToken);
+        setAuthToken(devToken);
+        setUser(devUser);
+        await AsyncStorage.setItem('cikka_user_token', devToken);
+        await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
+        return { token: devToken, user: devUser, isExistingUser: true };
+      }
+
+      console.warn('[AuthContext] Verification rejected:', err?.message);
+      throw err;
+    }
+  };
+
+  const updateUserProfile = async (updates: Partial<User>) => {
+    setUser((prev) => {
+      const updated = prev ? { ...prev, ...updates } : ({ id: 'user-me', phone: '', ...updates } as User);
+      AsyncStorage.setItem('cikka_user_profile', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+
+    try {
+      if (token && token !== 'dev-local-jwt-token') {
+        const res = await apiRequest('/user-auth/profile', {
+          method: 'PATCH',
+          body: JSON.stringify(updates),
+        });
+        if (res?.user) {
+          setUser((prev) => {
+            const merged = { ...(prev || {}), ...res.user } as User;
+            AsyncStorage.setItem('cikka_user_profile', JSON.stringify(merged)).catch(() => {});
+            return merged;
+          });
+        }
+      }
+    } catch (err: any) {
+      console.warn('[AuthContext] Backend profile update note:', err?.message);
     }
   };
 
@@ -96,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, sendOtp, verifyOtp, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, sendOtp, verifyOtp, updateUserProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

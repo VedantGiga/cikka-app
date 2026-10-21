@@ -10,10 +10,11 @@
  * - ZERO circle outlines behind the Cikka logo (no orbit ring border).
  * - Seamless docking transition of user name to dashboard coordinates.
  */
-export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'Sujal'): string {
+export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'Member'): string {
   const safeTop = Math.max(topInset, 24);
   const safeBottom = Math.max(bottomInset, 16);
-  const cleanUserName = (userName || 'Sujal').replace(/'/g, "\\'");
+  const firstWord = (userName || 'Member').trim().split(/\s+/)[0] || 'Member';
+  const cleanUserName = (firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase()).replace(/'/g, "\\'");
 
   return `<!DOCTYPE html>
 <html lang="en">

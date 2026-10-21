@@ -16,7 +16,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '@/api/client';
-import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
+import { CikkaIcon } from '@/components/CikkaComponents';
+import { useAuth } from '@/context/AuthContext';
 
 export interface AuthPanScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -40,18 +41,18 @@ function validatePanCharacterFormat(val: string): boolean {
 
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
   const insets = useSafeAreaInsets();
-  // Default to ABCDE1234F matching reference screenshot and Auth.html
+  const { updateUserProfile } = useAuth();
   const [pan, setPan] = useState(
-    data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : 'ABCDE1234F'
+    data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : ''
   );
   const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const handlePanChange = (val: string) => {
     const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
     setPan(clean);
+    setServerError(null);
   };
 
   const isFormatValid = validatePanCharacterFormat(pan);
@@ -61,22 +62,20 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     const formattedPan = pan.toUpperCase().trim();
 
     if (!formattedPan || formattedPan.length !== 10) {
-      setToastMsg('Please enter a valid 10-character PAN.');
-      setToastVisible(true);
+      setServerError('Please enter a valid 10-character PAN.');
       return;
     }
 
-    const isDevBypass = formattedPan === 'AAAAA1111A' || formattedPan === 'ABCDE1234F';
     const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 
-    if (!isDevBypass && !panRegex.test(formattedPan)) {
-      setToastMsg('Invalid PAN format. Example: ABCDE1234F');
-      setToastVisible(true);
+    if (!panRegex.test(formattedPan)) {
+      setServerError('Invalid PAN format. Example: ABCDE1234F');
       return;
     }
 
     try {
       setLoading(true);
+      setServerError(null);
 
       let verificationSuccess = false;
       let resData: any = null;
@@ -85,7 +84,10 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       try {
         const json = await apiRequest('/kyc/verify-pan', {
           method: 'POST',
-          body: JSON.stringify({ pan: formattedPan }),
+          body: JSON.stringify({
+            pan: formattedPan,
+            phone: data?.phone,
+          }),
         });
 
         if (json?.success) {
@@ -98,27 +100,25 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         lastError = err.message || 'Network request failed.';
       }
 
-      // If dev bypass or success, proceed to verify screen
       if (verificationSuccess && resData) {
+        if (resData.registeredName) {
+          updateUserProfile({
+            name: resData.registeredName,
+            panNumber: formattedPan,
+            panVerified: true,
+          });
+        }
         onNavigate?.('auth-verify', {
           ...data,
           pan: formattedPan,
           registeredName: resData.registeredName,
           category: resData.category,
         });
-      } else if (isDevBypass) {
-        onNavigate?.('auth-verify', {
-          ...data,
-          pan: formattedPan,
-          registeredName: resData?.registeredName || 'DEV BYPASS USER',
-        });
       } else {
-        setToastMsg(lastError);
-        setToastVisible(true);
+        setServerError(lastError);
       }
     } catch (err: any) {
-      setToastMsg(err.message || 'Verification error occurred.');
-      setToastVisible(true);
+      setServerError(err.message || 'Verification error occurred.');
     } finally {
       setLoading(false);
     }
@@ -223,7 +223,12 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
 
               {/* Live Validation Feedback Row */}
               <View style={styles.feedbackRow}>
-                {pan.length === 0 ? (
+                {serverError ? (
+                  <View style={styles.feedbackBadge}>
+                    <View style={[styles.statusDot, { backgroundColor: '#ef4444' }]} />
+                    <Text style={[styles.feedbackText, { color: '#f87171' }]}>{serverError}</Text>
+                  </View>
+                ) : pan.length === 0 ? (
                   <Text style={styles.feedbackDefault}>Enter 10-character alphanumeric PAN</Text>
                 ) : !isFormatValid ? (
                   <View style={styles.feedbackBadge}>
@@ -301,14 +306,6 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
           </Animated.View>
         </View>
       </TouchableWithoutFeedback>
-
-      {/* Toast Alert */}
-      <CikkaToastAlert
-        visible={toastVisible}
-        message={toastMsg}
-        type="error"
-        onDismiss={() => setToastVisible(false)}
-      />
     </View>
   );
 }

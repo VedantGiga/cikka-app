@@ -8,11 +8,8 @@ import PayRoute from './pay';
 import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
-
-export let globalLastActiveTab = 'home';
-export function setGlobalLastActiveTab(tab: string) {
-  globalLastActiveTab = tab;
-}
+import { getGlobalLastActiveTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
+export { getGlobalLastActiveTab, setGlobalLastActiveTab };
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
   home: 0,
@@ -41,6 +38,7 @@ function TabsLayoutInner() {
       return paramTab;
     }
     if (
+      path.includes('payment-options') ||
       path.includes('payment-history') ||
       path.includes('history') ||
       path.includes('mall-product') ||
@@ -56,19 +54,25 @@ function TabsLayoutInner() {
     if (path.includes('mall')) return 'mall';
     if (path.includes('rewards') || path.includes('reward') || path.includes('coupon')) return 'rewards';
     if (path.includes('profile')) return 'profile';
-    if (path.includes('home')) return 'home';
+    if (path.includes('home')) {
+      const globalLast = getGlobalLastActiveTab();
+      if (globalLast && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(globalLast)) {
+        return globalLast;
+      }
+      return 'home';
+    }
     return null;
   };
 
   const [activeTab, setActiveTab] = useState(() => {
     const fromPath = getTabFromPath(pathname, localParams?.tab);
-    return fromPath || globalLastActiveTab || 'home';
+    return fromPath || getGlobalLastActiveTab() || 'home';
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
   // Lazy tab mounting: mount the initial active tab first to ensure instant 0ms render
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
-    const initial = getTabFromPath(pathname, localParams?.tab) || globalLastActiveTab || 'home';
+    const initial = getTabFromPath(pathname, localParams?.tab) || getGlobalLastActiveTab() || 'home';
     return {
       home: true,
       pay: initial === 'pay',
@@ -81,17 +85,27 @@ function TabsLayoutInner() {
   useEffect(() => {
     const currentTab = getTabFromPath(pathname, localParams?.tab);
     if (currentTab) {
-      globalLastActiveTab = currentTab;
+      setGlobalLastActiveTab(currentTab);
       setMountedTabs((prev) => (prev[currentTab] ? prev : { ...prev, [currentTab]: true }));
       if (currentTab !== activeTab) {
         setActiveTab(currentTab);
         resetNavScroll();
+      }
+    } else {
+      // When returning from an excluded modal route like payment-options:
+      const target = getGlobalLastActiveTab();
+      if (target && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(target)) {
+        if (target !== activeTab) {
+          setMountedTabs((prev) => (prev[target] ? prev : { ...prev, [target]: true }));
+          setActiveTab(target);
+        }
       }
     }
   }, [pathname, localParams?.tab]);
 
   const [previousTab, setPreviousTab] = useState('home');
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
+  const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
 
   const handleTabPress = (tabName: string) => {
     resetNavScroll();
@@ -105,7 +119,7 @@ function TabsLayoutInner() {
     if (activeTab !== 'profile') {
       setPreviousTab(activeTab);
     }
-    globalLastActiveTab = tabName;
+    setGlobalLastActiveTab(tabName);
     setActiveTab(tabName);
   };
 
@@ -193,6 +207,7 @@ function TabsLayoutInner() {
             <RewardsRoute
               onSelectTab={handleTabPress}
               isActive={activeTab === 'rewards'}
+              action={rewardsInitialAction}
             />
           </View>
         )}
@@ -260,6 +275,7 @@ function TabsLayoutInner() {
               handleTabPress('mall');
               router.push({ pathname: '/(main)/mall-category' as any, params: { category: 'wishlist' } } as any);
             } else if (act === 'products' || act === 'real-products' || act === 'coupons') {
+              setRewardsInitialAction(act);
               handleTabPress('rewards');
             } else if (act === 'overview' || act === 'insights') {
               handleTabPress('home');

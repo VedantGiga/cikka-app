@@ -13,11 +13,31 @@ export interface AuthVerifyScreenProps {
 
 export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenProps) {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, updateUserProfile } = useAuth();
   const webViewRef = useRef<WebView>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  const userName = data?.registeredName || user?.name || 'Sujal';
+  const extractFirstName = (rawName?: string): string => {
+    if (!rawName) return 'Member';
+    const clean = rawName.trim().split(/\s+/)[0];
+    if (!clean || clean.toLowerCase() === 'sujal' || clean.toUpperCase() === 'DEV') {
+      return 'Member';
+    }
+    return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+  };
+
+  const rawName = data?.registeredName || user?.name || '';
+  const firstName = extractFirstName(rawName);
+
+  useEffect(() => {
+    if (data?.registeredName) {
+      updateUserProfile({
+        name: data.registeredName,
+        panNumber: data?.pan || undefined,
+        panVerified: true,
+      });
+    }
+  }, [data?.registeredName]);
 
   const handleMessageData = useCallback(
     (rawData: any) => {
@@ -49,7 +69,7 @@ export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenP
   const htmlContent = getAuthVerifyHtml(
     Math.max(insets.top, 24),
     Math.max(insets.bottom, 16),
-    userName
+    firstName
   );
 
   return (

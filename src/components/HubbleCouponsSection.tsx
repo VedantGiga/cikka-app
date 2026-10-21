@@ -168,10 +168,7 @@ const resolveApiImageUrl = (url?: string): string | null => {
   if (!url) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
   if (url.startsWith('/')) {
-    if (typeof window !== 'undefined' && window.location?.hostname) {
-      return `http://${window.location.hostname}:4000${url}`;
-    }
-    return `http://localhost:4000${url}`;
+    return `https://api.cikka.club${url}`;
   }
   return url;
 };
