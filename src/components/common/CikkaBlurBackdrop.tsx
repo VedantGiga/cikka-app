@@ -17,6 +17,8 @@ export interface CikkaBlurBackdropProps {
   blurRadius?: number;
   /** Custom wrapper style */
   style?: StyleProp<ViewStyle>;
+  /** Optional nested children components */
+  children?: React.ReactNode;
 }
 
 /**
@@ -31,6 +33,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
   darkness = 'rgba(10, 8, 20, 0.32)',
   blurRadius = 5,
   style,
+  children,
 }) => {
   return (
     <Animated.View
@@ -81,6 +84,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
           onPress={onPress}
         />
       )}
+      {children}
     </Animated.View>
   );
 };
