@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Reanimated from 'react-native-reanimated';
+import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal';
 
 const { height } = Dimensions.get('window');
 
@@ -18,6 +19,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
   const mrpValue = parseInt(data?.mrpValue || '1000', 10);
   
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isClosingModal, setIsClosingModal] = useState(false);
   const slideAnim = useRef(new Animated.Value(height)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -164,7 +166,11 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
           </View>
 
           {/* SHARE BUTTON */}
-          <TouchableOpacity style={styles.shareBtnWrap} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.shareBtnWrap}
+            activeOpacity={0.7}
+            onPress={() => setIsShareModalOpen(true)}
+          >
             <CikkaIcon name="Share2" size={16} color="#fff" />
             <Text style={styles.shareBtnText}>Share</Text>
           </TouchableOpacity>
@@ -315,6 +321,24 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
           </Animated.View>
         </View>
       </Modal>
+
+      {/* BRAND VOUCHER SHARE MODAL */}
+      <BrandVoucherShareModal
+        visible={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        brand={
+          data?.brand || {
+            id: data?.brandId || 'c1',
+            title: data?.brandName || data?.title || 'Gift Card',
+            logoUrl: data?.brandLogo || data?.logoUrl || data?.image,
+          }
+        }
+        voucher={{
+          amount: mrpValue,
+          cardNumber: data?.cardNumber || '9000000332304506',
+          cardPin: data?.pin || '110891',
+        }}
+      />
     </View>
   );
 }

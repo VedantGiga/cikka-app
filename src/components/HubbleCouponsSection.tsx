@@ -23,12 +23,14 @@ import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
 import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
+import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
 const PRESET_AMOUNTS = [100, 200, 1000, 2000];
 
-const { height } = Dimensions.get('window');
+const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
+const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
 
 export interface HubbleCouponsSectionProps {
   userPhone?: string;
@@ -38,6 +40,7 @@ export interface HubbleCouponsSectionProps {
   onOrderSuccess?: (orderData: any) => void;
   onNavigate?: (screen: string, data?: any) => void;
   isActive?: boolean;
+  onSearchOpenChange?: (open: boolean) => void;
 }
 
 interface BrandItem {
@@ -594,12 +597,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   onOrderSuccess,
   onNavigate,
   isActive = true,
+  onSearchOpenChange,
 }) => {
   const [activeCategory, setActiveCategory] = useState<string>('New Brands');
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const searchInputRef = useRef<TextInput | null>(null);
+
+  // Notify parent screen (RewardsScreen) when search opens/closes so it hides sticky header & tabs on phone
+  useEffect(() => {
+    onSearchOpenChange?.(isSearchOpen);
+  }, [isSearchOpen, onSearchOpenChange]);
 
   // Load persistent recent searches on mount
   useEffect(() => {
@@ -906,17 +915,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   // Info sheet states (How to redeem, terms)
   const [infoModalType, setInfoModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [showHelpSupport, setShowHelpSupport] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<'card' | 'pin' | null>(null);
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(height)).current;
+  const slideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
   const infoFadeAnim = useRef(new Animated.Value(0)).current;
-  const infoSlideAnim = useRef(new Animated.Value(height)).current;
+  const infoSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
   const editAmountFadeAnim = useRef(new Animated.Value(0)).current;
-  const editAmountSlideAnim = useRef(new Animated.Value(height)).current;
+  const editAmountSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
 
   // Closing animation state for progressive blur fade-out
   const [isClosingConfirm, setIsClosingConfirm] = useState(false);
@@ -1006,6 +1016,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, [searchTerm]);
 
   const handleSelectBrand = (brand: BrandItem) => {
+    setIsSearchOpen(false);
     setSelectedBrand(brand);
     const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
       ? (brand.defaultDenomination as number)
@@ -1025,7 +1036,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setIsClosingConfirm(false);
     setRedeemError(null);
     fadeAnim.setValue(0);
-    slideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
+    slideAnim.setValue(SHEET_OFFSCREEN_Y);
     setConfirmModalVisible(true);
     Animated.parallel([
       Animated.timing(fadeAnim, {
@@ -1035,8 +1046,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }),
       Animated.spring(slideAnim, {
         toValue: 0,
-        tension: 70,
-        friction: 10,
+        damping: 24,
+        stiffness: 240,
+        mass: 0.8,
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
@@ -1051,8 +1063,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(slideAnim, {
-        toValue: 350,
-        duration: 200,
+        toValue: SHEET_OFFSCREEN_Y,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
@@ -1065,7 +1078,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setIsClosingInfo(false);
     setInfoModalType(type);
     infoFadeAnim.setValue(0);
-    infoSlideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
+    infoSlideAnim.setValue(SHEET_OFFSCREEN_Y);
     Animated.parallel([
       Animated.timing(infoFadeAnim, {
         toValue: 1,
@@ -1074,8 +1087,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }),
       Animated.spring(infoSlideAnim, {
         toValue: 0,
-        tension: 70,
-        friction: 10,
+        damping: 24,
+        stiffness: 240,
+        mass: 0.8,
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
@@ -1090,8 +1104,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(infoSlideAnim, {
-        toValue: 350,
-        duration: 200,
+        toValue: SHEET_OFFSCREEN_Y,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
@@ -1105,7 +1120,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setCustomAmountInput(String(denomination));
     setCustomAmountError(null);
     editAmountFadeAnim.setValue(0);
-    editAmountSlideAnim.setValue(Platform.OS === 'web' ? 0 : 350);
+    editAmountSlideAnim.setValue(SHEET_OFFSCREEN_Y);
     setShowEditAmountModal(true);
     Animated.parallel([
       Animated.timing(editAmountFadeAnim, {
@@ -1115,8 +1130,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }),
       Animated.spring(editAmountSlideAnim, {
         toValue: 0,
-        tension: 70,
-        friction: 10,
+        damping: 24,
+        stiffness: 240,
+        mass: 0.8,
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
@@ -1131,8 +1147,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(editAmountSlideAnim, {
-        toValue: 350,
-        duration: 200,
+        toValue: SHEET_OFFSCREEN_Y,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
@@ -1221,22 +1238,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     }
   };
 
-  // Share helper
-  const handleShare = async () => {
-    if (!generatedVoucher) return;
-    const shareText = `Here is your ${generatedVoucher.brand.title} Gift Card worth ₹${generatedVoucher.amount}!\nCard No: ${generatedVoucher.cardNumber}\nPIN: ${generatedVoucher.cardPin || 'N/A'}`;
-    try {
-      if (typeof navigator !== 'undefined' && (navigator as any).share) {
-        await (navigator as any).share({
-          title: `${generatedVoucher.brand.title} Voucher`,
-          text: shareText,
-        });
-      } else {
-        await handleCopy(shareText, 'card');
-      }
-    } catch (e) {
-      // User cancelled
-    }
+  // Share helper: opens custom BrandVoucherShareModal with brand logo, copy link, and social channels
+  const handleShare = () => {
+    setIsShareModalOpen(true);
   };
 
   // Brand Logo & Photo Renderer: Photo covers the whole frame
@@ -1917,19 +1921,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         <View style={styles.searchScreenRoot}>
           {/* Top Search Header */}
           <View style={styles.searchScreenHeader}>
-            <TouchableOpacity
-              style={styles.searchBackBtn}
-              onPress={() => {
-                setIsSearchOpen(false);
-                setSearchTerm('');
-              }}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              activeOpacity={0.8}
-            >
-              <CikkaIcon name="ArrowLeft" size={22} color="#FFFFFF" />
-            </TouchableOpacity>
-
             <View style={styles.searchScreenInputContainer}>
+              <CikkaIcon name="Search" size={17} color="#94A3B8" style={{ marginRight: 8 }} />
               <TextInput
                 ref={searchInputRef}
                 style={styles.searchScreenInput}
@@ -1958,6 +1951,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               )}
             </View>
+
+            <TouchableOpacity
+              onPress={() => {
+                setIsSearchOpen(false);
+                setSearchTerm('');
+              }}
+              style={styles.searchScreenCancelBtn}
+              activeOpacity={0.7}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.searchScreenCancelText}>Cancel</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Scrollable Content */}
@@ -2534,13 +2539,23 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
               <Text style={styles.detailHeaderTitle}>{selectedBrand.title}</Text>
 
-              <TouchableOpacity
-                style={styles.detailCircleBtn}
-                onPress={closeDetailModal}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="X" size={18} color="#FFFFFF" />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TouchableOpacity
+                  style={styles.detailCircleBtn}
+                  onPress={() => setIsShareModalOpen(true)}
+                  activeOpacity={0.8}
+                >
+                  <CikkaIcon name="Share2" size={17} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.detailCircleBtn}
+                  onPress={closeDetailModal}
+                  activeOpacity={0.8}
+                >
+                  <CikkaIcon name="X" size={18} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <ScrollView
@@ -2722,7 +2737,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.45)"
                 />
-                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: editAmountSlideAnim }] }]}>
+                <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: editAmountSlideAnim }] }]}>
                   <View style={styles.customAmountModalCard}>
                     <View style={styles.infoPillHandle} />
 
@@ -2847,7 +2862,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.32)"
                 />
-                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
+                <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
                   <View style={styles.infoSheetCard}>
                     <View style={styles.infoPillHandle} />
                     <View style={styles.infoSheetHeader}>
@@ -2881,6 +2896,25 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </ScrollView>
                   </View>
                 </Animated.View>
+              </View>
+            )}
+
+            {/* D. BRAND VOUCHER SHARE MODAL */}
+            {isShareModalOpen && (
+              <View style={styles.nestedConfirmOverlay}>
+                <CikkaBlurBackdrop
+                  onPress={() => setIsShareModalOpen(false)}
+                  blurIntensity={16}
+                  blurRadius={6}
+                  darkness="rgba(8, 6, 16, 0.5)"
+                />
+                <BrandVoucherShareModal
+                  visible={isShareModalOpen}
+                  onClose={() => setIsShareModalOpen(false)}
+                  brand={selectedBrand}
+                  voucher={null}
+                  isDirectContent={true}
+                />
               </View>
             )}
           </View>
@@ -3086,7 +3120,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.32)"
                 />
-                <Animated.View style={[{ width: '100%', alignItems: 'center', transform: [{ translateY: infoSlideAnim }] }]}>
+                <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
                   <View style={styles.infoSheetCard}>
                     <View style={styles.infoPillHandle} />
                     <View style={styles.infoSheetHeader}>
@@ -3120,6 +3154,25 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </ScrollView>
                   </View>
                 </Animated.View>
+              </View>
+            )}
+
+            {/* BRAND VOUCHER SHARE MODAL */}
+            {isShareModalOpen && (
+              <View style={styles.nestedConfirmOverlay}>
+                <CikkaBlurBackdrop
+                  onPress={() => setIsShareModalOpen(false)}
+                  blurIntensity={16}
+                  blurRadius={6}
+                  darkness="rgba(8, 6, 16, 0.5)"
+                />
+                <BrandVoucherShareModal
+                  visible={isShareModalOpen}
+                  onClose={() => setIsShareModalOpen(false)}
+                  brand={generatedVoucher?.brand || selectedBrand || null}
+                  voucher={generatedVoucher}
+                  isDirectContent={true}
+                />
               </View>
             )}
           </View>
@@ -3232,38 +3285,29 @@ const styles = StyleSheet.create({
 
   // Search Screen (Matching Photo 2 in Dark Theme)
   searchScreenRoot: {
-    ...(Platform.OS === 'web'
-      ? ({
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 99999,
-      } as any)
-      : {
-        ...StyleSheet.absoluteFillObject,
-        zIndex: 99999,
-      }),
-    backgroundColor: '#090810',
+    flex: 1,
     width: '100%',
     height: '100%',
+    backgroundColor: '#090810',
   },
   searchScreenHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 52 : 18,
-    paddingBottom: 14,
-    gap: 12,
+    paddingTop: 4,
+    paddingBottom: 12,
+    gap: 10,
   },
-  searchBackBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    alignItems: 'center',
+  searchScreenCancelBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchScreenCancelText: {
+    color: '#A78BFA',
+    fontSize: 14.5,
+    fontWeight: '600',
   },
   searchScreenInputContainer: {
     flex: 1,
@@ -3290,7 +3334,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   searchScreenContent: {
-    paddingBottom: 60,
+    paddingBottom: 90,
   },
   searchIdeaSection: {
     paddingHorizontal: 16,
@@ -4500,6 +4544,17 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
+  slidingSheetWrapper: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    zIndex: 10,
+    pointerEvents: 'box-none',
+  },
   nestedConfirmOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 100,
@@ -4540,15 +4595,18 @@ const styles = StyleSheet.create({
   customAmountModalCard: {
     backgroundColor: '#13111F',
     width: '100%',
-    maxWidth: 480,
+    maxWidth: Platform.OS === 'web' ? 480 : '100%',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
     paddingHorizontal: 22,
     borderTopWidth: 0,
     borderLeftWidth: 0,
     borderRightWidth: 0,
+    borderBottomWidth: 0,
     maxHeight: '90%',
   },
   customAmountHeader: {
@@ -4718,15 +4776,18 @@ const styles = StyleSheet.create({
   infoSheetCard: {
     backgroundColor: '#13111F',
     width: '100%',
-    maxWidth: 480,
+    maxWidth: Platform.OS === 'web' ? 480 : '100%',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
     borderTopWidth: 0,
     borderLeftWidth: 0,
     borderRightWidth: 0,
-    maxHeight: '82%',
+    borderBottomWidth: 0,
+    maxHeight: '86%',
     overflow: 'hidden',
   },
   infoPillHandle: {
