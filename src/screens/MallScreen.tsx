@@ -1382,6 +1382,94 @@ export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
   { id: 'highest_rated', label: 'Highest Rated' },
 ];
 
+/**
+ * Isolated, high-performance smart search ticker.
+ * Sliding upward animation running strictly on UI thread without re-rendering MallScreen.
+ */
+const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => {
+  const [wordIdx, setWordIdx] = useState(0);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!isActive) return;
+    const timer = setInterval(() => {
+      slideAnim.setValue(0);
+      Animated.timing(slideAnim, {
+        toValue: 1,
+        duration: 400,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
+          slideAnim.setValue(0);
+        }
+      });
+    }, 2800);
+    return () => clearInterval(timer);
+  }, [isActive, slideAnim]);
+
+  const currentWord = MALL_SMART_SEARCH_ITEMS[wordIdx];
+  const nextWord = MALL_SMART_SEARCH_ITEMS[(wordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length];
+
+  return (
+    <View style={styles.smartSearchRow} pointerEvents="none">
+      <Text style={styles.smartSearchPrefixText}>search by </Text>
+      <View style={styles.smartSearchClipper}>
+        {/* Outgoing word smoothly sliding UP */}
+        <Animated.View
+          style={[
+            styles.smartSearchWordWrapper,
+            {
+              transform: [
+                {
+                  translateY: slideAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -22],
+                  }),
+                },
+              ],
+              opacity: slideAnim.interpolate({
+                inputRange: [0, 0.75, 1],
+                outputRange: [1, 0.2, 0],
+              }),
+            },
+          ]}
+        >
+          <Text style={styles.smartSearchWordText} numberOfLines={1}>
+            {currentWord}
+          </Text>
+        </Animated.View>
+
+        {/* Incoming word smoothly sliding UP from below */}
+        <Animated.View
+          style={[
+            styles.smartSearchWordWrapper,
+            {
+              transform: [
+                {
+                  translateY: slideAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [22, 0],
+                  }),
+                },
+              ],
+              opacity: slideAnim.interpolate({
+                inputRange: [0, 0.25, 1],
+                outputRange: [0, 0.8, 1],
+              }),
+            },
+          ]}
+        >
+          <Text style={styles.smartSearchWordText} numberOfLines={1}>
+            {nextWord}
+          </Text>
+        </Animated.View>
+      </View>
+    </View>
+  );
+});
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
@@ -1396,11 +1484,15 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     right: 16,
   });
 
+  // Zero-latency instant toggle
   const toggleFilterDropdown = useCallback(() => {
     if (isSortDropdownVisible) {
       setIsSortDropdownVisible(false);
       return;
     }
+    // Instant open with zero delay
+    setIsSortDropdownVisible(true);
+
     if (filterBtnRef.current?.measureInWindow) {
       filterBtnRef.current.measureInWindow((x, y, width, height) => {
         if (y !== undefined && height !== undefined && y > 0) {
@@ -1411,37 +1503,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             right: rightOffset,
           });
         }
-        setIsSortDropdownVisible(true);
       });
-    } else {
-      setIsSortDropdownVisible(true);
     }
   }, [isSortDropdownVisible]);
-
-  // Smart Search ticker animation (vertical slide transition matching Reward Store)
-  const [smartWordIdx, setSmartWordIdx] = useState(0);
-  const smartSlideAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = setInterval(() => {
-      smartSlideAnim.setValue(0);
-      Animated.timing(smartSlideAnim, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setSmartWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
-          smartSlideAnim.setValue(0);
-        }
-      });
-    }, 2800);
-    return () => clearInterval(timer);
-  }, [isActive, smartSlideAnim]);
-
-  const nextSmartWordIdx = (smartWordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length;
 
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
@@ -2044,59 +2108,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 </Svg>
 
                 <View style={styles.searchInputContainer}>
-                  {!search ? (
-                    <View style={styles.smartSearchRow} pointerEvents="none">
-                      <Text style={styles.smartSearchPrefixText}>search by </Text>
-                      <View style={styles.smartSearchClipper}>
-                        <Animated.View
-                          style={[
-                            styles.smartSearchWordWrapper,
-                            {
-                              transform: [
-                                {
-                                  translateY: smartSlideAnim.interpolate({
-                                    inputRange: [0, 1],
-                                    outputRange: [0, -22],
-                                  }),
-                                },
-                              ],
-                              opacity: smartSlideAnim.interpolate({
-                                inputRange: [0, 0.75, 1],
-                                outputRange: [1, 0.2, 0],
-                              }),
-                            },
-                          ]}
-                        >
-                          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                            {MALL_SMART_SEARCH_ITEMS[smartWordIdx]}
-                          </Text>
-                        </Animated.View>
-                        <Animated.View
-                          style={[
-                            styles.smartSearchWordWrapper,
-                            {
-                              transform: [
-                                {
-                                  translateY: smartSlideAnim.interpolate({
-                                    inputRange: [0, 1],
-                                    outputRange: [22, 0],
-                                  }),
-                                },
-                              ],
-                              opacity: smartSlideAnim.interpolate({
-                                inputRange: [0, 0.25, 1],
-                                outputRange: [0, 0.8, 1],
-                              }),
-                            },
-                          ]}
-                        >
-                          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                            {MALL_SMART_SEARCH_ITEMS[nextSmartWordIdx]}
-                          </Text>
-                        </Animated.View>
-                      </View>
-                    </View>
-                  ) : null}
+                  {!search ? <MallSmartSearchTicker isActive={isActive} /> : null}
 
                   <TextInput
                     ref={searchInputRef}
@@ -2164,7 +2176,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               <Text style={styles.sectionTitle}>
                 {search.trim().length > 0
                   ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
-                  : `SORTED BY: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toUpperCase()}`}
+                  : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
               </Text>
               {sortBy !== 'popularity' && (
                 <TouchableOpacity

@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  Image,
+  Dimensions,
+  Platform,
+} from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface RewardCartScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -9,122 +19,141 @@ export interface RewardCartScreenProps {
   data?: any;
 }
 
+const DEFAULT_ITEM = {
+  id: 1,
+  cat: 'ROLEX',
+  brand: 'ROLEX',
+  title: 'Oyster Perpetual Datejust 36',
+  pts: '95,12,195 Pts',
+  ptsNum: 9512195,
+  cash: '₹0 CASH',
+  image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=85',
+};
+
 export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCartScreenProps) {
   const [removed, setRemoved] = useState(false);
 
-  let item = {
-    title: 'Grand Theft Auto VI',
-    cat: 'ROCKSTAR GAMES',
-    pts: '15,000 pts',
-    icon: 'Gamepad2',
-  };
-
+  let item = DEFAULT_ITEM;
   if (data?.item) {
-    if (typeof data.item === 'object') {
-      item = { ...item, ...data.item };
-    } else if (typeof data.item === 'string') {
-      try {
-        const parsed = JSON.parse(data.item);
-        if (parsed && typeof parsed === 'object') {
-          item = { ...item, ...parsed };
-        }
-      } catch (e) {
-        // Safe fallback
+    try {
+      const parsed = typeof data.item === 'string' ? JSON.parse(data.item) : data.item;
+      if (parsed && typeof parsed === 'object') {
+        item = {
+          ...DEFAULT_ITEM,
+          ...parsed,
+          brand: parsed.brand || parsed.cat || DEFAULT_ITEM.brand,
+          title: parsed.title || DEFAULT_ITEM.title,
+          pts: parsed.pts || DEFAULT_ITEM.pts,
+          image: parsed.image || (parsed.images && parsed.images[0]) || DEFAULT_ITEM.image,
+        };
       }
-    }
+    } catch (_e) {}
   }
 
-  const ptsText = removed ? '0 pts' : (item.pts || '15,000 pts');
+  const handleRedeem = () => {
+    if (removed) return;
+    onNavigate?.('reward-checkout', {
+      item: typeof item === 'object' ? JSON.stringify(item) : item,
+    });
+  };
+
+  const handleClose = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      onNavigate?.('rewards');
+    }
+  };
 
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#170F2B', '#090510', '#060309']} style={StyleSheet.absoluteFill} />
-
-      {/* Header */}
+      {/* ── HEADER: < C-Cart (Reward Store)   ✕ (Exact to Image 3) ── */}
       <View style={styles.header}>
-        <View style={styles.headerLeftGroup}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>C-Cart</Text>
-        </View>
-        <View style={styles.rewardsOnlyBadge}>
-          <Text style={styles.rewardsOnlyText}>Rewards Only</Text>
-        </View>
+        <TouchableOpacity
+          style={styles.circleIconBtn}
+          onPress={handleClose}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <CikkaIcon name="ArrowLeft" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>C-Cart (Reward Store)</Text>
+
+        <TouchableOpacity
+          style={styles.circleIconBtn}
+          onPress={handleClose}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <CikkaIcon name="X" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Card 1: Available CI Points Balance */}
-        <LinearGradient
-          colors={['#181128', '#110C1C']}
-          start={{x: 0, y: 0}} end={{x: 1, y: 1}}
-          style={styles.balanceCard}
-        >
-          <View style={styles.balanceIconWrap}>
-            <CikkaIcon name="Sparkles" color="#A78BFA" size={24} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.balanceLabel}>AVAILABLE CI POINTS</Text>
-            <Text style={styles.balanceVal}>8,204 pts</Text>
-          </View>
-        </LinearGradient>
-
-        {/* Card 2: Cart Item Row */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── CART ITEM CARD (Exact to Image 3) ── */}
         {!removed ? (
           <View style={styles.itemCard}>
-            <View style={styles.itemIconSquare}>
-              <CikkaIcon name={item.icon || 'Gamepad2'} color="rgba(255,255,255,0.3)" size={24} />
+            <View style={styles.thumbnailWrap}>
+              <Image source={{ uri: item.image }} style={styles.thumbnailImg} resizeMode="cover" />
             </View>
-            <View style={styles.itemTextContainer}>
-              <Text style={styles.brandText}>{item.cat || 'ROCKSTAR GAMES'}</Text>
-              <Text style={styles.itemTitleText} numberOfLines={1}>{item.title}</Text>
-              <View style={styles.itemPtsWrap}>
-                <CikkaIcon name="Sparkles" color="#8B5CF6" size={13} />
-                <Text style={styles.itemPtsText}>{item.pts || '15,000 pts'}</Text>
+
+            <View style={styles.itemInfo}>
+              <View style={styles.itemHeaderRow}>
+                <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
+                <TouchableOpacity
+                  onPress={() => setRemoved(true)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.7}
+                >
+                  <CikkaIcon name="X" size={16} color="rgba(255, 255, 255, 0.45)" />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.itemTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+
+              <View style={styles.itemMetaRow}>
+                <Text style={styles.itemPtsText}>{item.pts}</Text>
+                <Text style={styles.dotSeparator}>•</Text>
+                <View style={styles.cashWrap}>
+                  <View style={styles.greenDot} />
+                  <Text style={styles.zeroCashText}>₹0 CASH</Text>
+                </View>
               </View>
             </View>
-            <TouchableOpacity onPress={() => setRemoved(true)} style={styles.closeBtn} activeOpacity={0.7}>
-              <CikkaIcon name="X" color="rgba(255,255,255,0.4)" size={18} />
-            </TouchableOpacity>
           </View>
         ) : (
-          <View style={[styles.itemCard, { justifyContent: 'center' }]}>
-            <Text style={styles.emptyCartText}>Cart is empty</Text>
+          <View style={styles.emptyContainer}>
+            <CikkaIcon name="ShoppingBag" size={48} color="rgba(255, 255, 255, 0.2)" />
+            <Text style={styles.emptyText}>Your C-Cart is empty</Text>
+            <TouchableOpacity style={styles.browseBtn} onPress={() => onNavigate?.('rewards')} activeOpacity={0.85}>
+              <Text style={styles.browseBtnText}>Explore Reward Store</Text>
+            </TouchableOpacity>
           </View>
         )}
-
-        {/* Card 3: Summary Card */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total CI Points</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
-              <Text style={styles.summaryPts}>{ptsText}</Text>
-            </View>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Payment</Text>
-            <Text style={styles.summaryFree}>FREE</Text>
-          </View>
-        </View>
       </ScrollView>
 
-      {/* Bottom Sticky CTA */}
+      {/* ── FIXED BOTTOM STICKY BAR: TOTAL C-CART COST & Redeem → (Exact to Image 3) ── */}
       <View style={styles.bottomBar}>
+        <View style={styles.bottomTotalCol}>
+          <Text style={styles.totalLabel}>TOTAL C-CART COST</Text>
+          <Text style={styles.totalPts}>{removed ? '0 Pts' : item.pts}</Text>
+        </View>
+
         <TouchableOpacity
-          style={styles.redeemBtnWrap}
-          onPress={() => onNavigate?.('reward-checkout', { item: typeof item === 'object' ? JSON.stringify(item) : item })}
+          style={[styles.redeemBtn, removed && styles.redeemBtnDisabled]}
+          activeOpacity={0.88}
+          onPress={handleRedeem}
           disabled={removed}
-          activeOpacity={0.85}
         >
-          <LinearGradient
-            colors={['#7C3AED', '#4F46E5']}
-            start={{x: 0, y: 0}} end={{x: 1, y: 0}}
-            style={styles.redeemBtnGradient}
-          >
-            <Text style={styles.redeemBtnText}>Proceed to Redeem →</Text>
-          </LinearGradient>
+          <Text style={styles.redeemBtnText}>Redeem</Text>
+          <CikkaIcon name="ArrowRight" size={16} color="#09090B" style={{ marginLeft: 6 }} />
         </TouchableOpacity>
       </View>
     </View>
@@ -132,78 +161,207 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#060309' },
+  container: {
+    flex: 1,
+    backgroundColor: '#0A0713',
+  },
 
+  /* Header */
   header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 52, paddingBottom: 16,
+    paddingTop: Platform.OS === 'ios' ? 52 : 40,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0A0713',
   },
-  backBtn: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center',
+  circleIconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(25, 20, 36, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerLeftGroup: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
 
-  rewardsOnlyBadge: {
-    backgroundColor: 'rgba(124,58,237,0.15)', borderWidth: 1, borderColor: 'rgba(124,58,237,0.25)',
-    borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5,
+  scroll: {
+    flex: 1,
   },
-  rewardsOnlyText: { fontSize: 11, fontWeight: '700', color: '#A78BFA' },
-
-  scrollContent: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 120, gap: 14 },
-
-  balanceCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 16,
-    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 20, padding: 20,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 110,
   },
-  balanceIconWrap: {
-    width: 44, height: 44, borderRadius: 14,
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  balanceLabel: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.45)', letterSpacing: 1.2, marginBottom: 4 },
-  balanceVal: { fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
 
+  /* Item Card (Exact to Image 3) */
   itemCard: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#110D1B', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 20, padding: 16,
+    backgroundColor: '#140F22',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    flexDirection: 'row',
+    padding: 14,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 4,
   },
-  itemIconSquare: {
-    width: 56, height: 56, borderRadius: 14,
-    backgroundColor: '#171224', alignItems: 'center', justifyContent: 'center',
-    marginRight: 14,
+  thumbnailWrap: {
+    width: 76,
+    height: 76,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#1E1730',
   },
-  itemTextContainer: { flex: 1 },
-  brandText: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.4)', letterSpacing: 1, marginBottom: 2 },
-  itemTitleText: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 4 },
-  itemPtsWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  itemPtsText: { fontSize: 14, fontWeight: '800', color: '#8B5CF6' },
-  closeBtn: { padding: 8 },
-  emptyCartText: { fontSize: 13, color: 'rgba(255,255,255,0.4)', fontWeight: '600' },
+  thumbnailImg: {
+    width: '100%',
+    height: '100%',
+  },
+  itemInfo: {
+    flex: 1,
+    marginLeft: 14,
+    justifyContent: 'center',
+  },
+  itemHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  brandText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#9CA3AF',
+    letterSpacing: 0.8,
+  },
+  itemTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 8,
+  },
+  itemMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  itemPtsText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#C084FC',
+  },
+  dotSeparator: {
+    marginHorizontal: 8,
+    color: 'rgba(255, 255, 255, 0.4)',
+    fontSize: 13,
+  },
+  cashWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  greenDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#10B981',
+  },
+  zeroCashText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
 
-  summaryCard: {
-    backgroundColor: '#110D1B', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 20, padding: 20, gap: 14,
+  /* Empty Cart View */
+  emptyContainer: {
+    paddingTop: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  summaryLabel: { fontSize: 14, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
-  summaryPts: { fontSize: 15, fontWeight: '800', color: '#8B5CF6' },
-  summaryFree: { fontSize: 14, fontWeight: '800', color: '#10B981' },
+  emptyText: {
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 16,
+    fontWeight: '600',
+    marginTop: 16,
+    marginBottom: 20,
+  },
+  browseBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  browseBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
 
+  /* Fixed Sticky Bottom Bar (Shifted Upwards Slightly) */
   bottomBar: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#060309', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)',
-    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 34,
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: Platform.OS === 'ios' ? 102 : 88,
+    backgroundColor: '#0A0713',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 18,
   },
-  redeemBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
-  redeemBtnGradient: {
-    height: 56, width: '100%', alignItems: 'center', justifyContent: 'center',
-    borderRadius: 16,
+  bottomTotalCol: {
+    justifyContent: 'center',
   },
-  redeemBtnText: { fontSize: 16, fontWeight: '700', color: '#fff', includeFontPadding: false },
+  totalLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.45)',
+    letterSpacing: 0.8,
+    marginBottom: 3,
+  },
+  totalPts: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#C084FC',
+    letterSpacing: -0.2,
+  },
+  redeemBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 28,
+    height: 48,
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  redeemBtnDisabled: {
+    opacity: 0.5,
+  },
+  redeemBtnText: {
+    color: '#09090B',
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: -0.1,
+  },
 });

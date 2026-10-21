@@ -15,82 +15,89 @@ import {
 } from 'react-native';
 import { HubbleAppService } from '@/services/hubbleService';
 import { useNavVisibility } from '../context/NavVisibilityContext';
+import { useAuth } from '@/context/AuthContext';
 
 const { width } = Dimensions.get('window');
 
 type RewardTab = 'real' | 'coupons';
 
-const RECOMMENDED = [
+const CATEGORIES = ['Fashion', 'Cosmetic', 'Bags', 'Footwear'];
+
+const REWARD_STORE_PRODUCTS = [
   {
     id: 1,
-    cat: 'ROCKSTAR GAMES',
-    title: 'Grand Theft Auto VI',
-    pts: '15,000',
-    left: '12 left',
-    icon: 'Monitor',
-    image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=500&q=80',
-    accent: '#c084fc',
+    cat: 'ROLEX',
+    title: 'Oyster Perpetual Datejust 36',
+    shortTitle: 'Oyster Perpetual D...',
+    pts: '95,12,195 Pts',
+    ptsNum: 9512195,
+    rating: 5,
+    desc: 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.',
+    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85',
+    images: [
+      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85',
+      'https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=85',
+      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=85',
+    ],
+    colors: [
+      { name: 'Midnight Black', hex: '#000000' },
+      { name: 'Vintage Indigo', hex: '#3B3670' },
+      { name: 'Amethyst Purple', hex: '#7C3AED' },
+    ],
   },
   {
     id: 2,
-    cat: 'VOUCHER',
-    title: 'Swiggy Money Voucher',
-    pts: '1,000',
-    left: '5 left',
-    icon: 'Gift',
-    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=500&q=80',
-    accent: '#fb923c',
+    cat: 'PRESTIGE TIMEPI...',
+    title: 'Prestige Chronograph Watch',
+    shortTitle: 'Prestige Chronogr...',
+    pts: '22,56,098 Pts',
+    ptsNum: 2256098,
+    rating: 5,
+    desc: 'Swiss engineered precision chronograph featuring minimalist white ceramic strap and matte sapphire dial.',
+    image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=85',
+    images: [
+      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=85',
+    ],
+    colors: [
+      { name: 'Arctic White', hex: '#FFFFFF' },
+      { name: 'Obsidian Black', hex: '#18181B' },
+    ],
   },
-];
-
-const HOT_PICKS = [
   {
     id: 3,
-    badge: 'NEW',
-    badgeColor: '#059669',
-    cat: 'ELECTRONICS',
-    title: 'Sony WH-1000XM5',
-    pts: '25,000',
-    mrp: 'MRP ₹30,000',
-    icon: 'Headphones',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&q=80',
-    accent: '#38bdf8',
+    cat: 'TIFFANY & CO.',
+    title: 'Diamond Halo Solitaire Ring',
+    shortTitle: 'Diamond Halo Solitaire...',
+    pts: '17,68,293 Pts',
+    ptsNum: 1768293,
+    rating: 5,
+    desc: 'Exquisite 1.5 carat round brilliant diamond with a halo of pavé diamonds set in platinum.',
+    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=85',
+    images: [
+      'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=85',
+    ],
+    colors: [
+      { name: 'Platinum Silver', hex: '#CBD5E1' },
+      { name: 'Rose Gold', hex: '#F43F5E' },
+    ],
   },
   {
     id: 4,
-    badge: 'HOT',
-    badgeColor: '#DC2626',
-    cat: 'SUBSCRIPTION',
-    title: 'Spotify Premium 12M',
-    pts: '4,000',
-    mrp: 'MRP ₹1,200',
-    icon: 'Music',
-    image: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&q=80',
-    accent: '#4ade80',
-  },
-  {
-    id: 5,
-    badge: 'LOW STOCK',
-    badgeColor: '#D97706',
-    cat: 'FASHION',
-    title: 'Classic Jacket',
-    pts: '5,000',
-    mrp: 'MRP ₹2,500',
-    icon: 'Shirt',
-    image: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?w=500&q=80',
-    accent: '#f59e0b',
-  },
-  {
-    id: 6,
-    badge: '',
-    badgeColor: '',
-    cat: 'TRAVEL',
-    title: 'MakeMyTrip Voucher',
-    pts: '10,000',
-    mrp: 'MRP ₹5,000',
-    icon: 'MapPin',
-    image: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=500&q=80',
-    accent: '#60a5fa',
+    cat: "LEVI'S VINTAGE",
+    title: 'Vintage Distressed Denim Shorts',
+    shortTitle: 'Vintage Denim Shorts',
+    pts: '1,58,415 Pts',
+    ptsNum: 158415,
+    rating: 5,
+    desc: 'Authentic 100% premium cotton vintage washed denim with tailored finish and signature copper hardware.',
+    image: 'https://images.unsplash.com/photo-1582552938357-32b906df40cb?w=800&q=85',
+    images: [
+      'https://images.unsplash.com/photo-1582552938357-32b906df40cb?w=800&q=85',
+    ],
+    colors: [
+      { name: 'Classic Indigo', hex: '#3B3670' },
+      { name: 'Stone Washed', hex: '#94A3B8' },
+    ],
   },
 ];
 
@@ -102,7 +109,9 @@ export interface RewardsScreenProps {
 }
 
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
-  const [tab, setTab] = useState<RewardTab>(data?.tab || 'coupons');
+  const { user } = useAuth();
+  const [tab, setTab] = useState<RewardTab>(data?.tab || 'real');
+  const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
   const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
 
@@ -140,44 +149,65 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           </View>
         </View>
 
-        {/* 2. Sleek Floating Segment Switcher (Zero Clunky Boxes, No Box Icon) */}
+        {/* 2. Sleek Floating Segment Switcher: Products on left, Coupons on right (matching Image 1) */}
         <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => setTab('coupons')}
-          >
-            <CikkaIcon name="Gift" color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
-            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
-          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
             activeOpacity={0.85}
             onPress={() => setTab('real')}
           >
-            <CikkaIcon name="ShoppingBag" color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
+            <CikkaIcon name="Package" color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
             <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
+            activeOpacity={0.85}
+            onPress={() => setTab('coupons')}
+          >
+            <CikkaIcon name="Gift" color={tab === 'coupons' ? '#09090b' : '#A855F7'} size={15} />
+            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive, tab !== 'coupons' && { color: '#C084FC' }]}>Coupons</Text>
           </TouchableOpacity>
         </View>
 
-        {/* 3. Sleek Floating Search Bar */}
+        {/* 3. Search Bar with exact placeholder from Image 1 */}
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>
-              <CikkaIcon name="Sliders" color="rgba(255,255,255,0.6)" size={14} />
+              <CikkaIcon name="Search" color="rgba(255,255,255,0.4)" size={15} />
             </View>
             <TextInput
               style={styles.searchInput}
               value={search}
               onChangeText={setSearch}
-              placeholder="Search products & brands..."
-              placeholderTextColor="rgba(255,255,255,0.4)"
+              placeholder="Redeem for ..."
+              placeholderTextColor="rgba(255,255,255,0.38)"
             />
+          </View>
+        )}
+
+        {/* 4. Horizontal Category Filter Chips */}
+        {tab === 'real' && (
+          <View style={styles.categoriesBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
+              {CATEGORIES.map((cat) => {
+                const isActiveCat = selectedCategory === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.catPill, isActiveCat && styles.catPillActive]}
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedCategory(cat)}
+                  >
+                    <Text style={[styles.catPillText, isActiveCat && styles.catPillTextActive]}>{cat}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
         )}
       </View>
 
-      {/* 4. Tab Content Body */}
+      {/* 5. Tab Content Body */}
       {tab === 'real' ? (
         <ScrollView
           style={styles.scroll}
@@ -188,103 +218,35 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
         >
-          <Text style={styles.sectionLabel}>SPECIALLY RECOMMENDED FOR YOU</Text>
-
-          {/* Recommended Horizontal Cards */}
-          <View style={styles.recommendedGrid}>
-            {RECOMMENDED.map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                style={styles.recCard}
-                activeOpacity={0.88}
-                onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
-              >
-                <View style={styles.recImageWrap}>
-                  <Image source={{ uri: p.image }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(10, 8, 16, 0.95)']}
-                    locations={[0.2, 1]}
-                    style={StyleSheet.absoluteFillObject}
-                  />
-                  <View style={styles.recIconFloatingBadge}>
-                    <CikkaIcon name={p.icon as any} size={14} color="#FFFFFF" />
-                  </View>
-                </View>
-                <View style={styles.recInfoArea}>
-                  <Text style={styles.catText}>{p.cat}</Text>
-                  <Text style={styles.titleText} numberOfLines={2}>
-                    {p.title}
-                  </Text>
-                  <View style={styles.recRow}>
-                    <View style={styles.pointsPill}>
-                      <CikkaIcon name="Star" color="#FBBF24" size={12} />
-                      <Text style={styles.ptsText}>{p.pts}</Text>
-                    </View>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Double Points Promo Showcase */}
-          <View style={styles.sponsoredWrap}>
-            <LinearGradient
-              colors={['#1c0c32', '#2d1250', '#4a1d82']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.sponsoredCard}
-            >
-              <View style={styles.sponsoredContent}>
-                <View style={styles.sponsoredBadge}>
-                  <Text style={styles.sponsoredBadgeText}>SPONSORED</Text>
-                </View>
-                <Text style={styles.sponsoredTitle}>Double Points!</Text>
-                <Text style={styles.sponsoredSub}>Claim extra rewards on your favourite catalog.</Text>
-              </View>
-              <View style={styles.giftIconWrap}>
-                <CikkaIcon name="Gift" size={26} color="#e9d5ff" />
-              </View>
-            </LinearGradient>
-          </View>
-
-          <Text style={styles.sectionLabel}>🔥 HOT PICKS</Text>
-
-          {/* Hot Picks 2-Column Grid */}
+          {/* Reference Image 1 2-Column Product Grid */}
           <View style={styles.productGrid}>
-            {HOT_PICKS.map((p) => (
+            {REWARD_STORE_PRODUCTS.filter(p => !search || p.title.toLowerCase().includes(search.toLowerCase()) || p.cat.toLowerCase().includes(search.toLowerCase())).map((p) => (
               <TouchableOpacity
                 key={p.id}
-                style={styles.productCard}
+                style={styles.referenceProductCard}
                 activeOpacity={0.88}
                 onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
               >
-                <View style={styles.productTopArea}>
+                <View style={styles.cardImageArea}>
                   <Image source={{ uri: p.image }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(10, 8, 16, 0.95)']}
-                    locations={[0.2, 1]}
-                    style={StyleSheet.absoluteFillObject}
-                  />
-                  {p.badge ? (
-                    <View style={[styles.badge, { backgroundColor: p.badgeColor }]}>
-                      <Text style={styles.badgeText}>{p.badge}</Text>
-                    </View>
-                  ) : null}
                 </View>
-                <View style={styles.productInfoArea}>
-                  <Text style={styles.catText}>{p.cat}</Text>
-                  <Text style={styles.titleText} numberOfLines={2}>
-                    {p.title}
-                  </Text>
-                  <View style={styles.productPtsRow}>
-                    <View style={styles.pointsPill}>
+
+                <View style={styles.cardBottomMeta}>
+                  <View style={styles.cardMetaTopRow}>
+                    <Text style={styles.cardBrandText} numberOfLines={1}>{p.cat}</Text>
+                    <View style={styles.cardRatingPill}>
                       <CikkaIcon name="Star" color="#FBBF24" size={11} />
-                      <Text style={styles.ptsText}>{p.pts}</Text>
+                      <Text style={styles.cardRatingText}>{p.rating}</Text>
                     </View>
                   </View>
-                  <View style={styles.productRowFooter}>
-                    <Text style={styles.mrpText}>{p.mrp}</Text>
-                    <CikkaIcon name="PlusCircle" size={16} color="rgba(255,255,255,0.4)" />
+
+                  <Text style={styles.cardTitleText} numberOfLines={1}>
+                    {p.shortTitle || p.title}
+                  </Text>
+
+                  <View style={styles.cardPointsRow}>
+                    <CikkaIcon name="Star" color="#FBBF24" size={12} style={{ marginRight: 4 }} />
+                    <Text style={styles.cardPointsText}>{p.pts}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -295,8 +257,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         /* Inline Hubble Money Coupons Section */
         <View style={styles.couponsTabWrap}>
           <HubbleCouponsSection
-            userPhone="9876543210"
-            userName="Cikka Customer"
+            userPhone={user?.phone || ''}
+            userName={user?.name || 'Cikka Customer'}
             onNavigate={onNavigate}
             isActive={isActive && tab === 'coupons'}
             onOrderSuccess={(order) => {
@@ -613,11 +575,103 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  mrpText: {
-    fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.4)',
-    textDecorationLine: 'line-through',
+  /* Category Filter Pills Row (matching Image 1) */
+  categoriesBar: {
+    marginTop: 12,
+    marginHorizontal: -20,
   },
+  categoriesScroll: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  catPill: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#1E1730',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  catPillActive: {
+    backgroundColor: '#D1D5DB',
+    borderColor: '#D1D5DB',
+  },
+  catPillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#9CA3AF',
+  },
+  catPillTextActive: {
+    color: '#0F172A',
+    fontWeight: '800',
+  },
+
+  /* Reference Image 1 2-Column Product Card */
+  referenceProductCard: {
+    width: (width - 52) / 2,
+    backgroundColor: '#120E1C',
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  cardImageArea: {
+    height: 165,
+    backgroundColor: '#1C152B',
+    position: 'relative',
+  },
+  cardBottomMeta: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: '#120E1C',
+  },
+  cardMetaTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 5,
+  },
+  cardBrandText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
+    flex: 1,
+  },
+  cardRatingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  cardRatingText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  cardTitleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 8,
+    lineHeight: 18,
+  },
+  cardPointsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardPointsText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#C084FC',
+  },
+
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
