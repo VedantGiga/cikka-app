@@ -593,16 +593,17 @@ const styles = StyleSheet.create({
   },
   linkContainerBox: {
     height: 232,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 18,
     borderRadius: 16,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 18,
   },
   fieldSection: {
-    gap: 6,
+    gap: 8,
   },
   fieldLabel: {
     fontSize: 9.5,
