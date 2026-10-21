@@ -971,7 +971,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 
       {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
-        <Text style={styles.brandLogo}>cikka</Text>
+        <Text style={styles.brandLogo}>Cikka</Text>
         <TouchableOpacity
           onPress={handleDismiss}
           style={styles.closeCircleBtn}

@@ -4,18 +4,15 @@ import {
   Text,
   View,
   TouchableOpacity,
-  ScrollView,
   Image,
   Dimensions,
-  Share,
   Platform,
   FlatList,
-  Modal,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import QRCode from 'react-native-qrcode-svg';
+import MallShareModal from '@/components/mall/MallShareModal';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -87,35 +84,10 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState(normalizedColors[0]?.name || 'Midnight Black');
-  const [selectedSize, setSelectedSize] = useState('XS');
-
-  // Share Modal State (Screenshot 1)
   const [shareModalVisible, setShareModalVisible] = useState(false);
-  const [shareTab, setShareTab] = useState<'link' | 'qr'>('link');
-  const [copiedLink, setCopiedLink] = useState(false);
-
-  const productUrl = `cikka.club/rewardstore/p${item.id || 2}`;
 
   const handleOpenShare = () => {
     setShareModalVisible(true);
-    setCopiedLink(false);
-  };
-
-  const handleCopyLink = () => {
-    setCopiedLink(true);
-    setTimeout(() => {
-      setCopiedLink(false);
-    }, 2500);
-  };
-
-  const handleSharePlatform = async (platform: string) => {
-    try {
-      await Share.share({
-        message: `Check out ${item.title} on Cikka Reward Store: ${productUrl}`,
-        url: `https://${productUrl}`,
-        title: item.title,
-      });
-    } catch (_e) {}
   };
 
   const handleAddToCart = () => {
@@ -123,7 +95,6 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       item: {
         ...item,
         selectedColor,
-        selectedSize,
       },
     });
   };
@@ -158,47 +129,42 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        {/* ── HERO MEDIA SECTION (Shadows Removed for Clean Crisp Imagery) ── */}
-        <View style={styles.heroSection}>
-          <FlatList
-            data={item.images}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onScroll={onScrollImages}
-            scrollEventThrottle={16}
-            keyExtractor={(_, index) => `hero_img_${index}`}
-            renderItem={({ item: imgUri }) => (
-              <View style={styles.heroImageWrap}>
-                <Image source={{ uri: imgUri }} style={styles.heroImage} resizeMode="contain" />
-              </View>
-            )}
-          />
-
-          {/* Pill Carousel Indicator: [ ━  •  • ] */}
-          <View style={styles.carouselPillContainer}>
-            <View style={styles.carouselPill}>
-              {item.images.map((_, idx) => {
-                const isActive = idx === activeImageIdx;
-                return (
-                  <View
-                    key={`carousel_dot_${idx}`}
-                    style={[styles.carouselDot, isActive ? styles.carouselDotActive : styles.carouselDotInactive]}
-                  />
-                );
-              })}
+      {/* ── HERO MEDIA SECTION (Edge-to-Edge Cover Image Framing) ── */}
+      <View style={styles.heroSection}>
+        <FlatList
+          data={item.images}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={onScrollImages}
+          scrollEventThrottle={16}
+          keyExtractor={(_, index) => `hero_img_${index}`}
+          renderItem={({ item: imgUri }) => (
+            <View style={styles.heroImageWrap}>
+              <Image source={{ uri: imgUri }} style={styles.heroImage} resizeMode="cover" />
             </View>
+          )}
+        />
+
+        {/* Pill Carousel Indicator: [ ━  •  • ] */}
+        <View style={styles.carouselPillContainer}>
+          <View style={styles.carouselPill}>
+            {item.images.map((_, idx) => {
+              const isActive = idx === activeImageIdx;
+              return (
+                <View
+                  key={`carousel_dot_${idx}`}
+                  style={[styles.carouselDot, isActive ? styles.carouselDotActive : styles.carouselDotInactive]}
+                />
+              );
+            })}
           </View>
         </View>
+      </View>
 
-        {/* ── PRODUCT DETAILS BOTTOM SHEET CARD ── */}
-        <View style={styles.detailsSheetCard}>
+      {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Non-Scrollable, Exact to Reference) ── */}
+      <View style={styles.detailsSheetCard}>
+        <View style={styles.detailsTopMeta}>
           {/* Brand */}
           <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
 
@@ -209,71 +175,43 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           <Text style={styles.pointsText}>{item.pts}</Text>
 
           {/* Description */}
-          <Text style={styles.descText}>{item.desc}</Text>
+          <Text style={styles.descText} numberOfLines={3}>{item.desc}</Text>
+        </View>
 
-          {/* ── COLOR SELECTION SECTION (Exact to Screenshot 2) ── */}
-          <View style={styles.colorSection}>
-            <Text style={styles.colorHeaderTitle}>
-              Select Color: <Text style={styles.colorHeaderHighlight}>{selectedColor}</Text>
-            </Text>
+        {/* ── COLOR SELECTION SECTION (Exact to Reference Image) ── */}
+        <View style={styles.colorSection}>
+          <Text style={styles.colorHeaderTitle}>
+            Select Color: <Text style={styles.colorHeaderHighlight}>{selectedColor}</Text>
+          </Text>
 
-            <View style={styles.colorsRow}>
-              {normalizedColors.map((colorObj, idx) => {
-                const isSelected = selectedColor === colorObj.name;
-                return (
-                  <TouchableOpacity
-                    key={colorObj.id || colorObj.name || `color_${idx}`}
-                    style={[styles.colorPill, isSelected ? styles.colorPillSelected : styles.colorPillUnselected]}
-                    activeOpacity={0.85}
-                    onPress={() => setSelectedColor(colorObj.name)}
-                  >
-                    <View
-                      style={[
-                        styles.colorSwatchDot,
-                        { backgroundColor: colorObj.hex },
-                        isSelected && styles.colorSwatchDotSelected,
-                      ]}
-                    />
-                    <Text style={[styles.colorPillText, isSelected ? styles.colorPillTextSelected : styles.colorPillTextUnselected]}>
-                      {colorObj.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* ── SIZE SELECTION SECTION (Exact to Screenshot 2) ── */}
-          <View style={styles.sizeSection}>
-            <View style={styles.sizeHeaderRow}>
-              <Text style={styles.sizeHeaderTitle}>Select Size</Text>
-              <TouchableOpacity activeOpacity={0.7}>
-                <Text style={styles.sizeGuideText}>Size Guide →</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.sizesRow}>
-              {(item.sizes || ['XS', 'S', 'M', 'L', 'XL']).map((size) => {
-                const isSelected = selectedSize === size;
-                return (
-                  <TouchableOpacity
-                    key={`size_${size}`}
-                    style={[styles.sizePill, isSelected && styles.sizePillSelected]}
-                    activeOpacity={0.8}
-                    onPress={() => setSelectedSize(size)}
-                  >
-                    <Text style={[styles.sizePillText, isSelected && styles.sizePillTextSelected]}>
-                      {size}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+          <View style={styles.colorsRow}>
+            {normalizedColors.map((colorObj, idx) => {
+              const isSelected = selectedColor === colorObj.name;
+              return (
+                <TouchableOpacity
+                  key={colorObj.id || colorObj.name || `color_${idx}`}
+                  style={[styles.colorPill, isSelected ? styles.colorPillSelected : styles.colorPillUnselected]}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedColor(colorObj.name)}
+                >
+                  <View
+                    style={[
+                      styles.colorSwatchDot,
+                      { backgroundColor: colorObj.hex },
+                      isSelected && styles.colorSwatchDotSelected,
+                    ]}
+                  />
+                  <Text style={[styles.colorPillText, isSelected ? styles.colorPillTextSelected : styles.colorPillTextUnselected]}>
+                    {colorObj.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
-      </ScrollView>
+      </View>
 
-      {/* ── FIXED / STICKY BOTTOM ACTION BAR (Shifted Upwards Slightly) ── */}
+      {/* ── FIXED / STICKY BOTTOM ACTION BAR (Exact to Reference Image) ── */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomLeftRow}>
           <View style={styles.greenGlowDot} />
@@ -285,181 +223,20 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </TouchableOpacity>
       </View>
 
-      {/* ── SHARE PRIVILEGE PRODUCT MODAL (Exact to Screenshot 1) ── */}
-      <Modal
+      {/* ── SHARE PRIVILEGE PRODUCT MODAL (Centered, Parity with Cikka Mall) ── */}
+      <MallShareModal
         visible={shareModalVisible}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setShareModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setShareModalVisible(false)}
-          />
-
-          <View style={styles.shareSheet}>
-            {/* Modal Header */}
-            <View style={styles.shareHeaderRow}>
-              <View style={styles.shareHeaderLeft}>
-                <View style={styles.shareIconBadge}>
-                  <CikkaIcon name="Share2" size={17} color="#8B5CF6" />
-                </View>
-                <Text style={styles.shareModalTitle}>Share Privilege Product</Text>
-              </View>
-
-              <TouchableOpacity
-                style={styles.shareCloseBtn}
-                onPress={() => setShareModalVisible(false)}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="X" size={17} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Segment Switcher: [ Copy Link ] vs [ QR Code ] */}
-            <View style={styles.shareTabContainer}>
-              <TouchableOpacity
-                style={[styles.shareTabBtn, shareTab === 'link' && styles.shareTabBtnActive]}
-                activeOpacity={0.85}
-                onPress={() => setShareTab('link')}
-              >
-                <Text style={[styles.shareTabText, shareTab === 'link' && styles.shareTabTextActive]}>
-                  Copy Link
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.shareTabBtn, shareTab === 'qr' && styles.shareTabBtnActive]}
-                activeOpacity={0.85}
-                onPress={() => setShareTab('qr')}
-              >
-                <Text style={[styles.shareTabText, shareTab === 'qr' && styles.shareTabTextActive]}>
-                  QR Code
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Product Summary Preview Card */}
-            <View style={styles.shareProductCard}>
-              <Image source={{ uri: item.images[0] }} style={styles.shareProductImg} resizeMode="cover" />
-              <View style={styles.shareProductMeta}>
-                <Text style={styles.shareBrandText}>{item.brand.toUpperCase()}</Text>
-                <Text style={styles.shareProductTitle} numberOfLines={1}>{item.title}</Text>
-                <View style={styles.sharePriceRow}>
-                  <Text style={styles.sharePtsText}>{item.pts}</Text>
-                  <View style={styles.shareCashBadge}>
-                    <Text style={styles.shareCashBadgeText}>₹0 CASH</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            {shareTab === 'link' ? (
-              <>
-                {/* Product Link Input Section */}
-                <View style={styles.shareSectionWrap}>
-                  <Text style={styles.shareSectionLabel}>PRODUCT LINK</Text>
-                  <View style={styles.linkBarWrap}>
-                    <Text style={styles.linkBarText} numberOfLines={1}>
-                      {productUrl}
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.copyLinkBtn}
-                      activeOpacity={0.85}
-                      onPress={handleCopyLink}
-                    >
-                      <Text style={styles.copyLinkBtnText}>
-                        {copiedLink ? 'Copied! ✓' : 'Copy Link'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Share Via Platform Section */}
-                <View style={styles.shareSectionWrap}>
-                  <Text style={styles.shareSectionLabel}>SHARE VIA PLATFORM</Text>
-                  <View style={styles.platformsRow}>
-                    {/* WhatsApp */}
-                    <TouchableOpacity
-                      style={styles.platformItem}
-                      activeOpacity={0.8}
-                      onPress={() => handleSharePlatform('whatsapp')}
-                    >
-                      <View style={[styles.platformIconCircle, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
-                        <CikkaIcon name="MessageCircle" size={24} color="#22C55E" />
-                      </View>
-                      <Text style={styles.platformLabel}>WhatsApp</Text>
-                    </TouchableOpacity>
-
-                    {/* IG Feed */}
-                    <TouchableOpacity
-                      style={styles.platformItem}
-                      activeOpacity={0.8}
-                      onPress={() => handleSharePlatform('instagram')}
-                    >
-                      <View style={[styles.platformIconCircle, { backgroundColor: '#FDF2F8', borderColor: '#FBCFE8' }]}>
-                        <CikkaIcon name="Instagram" size={24} color="#E1306C" />
-                      </View>
-                      <Text style={styles.platformLabel}>IG Feed</Text>
-                    </TouchableOpacity>
-
-                    {/* IG Story */}
-                    <TouchableOpacity
-                      style={styles.platformItem}
-                      activeOpacity={0.8}
-                      onPress={() => handleSharePlatform('ig-story')}
-                    >
-                      <View style={[styles.platformIconCircle, { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}>
-                        <CikkaIcon name="PlusCircle" size={24} color="#F43F5E" />
-                      </View>
-                      <Text style={styles.platformLabel}>IG Story</Text>
-                    </TouchableOpacity>
-
-                    {/* X */}
-                    <TouchableOpacity
-                      style={styles.platformItem}
-                      activeOpacity={0.8}
-                      onPress={() => handleSharePlatform('twitter')}
-                    >
-                      <View style={[styles.platformIconCircle, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-                        <CikkaIcon name="Twitter" size={22} color="#0F172A" />
-                      </View>
-                      <Text style={styles.platformLabel}>X</Text>
-                    </TouchableOpacity>
-
-                    {/* More */}
-                    <TouchableOpacity
-                      style={styles.platformItem}
-                      activeOpacity={0.8}
-                      onPress={() => handleSharePlatform('more')}
-                    >
-                      <View style={[styles.platformIconCircle, { backgroundColor: '#FAF5FF', borderColor: '#E9D5FF' }]}>
-                        <CikkaIcon name="Upload" size={22} color="#8B5CF6" />
-                      </View>
-                      <Text style={styles.platformLabel}>More</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </>
-            ) : (
-              /* QR Code Tab View */
-              <View style={styles.qrCodeContainer}>
-                <View style={styles.qrCodeCard}>
-                  <QRCode
-                    value={`https://${productUrl}`}
-                    size={170}
-                    color="#0F172A"
-                    backgroundColor="#FFFFFF"
-                  />
-                </View>
-                <Text style={styles.qrScanText}>Scan to redeem this privilege reward instantly</Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </Modal>
+        product={{
+          id: item.id,
+          title: item.title,
+          brand: item.brand,
+          price: item.ptsNum || 1000,
+          image: item.images[0],
+          pts: item.pts,
+        } as any}
+        isRewardStore={true}
+        onClose={() => setShareModalVisible(false)}
+      />
     </View>
   );
 }
@@ -468,6 +245,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#090610',
+    overflow: 'hidden',
   },
 
   /* Floating Header */
@@ -497,30 +275,19 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
 
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 130,
-  },
-
-  /* Hero Media (Clean, No dark shadow overlay) */
+  /* Hero Media (Edge-to-Edge Cover Framing matching reference image) */
   heroSection: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48,
+    height: SCREEN_HEIGHT * 0.44,
     position: 'relative',
     backgroundColor: '#ECECEC',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   heroImageWrap: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: SCREEN_HEIGHT * 0.44,
   },
   heroImage: {
-    width: SCREEN_WIDTH * 0.9,
+    width: '100%',
     height: '100%',
   },
 
@@ -562,13 +329,14 @@ const styles = StyleSheet.create({
 
   /* Details Bottom Sheet Card */
   detailsSheetCard: {
+    flex: 1,
     marginTop: -20,
-    backgroundColor: '#120E1C',
+    backgroundColor: '#161426',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 22,
-    paddingTop: 24,
-    paddingBottom: 36,
+    paddingTop: 22,
+    paddingBottom: Platform.OS === 'ios' ? 96 : 84,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
     shadowColor: '#000',
@@ -576,6 +344,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 16,
     elevation: 8,
+    justifyContent: 'space-between',
+  },
+  detailsTopMeta: {
+    gap: 2,
   },
   brandText: {
     fontSize: 11,
@@ -597,26 +369,26 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#C084FC',
     letterSpacing: -0.2,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   descText: {
     fontSize: 13,
-    lineHeight: 21,
+    lineHeight: 20,
     color: '#9CA3AF',
     fontWeight: '400',
-    marginBottom: 24,
+    marginBottom: 12,
   },
 
   /* Color Selector */
   colorSection: {
     marginTop: 4,
-    marginBottom: 20,
+    marginBottom: 8,
   },
   colorHeaderTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   colorHeaderHighlight: {
     color: '#E2E8F0',
@@ -645,18 +417,18 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   colorPillUnselected: {
-    backgroundColor: '#1E1730',
+    backgroundColor: '#251F38',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   colorSwatchDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   colorSwatchDotSelected: {
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.3)',
+    borderWidth: 1.5,
+    borderColor: '#09090B',
   },
   colorPillText: {
     fontSize: 12.5,
@@ -666,66 +438,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   colorPillTextUnselected: {
-    color: '#9CA3AF',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
 
-  /* Size Selector (Exact to Screenshot 2) */
-  sizeSection: {
-    marginTop: 4,
-  },
-  sizeHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sizeHeaderTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  sizeGuideText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.65)',
-  },
-  sizesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  sizePill: {
-    flex: 1,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#1E1730',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sizePillSelected: {
-    backgroundColor: '#2D234A',
-    borderColor: '#8B5CF6',
-  },
-  sizePillText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.85)',
-  },
-  sizePillTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-  },
-
-  /* Fixed Sticky Bottom Bar (Shifted Upwards Slightly) */
+  /* Fixed Sticky Bottom Bar */
   bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: Platform.OS === 'ios' ? 96 : 84,
+    height: Platform.OS === 'ios' ? 88 : 78,
     backgroundColor: '#0B0714',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
@@ -733,7 +456,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 22,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
   },
   bottomLeftRow: {
     flexDirection: 'row',
@@ -774,246 +497,5 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '800',
     letterSpacing: -0.1,
-  },
-
-  /* Share Privilege Product Modal (Screenshot 1) */
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  shareSheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 22,
-    paddingTop: 22,
-    paddingBottom: Platform.OS === 'ios' ? 38 : 26,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 10,
-  },
-  shareHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  shareHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  shareIconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F5F3FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shareModalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  shareCloseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  /* Segment Switcher */
-  shareTabContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 14,
-    padding: 3,
-    marginBottom: 16,
-  },
-  shareTabBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-  },
-  shareTabBtnActive: {
-    backgroundColor: '#000000',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  shareTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  shareTabTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-
-  /* Product Summary Preview Card */
-  shareProductCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 12,
-    marginBottom: 18,
-    gap: 12,
-  },
-  shareProductImg: {
-    width: 58,
-    height: 58,
-    borderRadius: 12,
-    backgroundColor: '#E2E8F0',
-  },
-  shareProductMeta: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  shareBrandText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#8B5CF6',
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
-  shareProductTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 4,
-  },
-  sharePriceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sharePtsText: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#8B5CF6',
-  },
-  shareCashBadge: {
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  shareCashBadgeText: {
-    color: '#059669',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-
-  /* Product Link Section */
-  shareSectionWrap: {
-    marginBottom: 18,
-  },
-  shareSectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748B',
-    letterSpacing: 0.8,
-    marginBottom: 8,
-  },
-  linkBarWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    paddingLeft: 14,
-    paddingRight: 4,
-    height: 48,
-  },
-  linkBarText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#334155',
-    fontWeight: '600',
-    marginRight: 8,
-  },
-  copyLinkBtn: {
-    backgroundColor: '#000000',
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  copyLinkBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-
-  /* Platforms Row */
-  platformsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  platformItem: {
-    alignItems: 'center',
-  },
-  platformIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  platformLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#334155',
-  },
-
-  /* QR Code View */
-  qrCodeContainer: {
-    alignItems: 'center',
-    paddingVertical: 18,
-  },
-  qrCodeCard: {
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-    marginBottom: 12,
-  },
-  qrScanText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-    textAlign: 'center',
   },
 });

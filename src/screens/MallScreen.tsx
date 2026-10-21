@@ -2415,10 +2415,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             >
               {TRENDY_PICKS.map((item) => (
                 <View key={item.id} style={{ position: 'relative' }}>
-                  <TouchableOpacity
+                  <HoldableCard
                     style={styles.trendyPickCard}
-                    activeOpacity={0.88}
                     onPress={() => handleProductPress(item as any)}
+                    onHold={(origin) => handleProductHold(item as any, origin)}
                   >
                     <View style={styles.trendyPickImgWrap}>
                       <Image source={{ uri: item.image }} style={styles.trendyPickImg} resizeMode="cover" />
@@ -2428,7 +2428,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                       <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
                       <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
                     </View>
-                  </TouchableOpacity>
+                  </HoldableCard>
                   <AnimatedHeartButton
                     isFav={isFavorite(item.id)}
                     onPress={() => toggleWishlist(item.id)}

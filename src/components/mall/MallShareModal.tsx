@@ -255,12 +255,25 @@ export default function MallShareModal({
             {product.title}
           </Text>
           <View style={styles.productPriceRow}>
-            <Text style={styles.productPriceVal}>
-              ₹{product.price.toLocaleString('en-IN')}
-            </Text>
-            <Text style={styles.productPointsVal}>
-              ● +{ciPts} Pts
-            </Text>
+            {isRewardStore ? (
+              <>
+                <Text style={[styles.productPriceVal, { color: '#8B5CF6' }]}>
+                  {(product as any).pts || `${(product.price * 12).toLocaleString('en-IN')} Pts`}
+                </Text>
+                <Text style={[styles.productPointsVal, { color: '#10B981', fontWeight: '800' }]}>
+                  ● ₹0 CASH
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.productPriceVal}>
+                  ₹{product.price.toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.productPointsVal}>
+                  ● +{ciPts} Pts
+                </Text>
+              </>
+            )}
           </View>
         </View>
       </View>
