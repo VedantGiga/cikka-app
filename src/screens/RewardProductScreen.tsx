@@ -84,6 +84,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState(normalizedColors[0]?.name || 'Midnight Black');
+  const [selectedSize, setSelectedSize] = useState((item.sizes && item.sizes[0]) || 'XS');
   const [shareModalVisible, setShareModalVisible] = useState(false);
 
   const handleOpenShare = () => {
@@ -95,6 +96,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       item: {
         ...item,
         selectedColor,
+        selectedSize,
       },
     });
   };
@@ -129,7 +131,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </TouchableOpacity>
       </View>
 
-      {/* ── HERO MEDIA SECTION (Edge-to-Edge Cover Image Framing) ── */}
+      {/* ── HERO MEDIA SECTION (Slightly Bigger, Edge-to-Edge Cover Framing) ── */}
       <View style={styles.heroSection}>
         <FlatList
           data={item.images}
@@ -162,7 +164,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </View>
       </View>
 
-      {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Non-Scrollable, Exact to Reference) ── */}
+      {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Fills Viewport Beautifully, No Blank Space) ── */}
       <View style={styles.detailsSheetCard}>
         <View style={styles.detailsTopMeta}>
           {/* Brand */}
@@ -175,10 +177,10 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           <Text style={styles.pointsText}>{item.pts}</Text>
 
           {/* Description */}
-          <Text style={styles.descText} numberOfLines={3}>{item.desc}</Text>
+          <Text style={styles.descText} numberOfLines={2}>{item.desc}</Text>
         </View>
 
-        {/* ── COLOR SELECTION SECTION (Exact to Reference Image) ── */}
+        {/* ── COLOR SELECTION SECTION ── */}
         <View style={styles.colorSection}>
           <Text style={styles.colorHeaderTitle}>
             Select Color: <Text style={styles.colorHeaderHighlight}>{selectedColor}</Text>
@@ -203,6 +205,34 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
                   />
                   <Text style={[styles.colorPillText, isSelected ? styles.colorPillTextSelected : styles.colorPillTextUnselected]}>
                     {colorObj.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ── SIZE SELECTION SECTION ── */}
+        <View style={styles.sizeSection}>
+          <View style={styles.sizeHeaderRow}>
+            <Text style={styles.sizeHeaderTitle}>Select Size</Text>
+            <TouchableOpacity activeOpacity={0.7}>
+              <Text style={styles.sizeGuideText}>Size Guide →</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.sizesRow}>
+            {(item.sizes || ['XS', 'S', 'M', 'L', 'XL']).map((size: string) => {
+              const isSelected = selectedSize === size;
+              return (
+                <TouchableOpacity
+                  key={`size_${size}`}
+                  style={[styles.sizePill, isSelected && styles.sizePillSelected]}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedSize(size)}
+                >
+                  <Text style={[styles.sizePillText, isSelected && styles.sizePillTextSelected]}>
+                    {size}
                   </Text>
                 </TouchableOpacity>
               );
@@ -275,16 +305,16 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
 
-  /* Hero Media (Edge-to-Edge Cover Framing matching reference image) */
+  /* Hero Media (Slightly Bigger ~48% Height with Edge-to-Edge Cover Framing) */
   heroSection: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.44,
+    height: SCREEN_HEIGHT * 0.48,
     position: 'relative',
     backgroundColor: '#ECECEC',
   },
   heroImageWrap: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.44,
+    height: SCREEN_HEIGHT * 0.48,
   },
   heroImage: {
     width: '100%',
@@ -335,7 +365,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 22,
-    paddingTop: 22,
+    paddingTop: 18,
     paddingBottom: Platform.OS === 'ios' ? 96 : 84,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
@@ -344,7 +374,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 16,
     elevation: 8,
-    justifyContent: 'space-between',
+    justifyContent: 'space-evenly',
   },
   detailsTopMeta: {
     gap: 2,
@@ -354,14 +384,14 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#9CA3AF',
     letterSpacing: 1.2,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   titleText: {
     fontSize: 22,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.3,
-    marginBottom: 8,
+    marginBottom: 6,
     lineHeight: 28,
   },
   pointsText: {
@@ -369,26 +399,25 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#C084FC',
     letterSpacing: -0.2,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   descText: {
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: 12.5,
+    lineHeight: 18,
     color: '#9CA3AF',
     fontWeight: '400',
-    marginBottom: 12,
+    marginBottom: 6,
   },
 
   /* Color Selector */
   colorSection: {
-    marginTop: 4,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   colorHeaderTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   colorHeaderHighlight: {
     color: '#E2E8F0',
@@ -404,7 +433,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 999,
     gap: 8,
   },
@@ -440,6 +469,55 @@ const styles = StyleSheet.create({
   colorPillTextUnselected: {
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+
+  /* Size Selector */
+  sizeSection: {
+    marginBottom: 4,
+  },
+  sizeHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sizeHeaderTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  sizeGuideText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.65)',
+  },
+  sizesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sizePill: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#251F38',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sizePillSelected: {
+    backgroundColor: '#2D234A',
+    borderColor: '#8B5CF6',
+  },
+  sizePillText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  sizePillTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '900',
   },
 
   /* Fixed Sticky Bottom Bar */
