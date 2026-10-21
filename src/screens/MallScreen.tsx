@@ -1575,10 +1575,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     };
   }, [startBannerAutoSlide]);
 
-  // Infinite Scroll State
-  const [infiniteProducts, setInfiniteProducts] = useState<MallProduct[]>(MALL_PRODUCTS);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-
   // Instant 0ms Display — always warm and rendered
   const screenProgress = useSharedValue(1);
   const bannerProgress = useSharedValue(1);
@@ -1653,27 +1649,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
       onNavigate('mall-category', { category: 'wishlist' });
     }
   };
-
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    onScrollHandler(event);
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    if (contentOffset && contentOffset.y > 300 && contentSize && contentSize.height > 800) {
-      const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 250;
-      if (isCloseToBottom && !isLoadingMore) {
-        setIsLoadingMore(true);
-        setTimeout(() => {
-          setInfiniteProducts((prev) => [
-            ...prev,
-            ...MALL_PRODUCTS.map((p) => ({
-              ...p,
-              id: `${p.id}-inf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            })),
-          ]);
-          setIsLoadingMore(false);
-        }, 800);
-      }
-    }
-  }, [onScrollHandler, isLoadingMore]);
 
   // Brand Logo Renderer
   const renderBrandLogo = (type: string) => {
@@ -2020,8 +1995,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         style={styles.mainScrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
+        onScroll={onScrollHandler}
+        scrollEventThrottle={32}
         onScrollEndDrag={onScrollEndHandler}
         onMomentumScrollEnd={onScrollEndHandler}
       >
