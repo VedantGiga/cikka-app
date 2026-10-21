@@ -22,6 +22,7 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
+import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
@@ -447,6 +448,142 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
       'Cannot be refunded or exchanged for cash.',
     ],
   },
+  {
+    id: '01GMAW7305MKR542CD4D218D0M',
+    title: 'Uber',
+    category: 'TRAVEL_AND_TRANSPORT',
+    categories: ['TRAVEL_AND_TRANSPORT'],
+    subCategory: 'TRAVEL',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Online',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 250,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/550-uber-6fylar.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/uber-tile.webp',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/550-uber-gwosba.webp',
+    howToUseInstructions: [
+      'Open the Uber app and go to Account > Wallet.',
+      'Tap "Add Payment Method" and select "Gift Card".',
+      'Enter your gift code to add credits to your Uber Cash balance.',
+    ],
+    termsAndConditions: [
+      'Valid for rides on Uber across India.',
+      'Credits never expire once added to Uber Cash.',
+      'Non-refundable and cannot be redeemed for cash.',
+    ],
+  },
+  {
+    id: '01GXT9EEPJ4W78J12WBPXXA5Z2',
+    title: 'EaseMyTrip',
+    category: 'TRAVEL_AND_TRANSPORT',
+    categories: ['TRAVEL_AND_TRANSPORT'],
+    subCategory: 'TRAVEL',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Online',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 500,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/154-easemytrip-qam398.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/icon-images/Icon_Easemytrip_0207.png',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/154-easemytrip-l50xaj.webp',
+    howToUseInstructions: [
+      'Visit EaseMyTrip website or mobile app.',
+      'Select your flight, hotel, or bus booking.',
+      'Enter voucher code on the payment page under Gift Cards.',
+    ],
+    termsAndConditions: [
+      'Valid on flight, hotel, and holiday bookings on EaseMyTrip.',
+      'Cannot be clubbed with other promotional coupons.',
+    ],
+  },
+  {
+    id: '01HDEMHWDPRXZHMKF9TD92QJRE',
+    title: 'Reliance Smart',
+    category: 'GROCERY',
+    categories: ['GROCERY'],
+    subCategory: 'GROCERY',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Offline',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 250,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/426-reliance-smart-pr2jcu.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/reliance-smart-tile.webp',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/426-reliance-smart-t6kbnw.webp',
+    howToUseInstructions: [
+      'Visit any Reliance Smart or Smart Bazaar store near you.',
+      'Show the gift voucher code and PIN to the cashier at billing.',
+    ],
+    termsAndConditions: [
+      'Valid at all Reliance Smart and Reliance Smart Bazaar stores across India.',
+      'Can be used for all grocery and household purchases.',
+    ],
+  },
+  {
+    id: '01J1W4D2KRHMJZKPAQWXCEMF4M',
+    title: 'Jio Mart',
+    category: 'GROCERY',
+    categories: ['GROCERY'],
+    subCategory: 'GROCERY',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Online',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 250,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/253-jio-mart-g5cs7a.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/icon-images/Icon_Jio%20mart.png',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/253-jio-mart-g5cs7a.webp',
+    howToUseInstructions: [
+      'Open JioMart app or visit jiomart.com.',
+      'Select groceries and proceed to checkout.',
+      'Apply voucher on the payment step.',
+    ],
+    termsAndConditions: [
+      'Valid on groceries and staples on JioMart.',
+      'Can be combined with wallet and UPI payments.',
+    ],
+  },
+  {
+    id: '01GN6QENQPA50CP3DJ5Y0J4KWB',
+    title: 'BigBasket',
+    category: 'GROCERY',
+    categories: ['GROCERY'],
+    subCategory: 'GROCERY',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Online',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 250,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/79-bigbasket-xu59zm.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/bigbasket-tile.webp',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/79-bigbasket-zvwuwo.webp',
+    howToUseInstructions: [
+      'Open the BigBasket app and navigate to My Account > My Wallet.',
+      'Enter gift card code and PIN to claim into BB wallet.',
+    ],
+    termsAndConditions: [
+      'Applicable on all products across BigBasket and BB Daily.',
+      'Validity is 12 months from redemption.',
+    ],
+  },
+  {
+    id: '01GMMNJECTDZAG2YS61K58HVG8',
+    title: 'Flipkart',
+    category: 'ONE_STOP_SHOPS',
+    categories: ['ONE_STOP_SHOPS', 'ELECTRONICS'],
+    subCategory: 'RETAIL',
+    cardType: 'CARD_AND_PIN_NO_SECURED',
+    redemptionType: 'Online',
+    voucherExpiryInMonths: 12,
+    defaultDenomination: 500,
+    thumbnailUrl: 'https://assets.myhubble.money/brand-assets/tile-images-sq-wp/182-flipkart-xrvtvg.webp',
+    iconImageUrl: 'https://assets.myhubble.money/brand-assets/tile-images-wp/flipkart-tile.webp',
+    logoUrl: 'https://assets.myhubble.money/brand-assets/sq-logo-images-wp/182-flipkart-6ye577.webp',
+    howToUseInstructions: [
+      'Open the Flipkart app and go to My Account > Gift Cards.',
+      'Add Gift Card to Wallet by entering 16-digit card number and PIN.',
+    ],
+    termsAndConditions: [
+      'Valid on physical products across Flipkart India.',
+      'Can be clubbed with UPI or card payments.',
+    ],
+  },
 ];
 
 export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
@@ -666,7 +803,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const customInputRef = useRef<TextInput | null>(null);
 
   // Scroll Nav Visibility Hook
-  const { isNavVisible, onScrollHandler, onScrollEndHandler, setForceHideNav } = useNavVisibility();
+  const { isNavVisible, onScrollHandler, onScrollEndHandler, setForceHideNav, resetNavScroll } = useNavVisibility();
 
   // Hide global bottom navigation bar whenever search view or brand modal is open
   useEffect(() => {
@@ -681,16 +818,33 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, [isSearchOpen, selectedBrand, setForceHideNav]);
 
   // Collapsible animation for Category Filter Pills matching bottom navigation bar behavior
-  const categoryPillsAnim = useRef(new Animated.Value(1)).current;
+  const categoryPillsAnim = useRef(new Animated.Value(isNavVisible ? 1 : 0)).current;
 
   useEffect(() => {
     Animated.timing(categoryPillsAnim, {
       toValue: isNavVisible ? 1 : 0,
-      duration: isNavVisible ? 220 : 180,
+      duration: isNavVisible ? 260 : 200,
       easing: isNavVisible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: false,
     }).start();
   }, [isNavVisible]);
+
+  // Scroll Refs for content grid and category pills
+  const gridScrollRef = useRef<ScrollView | null>(null);
+  const categoryPillsScrollRef = useRef<ScrollView | null>(null);
+
+  // When any category is opened, reset scroll position so the screen starts from the beginning
+  useEffect(() => {
+    gridScrollRef.current?.scrollTo({ y: 0, animated: false });
+    resetNavScroll();
+
+    // Scroll active category pill into view in the top category bar
+    const catIdx = CATEGORIES.indexOf(activeCategory);
+    if (catIdx >= 0 && categoryPillsScrollRef.current) {
+      const approxX = Math.max(0, catIdx * 90 - 40);
+      categoryPillsScrollRef.current.scrollTo({ x: approxX, animated: true });
+    }
+  }, [activeCategory, resetNavScroll]);
 
   const handleCustomAmountChange = (text: string) => {
     const cleanNum = text.replace(/[^0-9]/g, '');
@@ -780,6 +934,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const fetchCategoryBrands = async (categoryName: string) => {
     try {
       setLoading(true);
+      setBrands([]);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
       const res = await apiRequest(`/hubble/brands?limit=100${catParam}`);
@@ -1486,64 +1641,133 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   ];
 
   const segmentedBrands = useMemo(() => {
-    const pool = allCatalogBrands.length > 0 ? allCatalogBrands : brands;
+    const pool =
+      allCatalogBrands.length > 0
+        ? allCatalogBrands
+        : brands.length > 0
+        ? [...brands, ...INITIAL_FEATURED_BRANDS]
+        : INITIAL_FEATURED_BRANDS;
 
-    const findBrands = (keywords: string[], fallbackTitles: string[]) => {
+    const findBrands = (
+      categoryKeys: string[],
+      brandNames: string[],
+      strictExcludeWords: string[] = []
+    ) => {
       const matched = pool.filter((b) => {
-        const text = `${b.title} ${b.category} ${b.subCategory || ''} ${(b.tags || []).join(' ')}`.toLowerCase();
-        return keywords.some((k) => text.includes(k.toLowerCase()));
+        const bTitle = (b.title || '').toLowerCase();
+        const bCats = (
+          Array.isArray(b.categories) && b.categories.length > 0
+            ? b.categories
+            : Array.isArray(b.category)
+            ? b.category
+            : [b.category || '']
+        ).map((c) => String(c).toUpperCase());
+
+        // Strict exclude check to prevent cross-category spam tags
+        if (strictExcludeWords.some((ew) => bTitle.includes(ew.toLowerCase()))) {
+          return false;
+        }
+
+        const catMatch = categoryKeys.some((ck) => bCats.includes(ck.toUpperCase()));
+        const titleMatch = brandNames.some((bn) => {
+          const lowerBn = bn.toLowerCase();
+          return (
+            bTitle === lowerBn ||
+            bTitle.startsWith(lowerBn) ||
+            bTitle.includes(` ${lowerBn}`) ||
+            bTitle.includes(`${lowerBn} `)
+          );
+        });
+
+        return catMatch || titleMatch;
       });
 
-      if (matched.length >= 3) {
-        return matched.slice(0, 3);
+      // Sort by the priority order in brandNames
+      matched.sort((a, b) => {
+        const aTitle = a.title.toLowerCase();
+        const bTitle = b.title.toLowerCase();
+        const aIdx = brandNames.findIndex((bn) => aTitle.includes(bn.toLowerCase()));
+        const bIdx = brandNames.findIndex((bn) => bTitle.includes(bn.toLowerCase()));
+        if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+        if (aIdx !== -1) return -1;
+        if (bIdx !== -1) return 1;
+        return 0;
+      });
+
+      // Filter distinct brand families so each card has 3 distinct brands
+      const unique: BrandItem[] = [];
+      const seenFamilies = new Set<string>();
+      for (const item of matched) {
+        const family = item.title
+          .toLowerCase()
+          .trim()
+          .split(/[\s-]+/)[0]
+          .replace(/[^a-z0-9]/g, '');
+        if (!seenFamilies.has(family)) {
+          seenFamilies.add(family);
+          unique.push(item);
+        }
       }
 
-      const additional = pool.filter((b) =>
-        fallbackTitles.some((t) => b.title.toLowerCase().includes(t.toLowerCase())) &&
-        !matched.some((m) => m.id === b.id)
-      );
+      if (unique.length >= 3) {
+        return unique.slice(0, 3);
+      }
 
-      const combined = [...matched, ...additional];
-      if (combined.length >= 3) return combined.slice(0, 3);
+      // If still fewer than 3, fallback from INITIAL_FEATURED_BRANDS
+      const fallbackInit = INITIAL_FEATURED_BRANDS.filter((b) => {
+        const bTitle = b.title.toLowerCase();
+        const bCats = (Array.isArray(b.categories) ? b.categories : [b.category || '']).map((c) =>
+          String(c).toUpperCase()
+        );
+        const matchTitle = brandNames.some((bn) => bTitle.includes(bn.toLowerCase()));
+        const matchCat = categoryKeys.some((ck) => bCats.includes(ck.toUpperCase()));
+        const notExcluded = !strictExcludeWords.some((ew) => bTitle.includes(ew.toLowerCase()));
+        return (
+          (matchTitle || matchCat) &&
+          notExcluded &&
+          !unique.some((u) => u.title.toLowerCase() === bTitle)
+        );
+      });
 
-      const fallbackInit = INITIAL_FEATURED_BRANDS.filter((b) =>
-        fallbackTitles.some((t) => b.title.toLowerCase().includes(t.toLowerCase())) &&
-        !combined.some((m) => m.id === b.id)
-      );
-
-      return [...combined, ...fallbackInit].slice(0, 3);
+      return [...unique, ...fallbackInit].slice(0, 3);
     };
 
     const result: Record<string, BrandItem[]> = {};
 
     result['travel'] = findBrands(
-      ['travel', 'makemytrip', 'flight', 'hotel', 'uber', 'redbus', 'yatra', 'cleartrip', 'ola', 'easemytrip', 'holiday', 'stay', 'dpauls', 'thomas cook'],
-      ['MakeMyTrip', 'Uber', 'EaseMyTrip', 'Yatra']
+      ['TRAVEL_AND_TRANSPORT', 'HOTELS', 'TRAVEL'],
+      ['MakeMyTrip', 'Uber', 'EaseMyTrip', 'Yatra', 'ClearTrip', 'Taj', 'MMT Hotel', 'OLA', 'Fab Hotels', 'Thomas Cook', 'Dpauls', 'ITC Hotels'],
+      ['dominos', 'pizza', 'grocery', 'smart', 'supermarket', 'mart', 'zomato', 'swiggy', 'amazon', 'flipkart', 'clothing', 'fashion']
     );
 
     result['food'] = findBrands(
-      ['food', 'dining', 'restaurant', 'swiggy', 'zomato', 'dominos', 'barbeque', 'beverages', 'coffee', 'starbucks', 'cafe', 'mcdonalds', 'kfc', 'pizza', 'eazydiner'],
-      ['Zomato', 'Swiggy', 'Starbucks', 'Dominos']
+      ['FOOD', 'BEVERAGES', 'RESTAURANTS', 'FOOD & DINING'],
+      ['Zomato', 'Swiggy', 'Dominos', 'Starbucks', 'McDonalds', 'KFC', 'Pizza Hut', 'Barbeque Nation', 'Costa Coffee'],
+      ['makemytrip', 'uber', 'hotel', 'flight', 'travel', 'myntra', 'ajio', 'clothing']
     );
 
     result['fashion'] = findBrands(
-      ['fashion', 'myntra', 'ajio', 'apparel', 'clothing', 'nykaa', 'beauty', 'zara', 'lifestyle', 'westside', 'pantaloons', 'trends', 'soch', 'biba'],
-      ['Myntra', 'AJIO', 'Nykaa', 'Lifestyle']
+      ['FASHION', 'FOOTWARE', 'ACCESSORIES', 'HAND_BAGS', 'BEAUTY'],
+      ['Myntra', 'AJIO', 'Nykaa', 'Zara', 'Westside', 'Lifestyle', 'Pantaloons', 'Trends', 'Levi', 'Puma'],
+      ['pizza', 'burger', 'dominos', 'grocery', 'hotel', 'flight', 'makemytrip', 'supermarket']
     );
 
     result['grocery'] = findBrands(
-      ['grocery', 'zepto', 'blinkit', 'mart', 'supermarket', 'bigbasket', 'jiomart', 'instamart', 'reliance smart', 'nature basket'],
-      ['Jio Mart', 'Zepto', 'BigBasket', 'Blinkit']
+      ['GROCERY', 'SUPERMARKET'],
+      ['Reliance Smart', 'Jio Mart', 'BigBasket', 'Blinkit', 'Instamart', 'Nature Basket', 'Spencer'],
+      ['makemytrip', 'hotel', 'flight', 'uber', 'myntra', 'clothing', 'fashion', 'playstation', 'steam']
     );
 
     result['gaming'] = findBrands(
-      ['gaming', 'playstation', 'steam', 'game', 'xbox', 'valorant', 'unipin'],
-      ['Playstation', 'Steam wallet', 'Valorant']
+      ['GAMING', 'ENTERTAINMENT', 'OTT', 'SOFTWARE'],
+      ['Playstation', 'Steam', 'Valorant', 'Xbox', 'Google Play', 'Razer', 'Unipin'],
+      ['grocery', 'pizza', 'food', 'hotel', 'flight', 'clothing', 'fashion']
     );
 
     result['onestop'] = findBrands(
-      ['amazon', 'flipkart', 'one stop', 'onestop', 'ikea', 'reliance digital', 'croma'],
-      ['Flipkart', 'Amazon shopping', 'IKEA']
+      ['ONE_STOP_SHOPS', 'ELECTRONICS', 'FURNISHING'],
+      ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital', 'IKEA', 'Tata Cliq'],
+      ['hotel', 'flight', 'uber', 'dominos', 'pizza', 'makemytrip']
     );
 
     result['featured'] = pool.length >= 3 ? pool.slice(0, 3) : INITIAL_FEATURED_BRANDS.slice(0, 3);
@@ -2072,23 +2296,19 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   inputRange: [0, 1],
                   outputRange: [0, 48],
                 }),
-                opacity: categoryPillsAnim,
+                opacity: categoryPillsAnim.interpolate({
+                  inputRange: [0, 0.35, 1],
+                  outputRange: [0, 0, 1],
+                }),
                 marginBottom: categoryPillsAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, 8],
+                  outputRange: [0, 10],
                 }),
-                transform: [
-                  {
-                    translateY: categoryPillsAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [-16, 0],
-                    }),
-                  },
-                ],
               },
             ]}
           >
             <ScrollView
+              ref={categoryPillsScrollRef}
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.categoryPillsScroll}
@@ -2101,7 +2321,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     key={cat}
                     style={[styles.categoryPill, isActive && styles.categoryPillActive]}
                     onPress={() => {
-                      setActiveCategory(cat);
+                      if (activeCategory === cat) {
+                        gridScrollRef.current?.scrollTo({ y: 0, animated: true });
+                        resetNavScroll();
+                      } else {
+                        setActiveCategory(cat);
+                      }
                       if (searchTerm) {
                         setSearchTerm('');
                       }
@@ -2119,6 +2344,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
           {/* 3. Segmented / Grid Content */}
           <ScrollView
+            ref={gridScrollRef}
             contentContainerStyle={styles.gridScrollContent}
             showsVerticalScrollIndicator={false}
             onScroll={onScrollHandler}
@@ -2127,10 +2353,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             onMomentumScrollEnd={onScrollEndHandler}
           >
             {loading && brands.length === 0 ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#8B5CF6" />
-                <Text style={styles.loadingSub}>Loading verified gift card brands...</Text>
-              </View>
+              <RewardStoreSkeleton />
             ) : activeCategory === 'New Brands' ? (
               /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
               <View style={styles.gridContainer}>
@@ -2348,8 +2571,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     fontSize={36}
                     color="#FFFFFF"
                     fontWeight="900"
-                    digitHeight={46}
-                    digitWidth={23}
+                    digitHeight={48}
+                    digitWidth={28}
                   />
                   <TouchableOpacity
                     style={styles.heroEditPencilWrap}
@@ -2408,8 +2631,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     fontSize={28}
                     color="#FFFFFF"
                     fontWeight="900"
-                    digitHeight={34}
-                    digitWidth={18}
+                    digitHeight={36}
+                    digitWidth={22}
                   />
                 </View>
                 <Text style={styles.pointsOfferBadge}>SPECIALLY OFFERED FOR YOU!</Text>

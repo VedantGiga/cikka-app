@@ -59,12 +59,21 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
             } as any,
           ]}
         />
-      ) : (
+      ) : Platform.OS === 'ios' ? (
         <BlurView
           intensity={blurIntensity}
           tint="dark"
-          experimentalBlurMethod="dimezisBlurView"
           style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        /* Android: Safe translucent dark overlay to avoid dimezisBlurView Activity-capture bleed-through inside Modals */
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: darkness ? darkness : 'rgba(9, 8, 16, 0.82)',
+            },
+          ]}
         />
       )}
 

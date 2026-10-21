@@ -26,7 +26,10 @@ export const getCandidateBaseUrls = (): string[] => {
 
     // 1. Explicit local override if provided and not explicitly pointing to cloud
     if (process.env.EXPO_PUBLIC_API_URL && !process.env.EXPO_PUBLIC_API_URL.includes('cikka.club')) {
-      candidates.push(process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, ''));
+      const explicitUrl = process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
+      if (Platform.OS === 'web' || !explicitUrl.includes('localhost')) {
+        candidates.push(explicitUrl);
+      }
     }
 
     // 2. Active working URL from this session
@@ -37,9 +40,14 @@ export const getCandidateBaseUrls = (): string[] => {
     // 3. Web browser: localhost:4000
     if (Platform.OS === 'web') {
       candidates.push('http://localhost:4000/api');
+      candidates.push('http://127.0.0.1:4000/api');
+      candidates.push('http://172.20.10.4:4000/api');
       if (typeof window !== 'undefined' && window.location?.origin) {
         candidates.push(`${window.location.origin}/api`);
       }
+    } else {
+      // 3b. Mobile device (Expo Go / Physical Device on LAN Wi-Fi)
+      candidates.push('http://172.20.10.4:4000/api');
     }
 
     // 4. Metro host from Expo Constants (extract host from debuggerHost / hostUri)
@@ -78,6 +86,7 @@ export const getCandidateBaseUrls = (): string[] => {
     }
 
     // 6. Current local development Wi-Fi IP (host machine running backend)
+    candidates.push('http://172.20.10.4:4000/api');
     candidates.push('http://192.168.31.141:4000/api');
     candidates.push('http://10.212.39.142:4000/api');
 

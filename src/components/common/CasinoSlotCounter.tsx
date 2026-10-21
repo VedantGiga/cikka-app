@@ -20,6 +20,7 @@ const REEL_STRIP = [
   ...DIGIT_CYCLE, // Cycle 2: 20..29
   ...DIGIT_CYCLE, // Cycle 3: 30..39
   ...DIGIT_CYCLE, // Cycle 4: 40..49
+  ...DIGIT_CYCLE, // Cycle 5: 50..59
 ];
 
 export interface CasinoSlotCounterProps {
@@ -53,6 +54,7 @@ interface SingleReelProps {
   baseDuration: number;
   staggerMs: number;
   enableHaptics: boolean;
+  spinTrigger: number;
   textStyle?: StyleProp<TextStyle>;
   gradientColor?: string;
   onReelComplete?: (colIndex: number) => void;
@@ -68,28 +70,24 @@ function SingleReel({
   baseDuration,
   staggerMs,
   enableHaptics,
+  spinTrigger,
   textStyle,
-  gradientColor = 'transparent',
+  gradientColor = 'rgba(10, 8, 20, 0.92)',
   onReelComplete,
 }: SingleReelProps) {
   const currentDigitRef = useRef(digit);
-  const animY = useRef(new Animated.Value(-(10 + digit) * digitHeight)).current;
-  const isFirstRender = useRef(true);
+  // Start from cycle 0 so initial mount also gives a quick authentic slot machine spin
+  const animY = useRef(new Animated.Value(-(digit) * digitHeight)).current;
+  const isMounted = useRef(false);
 
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      animY.setValue(-(10 + digit) * digitHeight);
-      currentDigitRef.current = digit;
-      return;
-    }
+    const startDigit = isMounted.current ? currentDigitRef.current : ((digit + 6) % 10);
+    isMounted.current = true;
 
-    // Subsequent updates: only spin if the digit actually changed
-    const startDigit = currentDigitRef.current;
-    if (startDigit === digit) return;
-
+    // Calculate forward distance on the reel
     const distance = (digit - startDigit + 10) % 10;
-    const totalSteps = 20 + distance;
+    // Always spin at least 1-2 full cycles (10-20 steps) to give authentic casino machine blur & roll
+    const totalSteps = distance === 0 ? 10 : 20 + distance;
     const targetIndex = 10 + startDigit + totalSteps;
     const delay = colIndex * staggerMs;
 
@@ -99,15 +97,16 @@ function SingleReel({
     const timer = setTimeout(() => {
       Animated.timing(animY, {
         toValue: -targetIndex * digitHeight,
-        duration: baseDuration + (totalDigits - 1 - colIndex) * 40,
-        easing: Easing.bezier(0.12, 0.85, 0.25, 1.14),
+        duration: baseDuration + colIndex * 60,
+        easing: Easing.bezier(0.12, 0.85, 0.25, 1.15),
         useNativeDriver: true,
       }).start(() => {
+        // Silently reset to cycle 1 for seamless infinite rolling
         animY.setValue(-(10 + digit) * digitHeight);
         currentDigitRef.current = digit;
         if (enableHaptics) {
           try {
-            Vibration.vibrate(colIndex === totalDigits - 1 ? 22 : 8);
+            Vibration.vibrate(colIndex === totalDigits - 1 ? 25 : 8);
           } catch (_) {}
         }
         onReelComplete?.(colIndex);
@@ -115,7 +114,7 @@ function SingleReel({
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [digit]);
+  }, [digit, spinTrigger]);
 
   return (
     <View style={[styles.reelWindow, { height: digitHeight, width: digitWidth }]}>
@@ -145,22 +144,6 @@ function SingleReel({
           </View>
         ))}
       </Animated.View>
-
-      {/* 3D Cylindrical Reel Shadows */}
-      {gradientColor && gradientColor !== 'transparent' ? (
-        <>
-          <LinearGradient
-            colors={[gradientColor, 'transparent']}
-            style={[styles.gradientMask, styles.topGradient]}
-            pointerEvents="none"
-          />
-          <LinearGradient
-            colors={['transparent', gradientColor]}
-            style={[styles.gradientMask, styles.bottomGradient]}
-            pointerEvents="none"
-          />
-        </>
-      ) : null}
     </View>
   );
 }
@@ -173,16 +156,16 @@ export default function CasinoSlotCounter({
   color = '#FFFFFF',
   fontWeight = '900',
   fontFamily,
-  digitHeight = Math.round(fontSize * 1.25),
-  digitWidth = Math.round(fontSize * 0.64),
-  baseDuration = 520,
-  staggerMs = 90,
+  digitHeight = Math.round(fontSize * 1.3),
+  digitWidth = Math.round(fontSize * 0.76),
+  baseDuration = 480,
+  staggerMs = 80,
   enableHaptics = true,
   style,
   textStyle,
   currencyStyle,
   suffixStyle,
-  gradientColor = 'transparent',
+  gradientColor = 'rgba(15, 11, 30, 0.95)',
   onAnimationComplete,
 }: CasinoSlotCounterProps) {
   // Format with locale commas (e.g. "1,000" or "25,000")
@@ -195,39 +178,29 @@ export default function CasinoSlotCounter({
     .filter((idx) => idx !== -1);
   const totalDigits = digitIndices.length;
 
-  // Scale & Glow celebration animation on jackpot lock-in
+  // Spin trigger counter that increments on every value change to force all reels to roll
+  const [spinTrigger, setSpinTrigger] = useState(0);
+  useEffect(() => {
+    setSpinTrigger((prev) => prev + 1);
+  }, [value]);
+
+  // Subtle clean snap celebration on lock-in
   const jackpotScale = useRef(new Animated.Value(1)).current;
-  const glowOpacity = useRef(new Animated.Value(0)).current;
 
   const handleAllComplete = () => {
-    // Jackpot snap & shine celebration
-    Animated.parallel([
-      Animated.sequence([
-        Animated.timing(jackpotScale, {
-          toValue: 1.07,
-          duration: 120,
-          easing: Easing.out(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.spring(jackpotScale, {
-          toValue: 1,
-          friction: 4,
-          tension: 100,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.timing(glowOpacity, {
-          toValue: 0.9,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glowOpacity, {
-          toValue: 0,
-          duration: 350,
-          useNativeDriver: true,
-        }),
-      ]),
+    Animated.sequence([
+      Animated.timing(jackpotScale, {
+        toValue: 1.05,
+        duration: 110,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+      Animated.spring(jackpotScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 100,
+        useNativeDriver: true,
+      }),
     ]).start(() => {
       onAnimationComplete?.();
     });
@@ -265,18 +238,6 @@ export default function CasinoSlotCounter({
         },
       ]}
     >
-      {/* Golden/Purple Jackpot Halo behind amount */}
-      <Animated.View
-        style={[
-          styles.glowBackdrop,
-          {
-            opacity: glowOpacity,
-            borderRadius: digitHeight,
-          },
-        ]}
-        pointerEvents="none"
-      />
-
       {/* Currency Symbol */}
       {currency ? (
         <Text
@@ -294,13 +255,14 @@ export default function CasinoSlotCounter({
       {/* Characters (Reels + Separators) */}
       <View style={styles.charsRow}>
         {chars.map((ch, idx) => {
+          const posFromRight = chars.length - 1 - idx;
           if (/\d/.test(ch)) {
             const digitNum = parseInt(ch, 10);
             const colIdx = digitCounter;
             digitCounter += 1;
             return (
               <SingleReel
-                key={`col-${idx}-${chars.length}`}
+                key={`pos-${posFromRight}`}
                 digit={digitNum}
                 colIndex={colIdx}
                 totalDigits={totalDigits}
@@ -310,6 +272,7 @@ export default function CasinoSlotCounter({
                 baseDuration={baseDuration}
                 staggerMs={staggerMs}
                 enableHaptics={enableHaptics}
+                spinTrigger={spinTrigger}
                 textStyle={[defaultTextStyle, textStyle]}
                 gradientColor={gradientColor}
                 onReelComplete={onReelComplete}
@@ -320,10 +283,10 @@ export default function CasinoSlotCounter({
           // Separator (comma or dot)
           return (
             <View
-              key={`sep-${idx}`}
+              key={`sep-${posFromRight}`}
               style={[
                 styles.separatorCell,
-                { height: digitHeight, width: Math.round(fontSize * 0.3) },
+                { height: digitHeight, width: Math.round(fontSize * 0.28) },
               ]}
             >
               <Text
@@ -365,13 +328,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-  glowBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(167, 139, 250, 0.22)',
-    transform: [{ scaleX: 1.25 }, { scaleY: 1.5 }],
-  },
   currencyText: {
-    marginRight: 2,
+    marginRight: 4,
   },
   suffixText: {
     marginLeft: 4,
@@ -385,6 +343,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    marginHorizontal: 0.5,
   },
   reelStrip: {
     position: 'absolute',
@@ -397,7 +356,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   digitText: {
-    letterSpacing: -0.5,
+    letterSpacing: 0,
+    textAlign: 'center',
+    paddingHorizontal: 0.5,
   },
   separatorCell: {
     alignItems: 'center',
@@ -405,17 +366,5 @@ const styles = StyleSheet.create({
   },
   separatorText: {
     textAlign: 'center',
-  },
-  gradientMask: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 7,
-  },
-  topGradient: {
-    top: 0,
-  },
-  bottomGradient: {
-    bottom: 0,
   },
 });
