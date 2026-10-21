@@ -73,6 +73,33 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
+    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately
+    if (formattedPan === 'AAAAA1111A') {
+      const bypassName = 'Cikka Member';
+      updateUserProfile({
+        name: bypassName,
+        panNumber: formattedPan,
+        panVerified: true,
+      });
+
+      // Silently sync with backend if available
+      apiRequest('/kyc/verify-pan', {
+        method: 'POST',
+        body: JSON.stringify({
+          pan: formattedPan,
+          phone: data?.phone,
+        }),
+      }).catch(() => {});
+
+      onNavigate?.('auth-verify', {
+        ...data,
+        pan: formattedPan,
+        registeredName: bypassName,
+        category: 'INDIVIDUAL',
+      });
+      return;
+    }
+
     try {
       setLoading(true);
       setServerError(null);

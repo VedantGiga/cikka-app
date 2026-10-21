@@ -6,6 +6,7 @@ import {
 import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
+import { useNotifications } from '@/context/NotificationContext';
 import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -45,6 +46,17 @@ function getGreeting() {
   if (h >= 12 && h < 17) return 'Good afternoon,';
   return 'Good evening,';
 }
+
+/* ── Notification Dot (Clean purple dot with dark ring, without expanding shadow animation) ── */
+const NotificationDot: React.FC<{ hasUnread: boolean }> = ({ hasUnread }) => {
+  if (!hasUnread) return null;
+
+  return (
+    <View style={styles.notifDotWrap} pointerEvents="none">
+      <View style={styles.purpleNotifDot} />
+    </View>
+  );
+};
 
 export default function HomeScreen({
   onNavigate,
@@ -115,6 +127,7 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
+  const { hasUnread } = useNotifications();
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
   // AutoPay Modal State
@@ -464,8 +477,8 @@ export default function HomeScreen({
                   <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                   <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </Svg>
-                {/* Purple Notification Dot with dark ring on top-right */}
-                <View style={styles.purpleNotifDot} />
+                {/* Notification Dot on top-right */}
+                <NotificationDot hasUnread={hasUnread} />
               </TouchableOpacity>
 
               {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
@@ -1393,60 +1406,48 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  purpleNotifDot: {
+  notifDotWrap: {
     position: 'absolute',
     top: 4,
     right: 4,
     width: 9,
     height: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  purpleNotifDot: {
+    width: 9,
+    height: 9,
     borderRadius: 4.5,
     backgroundColor: '#c084fc',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#09090B',
-    shadowColor: '#c084fc',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 5,
   },
   walletBtn: {
     width: 40,
     height: 40,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
   },
   profileAvatarBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderWidth: 2,
+    borderColor: '#c084fc',
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowColor: '#c084fc',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 2,
   },

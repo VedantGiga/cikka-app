@@ -12,10 +12,14 @@ import {
   Modal,
   Platform,
   StatusBar,
+  Vibration,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
+import { useNotifications, NotificationItem } from '@/context/NotificationContext';
+
+export type { NotificationItem };
 
 const { width: WIN_WIDTH } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -26,15 +30,6 @@ export interface NotificationsScreenProps {
   onClose?: () => void;
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
-}
-
-interface NotificationItem {
-  id: string;
-  category: 'bills' | 'rewards' | 'security';
-  title: string;
-  time: string;
-  desc: string;
-  read: boolean;
 }
 
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
@@ -136,10 +131,16 @@ export default function NotificationsScreen({
 }: NotificationsScreenProps) {
   const insets = useSafeAreaInsets();
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'bills' | 'rewards' | 'security'>('all');
-  const [billReminders, setBillReminders] = useState(true);
-  const [mallUpdates, setMallUpdates] = useState(true);
-  const [campaignOffers, setCampaignOffers] = useState(true);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  
+  const {
+    notifications,
+    unreadCount,
+    hasUnread,
+    preferences,
+    markAllRead: contextMarkAllRead,
+    markAsRead,
+    updatePreferences,
+  } = useNotifications();
 
   // Slide-in from Right Animation (0 immediately for standalone, animated for modal)
   const isModal = Boolean(onClose);
@@ -204,8 +205,11 @@ export default function NotificationsScreen({
     });
   };
 
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const handleMarkAllRead = () => {
+    try {
+      Vibration.vibrate(12);
+    } catch (e) {}
+    contextMarkAllRead();
   };
 
   const filteredNotifications = notifications.filter((item) => {
@@ -371,8 +375,8 @@ export default function NotificationsScreen({
               </Text>
             </View>
             <CustomPurpleSwitch
-              value={billReminders}
-              onValueChange={setBillReminders}
+              value={preferences.billReminders}
+              onValueChange={(val) => updatePreferences({ billReminders: val })}
             />
           </View>
 
@@ -386,8 +390,8 @@ export default function NotificationsScreen({
               </Text>
             </View>
             <CustomPurpleSwitch
-              value={mallUpdates}
-              onValueChange={setMallUpdates}
+              value={preferences.mallUpdates}
+              onValueChange={(val) => updatePreferences({ mallUpdates: val })}
             />
           </View>
 
@@ -401,17 +405,39 @@ export default function NotificationsScreen({
               </Text>
             </View>
             <CustomPurpleSwitch
-              value={campaignOffers}
-              onValueChange={setCampaignOffers}
+              value={preferences.campaignOffers}
+              onValueChange={(val) => updatePreferences({ campaignOffers: val })}
             />
           </View>
         </View>
 
         {/* ── SEGMENT 2: RECENT NOTIFICATIONS FEED ── */}
         <View style={styles.feedHeaderRow}>
-          <Text style={styles.feedHeaderTitle}>RECENT NOTIFICATIONS</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={markAllRead}>
-            <Text style={styles.markAllReadText}>Mark all as read</Text>
+          <View style={styles.feedHeaderLeft}>
+            <Text style={styles.feedHeaderTitle}>RECENT NOTIFICATIONS</Text>
+            {unreadCount > 0 ? (
+              <View style={styles.unreadCountBadge}>
+                <Text style={styles.unreadCountBadgeText}>{unreadCount} New</Text>
+              </View>
+            ) : (
+              <View style={styles.allReadBadge}>
+                <Text style={styles.allReadBadgeText}>0 New</Text>
+              </View>
+            )}
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleMarkAllRead}
+            disabled={!hasUnread}
+          >
+            <Text
+              style={[
+                styles.markAllReadText,
+                !hasUnread && styles.markAllReadTextDisabled,
+              ]}
+            >
+              {hasUnread ? 'Mark all as read' : 'All read'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -420,19 +446,34 @@ export default function NotificationsScreen({
           {filteredNotifications.map((item) => (
             <TouchableOpacity
               key={item.id}
-              style={styles.feedCard}
+              style={[styles.feedCard, !item.read && styles.feedCardUnread]}
               activeOpacity={0.88}
               onPress={() => {
+                if (!item.read) {
+                  markAsRead(item.id);
+                }
                 if (item.category === 'bills') onNavigate?.('pay');
                 else if (item.category === 'rewards') onNavigate?.('rewards');
               }}
             >
-              {renderIcon(item.category)}
+              <View style={styles.itemIconWrapper}>
+                {renderIcon(item.category)}
+                {!item.read && <View style={styles.itemUnreadDotOnIcon} />}
+              </View>
               <View style={styles.feedContentCol}>
                 <View style={styles.feedCardTop}>
-                  <Text style={styles.feedCardTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
+                  <View style={styles.feedCardTitleRow}>
+                    <Text
+                      style={[
+                        styles.feedCardTitle,
+                        !item.read && styles.feedCardTitleUnread,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.title}
+                    </Text>
+                    {!item.read && <View style={styles.itemUnreadPillDot} />}
+                  </View>
                   <Text style={styles.feedCardTime}>{item.time}</Text>
                 </View>
                 <Text style={styles.feedCardDesc}>{item.desc}</Text>
@@ -674,6 +715,11 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingHorizontal: 2,
   },
+  feedHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   feedHeaderTitle: {
     fontSize: 12,
     fontWeight: '700',
@@ -681,10 +727,40 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
+  unreadCountBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#f3e8ff',
+    borderWidth: 1,
+    borderColor: '#e9d5ff',
+  },
+  unreadCountBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#9333ea',
+  },
+  allReadBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  allReadBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94a3b8',
+  },
   markAllReadText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#1e293b',
+    color: '#7c3aed',
+  },
+  markAllReadTextDisabled: {
+    color: '#94a3b8',
+    opacity: 0.7,
   },
   feedList: {
     gap: 10,
@@ -704,6 +780,28 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 1,
   },
+  feedCardUnread: {
+    borderColor: '#d8b4fe',
+    shadowColor: '#9333ea',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+  },
+  itemIconWrapper: {
+    position: 'relative',
+    width: 24,
+    height: 24,
+  },
+  itemUnreadDotOnIcon: {
+    position: 'absolute',
+    top: -1,
+    right: -2,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#9333ea',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
   itemIconBox: {
     width: 24,
     height: 24,
@@ -721,11 +819,31 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 2,
   },
+  feedCardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 6,
+  },
   feedCardTitle: {
     fontSize: 13.5,
+    fontWeight: '600',
+    color: '#334155',
+    flexShrink: 1,
+  },
+  feedCardTitleUnread: {
     fontWeight: '700',
     color: '#0f172a',
-    flex: 1,
+  },
+  itemUnreadPillDot: {
+    width: 6.5,
+    height: 6.5,
+    borderRadius: 3.25,
+    backgroundColor: '#9333ea',
+    shadowColor: '#9333ea',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 3,
   },
   feedCardTime: {
     fontSize: 11,

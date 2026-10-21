@@ -26,9 +26,12 @@ export interface AuthOtpScreenProps {
 export default function AuthOtpScreen({ onNavigate, onBack, loading = false, data }: AuthOtpScreenProps) {
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
+  const phone = data?.phone || '';
+  const cleanPhone = phone.replace(/\D/g, '');
+  const isBypass = cleanPhone === '1111111111';
 
-  // User enters real OTP received via SMS
-  const [otp, setOtp] = useState<string>('');
+  // User enters real OTP received via SMS (or prefilled 111111 for 1111111111 bypass)
+  const [otp, setOtp] = useState<string>(data?.devOtp || (isBypass ? '111111' : ''));
 
   // 2 minutes countdown logic (120 seconds)
   const [countdown, setCountdown] = useState(120);
@@ -39,7 +42,6 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   // Keyboard elevation animation for Continue button
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
 
-  const phone = data?.phone || '';
   const maskedPhone =
     phone.length >= 10
       ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`
