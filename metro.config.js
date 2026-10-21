@@ -14,12 +14,12 @@ config.server.enhanceMiddleware = (metroMiddleware, server) => {
 
   return (req, res, next) => {
     if (req.url && req.url.startsWith('/api')) {
-      const useLocal = process.env.USE_LOCAL_BACKEND === 'true';
-      const targetHost = useLocal ? 'localhost' : 'api.cikka.club';
+      const useLocal = process.env.USE_LOCAL_BACKEND !== 'false';
+      const targetHost = useLocal ? '127.0.0.1' : 'api.cikka.club';
       const targetPort = useLocal ? 4000 : 443;
       const client = useLocal ? http : https;
 
-      console.log(`[Metro Proxy] Forwarding ${req.method} ${req.url} -> ${useLocal ? 'http' : 'https'}://${targetHost}${req.url}`);
+      console.log(`[Metro Proxy] Forwarding ${req.method} ${req.url} -> ${useLocal ? 'http' : 'https'}://${targetHost}:${targetPort}${req.url}`);
 
       const cleanedHeaders = { ...req.headers, host: targetHost };
       delete cleanedHeaders['content-length'];

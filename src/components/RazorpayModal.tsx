@@ -34,8 +34,10 @@ export interface RazorpayModalProps {
   express?: boolean;
   selectedCarrier?: any;
   items?: any[];
+  verifyEndpoint?: string;
+  verifyPayloadExtra?: Record<string, any>;
   onClose: () => void;
-  onSuccess: (result: { payment_id: string; order_id: string; message: string }) => void;
+  onSuccess: (result: { payment_id: string; order_id: string; message: string; rawResponse?: any }) => void;
   onFailure: (errorMessage: string) => void;
 }
 
@@ -51,6 +53,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   express = false,
   selectedCarrier,
   items = [],
+  verifyEndpoint = '/payment/verify-payment',
+  verifyPayloadExtra,
   onClose,
   onSuccess,
   onFailure,
@@ -258,7 +262,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
       if (data.event === 'PAYMENT_SUCCESS') {
         setLoading(true);
         // Verify signature on backend
-        const verifyRes = await apiRequest('/payment/verify-payment', {
+        const targetEndpoint = verifyEndpoint || '/payment/verify-payment';
+        const verifyRes = await apiRequest(targetEndpoint, {
           method: 'POST',
           body: JSON.stringify({
             razorpay_order_id: data.razorpay_order_id,
@@ -273,6 +278,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             carrier_name: selectedCarrier?.courier_name,
             amount: amount * 100,
             items: items,
+            ...(verifyPayloadExtra || {}),
           }),
         });
 
@@ -280,8 +286,9 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
         if (verifyRes && (verifyRes.success || verifyRes.verified)) {
           onSuccess({
             payment_id: data.razorpay_payment_id,
-            order_id: data.razorpay_order_id,
-            message: 'Payment verified successfully via Razorpay Gateway',
+            order_id: verifyRes.order_id || data.razorpay_order_id,
+            message: verifyRes.message || 'Payment verified successfully via Razorpay Gateway',
+            rawResponse: verifyRes,
           });
         } else {
           onFailure(verifyRes?.error || 'Signature verification failed');
@@ -406,7 +413,8 @@ function launchWebRazorpay(opts: {
       },
       handler: async function (response: any) {
         try {
-          const verifyRes = await apiRequest('/payment/verify-payment', {
+          const targetEndpoint = (opts as any).verifyEndpoint || '/payment/verify-payment';
+          const verifyRes = await apiRequest(targetEndpoint, {
             method: 'POST',
             body: JSON.stringify({
               razorpay_order_id: response.razorpay_order_id,
@@ -421,13 +429,15 @@ function launchWebRazorpay(opts: {
               carrier_name: opts.selectedCarrier?.courier_name,
               amount: opts.amount,
               items: opts.items || [],
+              ...((opts as any).verifyPayloadExtra || {}),
             }),
           });
           if (verifyRes && (verifyRes.success || verifyRes.verified)) {
             opts.onSuccess({
               payment_id: response.razorpay_payment_id,
-              order_id: response.razorpay_order_id,
-              message: 'Payment verified successfully',
+              order_id: verifyRes.order_id || response.razorpay_order_id,
+              message: verifyRes.message || 'Payment verified successfully',
+              rawResponse: verifyRes,
             });
           } else {
             opts.onFailure(verifyRes?.error || 'Signature verification failed');

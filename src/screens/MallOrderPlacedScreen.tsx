@@ -334,8 +334,17 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
             </View>
           </View>
 
-          <Text style={styles.orderPlacedTitle}>Order Placed!</Text>
-          <Text style={styles.orderIdSub}>Order ID: #{displayOrderId}</Text>
+          <Text style={styles.orderPlacedTitle}>
+            {data?.redemptionId ? 'Reward Redeemed!' : 'Order Placed!'}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
+            <Text style={styles.orderIdSub}>Order ID: #{displayOrderId}</Text>
+            {data?.redemptionId ? (
+              <View style={{ backgroundColor: 'rgba(139, 92, 246, 0.25)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(139, 92, 246, 0.4)' }}>
+                <Text style={{ color: '#C4B5FD', fontSize: 11.5, fontWeight: '800' }}>{data.redemptionId}</Text>
+              </View>
+            ) : null}
+          </View>
           <Text style={styles.etaTitle}>Arriving by Sun, 6 Sep</Text>
 
           {/* Shipway Experience Live Tracking Card */}

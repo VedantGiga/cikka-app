@@ -64,8 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       return res;
     } catch (err: any) {
-      console.warn('[AuthContext] Backend offline or slow. Using dev OTP 1234:', err?.message);
-      return { devOtp: '1234', message: 'Dev Mode: Default OTP 1234' };
+      console.warn('[AuthContext] Backend offline or slow. Using dev OTP 123456:', err?.message);
+      return { devOtp: '123456', message: 'Dev Mode: Default OTP 123456' };
     }
   };
 
@@ -86,15 +86,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return res;
     } catch (err: any) {
-      console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
-      const devUser = { id: 'dev-user-1', name: '', phone };
-      const devToken = 'dev-local-jwt-token';
-      setToken(devToken);
-      setAuthToken(devToken);
-      setUser(devUser);
-      await AsyncStorage.setItem('cikka_user_token', devToken);
-      await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
-      return { token: devToken, user: devUser, isExistingUser: true };
+      const isNetworkFailure =
+        err?.message?.includes('Network request failed') ||
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('timed out') ||
+        err?.message?.includes('AbortError') ||
+        err?.message?.includes('ECONNREFUSED') ||
+        err?.message?.includes('Unable to connect');
+
+      if (isNetworkFailure) {
+        console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
+        const devUser = { id: 'dev-user-1', name: '', phone };
+        const devToken = 'dev-local-jwt-token';
+        setToken(devToken);
+        setAuthToken(devToken);
+        setUser(devUser);
+        await AsyncStorage.setItem('cikka_user_token', devToken);
+        await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
+        return { token: devToken, user: devUser, isExistingUser: true };
+      }
+
+      console.warn('[AuthContext] Verification rejected:', err?.message);
+      throw err;
     }
   };
 

@@ -108,7 +108,7 @@ export const getCandidateBaseUrls = (): string[] => {
   return Array.from(new Set(candidates));
 };
 
-export const apiRequest = async (path: string, options: RequestInit = {}) => {
+export const apiRequest = async <T = any>(path: string, options: RequestInit = {}): Promise<T> => {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Bypass-Tunnel-Reminder': 'true',
