@@ -69,7 +69,8 @@ export const processRazorpayPayment = async (
 
   const keyId =
     orderResult.key_id ||
-    'rzp_test_TXdmzqbyoYZUPU';
+    process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID ||
+    '';
 
   // 2. Execute Web Standard Checkout modal if document environment is available
   if (typeof document !== 'undefined') {
