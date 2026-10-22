@@ -40,7 +40,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const insets = useSafeAreaInsets();
   const isSignIn = data?.isSignIn === 'true' || data?.isSignIn === true;
   const [mobileNumber, setMobileNumber] = useState('');
-  const [consentChecked, setConsentChecked] = useState(true);
+  const [consentChecked, setConsentChecked] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -114,15 +114,14 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   // Animated values for smooth upward glide when keyboard appears
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
   const topSectionShift = useRef(new Animated.Value(0)).current;
-  const topSectionScale = useRef(new Animated.Value(1)).current;
   const topSectionOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
       const keyboardHeight = e?.endCoordinates?.height || 300;
-      // Lift the compact sheet cleanly above the software keyboard
-      const lift = Math.min(keyboardHeight - insets.bottom + 10, keyboardHeight);
-      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 220;
+      // Lift the compact sheet cleanly above the software keyboard including the bottom T&C disclaimer line
+      const lift = Math.max(keyboardHeight - (Platform.OS === 'android' ? 0 : insets.bottom) + 16, 0);
+      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
 
       Animated.parallel([
         Animated.timing(sheetTranslateY, {
@@ -132,19 +131,13 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           useNativeDriver: true,
         }),
         Animated.timing(topSectionShift, {
-          toValue: -lift * 0.32,
-          duration,
-          easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(topSectionScale, {
-          toValue: 0.90,
+          toValue: -lift * 0.40,
           duration,
           easing: Easing.bezier(0.2, 0.9, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(topSectionOpacity, {
-          toValue: 0.60,
+          toValue: 0.75,
           duration,
           easing: Easing.bezier(0.2, 0.9, 0.3, 1),
           useNativeDriver: true,
@@ -164,12 +157,6 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         }),
         Animated.timing(topSectionShift, {
           toValue: 0,
-          duration,
-          easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-          useNativeDriver: true,
-        }),
-        Animated.timing(topSectionScale, {
-          toValue: 1.0,
           duration,
           easing: Easing.bezier(0.2, 0.9, 0.3, 1),
           useNativeDriver: true,
@@ -228,18 +215,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     <View style={styles.container}>
       {/* ── TOP SECTION: ANIMATED 5-CARD CONVEYOR WITH DEEP OBSIDIAN & PURPLE GRADIENT ── */}
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <Animated.View
-          style={[
-            styles.topSection,
-            {
-              transform: [
-                { translateY: topSectionShift },
-                { scale: topSectionScale },
-              ],
-              opacity: topSectionOpacity,
-            },
-          ]}
-        >
+        <View style={styles.topSection}>
           <LinearGradient
             colors={['#1c1135', '#160d2b', '#10091e', '#0a0614', '#05030a']}
             locations={[0, 0.22, 0.48, 0.75, 1.0]}
@@ -263,8 +239,18 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             end={{ x: 0.85, y: 0.8 }}
             style={StyleSheet.absoluteFill}
           />
-          <CardShowcase />
-        </Animated.View>
+          <Animated.View
+            style={[
+              styles.cardShowcaseWrap,
+              {
+                transform: [{ translateY: topSectionShift }],
+                opacity: topSectionOpacity,
+              },
+            ]}
+          >
+            <CardShowcase />
+          </Animated.View>
+        </View>
       </TouchableWithoutFeedback>
 
       {/* ── BOTTOM SHEET: TIGHT, ZERO-WASTE HIGH-CONTRAST LIGHT SURFACE MATCHING AUTH.HTML ── */}
@@ -293,12 +279,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           {/* Mobile Input Group */}
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>MOBILE NUMBER</Text>
-            <View
-              style={[
-                styles.inputBox,
-                isFocused && styles.inputBoxFocused,
-              ]}
-            >
+            <View style={styles.inputBox}>
               {/* 🇮🇳 +91 Prefix */}
               <View style={styles.prefixPill}>
                 <Text style={styles.flagEmoji}>🇮🇳</Text>
@@ -446,9 +427,15 @@ const styles = StyleSheet.create({
   },
   topSection: {
     flex: 1,
+    width: '100%',
     backgroundColor: '#080713',
     overflow: 'hidden',
     position: 'relative',
+  },
+  cardShowcaseWrap: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
   },
   bottomSheet: {
     backgroundColor: '#F2F2F5',
@@ -513,12 +500,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  inputBoxFocused: {
-    borderColor: '#7c3aed',
-    shadowColor: '#7c3aed',
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-  },
+  inputBoxFocused: {},
   prefixPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -545,6 +527,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#111111',
     letterSpacing: 0.5,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   clearBtn: {
     paddingRight: 14,

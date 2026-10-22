@@ -396,7 +396,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   panBoxFocused: {
-    borderColor: '#c4b5fd',
     backgroundColor: '#202024',
   },
   panBoxError: {
@@ -409,6 +408,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 5,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   feedbackRow: {
     marginTop: 12,
