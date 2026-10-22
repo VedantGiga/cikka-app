@@ -219,58 +219,71 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
       <ScrollView
         style={styles.mainScroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          filteredProducts.length === 0 && styles.scrollContentEmpty,
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Category Filter Pills Row */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterPillsRow}
-        >
-          {CATEGORIES_LIST.map((cat) => {
-            const isActive = cat.toLowerCase() === selectedCategory.toLowerCase();
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedCategory(cat)}
-              >
-                <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
-                  {cat}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        {/* Category Filter Pills Row (Hidden in Wishlist Mode) */}
+        {!isWishlistMode && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterPillsRow}
+          >
+            {CATEGORIES_LIST.map((cat) => {
+              const isActive = cat.toLowerCase() === selectedCategory.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.filterPill, isActive && styles.filterPillActive]}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedCategory(cat)}
+                >
+                  <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
+                    {cat}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
-        {/* Sort & Count Header */}
-        <View style={styles.sortHeaderWrap}>
-          <Text style={styles.itemsCountText}>
-            {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
-          </Text>
+        {/* Sort & Count Header (Hidden in Wishlist Mode) */}
+        {!isWishlistMode ? (
+          <View style={styles.sortHeaderWrap}>
+            <Text style={styles.itemsCountText}>
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
+            </Text>
 
-          <View style={styles.sortRow}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChipsRow}>
-              {SORT_OPTIONS.map((opt) => {
-                const isSelected = selectedSort === opt.id;
-                return (
-                  <TouchableOpacity
-                    key={opt.id}
-                    style={[styles.sortChip, isSelected && styles.sortChipActive]}
-                    activeOpacity={0.8}
-                    onPress={() => setSelectedSort(opt.id)}
-                  >
-                    <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <View style={styles.sortRow}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChipsRow}>
+                {SORT_OPTIONS.map((opt) => {
+                  const isSelected = selectedSort === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.sortChip, isSelected && styles.sortChipActive]}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedSort(opt.id)}
+                    >
+                      <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        ) : filteredProducts.length > 0 ? (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={styles.itemsCountText}>
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} SAVED
+            </Text>
+          </View>
+        ) : null}
 
         {/* Product Grid or Empty State */}
         {filteredProducts.length > 0 ? (
@@ -309,7 +322,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           </View>
         )}
 
-        <View style={{ height: 60 }} />
+        {filteredProducts.length > 0 && <View style={{ height: 60 }} />}
       </ScrollView>
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
@@ -367,6 +380,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 40,
+  },
+  scrollContentEmpty: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingBottom: 70,
   },
   filterPillsRow: {
     gap: 8,
@@ -565,7 +583,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    marginVertical: 16,
+    marginVertical: 0,
   },
   emptyIconCircle: {
     width: 60,
