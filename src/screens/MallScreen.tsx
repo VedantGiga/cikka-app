@@ -9,7 +9,6 @@ import {
   ScrollView,
   TextInput,
   Dimensions,
-  Image,
   Animated,
   Platform,
   StatusBar,
@@ -21,6 +20,7 @@ import {
   Vibration,
   Easing,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
@@ -40,1331 +40,59 @@ import { useCart } from '@/context/CartContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
+import { MallSkeleton } from '@/components/mall/MallSkeleton';
 
-/* ── 18 PRODUCTS CATALOG ── */
-export interface MallProduct {
-  id: string;
-  title: string;
-  brand: string;
-  category: string;
-  price: number;
-  originalPrice?: number;
-  rating: number;
-  reviews?: number;
-  multiplier?: number;
-  image: string;
-  description?: string;
-  specs?: string[];
-  colors?: string[];
-  sizes?: string[];
-  sale?: boolean;
-}
+import {
+  MallProduct,
+  CuratedBrandPartner,
+  CuratedEssentialItem,
+  CategoryPillItem,
+  SearchBrandItem,
+  MALL_SMART_SEARCH_ITEMS,
+  MALL_PRODUCTS,
+  getCIPointsForPrice,
+  BANNERS,
+  CATEGORY_ITEMS,
+  SEARCH_BRANDS,
+  TRENDING_PRODUCTS,
+  TRENDY_PICKS,
+  BEAUTY_BRANDS,
+  BEAUTY_ESSENTIALS,
+  FASHION_BRANDS,
+  FASHION_ESSENTIALS,
+  BAG_BRANDS,
+  BAG_ESSENTIALS,
+  SHOES_BRANDS,
+  SHOES_ESSENTIALS,
+  PERFUME_BRANDS,
+  PERFUME_ESSENTIALS,
+} from '@/data/mallCatalog';
 
-export const MALL_SMART_SEARCH_ITEMS = [
-  'style...',
-  'trends...',
-  'brands...',
-  'categories...',
-  'points...',
-  'fashion...',
-  'products...',
-  'electronics...',
-  'sneakers...',
-  'luxury...',
-  'watches...',
-];
-
-export const MALL_PRODUCTS: MallProduct[] = [
-  {
-    id: 'p1',
-    title: 'iPhone 16 Pro Max 256GB',
-    brand: 'Apple',
-    category: 'Electronics',
-    price: 144900,
-    rating: 4.9,
-    reviews: 2840,
-    multiplier: 15,
-    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
-    description: 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.',
-    specs: ['Titanium Frame', 'A18 Pro Chip', '48MP Fusion Camera'],
-    colors: ['Black Titanium', 'Natural Titanium'],
-    sizes: ['256GB', '512GB', '1TB'],
-  },
-  {
-    id: 'p2',
-    title: 'Air Jordan 1 Retro High OG',
-    brand: 'Nike',
-    category: 'Shoeswear',
-    price: 21995,
-    rating: 4.9,
-    reviews: 2450,
-    multiplier: 10,
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-    specs: ['Full Leather Upper', 'Encapsulated Air-Sole'],
-    colors: ['Chicago Red/Black/White'],
-    sizes: ['UK 8', 'UK 9', 'UK 10'],
-  },
-  {
-    id: 'p3',
-    title: 'WH-1000XM5 Wireless Headphones',
-    brand: 'Sony',
-    category: 'Electronics',
-    price: 29990,
-    rating: 4.9,
-    reviews: 1420,
-    multiplier: 10,
-    image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
-    specs: ['Industry Leading ANC', '30h Battery Life', 'Auto NC Optimizer'],
-    colors: ['Obsidian Black', 'Silver Grey'],
-    sizes: ['Standard'],
-  },
-  {
-    id: 'p4',
-    title: 'Sauvage Elixir Parfum 100ml',
-    brand: 'Dior Beauty',
-    category: 'Cosmetic',
-    price: 18900,
-    rating: 4.9,
-    reviews: 890,
-    multiplier: 8,
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-    specs: ['Nightfall Lavender', 'Spicy Cinnamon & Nutmeg', 'Rich Amber Woods'],
-    colors: ['Noir Glass'],
-    sizes: ['100ml'],
-  },
-  {
-    id: 'p16',
-    title: 'Dyson Airwrap Multi-Styler',
-    brand: 'Dyson',
-    category: 'Cosmetic',
-    price: 49900,
-    rating: 4.9,
-    reviews: 2100,
-    multiplier: 10,
-    image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
-    specs: ['Coanda Air Styling', 'No Extreme Heat Damage'],
-    colors: ['Strawberry Bronze'],
-    sizes: ['Complete Long'],
-  },
-  {
-    id: 'p11',
-    title: 'Neverfull MM Monogram',
-    brand: 'Louis Vuitton',
-    category: 'Bags',
-    price: 165000,
-    rating: 4.9,
-    reviews: 620,
-    multiplier: 8,
-    image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-    specs: ['Iconic Monogram Canvas', 'Natural Cowhide Leather'],
-    colors: ['Monogram / Rouge'],
-    sizes: ['Medium'],
-  },
-  {
-    id: 'p5',
-    title: 'Volta Pro Wireless Headphones',
-    brand: 'Volta Audio',
-    category: 'Electronics',
-    price: 24999,
-    rating: 4.9,
-    reviews: 1420,
-    multiplier: 10,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-    specs: ['Active Noise Cancelling', '40h Battery Life', 'Lossless Spatial Audio'],
-    colors: ['Obsidian Black'],
-    sizes: ['Standard'],
-  },
-  {
-    id: 'p8',
-    title: 'Advanced Night Repair Serum',
-    brand: 'Science Beauty',
-    category: 'Cosmetic',
-    price: 11500,
-    rating: 4.8,
-    reviews: 760,
-    multiplier: 5,
-    image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
-    specs: ['Chronolux Power Signal', 'Anti-Oxidant Protection'],
-    colors: ['Default'],
-    sizes: ['50ml'],
-  },
-  {
-    id: 'p6',
-    title: 'Air Max Limited Edition 2025',
-    brand: 'Nike',
-    category: 'Shoeswear',
-    price: 16995,
-    rating: 4.8,
-    reviews: 980,
-    multiplier: 10,
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    specs: ['Max Air Cushioning', 'Breathable Mesh Upper'],
-    colors: ['Crimson Red'],
-    sizes: ['UK 9'],
-  },
-  {
-    id: 'p19',
-    title: 'Smart OLED TV 65" 4K',
-    brand: 'Samsung',
-    category: 'Electronics',
-    price: 149990,
-    rating: 4.9,
-    reviews: 540,
-    multiplier: 12,
-    image: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=800&q=80',
-    specs: ['Neural Quantum Processor', 'OLED HDR+', 'Dolby Atmos'],
-    colors: ['Titan Black'],
-    sizes: ['65 Inch'],
-  },
-  {
-    id: 'p17',
-    title: 'Aviator Classic Gold Sunglasses',
-    brand: 'Ray-Ban',
-    category: 'Fashion',
-    price: 14290,
-    rating: 4.8,
-    reviews: 1670,
-    multiplier: 8,
-    image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&q=80',
-    specs: ['G-15 Polarized Lenses', 'Arista Gold Frame'],
-    colors: ['Gold / Green'],
-    sizes: ['Standard 58mm'],
-  },
-  {
-    id: 'p14',
-    title: 'Galaxy Z Fold6 5G 512GB',
-    brand: 'Samsung',
-    category: 'Electronics',
-    price: 164999,
-    rating: 4.8,
-    reviews: 880,
-    multiplier: 12,
-    image: 'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=800&q=80',
-    specs: ['Foldable Dynamic AMOLED', 'Snapdragon 8 Gen 3'],
-    colors: ['Crafted Black'],
-    sizes: ['512GB'],
-  },
-  {
-    id: 'p7',
-    title: 'Prestige Chronograph 42mm',
-    brand: 'Prestige Timepieces',
-    category: 'Fashion',
-    price: 185000,
-    rating: 5.0,
-    reviews: 320,
-    multiplier: 15,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
-    specs: ['Swiss Movement', 'Sapphire Crystal', '100m Water Resistant'],
-    colors: ['Silver & Blue'],
-    sizes: ['42mm'],
-  },
-  {
-    id: 'p9',
-    title: 'MacBook Pro 16" M4 Max',
-    brand: 'Apple',
-    category: 'Electronics',
-    price: 349900,
-    rating: 5.0,
-    reviews: 450,
-    multiplier: 15,
-    image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=80',
-    specs: ['M4 Max Chip', '36GB RAM', 'Liquid Retina XDR'],
-    colors: ['Space Black'],
-    sizes: ['1TB'],
-  },
-  {
-    id: 'p10',
-    title: 'Oyster Perpetual Datejust 36',
-    brand: 'Rolex',
-    category: 'Fashion',
-    price: 780000,
-    rating: 5.0,
-    reviews: 190,
-    multiplier: 20,
-    image: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=80',
-    specs: ['Oystersteel & Gold', 'Fluted Bezel'],
-    colors: ['Silver & Gold'],
-    sizes: ['36mm'],
-  },
-  {
-    id: 'p12',
-    title: 'Pure Gold 24K Diamond Ring',
-    brand: 'FineJewel',
-    category: 'Fashion',
-    price: 145000,
-    rating: 4.9,
-    reviews: 280,
-    multiplier: 18,
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=80',
-    specs: ['24K Yellow Gold', 'VVS Diamond Solitaire'],
-    colors: ['Gold'],
-    sizes: ['Standard'],
-  },
-  {
-    id: 'p15',
-    title: 'Denim Heritage Trucker Jacket',
-    brand: "Levi's",
-    category: 'Fashion',
-    price: 12990,
-    rating: 4.7,
-    reviews: 1050,
-    multiplier: 7,
-    image: 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
-    specs: ['100% Cotton Denim', 'Reinforced Stitching'],
-    colors: ['Vintage Blue'],
-    sizes: ['M', 'L'],
-  },
-  {
-    id: 'p18',
-    title: 'Nitro Pro Marathon Sneakers',
-    brand: 'Puma',
-    category: 'Shoeswear',
-    price: 14999,
-    rating: 4.8,
-    reviews: 520,
-    multiplier: 9,
-    image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=800&q=80',
-    specs: ['Nitro Foam Midsole', 'Pumagrip Rubber'],
-    colors: ['Electric Blue'],
-    sizes: ['UK 9'],
-  },
-];
-
-/* ── HELPER: CI POINTS CALCULATION ── */
-export const getCIPointsForPrice = (price: number, qty = 1): string => {
-  const total = (price || 0) * (qty || 1);
-  let rate = 0.48;
-  if (total >= 100000) {
-    rate = 0.48;
-  } else if (total >= 40000) {
-    rate = 0.46;
-  } else if (total >= 15000) {
-    rate = 0.44;
-  } else {
-    rate = 0.42;
-  }
-  const pts = Math.round(total * rate);
-  return pts.toLocaleString('en-IN');
+export {
+  MallProduct,
+  CuratedBrandPartner,
+  CuratedEssentialItem,
+  CategoryPillItem,
+  SearchBrandItem,
+  MALL_SMART_SEARCH_ITEMS,
+  MALL_PRODUCTS,
+  getCIPointsForPrice,
+  BANNERS,
+  CATEGORY_ITEMS,
+  SEARCH_BRANDS,
+  TRENDING_PRODUCTS,
+  TRENDY_PICKS,
+  BEAUTY_BRANDS,
+  BEAUTY_ESSENTIALS,
+  FASHION_BRANDS,
+  FASHION_ESSENTIALS,
+  BAG_BRANDS,
+  BAG_ESSENTIALS,
+  SHOES_BRANDS,
+  SHOES_ESSENTIALS,
+  PERFUME_BRANDS,
+  PERFUME_ESSENTIALS,
 };
-
-/* ── 5 HERO AD BANNERS (Prestige Timepieces First) ── */
-const BANNERS = [
-  {
-    id: 'Watch',
-    badge: '✦ PRESTIGE TIMEPIECES',
-    title1: 'Time is the',
-    titleAccent: 'Rarest Luxury.',
-    cta: 'Shop Collection →',
-    sub: '25% off · Ends Sunday',
-    gradientColors: ['#3A3C40', '#25272A'] as const,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
-    accentColor: '#EAB308',
-    ctaBgColor: '#EAB308',
-    ctaTextColor: '#000000',
-    badgeBorderColor: 'rgba(234, 179, 8, 0.45)',
-    badgeTextColor: '#EAB308',
-  },
-  {
-    id: 'Shoeswear',
-    badge: '♦ LIMITED DROP',
-    title1: 'Just ',
-    titleAccent: 'Do It.',
-    cta: 'Grab the Drop →',
-    sub: 'Only 48 left · 5X CI Points',
-    gradientColors: ['#3A0404', '#150101'] as const,
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    accentColor: '#EF4444',
-    ctaBgColor: '#EF4444',
-    ctaTextColor: '#FFFFFF',
-    badgeBorderColor: 'rgba(239, 68, 68, 0.5)',
-    badgeTextColor: '#EF4444',
-  },
-  {
-    id: 'Electronics',
-    badge: '⬡ NEW ARRIVAL',
-    title1: 'iPhone 16 Pro.',
-    titleAccent: 'Titanium.',
-    cta: 'Shop Now →',
-    sub: '10X Points · Extra 5% off',
-    gradientColors: ['#0A1224', '#02050D'] as const,
-    image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80',
-    accentColor: '#38BDF8',
-    ctaBgColor: '#38BDF8',
-    ctaTextColor: '#02050D',
-    badgeBorderColor: 'rgba(56, 189, 248, 0.5)',
-    badgeTextColor: '#38BDF8',
-  },
-  {
-    id: 'Cosmetic',
-    badge: '◇ NOIR BEAUTY',
-    title1: 'Sensory Elegance. ',
-    titleAccent: 'Glow.',
-    cta: 'Explore Beauty →',
-    sub: 'Free Gift with purchase',
-    gradientColors: ['#2C051D', '#0F020A'] as const,
-    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
-    accentColor: '#F472B6',
-    ctaBgColor: '#F472B6',
-    ctaTextColor: '#0F020A',
-    badgeBorderColor: 'rgba(244, 114, 182, 0.5)',
-    badgeTextColor: '#F472B6',
-  },
-  {
-    id: 'Fashion',
-    badge: '✦ LUXURY EDIT',
-    title1: 'Curated Trends. ',
-    titleAccent: 'Elevate.',
-    cta: 'Discover Collection →',
-    sub: 'Exclusive access for members',
-    gradientColors: ['#1C0B35', '#0A0315'] as const,
-    image: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80',
-    accentColor: '#A78BFA',
-    ctaBgColor: '#A78BFA',
-    ctaTextColor: '#0A0315',
-    badgeBorderColor: 'rgba(167, 139, 250, 0.5)',
-    badgeTextColor: '#A78BFA',
-  },
-];
-
-/* ── 4 LUXURY PILL CATEGORIES (Exact Match to Image 1) ── */
-export interface CategoryPillItem {
-  id: string;
-  name: string;
-  label: string;
-  discount: string;
-  topBgColor: string;
-  bottomImage: string;
-  isSplit?: boolean;
-  splitLeftImage?: string;
-  splitRightImage?: string;
-  titleColor?: string;
-}
-
-const CATEGORY_ITEMS: CategoryPillItem[] = [
-  {
-    id: 'Cosmetic',
-    name: 'Cosmetic',
-    label: 'Cosm...',
-    discount: 'UP TO 45% OFF',
-    topBgColor: '#F5EBE1',
-    bottomImage: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
-  },
-  {
-    id: 'Fashion',
-    name: 'Fashion',
-    label: 'Fashion',
-    discount: 'UP TO 55% OFF',
-    topBgColor: '#E8EEF8',
-    bottomImage: '',
-    isSplit: true,
-    splitLeftImage: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400&q=80',
-    splitRightImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80',
-  },
-  {
-    id: 'Bags',
-    name: 'Bags',
-    label: 'Bags',
-    discount: 'UP TO 35% OFF',
-    topBgColor: '#E2ECE4',
-    bottomImage: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-    titleColor: '#7C3AED',
-  },
-  {
-    id: 'Shoeswear',
-    name: 'Shoeswear',
-    label: 'Shoes...',
-    discount: 'UP TO 50% OFF',
-    topBgColor: '#FDF2F4',
-    bottomImage: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-  },
-];
-
-/* ── CIRCULAR BRANDS (Exact Match to Image 2) ── */
-interface SearchBrandItem {
-  id: string;
-  name: string;
-  type: 'apple' | 'nike' | 'sony' | 'zara' | 'rayban' | 'samsung' | 'dyson' | 'lv';
-}
-
-const SEARCH_BRANDS: SearchBrandItem[] = [
-  { id: 'Apple', name: 'Apple', type: 'apple' },
-  { id: 'Nike', name: 'Nike', type: 'nike' },
-  { id: 'Sony', name: 'Sony', type: 'sony' },
-  { id: 'Zara', name: 'Zara', type: 'zara' },
-  { id: 'Ray-Ban', name: 'Ray-Ban', type: 'rayban' },
-  { id: 'Samsung', name: 'Samsung', type: 'samsung' },
-  { id: 'Dyson', name: 'Dyson', type: 'dyson' },
-  { id: 'Louis Vuitton', name: 'Louis Vuitton', type: 'lv' },
-];
-
-/* ── TRENDING PRODUCTS (Exact Match to Images 3 & 4) ── */
-const TRENDING_PRODUCTS: MallProduct[] = [
-  MALL_PRODUCTS[4], // Dyson Airwrap
-  MALL_PRODUCTS[5], // Louis Vuitton Neverfull
-  MALL_PRODUCTS[6], // Volta Audio Volta Pro
-  MALL_PRODUCTS[7], // Science Beauty Advanced Night Repair
-  MALL_PRODUCTS[8], // Nike Air Max Limited Edition
-  MALL_PRODUCTS[9], // Samsung Smart OLED TV 65"
-  MALL_PRODUCTS[10], // Ray-Ban Aviator Classic
-  MALL_PRODUCTS[11], // Samsung Galaxy Z Fold6
-];
-
-/* ── TRENDY PICKS CAROUSEL (Exact Match to Image 4) ── */
-const TRENDY_PICKS = [
-  {
-    id: 'tp1',
-    brand: 'APPLE',
-    title: 'iPhone 16 Pro Max 2...',
-    price: 144900,
-    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
-    category: 'Electronics',
-    rating: 4.9,
-  },
-  {
-    id: 'tp2',
-    brand: 'NIKE',
-    title: 'Air Jordan 1 Retro Hi...',
-    price: 21995,
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-    category: 'Shoeswear',
-    rating: 4.9,
-  },
-  {
-    id: 'tp3',
-    brand: 'SONY',
-    title: 'WH-1000XM5 Wirel...',
-    price: 29990,
-    image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
-    category: 'Electronics',
-    rating: 4.9,
-  },
-  {
-    id: 'tp4',
-    brand: 'DIOR BEAUTY',
-    title: 'Sauvage Elixir Parfu...',
-    price: 18900,
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-    category: 'Cosmetic',
-    rating: 4.9,
-  },
-];
-
-/* ── REUSABLE INTERFACES FOR CATEGORY SECTIONS ── */
-interface CuratedBrandPartner {
-  id: string;
-  name: string;
-  category: string;
-  reward: string;
-  overlayTitle: string;
-  image: string;
-}
-
-interface CuratedEssentialItem {
-  id: string;
-  rewardBadge: string;
-  brand: string;
-  title: string;
-  price: number;
-  ciText: string;
-  image: string;
-  rating: number;
-  category: string;
-}
-
-/* 1. BEAUTY */
-const BEAUTY_BRANDS: CuratedBrandPartner[] = [
-  {
-    id: 'bb0',
-    name: 'Nykaa',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 32%',
-    overlayTitle: 'NYKAA',
-    image: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
-  },
-  {
-    id: 'bb1',
-    name: 'Sephora',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'SEPHORA',
-    image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
-  },
-  {
-    id: 'bb2',
-    name: 'MAC',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 25%',
-    overlayTitle: 'M · A · C',
-    image: 'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?w=800&q=80',
-  },
-  {
-    id: 'bb3',
-    name: 'Lakmé',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 28%',
-    overlayTitle: 'LAKMÉ',
-    image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&q=80',
-  },
-  {
-    id: 'bb4',
-    name: 'Estée',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'ESTÉE',
-    image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
-  },
-  {
-    id: 'bb5',
-    name: 'Clinique',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 26%',
-    overlayTitle: 'CLINIQUE',
-    image: 'https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=800&q=80',
-  },
-  {
-    id: 'bb6',
-    name: 'Rare Beauty',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 32%',
-    overlayTitle: 'RARE BEAUTY',
-    image: 'https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?w=800&q=80',
-  },
-  {
-    id: 'bb7',
-    name: 'Charlotte Tilbury',
-    category: 'Beauty',
-    reward: 'REWARDS UPTO 34%',
-    overlayTitle: 'C · TILBURY',
-    image: 'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?w=800&q=80',
-  },
-];
-
-const BEAUTY_ESSENTIALS: CuratedEssentialItem[] = [
-  {
-    id: 'be1',
-    rewardBadge: '32% REWARDS',
-    brand: 'DYSON',
-    title: 'Airwrap Multi-Styler Complete',
-    price: 45900,
-    ciText: '+22,032 CI',
-    image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be2',
-    rewardBadge: '35% REWARDS',
-    brand: 'CHARLOTTE TILBURY',
-    title: 'Magic Cream Moisturiser 50ml',
-    price: 8500,
-    ciText: '+4,080 CI',
-    image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be3',
-    rewardBadge: '30% REWARDS',
-    brand: 'ESTÉE LAUDER',
-    title: 'Advanced Night Repair Serum',
-    price: 11500,
-    ciText: '+5,520 CI',
-    image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800&q=80',
-    rating: 4.8,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be4',
-    rewardBadge: '28% REWARDS',
-    brand: 'M · A · C',
-    title: 'Studio Fix Fluid SPF 15',
-    price: 3600,
-    ciText: '+1,728 CI',
-    image: 'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?w=800&q=80',
-    rating: 4.8,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be5',
-    rewardBadge: '26% REWARDS',
-    brand: 'CLINIQUE',
-    title: 'Moisture Surge 100H Hydrator',
-    price: 4200,
-    ciText: '+2,016 CI',
-    image: 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be6',
-    rewardBadge: '34% REWARDS',
-    brand: 'DIOR BEAUTY',
-    title: 'Forever Skin Glow Foundation',
-    price: 5900,
-    ciText: '+2,832 CI',
-    image: 'https://images.unsplash.com/photo-1598440947619-2c35fc9aa908?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be7',
-    rewardBadge: '25% REWARDS',
-    brand: 'LANEIGE',
-    title: 'Lip Sleeping Mask Intense Care',
-    price: 1450,
-    ciText: '+696 CI',
-    image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&q=80',
-    rating: 4.8,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'be8',
-    rewardBadge: '30% REWARDS',
-    brand: 'RARE BEAUTY',
-    title: 'Soft Pinch Liquid Blush Hope',
-    price: 2900,
-    ciText: '+1,392 CI',
-    image: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-];
-
-/* 2. FASHION */
-const FASHION_BRANDS: CuratedBrandPartner[] = [
-  {
-    id: 'fb1',
-    name: 'Zara',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'ZARA',
-    image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=80',
-  },
-  {
-    id: 'fb2',
-    name: 'H&M',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 25%',
-    overlayTitle: 'H & M',
-    image: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80',
-  },
-  {
-    id: 'fb3',
-    name: "Levi's",
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: "LEVI'S",
-    image: 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
-  },
-  {
-    id: 'fb4',
-    name: 'Gucci',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 20%',
-    overlayTitle: 'GUCCI',
-    image: 'https://images.unsplash.com/photo-1445205170230-053b83016050?w=800&q=80',
-  },
-  {
-    id: 'fb5',
-    name: 'Ralph Lauren',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 28%',
-    overlayTitle: 'R · LAUREN',
-    image: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=800&q=80',
-  },
-  {
-    id: 'fb6',
-    name: 'Prada',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 24%',
-    overlayTitle: 'PRADA',
-    image: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&q=80',
-  },
-  {
-    id: 'fb7',
-    name: 'Calvin Klein',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'CALVIN KLEIN',
-    image: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80',
-  },
-  {
-    id: 'fb8',
-    name: 'Balenciaga',
-    category: 'Fashion',
-    reward: 'REWARDS UPTO 22%',
-    overlayTitle: 'BALENCIAGA',
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=80',
-  },
-];
-
-const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
-  {
-    id: 'fe1',
-    rewardBadge: '30% REWARDS',
-    brand: 'ROLEX',
-    title: 'Oyster Perpetual Datejust 36',
-    price: 780000,
-    ciText: '+3,74,400 CI',
-    image: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=80',
-    rating: 5.0,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe2',
-    rewardBadge: '25% REWARDS',
-    brand: "LEVI'S",
-    title: 'Heritage Denim Trucker Jacket',
-    price: 12990,
-    ciText: '+5,716 CI',
-    image: 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
-    rating: 4.7,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe3',
-    rewardBadge: '28% REWARDS',
-    brand: 'RAY-BAN',
-    title: 'Aviator Classic Gold Edition',
-    price: 14290,
-    ciText: '+6,288 CI',
-    image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&q=80',
-    rating: 4.8,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe4',
-    rewardBadge: '35% REWARDS',
-    brand: 'GUCCI',
-    title: 'Double G Marmont Leather Belt',
-    price: 42500,
-    ciText: '+20,400 CI',
-    image: 'https://images.unsplash.com/photo-1624222247344-550fb60583dc?w=800&q=80',
-    rating: 4.9,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe5',
-    rewardBadge: '26% REWARDS',
-    brand: 'ZARA',
-    title: 'Tailored Wool Blend Coat',
-    price: 18990,
-    ciText: '+8,356 CI',
-    image: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&q=80',
-    rating: 4.8,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe6',
-    rewardBadge: '30% REWARDS',
-    brand: 'RALPH LAUREN',
-    title: 'Custom Slim Fit Mesh Polo',
-    price: 9800,
-    ciText: '+4,312 CI',
-    image: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=800&q=80',
-    rating: 4.9,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe7',
-    rewardBadge: '32% REWARDS',
-    brand: 'BURBERRY',
-    title: 'Vintage Check Cashmere Scarf',
-    price: 48000,
-    ciText: '+23,040 CI',
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=80',
-    rating: 4.9,
-    category: 'Fashion',
-  },
-  {
-    id: 'fe8',
-    rewardBadge: '28% REWARDS',
-    brand: 'ARMANI',
-    title: 'Exchange Slim Fit Tailored Blazer',
-    price: 24990,
-    ciText: '+10,995 CI',
-    image: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80',
-    rating: 4.8,
-    category: 'Fashion',
-  },
-];
-
-/* 3. BAGS */
-const BAG_BRANDS: CuratedBrandPartner[] = [
-  {
-    id: 'bagb1',
-    name: 'Louis Vuitton',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'LOUIS VUITTON',
-    image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-  },
-  {
-    id: 'bagb2',
-    name: 'Prada',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 25%',
-    overlayTitle: 'PRADA',
-    image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-  },
-  {
-    id: 'bagb3',
-    name: 'Coach',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'COACH',
-    image: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-  },
-  {
-    id: 'bagb4',
-    name: 'Michael Kors',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 20%',
-    overlayTitle: 'MICHAEL KORS',
-    image: 'https://images.unsplash.com/photo-1566150905458-1bf1fc113f0d?w=800&q=80',
-  },
-  {
-    id: 'bagb5',
-    name: 'Jacquemus',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 32%',
-    overlayTitle: 'JACQUEMUS',
-    image: 'https://images.unsplash.com/photo-1591561954557-26941169b49e?w=800&q=80',
-  },
-  {
-    id: 'bagb6',
-    name: 'Saint Laurent',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 28%',
-    overlayTitle: 'YSL',
-    image: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-  },
-  {
-    id: 'bagb7',
-    name: 'Bottega Veneta',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'BOTTEGA',
-    image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-  },
-  {
-    id: 'bagb8',
-    name: 'Fendi',
-    category: 'Bags',
-    reward: 'REWARDS UPTO 26%',
-    overlayTitle: 'FENDI',
-    image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-  },
-];
-
-const BAG_ESSENTIALS: CuratedEssentialItem[] = [
-  {
-    id: 'bage1',
-    rewardBadge: '35% REWARDS',
-    brand: 'LOUIS VUITTON',
-    title: 'Neverfull MM Monogram Canvas',
-    price: 165000,
-    ciText: '+79,200 CI',
-    image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-    rating: 4.9,
-    category: 'Bags',
-  },
-  {
-    id: 'bage2',
-    rewardBadge: '32% REWARDS',
-    brand: 'PRADA',
-    title: 'Saffiano Leather Medium Tote',
-    price: 195000,
-    ciText: '+93,600 CI',
-    image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-    rating: 4.9,
-    category: 'Bags',
-  },
-  {
-    id: 'bage3',
-    rewardBadge: '25% REWARDS',
-    brand: 'COACH',
-    title: 'Tabby Shoulder Bag 26 Chalk',
-    price: 39500,
-    ciText: '+17,380 CI',
-    image: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-    rating: 4.8,
-    category: 'Bags',
-  },
-  {
-    id: 'bage4',
-    rewardBadge: '28% REWARDS',
-    brand: 'MICHAEL KORS',
-    title: 'Jet Set Travel Saffiano Tote',
-    price: 24500,
-    ciText: '+10,780 CI',
-    image: 'https://images.unsplash.com/photo-1566150905458-1bf1fc113f0d?w=800&q=80',
-    rating: 4.7,
-    category: 'Bags',
-  },
-  {
-    id: 'bage5',
-    rewardBadge: '30% REWARDS',
-    brand: 'JACQUEMUS',
-    title: 'Le Chiquito Moyen Leather Bag',
-    price: 64000,
-    ciText: '+30,720 CI',
-    image: 'https://images.unsplash.com/photo-1591561954557-26941169b49e?w=800&q=80',
-    rating: 4.9,
-    category: 'Bags',
-  },
-  {
-    id: 'bage6',
-    rewardBadge: '34% REWARDS',
-    brand: 'SAINT LAURENT',
-    title: 'Loulou Small Quilted Bag',
-    price: 225000,
-    ciText: '+1,08,000 CI',
-    image: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-    rating: 5.0,
-    category: 'Bags',
-  },
-  {
-    id: 'bage7',
-    rewardBadge: '35% REWARDS',
-    brand: 'BOTTEGA VENETA',
-    title: 'Mini Jodie Intrecciato Bag',
-    price: 185000,
-    ciText: '+88,800 CI',
-    image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-    rating: 5.0,
-    category: 'Bags',
-  },
-  {
-    id: 'bage8',
-    rewardBadge: '32% REWARDS',
-    brand: 'FENDI',
-    title: 'Baguette Soft Leather Shoulder',
-    price: 245000,
-    ciText: '+1,17,600 CI',
-    image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-    rating: 4.9,
-    category: 'Bags',
-  },
-];
-
-/* 4. SHOESWEAR */
-const SHOES_BRANDS: CuratedBrandPartner[] = [
-  {
-    id: 'sb1',
-    name: 'Nike',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'NIKE',
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-  },
-  {
-    id: 'sb2',
-    name: 'Jordan',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 25%',
-    overlayTitle: 'JORDAN',
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-  },
-  {
-    id: 'sb3',
-    name: 'Puma',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'PUMA',
-    image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=800&q=80',
-  },
-  {
-    id: 'sb4',
-    name: 'Adidas',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 20%',
-    overlayTitle: 'ADIDAS',
-    image: 'https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?w=800&q=80',
-  },
-  {
-    id: 'sb5',
-    name: 'New Balance',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 28%',
-    overlayTitle: 'NEW BALANCE',
-    image: 'https://images.unsplash.com/photo-1539185441755-769473a23570?w=800&q=80',
-  },
-  {
-    id: 'sb6',
-    name: 'On Running',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 26%',
-    overlayTitle: 'ON RUNNING',
-    image: 'https://images.unsplash.com/photo-1600185365926-3a2ce3cdb9eb?w=800&q=80',
-  },
-  {
-    id: 'sb7',
-    name: 'Golden Goose',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 22%',
-    overlayTitle: 'GOLDEN GOOSE',
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-  },
-  {
-    id: 'sb8',
-    name: 'McQueen',
-    category: 'Shoeswear',
-    reward: 'REWARDS UPTO 24%',
-    overlayTitle: 'MCQUEEN',
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-  },
-];
-
-const SHOES_ESSENTIALS: CuratedEssentialItem[] = [
-  {
-    id: 'se1',
-    rewardBadge: '32% REWARDS',
-    brand: 'NIKE',
-    title: 'Air Jordan 1 Retro High OG',
-    price: 21995,
-    ciText: '+10,558 CI',
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-    rating: 4.9,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se2',
-    rewardBadge: '28% REWARDS',
-    brand: 'NIKE',
-    title: 'Air Max Limited Edition 2025',
-    price: 16995,
-    ciText: '+8,158 CI',
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    rating: 4.8,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se3',
-    rewardBadge: '25% REWARDS',
-    brand: 'PUMA',
-    title: 'Nitro Pro Elite Carbon Runner',
-    price: 14999,
-    ciText: '+6,599 CI',
-    image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?w=800&q=80',
-    rating: 4.8,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se4',
-    rewardBadge: '22% REWARDS',
-    brand: 'ADIDAS',
-    title: 'Samba Classic White Leather',
-    price: 11999,
-    ciText: '+5,279 CI',
-    image: 'https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?w=800&q=80',
-    rating: 4.8,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se5',
-    rewardBadge: '29% REWARDS',
-    brand: 'NEW BALANCE',
-    title: '990v6 Grey Made in USA',
-    price: 23999,
-    ciText: '+11,039 CI',
-    image: 'https://images.unsplash.com/photo-1539185441755-769473a23570?w=800&q=80',
-    rating: 4.9,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se6',
-    rewardBadge: '27% REWARDS',
-    brand: 'ON RUNNING',
-    title: 'Cloudmonster All-Black Cushion',
-    price: 17990,
-    ciText: '+8,275 CI',
-    image: 'https://images.unsplash.com/photo-1600185365926-3a2ce3cdb9eb?w=800&q=80',
-    rating: 4.9,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se7',
-    rewardBadge: '30% REWARDS',
-    brand: 'GOLDEN GOOSE',
-    title: 'Super-Star Distressed Sneaker',
-    price: 46500,
-    ciText: '+22,320 CI',
-    image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-    rating: 4.9,
-    category: 'Shoeswear',
-  },
-  {
-    id: 'se8',
-    rewardBadge: '32% REWARDS',
-    brand: 'ALEXANDER MCQUEEN',
-    title: 'Oversized Platform Sneaker',
-    price: 48900,
-    ciText: '+23,472 CI',
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-    rating: 4.8,
-    category: 'Shoeswear',
-  },
-];
-
-/* 5. PERFUMES */
-const PERFUME_BRANDS: CuratedBrandPartner[] = [
-  {
-    id: 'pb1',
-    name: 'Dior',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'DIOR',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&q=80',
-  },
-  {
-    id: 'pb2',
-    name: 'Tom Ford',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 25%',
-    overlayTitle: 'TOM FORD',
-    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
-  },
-  {
-    id: 'pb3',
-    name: 'Chanel',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 30%',
-    overlayTitle: 'CHANEL',
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-  },
-  {
-    id: 'pb4',
-    name: 'YSL',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 20%',
-    overlayTitle: 'YVES SAINT LAURENT',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&q=80',
-  },
-  {
-    id: 'pb5',
-    name: 'Armani',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 28%',
-    overlayTitle: 'ARMANI',
-    image: 'https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800&q=80',
-  },
-  {
-    id: 'pb6',
-    name: 'Jo Malone',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 26%',
-    overlayTitle: 'JO MALONE',
-    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
-  },
-  {
-    id: 'pb7',
-    name: 'Versace',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 32%',
-    overlayTitle: 'VERSACE',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&q=80',
-  },
-  {
-    id: 'pb8',
-    name: 'Creed',
-    category: 'Perfume',
-    reward: 'REWARDS UPTO 24%',
-    overlayTitle: 'CREED',
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-  },
-];
-
-const PERFUME_ESSENTIALS: CuratedEssentialItem[] = [
-  {
-    id: 'pe1',
-    rewardBadge: '35% REWARDS',
-    brand: 'DIOR BEAUTY',
-    title: 'Sauvage Elixir Parfum 100ml',
-    price: 18900,
-    ciText: '+9,072 CI',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe2',
-    rewardBadge: '30% REWARDS',
-    brand: 'TOM FORD',
-    title: 'Noir Extreme Eau de Parfum',
-    price: 14500,
-    ciText: '+6,960 CI',
-    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe3',
-    rewardBadge: '28% REWARDS',
-    brand: 'YVES SAINT LAURENT',
-    title: 'Black Opium Le Parfum 90ml',
-    price: 12900,
-    ciText: '+6,192 CI',
-    image: 'https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe4',
-    rewardBadge: '26% REWARDS',
-    brand: 'CHANEL',
-    title: 'Bleu de Chanel Parfum Pour Homme',
-    price: 16500,
-    ciText: '+7,920 CI',
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-    rating: 4.9,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe5',
-    rewardBadge: '32% REWARDS',
-    brand: 'JO MALONE',
-    title: 'Wood Sage & Sea Salt Cologne',
-    price: 13200,
-    ciText: '+6,336 CI',
-    image: 'https://images.unsplash.com/photo-1588405748880-12d1d2a59f75?w=800&q=80',
-    rating: 4.8,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe6',
-    rewardBadge: '35% REWARDS',
-    brand: 'MAISON FRANCIS',
-    title: 'Baccarat Rouge 540 Extrait',
-    price: 38500,
-    ciText: '+18,480 CI',
-    image: 'https://images.unsplash.com/photo-1616949755610-8c9bbc08f138?w=800&q=80',
-    rating: 5.0,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe7',
-    rewardBadge: '28% REWARDS',
-    brand: 'MAISON MARGIELA',
-    title: 'Replica Jazz Club Eau de Toilette',
-    price: 12800,
-    ciText: '+6,144 CI',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&q=80',
-    rating: 4.8,
-    category: 'Cosmetic',
-  },
-  {
-    id: 'pe8',
-    rewardBadge: '35% REWARDS',
-    brand: 'CREED',
-    title: 'Aventus Eau de Parfum Millesime',
-    price: 34500,
-    ciText: '+16,560 CI',
-    image: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-    rating: 5.0,
-    category: 'Cosmetic',
-  },
-];
 
 export interface MallScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -1575,19 +303,80 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     };
   }, [startBannerAutoSlide]);
 
-  // Infinite Scroll State
-  const [infiniteProducts, setInfiniteProducts] = useState<MallProduct[]>(MALL_PRODUCTS);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-
-  // Instant 0ms Display — always warm and rendered
-  const screenProgress = useSharedValue(1);
-  const bannerProgress = useSharedValue(1);
-  const catalogProgress = useSharedValue(1);
+  // Premium Shimmer Skeleton Loading: Appears instantly (0ms) on mount,
+  // then smoothly cross-fades out once catalog layout has stabilized
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const skeletonOpacity = useRef(new Animated.Value(1)).current;
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
-    screenProgress.value = 1;
-    bannerProgress.value = 1;
-    catalogProgress.value = 1;
+    if (isActive && !hasLoadedRef.current) {
+      hasLoadedRef.current = true;
+      const timer = setTimeout(() => {
+        Animated.parallel([
+          Animated.timing(skeletonOpacity, {
+            toValue: 0,
+            duration: 250,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(contentOpacity, {
+            toValue: 1,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          setIsInitialLoading(false);
+        });
+      }, 300);
+
+      return () => clearTimeout(timer);
+    }
+  }, [isActive]);
+
+  // Progressive Staged Rendering: Mount top fold (Hero carousel, Privileges, Trendy picks) in 0ms,
+  // then mount deep curated category stripes 40ms later without UI thread hiccups.
+  const [isContentExpanded, setIsContentExpanded] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsContentExpanded(true);
+    }, 40);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Smooth 60fps GPU enter animation on UI thread
+  const screenProgress = useSharedValue(0);
+  const bannerProgress = useSharedValue(0);
+  const catalogProgress = useSharedValue(0);
+
+  useEffect(() => {
+    if (isActive) {
+      screenProgress.value = 0;
+      bannerProgress.value = 0;
+      catalogProgress.value = 0;
+
+      screenProgress.value = withTiming(1, {
+        duration: 220,
+        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+      });
+      bannerProgress.value = withDelay(
+        30,
+        withTiming(1, {
+          duration: 240,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        })
+      );
+      catalogProgress.value = withDelay(
+        60,
+        withTiming(1, {
+          duration: 260,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        })
+      );
+    }
   }, [isActive]);
 
   const headerAnimatedStyle = useAnimatedStyle(() => ({
@@ -1619,61 +408,40 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
 
   // Open Product Details on normal tap
-  const handleProductPress = (product: MallProduct) => {
+  const handleProductPress = useCallback((product: MallProduct) => {
     if (onNavigate) {
       onNavigate('mall-product', { id: product.id, product: JSON.stringify(product), from: 'mall' });
     }
-  };
+  }, [onNavigate]);
 
   // Trigger Hold / Long Press Pop-up Modal with Origin Measurement
-  const handleProductHold = (product: MallProduct, layout: OriginLayout | null) => {
+  const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
     setPreviewProduct(product);
     setIsPreviewVisible(true);
-  };
+  }, []);
 
-  const handleClosePreview = () => {
+  const handleClosePreview = useCallback(() => {
     setIsPreviewVisible(false);
-  };
+  }, []);
 
-  const handleCategoryPress = (category: string) => {
+  const handleCategoryPress = useCallback((category: string) => {
     if (onNavigate) {
       onNavigate('mall-category', { category });
     }
-  };
+  }, [onNavigate]);
 
-  const handleCartPress = () => {
+  const handleCartPress = useCallback(() => {
     if (onNavigate) {
       onNavigate('cart');
     }
-  };
+  }, [onNavigate]);
 
-  const handleWishlistPress = () => {
+  const handleWishlistPress = useCallback(() => {
     if (onNavigate) {
       onNavigate('mall-category', { category: 'wishlist' });
     }
-  };
-
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    onScrollHandler(event);
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    if (contentOffset && contentOffset.y > 300 && contentSize && contentSize.height > 800) {
-      const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 250;
-      if (isCloseToBottom && !isLoadingMore) {
-        setIsLoadingMore(true);
-        setTimeout(() => {
-          setInfiniteProducts((prev) => [
-            ...prev,
-            ...MALL_PRODUCTS.map((p) => ({
-              ...p,
-              id: `${p.id}-inf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            })),
-          ]);
-          setIsLoadingMore(false);
-        }, 800);
-      }
-    }
-  }, [onScrollHandler, isLoadingMore]);
+  }, [onNavigate]);
 
   // Brand Logo Renderer
   const renderBrandLogo = (type: string) => {
@@ -1744,7 +512,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         >
           {/* Card Image Container */}
           <View style={styles.cardImageWrap}>
-            <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
+            <Image
+              source={{ uri: p.image }}
+              style={styles.cardImage}
+              contentFit="cover"
+              transition={150}
+              cachePolicy="memory-disk"
+            />
           </View>
 
           {/* Card Info Container with Tinted Background */}
@@ -1805,7 +579,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         >
           {/* Card Image Container (Clean Image Match) */}
           <View style={styles.cardImageWrap}>
-            <Image source={{ uri: item.image }} style={styles.cardImage} resizeMode="cover" />
+            <Image
+              source={{ uri: item.image }}
+              style={styles.cardImage}
+              contentFit="cover"
+              transition={150}
+              cachePolicy="memory-disk"
+            />
           </View>
 
           {/* Card Info Area with Soft Tinted Ice-Blue Slate Background (#EDF3F9) */}
@@ -1968,7 +748,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                   onPress={() => handleCategoryPress(categoryId)}
                 >
                   <View style={styles.beautyBrandImageWrap}>
-                    <Image source={{ uri: item.image }} style={styles.beautyBrandImg} resizeMode="cover" />
+                    <Image
+                      source={{ uri: item.image }}
+                      style={styles.beautyBrandImg}
+                      contentFit="cover"
+                      transition={150}
+                      cachePolicy="memory-disk"
+                    />
                     <View style={styles.beautyBrandOverlayBadge}>
                       <Text style={styles.beautyBrandOverlayText}>{item.overlayTitle}</Text>
                     </View>
@@ -2013,18 +799,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     <View style={styles.screenContainer}>
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-      {/* Safe Area Top Offset */}
-      <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
+      {/* Main Catalog View with smooth cross-fade transition */}
+      <Animated.View style={{ flex: 1, opacity: isInitialLoading ? contentOpacity : 1 }}>
+        {/* Safe Area Top Offset */}
+        <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
-      <ScrollView
-        style={styles.mainScrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        onScrollEndDrag={onScrollEndHandler}
-        onMomentumScrollEnd={onScrollEndHandler}
-      >
+        <ScrollView
+          style={styles.mainScrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={Platform.OS === 'android'}
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
+        >
         {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
         <Reanimated.View style={headerAnimatedStyle}>
           {/* Header Bar */}
@@ -2246,7 +1035,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                   <Image
                     source={{ uri: banner.image }}
                     style={styles.bannerWatchImage}
-                    resizeMode="contain"
+                    contentFit="contain"
+                    transition={150}
+                    cachePolicy="memory-disk"
                   />
 
                   {/* Top Badge */}
@@ -2348,19 +1139,25 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                         <Image
                           source={{ uri: cat.splitLeftImage }}
                           style={styles.splitImgLeft}
-                          resizeMode="cover"
+                          contentFit="cover"
+                          transition={150}
+                          cachePolicy="memory-disk"
                         />
                         <Image
                           source={{ uri: cat.splitRightImage }}
                           style={styles.splitImgRight}
-                          resizeMode="cover"
+                          contentFit="cover"
+                          transition={150}
+                          cachePolicy="memory-disk"
                         />
                       </View>
                     ) : (
                       <Image
                         source={{ uri: cat.bottomImage }}
                         style={styles.categorySingleImg}
-                        resizeMode="cover"
+                        contentFit="cover"
+                        transition={150}
+                        cachePolicy="memory-disk"
                       />
                     )}
                   </View>
@@ -2415,20 +1212,26 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             >
               {TRENDY_PICKS.map((item) => (
                 <View key={item.id} style={{ position: 'relative' }}>
-                  <TouchableOpacity
+                  <HoldableCard
                     style={styles.trendyPickCard}
-                    activeOpacity={0.88}
                     onPress={() => handleProductPress(item as any)}
+                    onHold={(origin) => handleProductHold(item as any, origin)}
                   >
                     <View style={styles.trendyPickImgWrap}>
-                      <Image source={{ uri: item.image }} style={styles.trendyPickImg} resizeMode="cover" />
+                      <Image
+                        source={{ uri: item.image }}
+                        style={styles.trendyPickImg}
+                        contentFit="cover"
+                        transition={150}
+                        cachePolicy="memory-disk"
+                      />
                     </View>
                     <View style={styles.trendyPickInfo}>
                       <Text style={styles.trendyPickBrand}>{item.brand}</Text>
                       <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
                       <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
                     </View>
-                  </TouchableOpacity>
+                  </HoldableCard>
                   <AnimatedHeartButton
                     isFav={isFavorite(item.id)}
                     onPress={() => toggleWishlist(item.id)}
@@ -2442,71 +1245,90 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           </View>
         </Reanimated.View>
 
-        {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          {renderCuratedCategoryGroup(
-            'Earn More on Beauty',
-            'Explore More',
-            BEAUTY_BRANDS,
-            'Beauty Essentials (8)',
-            BEAUTY_ESSENTIALS,
-            'Cosmetic'
-          )}
-        </Reanimated.View>
+        {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
+        {isContentExpanded && (
+          <>
+            {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
+            <Reanimated.View style={catalogAnimatedStyle}>
+              {renderCuratedCategoryGroup(
+                'Earn More on Beauty',
+                'Explore More',
+                BEAUTY_BRANDS,
+                'Beauty Essentials (8)',
+                BEAUTY_ESSENTIALS,
+                'Cosmetic'
+              )}
+            </Reanimated.View>
 
-        {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          {renderCuratedCategoryGroup(
-            'Earn More on Fashion',
-            'Explore More',
-            FASHION_BRANDS,
-            'Fashion Essentials (8)',
-            FASHION_ESSENTIALS,
-            'Fashion'
-          )}
-        </Reanimated.View>
+            {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
+            <Reanimated.View style={catalogAnimatedStyle}>
+              {renderCuratedCategoryGroup(
+                'Earn More on Fashion',
+                'Explore More',
+                FASHION_BRANDS,
+                'Fashion Essentials (8)',
+                FASHION_ESSENTIALS,
+                'Fashion'
+              )}
+            </Reanimated.View>
 
-        {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          {renderCuratedCategoryGroup(
-            'Earn More on Bags',
-            'Explore More',
-            BAG_BRANDS,
-            'Bag Essentials (8)',
-            BAG_ESSENTIALS,
-            'Bags'
-          )}
-        </Reanimated.View>
+            {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
+            <Reanimated.View style={catalogAnimatedStyle}>
+              {renderCuratedCategoryGroup(
+                'Earn More on Bags',
+                'Explore More',
+                BAG_BRANDS,
+                'Bag Essentials (8)',
+                BAG_ESSENTIALS,
+                'Bags'
+              )}
+            </Reanimated.View>
 
-        {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          {renderCuratedCategoryGroup(
-            'Earn More on Shoeswear',
-            'Explore More',
-            SHOES_BRANDS,
-            'Shoeswear Essentials (8)',
-            SHOES_ESSENTIALS,
-            'Shoeswear'
-          )}
-        </Reanimated.View>
+            {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
+            <Reanimated.View style={catalogAnimatedStyle}>
+              {renderCuratedCategoryGroup(
+                'Earn More on Shoeswear',
+                'Explore More',
+                SHOES_BRANDS,
+                'Shoeswear Essentials (8)',
+                SHOES_ESSENTIALS,
+                'Shoeswear'
+              )}
+            </Reanimated.View>
 
-        {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          {renderCuratedCategoryGroup(
-            'Earn More on Perfumes',
-            'Explore More',
-            PERFUME_BRANDS,
-            'Perfume Essentials (8)',
-            PERFUME_ESSENTIALS,
-            'Cosmetic'
-          )}
-        </Reanimated.View>
+            {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
+            <Reanimated.View style={catalogAnimatedStyle}>
+              {renderCuratedCategoryGroup(
+                'Earn More on Perfumes',
+                'Explore More',
+                PERFUME_BRANDS,
+                'Perfume Essentials (8)',
+                PERFUME_ESSENTIALS,
+                'Cosmetic'
+              )}
+            </Reanimated.View>
+          </>
+        )}
         </>
         )}
 
         {/* Generous bottom spacing for floating bottom navigation bar */}
         <View style={{ height: 130 }} />
       </ScrollView>
+    </Animated.View>
+
+    {/* Premium Shimmer Skeleton Overlay (Mounts instantly at 0ms, cross-fades out smoothly) */}
+    {isInitialLoading && (
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFillObject,
+          { opacity: skeletonOpacity, backgroundColor: '#ffffff', zIndex: 100 },
+        ]}
+        pointerEvents="none"
+      >
+        <MallSkeleton topInset={insets.top || 24} />
+      </Animated.View>
+    )}
 
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
       <Modal

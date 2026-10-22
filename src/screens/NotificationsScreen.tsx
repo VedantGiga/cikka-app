@@ -13,10 +13,12 @@ import {
   StatusBar,
   Image,
   BackHandler,
+  Vibration,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { useNotifications } from '@/context/NotificationContext';
 
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -48,6 +50,7 @@ interface NotificationItem {
   imageFit?: 'contain' | 'cover';
   imageType?: 'bank' | 'coin' | 'product';
 }
+
 
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
@@ -208,6 +211,8 @@ export default function NotificationsScreen({
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [showPreferences, setShowPreferences] = useState(false);
 
+  const { markAllRead: contextMarkAllRead, markAsRead: contextMarkAsRead } = useNotifications();
+
   const handleBack = () => {
     if (onBack) {
       onBack();
@@ -231,10 +236,19 @@ export default function NotificationsScreen({
   }, [onBack, onNavigate]);
 
   const markAllRead = () => {
+    try {
+      Vibration.vibrate(12);
+    } catch (_) {}
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      contextMarkAllRead?.();
+    } catch (_) {}
   };
 
   const handleNotificationClick = (item: NotificationItem) => {
+    try {
+      contextMarkAsRead?.(item.id);
+    } catch (_) {}
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
     );

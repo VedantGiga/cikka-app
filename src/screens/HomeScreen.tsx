@@ -7,6 +7,7 @@ import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPi
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
 import { useNavVisibility } from '@/context/NavVisibilityContext';
+import { useNotifications } from '@/context/NotificationContext';
 import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,6 +18,7 @@ import {
   Dimensions,
   Easing,
   Image,
+  Keyboard,
   Platform,
   ScrollView,
   StyleSheet,
@@ -46,6 +48,17 @@ function getGreeting() {
   if (h >= 12 && h < 17) return 'Good afternoon,';
   return 'Good evening,';
 }
+
+/* ── Notification Dot (Clean purple dot with dark ring, without expanding shadow animation) ── */
+const NotificationDot: React.FC<{ hasUnread: boolean }> = ({ hasUnread }) => {
+  if (!hasUnread) return null;
+
+  return (
+    <View style={styles.notifDotWrap} pointerEvents="none">
+      <View style={styles.purpleNotifDot} />
+    </View>
+  );
+};
 
 export default function HomeScreen({
   onNavigate,
@@ -117,6 +130,7 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
+  const { hasUnread } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
 
   // Check if notifications have already been viewed
@@ -125,8 +139,12 @@ export default function HomeScreen({
     const checkNotifsStatus = async () => {
       try {
         const viewed = await AsyncStorage.getItem('@cikka_notifs_viewed');
-        if (isMounted && viewed === 'true') {
-          setHasUnreadNotifs(false);
+        if (isMounted) {
+          if (viewed === 'true' || !hasUnread) {
+            setHasUnreadNotifs(false);
+          } else {
+            setHasUnreadNotifs(true);
+          }
         }
       } catch (_) {}
     };
@@ -136,7 +154,7 @@ export default function HomeScreen({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [isActive]);
+  }, [isActive, hasUnread]);
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -232,30 +250,46 @@ export default function HomeScreen({
     };
   }, [isActive]);
 
+  // Track Keyboard Height for Accessibility
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const handleInputFocus = (offsetY: number) => {
+    setTimeout(() => {
+      sheetScrollRef.current?.scrollTo({ y: offsetY, animated: true });
+    }, 60);
+  };
+
   const openAddCard = () => {
+    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
     setIsAddCardMounted(true);
     setIsAddCardMode(true);
+    addCardTransitionAnim.setValue(1);
     onToggleAddCard?.(true);
-    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
-    Animated.timing(addCardTransitionAnim, {
-      toValue: 1,
-      duration: 480,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
   };
 
   const closeAddCard = () => {
+    Keyboard.dismiss();
+    addCardTransitionAnim.setValue(0);
+    setIsAddCardMode(false);
+    setIsAddCardMounted(false);
     onToggleAddCard?.(false);
-    Animated.timing(addCardTransitionAnim, {
-      toValue: 0,
-      duration: 420,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start(() => {
-      setIsAddCardMode(false);
-      setIsAddCardMounted(false);
-    });
   };
 
   const handleLinkCardSubmit = () => {
@@ -324,45 +358,7 @@ export default function HomeScreen({
     outputRange: [0, 0.16, 0.12, 0],
   });
 
-  // Stage 0 vs Stage Add Card transitions
-  const stage0Opacity = addCardTransitionAnim.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [1, 0, 0],
-  });
-  const stage0TranslateY = addCardTransitionAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -20],
-  });
-  const stageAddCardOpacity = addCardTransitionAnim.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [0, 0.4, 1],
-  });
-  const stageAddCardTranslateY = addCardTransitionAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [16, 0],
-  });
-  const stageAddCardScale = addCardTransitionAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.94, 1],
-  });
 
-  // Explore Tab vs Add Card Tab transitions inside white sheet
-  const tab0Opacity = addCardTransitionAnim.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [1, 0, 0],
-  });
-  const tab0TranslateY = addCardTransitionAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -18],
-  });
-  const tabAddCardOpacity = addCardTransitionAnim.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [0, 0.35, 1],
-  });
-  const tabAddCardTranslateY = addCardTransitionAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [36, 0],
-  });
 
   const handleActionSelect = (action: string) => {
     const act = action.toLowerCase();
@@ -404,14 +400,14 @@ export default function HomeScreen({
         style={[
           styles.blackSection,
           {
-            height: isAddCardMode ? Math.round(appHeight * 0.35) : blackSectionHeight,
+            height: blackSectionHeight,
             paddingTop: topPadding,
             opacity: headerOpacity,
             transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
           },
         ]}
       >
-        {/* Seamless ambient purple glow matching reference screenshot and luxury fintech palette */}
+        {/* Exact luxury black-to-violet gradient matching reference image and Screens.html (#home-black-section) */}
         <View
           style={[
             StyleSheet.absoluteFill,
@@ -420,7 +416,7 @@ export default function HomeScreen({
               ...(Platform.OS === 'web'
                 ? {
                     backgroundImage:
-                      'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                      'radial-gradient(ellipse 80% 58% at 50% 20%, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.09) 32%, rgba(91, 33, 182, 0.03) 62%, rgba(9, 9, 11, 0.98) 88%), linear-gradient(180deg, #181028 0%, #140E22 32%, #09090B 85%)',
                     backgroundRepeat: 'no-repeat',
                     backgroundSize: '100% 100%',
                   }
@@ -429,42 +425,43 @@ export default function HomeScreen({
           ]}
           pointerEvents="none"
         >
+          {/* Linear vertical depth gradient */}
+          <LinearGradient
+            colors={['#181028', '#140E22', '#0D0916', '#09090B']}
+            locations={[0, 0.32, 0.68, 1.0]}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Centered atmospheric radial violet glow matching reference image (#211637 peak at cy=20%) */}
           {Platform.OS !== 'web' && (
             <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
               <Defs>
                 <RadialGradient
-                  id="homeAmbientPurpleGlow"
-                  cx="52%"
-                  cy="5%"
-                  rx="105%"
-                  ry="90%"
-                  r="105%"
-                  fx="52%"
-                  fy="5%"
+                  id="homeAmbientVioletGlow"
+                  cx="50%"
+                  cy="20%"
+                  rx="80%"
+                  ry="58%"
+                  r="75%"
+                  fx="50%"
+                  fy="20%"
                 >
-                  <Stop offset="0%" stopColor="#28183D" stopOpacity={0.78} />
-                  <Stop offset="30%" stopColor="#211631" stopOpacity={0.68} />
-                  <Stop offset="55%" stopColor="#1B1427" stopOpacity={0.42} />
-                  <Stop offset="78%" stopColor="#09090B" stopOpacity={0.12} />
-                  <Stop offset="100%" stopColor="#09090B" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.16} />
+                  <Stop offset="32%" stopColor="#7C3AED" stopOpacity={0.09} />
+                  <Stop offset="62%" stopColor="#5B21B6" stopOpacity={0.03} />
+                  <Stop offset="88%" stopColor="#09090B" stopOpacity={0} />
                 </RadialGradient>
               </Defs>
-              <Rect width="100%" height="100%" fill="url(#homeAmbientPurpleGlow)" />
+              <Rect width="100%" height="100%" fill="url(#homeAmbientVioletGlow)" />
             </Svg>
           )}
         </View>
 
         {/* HOME STAGE VIEW 0 (Dues, Greeting, Action Pills) */}
-        <Animated.View
-          style={[
-            styles.stageView0,
-            {
-              opacity: stage0Opacity,
-              transform: [{ translateY: stage0TranslateY }],
-            },
-          ]}
-          pointerEvents={isAddCardMode ? 'none' : 'auto'}
-        >
+        {!isAddCardMode && (
+          <View
+            style={styles.stageView0}
+            pointerEvents="auto"
+          >
           {/* Header: Greeting & Name + 3 Top Right Action Buttons */}
           <View style={styles.headerRow}>
             <View style={styles.greetingWrap}>
@@ -492,7 +489,7 @@ export default function HomeScreen({
                   <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </Svg>
                 {/* Purple Notification Dot with dark ring on top-right */}
-                {hasUnreadNotifs && <View style={styles.purpleNotifDot} />}
+                <NotificationDot hasUnread={hasUnreadNotifs} />
               </TouchableOpacity>
 
               {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
@@ -609,23 +606,19 @@ export default function HomeScreen({
               </TouchableOpacity>
             </View>
           </View>
-        </Animated.View>
+        </View>
+      )}
 
-        {/* ADD CARD STAGE VIEW (Title + Floating Live Card - NO Circle Glow, NO 256-bit SSL pill) */}
-        {(isAddCardMode || isAddCardMounted) && (
-          <Animated.View
+        {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
+        {isAddCardMode && (
+          <View
             style={[
               styles.stageViewAddCard,
               {
                 paddingTop: topPadding + 4,
-                opacity: stageAddCardOpacity,
-                transform: [
-                  { translateY: stageAddCardTranslateY },
-                  { scale: stageAddCardScale },
-                ],
               },
             ]}
-            pointerEvents={isAddCardMode ? 'auto' : 'none'}
+            pointerEvents="auto"
           >
             {/* Top Bar: Clean Centered Title matching All V.1.0.0. html white.html */}
             <View style={styles.addCardTopBar}>
@@ -719,7 +712,7 @@ export default function HomeScreen({
                 </View>
               </Animated.View>
             </View>
-          </Animated.View>
+          </View>
         )}
       </Animated.View>
 
@@ -736,7 +729,10 @@ export default function HomeScreen({
         <ScrollView
           ref={sheetScrollRef}
           style={styles.sheetScroll}
-          contentContainerStyle={styles.sheetScrollContent}
+          contentContainerStyle={[
+            styles.sheetScrollContent,
+            isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 140 },
+          ]}
           showsVerticalScrollIndicator={false}
           scrollEnabled={true}
           bounces={true}
@@ -745,17 +741,13 @@ export default function HomeScreen({
           scrollEventThrottle={16}
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <View style={{ position: 'relative', width: '100%' }}>
             {/* TAB VIEW 0: EXPLORE HUB */}
-            <Animated.View
-              style={{
-                width: '100%',
-                opacity: tab0Opacity,
-                transform: [{ translateY: tab0TranslateY }],
-              }}
-              pointerEvents={isAddCardMode ? 'none' : 'auto'}
-            >
+            {!isAddCardMode && (
+              <View style={{ width: '100%' }} pointerEvents="auto">
               {/* Section Heading: EXPLORE */}
               <View style={styles.sectionHeadingRow}>
                 <Text style={styles.sectionHeadingText}>EXPLORE</Text>
@@ -858,20 +850,15 @@ export default function HomeScreen({
                 </Svg>
                 <Text style={styles.addCardBtnText}>Add New Card</Text>
               </TouchableOpacity>
-            </Animated.View>
+            </View>
+          )}
 
-            {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
-            {(isAddCardMode || isAddCardMounted) && (
-              <Animated.View
-                style={[
-                  styles.addCardTabContainer,
-                  {
-                    opacity: tabAddCardOpacity,
-                    transform: [{ translateY: tabAddCardTranslateY }],
-                  },
-                ]}
-                pointerEvents={isAddCardMode ? 'auto' : 'none'}
-              >
+          {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
+          {isAddCardMode && (
+            <View
+              style={styles.addCardTabContainer}
+              pointerEvents="auto"
+            >
                 {/* Header: Card Credentials + Close 'X' button */}
                 <View style={styles.addCardHeaderBar}>
                   <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
@@ -917,6 +904,7 @@ export default function HomeScreen({
                       maxLength={4}
                       placeholder="4820"
                       placeholderTextColor="#94a3b8"
+                      onFocus={() => handleInputFocus(70)}
                     />
                   </View>
                 </View>
@@ -937,6 +925,7 @@ export default function HomeScreen({
                       maxLength={5}
                       placeholder="MM/YY"
                       placeholderTextColor="#94a3b8"
+                      onFocus={() => handleInputFocus(140)}
                     />
                   </View>
                   <View style={[styles.formGroup, { flex: 1 }]}>
@@ -950,6 +939,7 @@ export default function HomeScreen({
                       secureTextEntry
                       placeholder="•••"
                       placeholderTextColor="#94a3b8"
+                      onFocus={() => handleInputFocus(140)}
                     />
                   </View>
                 </View>
@@ -964,8 +954,10 @@ export default function HomeScreen({
                     placeholder="NAME ON CARD"
                     placeholderTextColor="#94a3b8"
                     autoCapitalize="characters"
+                    onFocus={() => handleInputFocus(210)}
                   />
                 </View>
+
 
                 {/* 5. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
@@ -979,7 +971,7 @@ export default function HomeScreen({
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
                 </TouchableOpacity>
-              </Animated.View>
+              </View>
             )}
           </View>
         </ScrollView>
@@ -1229,10 +1221,8 @@ const styles = StyleSheet.create({
 
   /* Add Card Tab Container inside White Sheet */
   addCardTabContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
+    position: 'relative',
+    width: '100%',
     paddingBottom: 24,
   },
   addCardHeaderBar: {
@@ -1414,60 +1404,48 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  purpleNotifDot: {
+  notifDotWrap: {
     position: 'absolute',
     top: 4,
     right: 4,
     width: 9,
     height: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  purpleNotifDot: {
+    width: 9,
+    height: 9,
     borderRadius: 4.5,
     backgroundColor: '#c084fc',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#09090B',
-    shadowColor: '#c084fc',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 5,
   },
   walletBtn: {
     width: 40,
     height: 40,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
   },
   profileAvatarBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderWidth: 2,
+    borderColor: '#c084fc',
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowColor: '#c084fc',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 2,
   },

@@ -37,7 +37,7 @@ const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
-const CARD_WIDTH = Math.min(SCREEN_WIDTH - 52, 335);
+const CARD_WIDTH = Math.min(SCREEN_WIDTH - 76, 292);
 const CARD_GAP = 14;
 const CARD_SNAP_INTERVAL = CARD_WIDTH + CARD_GAP;
 const CARD_SIDE_INSET = (SCREEN_WIDTH - CARD_WIDTH) / 2;
@@ -971,7 +971,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 
       {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
-        <Text style={styles.brandLogo}>cikka</Text>
+        <Text style={styles.brandLogo}>Cikka</Text>
         <TouchableOpacity
           onPress={handleDismiss}
           style={styles.closeCircleBtn}
@@ -1673,13 +1673,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                     </View>
                   </View>
 
-                  {/* Embedded Glassy Remove Saved Card Button */}
+                  {/* Minimal & Visible Remove Saved Card Button */}
                   <TouchableOpacity
                     style={styles.cardRemoveBtn}
-                    activeOpacity={0.8}
+                    activeOpacity={0.75}
                     onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
                   >
-                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2}>
+                    <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                       <Polyline points="3 6 5 6 21 6" />
                       <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </Svg>
@@ -2114,29 +2114,29 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 
                       <View style={styles.exactOrderActionsRow}>
                         <TouchableOpacity
-                          style={styles.orderSecondaryBtn}
+                          style={styles.orderReceiptBtn}
                           activeOpacity={0.8}
                           onPress={() => showToast(`📥 Downloading Payment Receipt for ${order.id}...`)}
                         >
-                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                             <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                             <Polyline points="14 2 14 8 20 8" />
                           </Svg>
-                          <Text style={styles.orderSecondaryBtnText}>Payment Receipt</Text>
+                          <Text style={styles.orderReceiptBtnText}>Payment Receipt</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                          style={[styles.orderSecondaryBtn, { backgroundColor: '#f5f3ff', borderColor: '#e9d5ff' }]}
+                          style={styles.orderManageCardBtn}
                           activeOpacity={0.8}
                           onPress={() => {
                             setActiveDrawer('cards');
                           }}
                         >
-                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                             <Rect x="2" y="5" width="20" height="14" rx="2" />
                             <Line x1="2" y1="10" x2="22" y2="10" />
                           </Svg>
-                          <Text style={[styles.orderSecondaryBtnText, { color: '#7c3aed' }]}>Manage Card</Text>
+                          <Text style={styles.orderManageCardBtnText}>Manage Card</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -2258,7 +2258,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                             setActiveDrawer('trackOrder');
                           }}
                         >
-                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                             <Rect x="1" y="3" width="15" height="13" />
                             <Path d="M16 8h4l3 3v5h-7V8z" />
                             <Circle cx="5.5" cy="18.5" r="2.5" />
@@ -2275,7 +2275,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                             setActiveDrawer('cancelOrder');
                           }}
                         >
-                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                             <Circle cx="12" cy="12" r="10" />
                             <Line x1="15" y1="9" x2="9" y2="15" />
                             <Line x1="9" y1="9" x2="15" y2="15" />
@@ -2297,7 +2297,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                               setActiveDrawer('exchangeOrder');
                             }}
                           >
-                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                               <Polyline points="23 4 23 10 17 10" />
                               <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
                             </Svg>
@@ -2312,7 +2312,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                               setActiveDrawer('returnOrder');
                             }}
                           >
-                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                               <Polyline points="9 14 4 9 9 4" />
                               <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
                             </Svg>
@@ -2323,29 +2323,29 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                         {/* Secondary Actions: Rate & Invoice */}
                         <View style={styles.exactOrderActionsRow}>
                           <TouchableOpacity
-                            style={styles.orderSecondaryBtn}
+                            style={styles.orderRateBtn}
                             activeOpacity={0.8}
                             onPress={() => {
                               setSelectedOrder(order);
                               setActiveDrawer('rateOrder');
                             }}
                           >
-                            <Text style={{ fontSize: 13, color: '#f59e0b', fontWeight: '800' }}>★</Text>
-                            <Text style={styles.orderSecondaryBtnText}>
+                            <Text style={{ fontSize: 13, color: '#ffffff', fontWeight: '800' }}>★</Text>
+                            <Text style={styles.orderRateBtnText}>
                               {order.rating ? `${order.rating}/5 Rated` : 'Rate Product'}
                             </Text>
                           </TouchableOpacity>
 
                           <TouchableOpacity
-                            style={styles.orderSecondaryBtn}
+                            style={styles.orderInvoiceBtn}
                             activeOpacity={0.8}
                             onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
                           >
-                            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                               <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                               <Polyline points="14 2 14 8 20 8" />
                             </Svg>
-                            <Text style={styles.orderSecondaryBtnText}>Invoice</Text>
+                            <Text style={styles.orderInvoiceBtnText}>Invoice</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -4107,8 +4107,9 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
         <View style={styles.blurModalOverlay}>
           <TouchableWithoutFeedback onPress={() => setCardToRemove(null)}>
             <BlurView
-              intensity={12}
-              tint="dark"
+              intensity={8}
+              tint="light"
+              experimentalBlurMethod="dimezisBlurView"
               style={StyleSheet.absoluteFill}
             />
           </TouchableWithoutFeedback>
@@ -4159,7 +4160,7 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 const styles = StyleSheet.create({
   blurModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(10, 8, 20, 0.32)',
+    backgroundColor: 'rgba(0, 0, 0, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -4821,18 +4822,18 @@ const styles = StyleSheet.create({
   },
   metalCreditCard: {
     width: CARD_WIDTH,
-    height: 540,
-    borderRadius: 32,
-    padding: 26,
+    height: 420,
+    borderRadius: 24,
+    padding: 20,
     justifyContent: 'space-between',
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.32,
-    shadowRadius: 20,
-    elevation: 11,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 8,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -4840,18 +4841,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   cardBankTitle: {
-    fontSize: 16.5,
+    fontSize: 15,
     fontWeight: '900',
     color: '#ffffff',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
   cardVerifiedTag: {
-    fontSize: 9.5,
+    fontSize: 9,
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.65)',
     letterSpacing: 1.2,
-    marginTop: 3,
+    marginTop: 2,
     textTransform: 'uppercase',
   },
   mastercardLogoWrap: {
@@ -4859,13 +4860,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   mcCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     opacity: 0.95,
   },
   cardMiddleRow: {
-    gap: 24,
+    gap: 16,
     marginVertical: 'auto',
   },
   chipContactlessRow: {
@@ -4874,9 +4875,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   emvChipBox: {
-    width: 46,
-    height: 32,
-    borderRadius: 8,
+    width: 38,
+    height: 26,
+    borderRadius: 6,
     overflow: 'hidden',
     position: 'relative',
     borderWidth: 1,
@@ -4886,7 +4887,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    top: 15,
+    top: 12,
     height: 1,
     backgroundColor: 'rgba(120, 53, 15, 0.4)',
   },
@@ -4894,32 +4895,32 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 16,
+    left: 13,
     width: 1,
     backgroundColor: 'rgba(120, 53, 15, 0.4)',
   },
   chipCenterCircle: {
     position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    left: 18,
-    top: 11,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    left: 15,
+    top: 9,
     borderWidth: 1,
     borderColor: 'rgba(120, 53, 15, 0.4)',
   },
   cardMaskedDigits: {
-    fontSize: 19,
+    fontSize: 16.5,
     fontFamily: 'Inter_800ExtraBold',
     color: '#ffffff',
-    letterSpacing: 3.2,
-    marginTop: 4,
+    letterSpacing: 2.6,
+    marginTop: 2,
   },
   cardBottomRow: {
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.15)',
-    paddingTop: 16,
-    gap: 14,
+    paddingTop: 12,
+    gap: 10,
   },
   cardMetaRow: {
     flexDirection: 'row',
@@ -4927,21 +4928,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   cardMetaLabel: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     fontWeight: '800',
     color: 'rgba(255, 255, 255, 0.55)',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   cardMetaValue: {
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: '900',
     color: '#ffffff',
     marginTop: 2,
     textTransform: 'uppercase',
   },
   cardOutstandingValue: {
-    fontSize: 16.5,
+    fontSize: 14.5,
     fontWeight: '900',
     color: '#6ee7b7',
     marginTop: 2,
@@ -4950,17 +4951,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    gap: 7,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    height: 44,
-    borderRadius: 14,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    height: 34,
+    borderRadius: 10,
   },
   cardRemoveBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#ffffff',
+    letterSpacing: 0.3,
   },
 
   /* ── Segmented Bar ── */
@@ -5655,9 +5657,7 @@ const styles = StyleSheet.create({
   orderTrackBtn: {
     flex: 1,
     height: 44,
-    backgroundColor: '#f5f3ff',
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
+    backgroundColor: '#7c3aed',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5667,13 +5667,11 @@ const styles = StyleSheet.create({
   orderTrackBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
   },
   orderCancelBtn: {
     height: 44,
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#fecdd3',
+    backgroundColor: '#e11d48',
     borderRadius: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -5684,14 +5682,12 @@ const styles = StyleSheet.create({
   orderCancelBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#e11d48',
+    color: '#ffffff',
   },
   orderExchangeBtn: {
     flex: 1,
     height: 44,
-    backgroundColor: '#f5f3ff',
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
+    backgroundColor: '#7c3aed',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5701,14 +5697,12 @@ const styles = StyleSheet.create({
   orderExchangeBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
   },
   orderReturnBtn: {
     flex: 1,
     height: 44,
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    backgroundColor: '#0f172a',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5718,14 +5712,72 @@ const styles = StyleSheet.create({
   orderReturnBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
+  },
+  orderRateBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#d97706',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderRateBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  orderInvoiceBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#334155',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderInvoiceBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  orderReceiptBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#059669',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderReceiptBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  orderManageCardBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#7c3aed',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderManageCardBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   orderSecondaryBtn: {
     flex: 1,
     height: 40,
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    backgroundColor: '#0f172a',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5734,8 +5786,8 @@ const styles = StyleSheet.create({
   },
   orderSecondaryBtnText: {
     fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontWeight: '800',
+    color: '#ffffff',
   },
   ordersDoneBtn: {
     height: 52,

@@ -76,34 +76,15 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       setActiveProduct(product);
       setModalMode('preview');
 
-      // Initialize animation state centered directly in the middle
-      previewScale.value = 0.82;
-      previewTranslateX.value = 0;
-      previewTranslateY.value = 0;
+      // Fluid 60fps Apple Peek & Pop spring running on GPU thread
+      previewScale.value = 0.88;
       previewOpacity.value = 0;
       backdropOpacity.value = 0;
       shareMorphProgress.value = 0;
 
-      // Butter-smooth backdrop fade in
-      backdropOpacity.value = withTiming(1, {
-        duration: 200,
-        easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
-      });
-
-      previewOpacity.value = withTiming(1, {
-        duration: 150,
-        easing: ReanimatedEasing.out(ReanimatedEasing.quad),
-      });
-
-      // Pop up smoothly from the middle with spring
-      previewScale.value = withSpring(1, {
-        damping: 22,
-        stiffness: 280,
-        mass: 0.7,
-      });
-
-      previewTranslateX.value = 0;
-      previewTranslateY.value = 0;
+      backdropOpacity.value = withTiming(1, { duration: 160 });
+      previewOpacity.value = withTiming(1, { duration: 130 });
+      previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
     }
   }, [visible, product]);
 
@@ -119,38 +100,13 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const closeWithAnimation = (onDone?: () => void) => {
     if (isClosingRef.current) return;
     isClosingRef.current = true;
-
-    const EXIT_DURATION = 160;
-    const exitEasing = ReanimatedEasing.bezier(0.2, 0, 0, 1);
-
-    // Synchronously fade out backdrop without stuttering
-    backdropOpacity.value = withTiming(0, {
-      duration: EXIT_DURATION,
-      easing: exitEasing,
-    });
-
-    // Fade out card opacity
-    previewOpacity.value = withTiming(0, {
-      duration: 130,
-      easing: exitEasing,
-    });
-
-    // Shrink seamlessly back into the middle
-    previewTranslateX.value = 0;
-    previewTranslateY.value = 0;
-
-    previewScale.value = withTiming(
-      0.82,
-      {
-        duration: EXIT_DURATION,
-        easing: exitEasing,
-      },
-      (finished) => {
-        if (finished) {
-          runOnJS(handleFinishClose)(onDone);
-        }
+    backdropOpacity.value = withTiming(0, { duration: 140 });
+    previewOpacity.value = withTiming(0, { duration: 120 });
+    previewScale.value = withTiming(0.92, { duration: 140 }, (finished) => {
+      if (finished) {
+        runOnJS(handleFinishClose)(onDone);
       }
-    );
+    });
   };
 
   const handleOpenShare = () => {

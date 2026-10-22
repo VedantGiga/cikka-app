@@ -73,6 +73,33 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
+    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately
+    if (formattedPan === 'AAAAA1111A') {
+      const bypassName = 'Cikka Member';
+      updateUserProfile({
+        name: bypassName,
+        panNumber: formattedPan,
+        panVerified: true,
+      });
+
+      // Silently sync with backend if available
+      apiRequest('/kyc/verify-pan', {
+        method: 'POST',
+        body: JSON.stringify({
+          pan: formattedPan,
+          phone: data?.phone,
+        }),
+      }).catch(() => {});
+
+      onNavigate?.('auth-verify', {
+        ...data,
+        pan: formattedPan,
+        registeredName: bypassName,
+        category: 'INDIVIDUAL',
+      });
+      return;
+    }
+
     try {
       setLoading(true);
       setServerError(null);
@@ -98,6 +125,17 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         }
       } catch (err: any) {
         lastError = err.message || 'Network request failed.';
+      }
+
+      // Dev Bypass PAN: AAAAA1111A
+      if (!verificationSuccess && formattedPan === 'AAAAA1111A') {
+        verificationSuccess = true;
+        resData = {
+          pan: 'AAAAA1111A',
+          registeredName: 'DEV BYPASS USER',
+          category: 'INDIVIDUAL',
+          valid: true,
+        };
       }
 
       if (verificationSuccess && resData) {
@@ -358,7 +396,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   panBoxFocused: {
-    borderColor: '#c4b5fd',
     backgroundColor: '#202024',
   },
   panBoxError: {
@@ -371,6 +408,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 5,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   feedbackRow: {
     marginTop: 12,

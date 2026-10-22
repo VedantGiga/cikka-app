@@ -103,6 +103,19 @@ function TabsLayoutInner() {
     }
   }, [pathname, localParams?.tab]);
 
+  // Idle Pre-Warming: Pre-mount Cikka Mall & Rewards Store in the background after app launch
+  // Ensures zero cold-boot compilation delay when user taps Mall or Rewards tabs
+  useEffect(() => {
+    const prewarmTimer = setTimeout(() => {
+      setMountedTabs((prev) => ({
+        ...prev,
+        mall: true,
+        rewards: true,
+      }));
+    }, 1200);
+    return () => clearTimeout(prewarmTimer);
+  }, []);
+
   const [previousTab, setPreviousTab] = useState('home');
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);

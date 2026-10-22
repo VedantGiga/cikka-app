@@ -1,0 +1,249 @@
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export interface NotificationItem {
+  id: string;
+  category: 'bills' | 'rewards' | 'security';
+  title: string;
+  time: string;
+  desc: string;
+  read: boolean;
+}
+
+export interface NotificationPreferences {
+  billReminders: boolean;
+  mallUpdates: boolean;
+  campaignOffers: boolean;
+}
+
+export interface NotificationContextType {
+  notifications: NotificationItem[];
+  unreadCount: number;
+  hasUnread: boolean;
+  preferences: NotificationPreferences;
+  markAllRead: () => void;
+  markAsRead: (id: string) => void;
+  deleteNotification: (id: string) => void;
+  addNotification: (item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => void;
+  updatePreferences: (updates: Partial<NotificationPreferences>) => void;
+  resetNotifications: () => void;
+}
+
+const STORAGE_KEY_NOTIFS = '@cikka_notifications_v1';
+const STORAGE_KEY_PREFS = '@cikka_notif_prefs_v1';
+
+const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'n1',
+    category: 'bills',
+    title: 'Upcoming Bill Due',
+    time: '10m ago',
+    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days (19 Sep). Pay today to unlock 450 CI coins.',
+    read: false,
+  },
+  {
+    id: 'n2',
+    category: 'rewards',
+    title: '1,250 CI Points Credited',
+    time: '2h ago',
+    desc: 'Your rewards from the recent luxury dining transaction have been credited to your wallet.',
+    read: false,
+  },
+  {
+    id: 'n3',
+    category: 'security',
+    title: 'Security Verified',
+    time: 'Yesterday',
+    desc: '256-bit bank encrypted card verification channel is active and protected.',
+    read: true,
+  },
+  {
+    id: 'n4',
+    category: 'rewards',
+    title: 'Exclusive Access: iPhone 16 Pro',
+    time: '1d ago',
+    desc: 'Pre-reserve on Cikka Mall with 0% EMI and 5X CI coin multipliers.',
+    read: true,
+  },
+  {
+    id: 'n5',
+    category: 'bills',
+    title: 'Payment Received: SBI Card',
+    time: '2d ago',
+    desc: '₹19,800.00 bill settlement successfully processed via UPI.',
+    read: true,
+  },
+];
+
+const INITIAL_PREFERENCES: NotificationPreferences = {
+  billReminders: true,
+  mallUpdates: true,
+  campaignOffers: true,
+};
+
+const defaultContext: NotificationContextType = {
+  notifications: INITIAL_NOTIFICATIONS,
+  unreadCount: 2,
+  hasUnread: true,
+  preferences: INITIAL_PREFERENCES,
+  markAllRead: () => {},
+  markAsRead: () => {},
+  deleteNotification: () => {},
+  addNotification: () => {},
+  updatePreferences: () => {},
+  resetNotifications: () => {},
+};
+
+const NotificationContext = createContext<NotificationContextType>(defaultContext);
+
+export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Load persisted notifications and preferences
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const [savedNotifs, savedPrefs] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY_NOTIFS),
+          AsyncStorage.getItem(STORAGE_KEY_PREFS),
+        ]);
+
+        if (isMounted) {
+          if (savedNotifs) {
+            const parsed = JSON.parse(savedNotifs);
+            if (Array.isArray(parsed)) {
+              setNotifications(parsed);
+            }
+          }
+          if (savedPrefs) {
+            const parsedPrefs = JSON.parse(savedPrefs);
+            if (parsedPrefs && typeof parsedPrefs === 'object') {
+              setPreferences((prev) => ({ ...prev, ...parsedPrefs }));
+            }
+          }
+          setIsLoaded(true);
+        }
+      } catch (err) {
+        console.warn('Failed to load notifications from storage:', err);
+        if (isMounted) setIsLoaded(true);
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const saveNotifications = async (items: NotificationItem[]) => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_NOTIFS, JSON.stringify(items));
+    } catch (err) {
+      console.warn('Failed to save notifications:', err);
+    }
+  };
+
+  const savePreferences = async (prefs: NotificationPreferences) => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(prefs));
+    } catch (err) {
+      console.warn('Failed to save notification preferences:', err);
+    }
+  };
+
+  const markAllRead = useCallback(() => {
+    setNotifications((prev) => {
+      const updated = prev.map((item) => ({ ...item, read: true }));
+      saveNotifications(updated);
+      return updated;
+    });
+  }, []);
+
+  const markAsRead = useCallback((id: string) => {
+    if (!id) return;
+    setNotifications((prev) => {
+      const updated = prev.map((item) => (item.id === id ? { ...item, read: true } : item));
+      saveNotifications(updated);
+      return updated;
+    });
+  }, []);
+
+  const deleteNotification = useCallback((id: string) => {
+    if (!id) return;
+    setNotifications((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      saveNotifications(updated);
+      return updated;
+    });
+  }, []);
+
+  const addNotification = useCallback((item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => {
+    const newItem: NotificationItem = {
+      ...item,
+      id: `n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      time: 'Just now',
+      read: false,
+    };
+    setNotifications((prev) => {
+      const updated = [newItem, ...prev];
+      saveNotifications(updated);
+      return updated;
+    });
+  }, []);
+
+  const updatePreferences = useCallback((updates: Partial<NotificationPreferences>) => {
+    setPreferences((prev) => {
+      const next = { ...prev, ...updates };
+      savePreferences(next);
+      return next;
+    });
+  }, []);
+
+  const resetNotifications = useCallback(() => {
+    setNotifications(INITIAL_NOTIFICATIONS);
+    saveNotifications(INITIAL_NOTIFICATIONS);
+  }, []);
+
+  const unreadCount = useMemo(() => {
+    return notifications.filter((item) => !item.read).length;
+  }, [notifications]);
+
+  const hasUnread = unreadCount > 0;
+
+  const value = useMemo(
+    () => ({
+      notifications,
+      unreadCount,
+      hasUnread,
+      preferences,
+      markAllRead,
+      markAsRead,
+      deleteNotification,
+      addNotification,
+      updatePreferences,
+      resetNotifications,
+    }),
+    [
+      notifications,
+      unreadCount,
+      hasUnread,
+      preferences,
+      markAllRead,
+      markAsRead,
+      deleteNotification,
+      addNotification,
+      updatePreferences,
+      resetNotifications,
+    ]
+  );
+
+  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+};
+
+export const useNotifications = (): NotificationContextType => {
+  return useContext(NotificationContext);
+};
+
+export default NotificationContext;

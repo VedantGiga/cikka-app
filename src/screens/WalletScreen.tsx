@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Image,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -546,51 +547,62 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           <CikkaBlurBackdrop onPress={() => setCautionModalVisible(false)} />
 
           <View style={styles.cautionSheet}>
-            {/* Header */}
+            {/* Top Handle Bar */}
+            <View style={styles.sheetHandle} />
+
+            {/* Header with Title, Subtitle, and Close Button */}
             <View style={styles.cautionHeaderRow}>
-              <Text style={styles.cautionHeaderTitle}>In-Transit Order Caution</Text>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.cautionHeaderTitle}>In-Transit Order Caution</Text>
+                <Text style={styles.cautionHeaderSubtitle}>Please review the important information below.</Text>
+              </View>
               <TouchableOpacity
                 onPress={() => setCautionModalVisible(false)}
                 style={styles.cautionCloseBtn}
                 activeOpacity={0.7}
+                accessibilityLabel="Close"
               >
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                   <Line x1="18" y1="6" x2="6" y2="18" />
                   <Line x1="6" y1="6" x2="18" y2="18" />
                 </Svg>
               </TouchableOpacity>
             </View>
 
-            {/* Amber In-Transit Box */}
-            <View style={styles.amberWarningCard}>
-              <View style={styles.amberWarningTopRow}>
-                <View style={styles.amberDotLabelRow}>
-                  <View style={styles.amberDotPing} />
-                  <Text style={styles.amberOrderCountText}>Active In-Transit Order (1 Item)</Text>
-                </View>
-                <View style={styles.orderIdBadge}>
-                  <Text style={styles.orderIdBadgeText}>#CK-89421</Text>
-                </View>
+            {/* Product Item Row */}
+            <View style={styles.cautionProductRow}>
+              <View style={styles.cautionProductImgWrap}>
+                <Image
+                  source={{ uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&q=80' }}
+                  style={styles.cautionProductImg}
+                  resizeMode="cover"
+                />
               </View>
-
-              <Text style={styles.amberItemNameText}>
-                <Text style={{ fontWeight: '800' }}>Sony WH-1000XM5 Headphones</Text> • Estimated Delivery 28 Sep
-              </Text>
-
-              {/* Inner White Caution Box */}
-              <View style={styles.innerCautionBox}>
-                <View style={styles.innerCautionTitleRow}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <Line x1="12" y1="9" x2="12" y2="13" />
-                    <Line x1="12" y1="17" x2="12.01" y2="17" />
-                  </Svg>
-                  <Text style={styles.innerCautionTitleText}>REWARD SOVEREIGNTY &amp; EARLY WITHDRAWAL CAUTION</Text>
+              <View style={styles.cautionProductInfo}>
+                <View style={styles.cautionStatusRow}>
+                  <Text style={styles.cautionStatusText}>IN TRANSIT</Text>
+                  <View style={styles.orderIdBadge}>
+                    <Text style={styles.orderIdBadgeText}>#CK-89421</Text>
+                  </View>
                 </View>
-                <Text style={styles.innerCautionBodyText}>
-                  Withdrawing rewards early while your item is in transit or within the return window will <Text style={{ fontWeight: '800' }}>lock Return &amp; Cancellation rights</Text> for that item. <Text style={{ fontStyle: 'italic' }}>Item Exchange window remains active.</Text> Alternatively, wait for the return window to expire to withdraw freely.
+                <Text style={styles.cautionItemName} numberOfLines={1}>
+                  Sony WH-1000XM5 Headphones
+                </Text>
+                <Text style={styles.cautionDeliveryDate}>
+                  Estimated delivery 28 Sep
                 </Text>
               </View>
+            </View>
+
+            {/* Warm Cream Caution Card */}
+            <View style={styles.creamCautionCard}>
+              <Text style={styles.creamCautionTitle}>Rewards &amp; withdrawal caution</Text>
+              <Text style={styles.creamCautionBody}>
+                Withdrawing rewards early while your item is in transit or within the return window will lock your return &amp; cancellation rights for this item.
+              </Text>
+              <Text style={styles.creamCautionBodyLast}>
+                Item exchange window remains active. Alternatively, wait for the return window to expire to withdraw freely.
+              </Text>
             </View>
 
             {/* Buttons */}
@@ -601,6 +613,12 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 onPress={() => setCautionModalVisible(false)}
               >
                 <Text style={styles.cautionPrimaryBtnText}>Understood &amp; Continue</Text>
+                <View style={styles.cautionArrowWrap}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Line x1="5" y1="12" x2="19" y2="12" />
+                    <Polyline points="12 5 19 12 12 19" />
+                  </Svg>
+                </View>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.cautionDismissBtn}
@@ -1045,7 +1063,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    padding: 22,
+    paddingHorizontal: 22,
+    paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
@@ -1053,17 +1072,31 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 20,
   },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#cbd5e1',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
   cautionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   cautionHeaderTitle: {
     fontSize: 18,
     fontWeight: '800',
     color: '#0f172a',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+  },
+  cautionHeaderSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 4,
+    fontWeight: '400',
   },
   cautionCloseBtn: {
     width: 32,
@@ -1073,104 +1106,117 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  amberWarningCard: {
-    backgroundColor: '#fef3c7',
-    borderWidth: 1.2,
-    borderColor: '#fde68a',
-    borderRadius: 22,
-    padding: 16,
-    marginBottom: 18,
+  cautionProductRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
   },
-  amberWarningTopRow: {
+  cautionProductImgWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginRight: 14,
+  },
+  cautionProductImg: {
+    width: 52,
+    height: 52,
+  },
+  cautionProductInfo: {
+    flex: 1,
+  },
+  cautionStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 2,
   },
-  amberDotLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  amberDotPing: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#d97706',
-  },
-  amberOrderCountText: {
-    fontSize: 13,
+  cautionStatusText: {
+    fontSize: 11,
     fontWeight: '700',
-    color: '#92400e',
+    color: '#64748b',
+    letterSpacing: 0.6,
   },
   orderIdBadge: {
-    backgroundColor: '#fde68a',
+    backgroundColor: '#f1f5f9',
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingVertical: 2,
+    borderRadius: 12,
   },
   orderIdBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#78350f',
+    fontWeight: '700',
+    color: '#64748b',
   },
-  amberItemNameText: {
-    fontSize: 13.5,
-    color: '#92400e',
+  cautionItemName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 2,
+  },
+  cautionDeliveryDate: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: '#64748b',
+  },
+  creamCautionCard: {
+    backgroundColor: '#FAF7F2',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 22,
+  },
+  creamCautionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 10,
+  },
+  creamCautionBody: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#475569',
     marginBottom: 12,
   },
-  innerCautionBox: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    borderRadius: 14,
-    padding: 12,
-  },
-  innerCautionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  innerCautionTitleText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#b45309',
-    letterSpacing: 0.2,
-  },
-  innerCautionBodyText: {
-    fontSize: 12,
-    lineHeight: 18,
+  creamCautionBodyLast: {
+    fontSize: 13,
+    lineHeight: 19,
     color: '#475569',
-    fontWeight: '500',
   },
   cautionBtnStack: {
     gap: 10,
   },
   cautionPrimaryBtn: {
-    height: 48,
-    borderRadius: 16,
+    height: 52,
+    borderRadius: 20,
     backgroundColor: '#09090b',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   cautionPrimaryBtnText: {
-    fontSize: 14.5,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#ffffff',
-    letterSpacing: 0.2,
+  },
+  cautionArrowWrap: {
+    position: 'absolute',
+    right: 20,
   },
   cautionDismissBtn: {
-    height: 44,
-    borderRadius: 14,
+    height: 52,
+    borderRadius: 20,
     backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cautionDismissBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#475569',
+    color: '#334155',
   },
 
   /* ── 2. Exact Dark Withdraw Sheet Styles ── */

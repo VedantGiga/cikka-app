@@ -16,13 +16,13 @@ export interface HoldableCardProps {
   delayLongPress?: number;
 }
 
-export const HoldableCard: React.FC<HoldableCardProps> = ({
+export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   children,
   style,
   containerStyle,
   onPress,
   onHold,
-  delayLongPress = 360,
+  delayLongPress = 220,
 }) => {
   const containerRef = useRef<View>(null);
   const scale = useSharedValue(1);
@@ -32,45 +32,21 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
   }));
 
   const handlePressIn = () => {
-    // Immediate, silky spring compression on touch
-    scale.value = withSpring(0.955, {
-      damping: 14,
-      stiffness: 320,
-      mass: 0.5,
-    });
+    scale.value = withSpring(0.96, { damping: 14, stiffness: 280 });
   };
 
   const handlePressOut = () => {
-    // Snappy spring release back to resting state
-    scale.value = withSpring(1, {
-      damping: 16,
-      stiffness: 280,
-      mass: 0.6,
-    });
+    scale.value = withSpring(1, { damping: 14, stiffness: 280 });
   };
 
   const handleLongPress = () => {
     try {
-      Vibration.vibrate(22);
-    } catch (_) { }
+      Vibration.vibrate(Platform.OS === 'ios' ? 15 : 25);
+    } catch (_) {}
 
-    // Bounce back to 1
-    scale.value = withSpring(1, {
-      damping: 18,
-      stiffness: 300,
-    });
-
-    if (containerRef.current && containerRef.current.measureInWindow) {
-      containerRef.current.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) {
-          onHold?.({ x, y, width, height });
-        } else {
-          onHold?.(null);
-        }
-      });
-    } else {
-      onHold?.(null);
-    }
+    scale.value = withSpring(1, { damping: 14, stiffness: 280 });
+    // Trigger hold popup smoothly on UI thread
+    onHold?.(null);
   };
 
   return (
@@ -87,12 +63,13 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
           onPressOut={handlePressOut}
           onLongPress={handleLongPress}
           delayLongPress={delayLongPress}
+          unstable_pressDelay={Platform.OS === 'web' ? 0 : 70}
         >
           {children}
         </Pressable>
       </Reanimated.View>
     </View>
   );
-};
+});
 
 export default HoldableCard;

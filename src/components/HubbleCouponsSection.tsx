@@ -20,10 +20,10 @@ import { apiRequest } from '../api/client';
 import { useNavVisibility } from '../context/NavVisibilityContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
-import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
-import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
+import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
+import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
@@ -1649,8 +1649,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       allCatalogBrands.length > 0
         ? allCatalogBrands
         : brands.length > 0
-        ? [...brands, ...INITIAL_FEATURED_BRANDS]
-        : INITIAL_FEATURED_BRANDS;
+          ? [...brands, ...INITIAL_FEATURED_BRANDS]
+          : INITIAL_FEATURED_BRANDS;
 
     const findBrands = (
       categoryKeys: string[],
@@ -1663,8 +1663,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           Array.isArray(b.categories) && b.categories.length > 0
             ? b.categories
             : Array.isArray(b.category)
-            ? b.category
-            : [b.category || '']
+              ? b.category
+              : [b.category || '']
         ).map((c) => String(c).toUpperCase());
 
         // Strict exclude check to prevent cross-category spam tags
@@ -2736,6 +2736,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={12}
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.45)"
+                  inModal={true}
                 />
                 <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: editAmountSlideAnim }] }]}>
                   <View style={styles.customAmountModalCard}>
@@ -2804,6 +2805,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={12}
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.32)"
+                  inModal={true}
                 />
 
                 <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
@@ -2861,6 +2863,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={12}
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.32)"
+                  inModal={true}
                 />
                 <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
                   <View style={styles.infoSheetCard}>
@@ -2907,6 +2910,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={16}
                   blurRadius={6}
                   darkness="rgba(8, 6, 16, 0.5)"
+                  inModal={true}
                 />
                 <BrandVoucherShareModal
                   visible={isShareModalOpen}
@@ -3119,6 +3123,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={12}
                   blurRadius={5}
                   darkness="rgba(10, 8, 20, 0.32)"
+                  inModal={true}
                 />
                 <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
                   <View style={styles.infoSheetCard}>
@@ -3165,6 +3170,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   blurIntensity={16}
                   blurRadius={6}
                   darkness="rgba(8, 6, 16, 0.5)"
+                  inModal={true}
                 />
                 <BrandVoucherShareModal
                   visible={isShareModalOpen}
@@ -4781,13 +4787,13 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
     borderTopWidth: 0,
     borderLeftWidth: 0,
     borderRightWidth: 0,
     borderBottomWidth: 0,
-    maxHeight: '86%',
+    maxHeight: '92%',
     overflow: 'hidden',
   },
   infoPillHandle: {
@@ -4797,14 +4803,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#3A384C',
     alignSelf: 'center',
     marginTop: 8,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   infoSheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    marginBottom: 18,
+    paddingHorizontal: 20,
+    marginBottom: 14,
   },
   infoSheetTitle: {
     color: '#FFFFFF',
@@ -4822,20 +4828,21 @@ const styles = StyleSheet.create({
   },
   infoListScroll: {
     width: '100%',
+    flexGrow: 0,
   },
   infoListContent: {
-    paddingHorizontal: 22,
-    paddingBottom: 20,
-    gap: 18,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    gap: 12,
   },
   infoStepRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
   stepNumberBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: '#252336',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4843,15 +4850,15 @@ const styles = StyleSheet.create({
   },
   stepNumberBadgeText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   stepContentText: {
     flex: 1,
-    marginLeft: 14,
-    color: '#F3F4F6',
-    fontSize: 14,
+    marginLeft: 12,
+    color: '#F1F5F9',
+    fontSize: 13.5,
     fontWeight: '600',
-    lineHeight: 22,
+    lineHeight: 20.5,
   },
 });

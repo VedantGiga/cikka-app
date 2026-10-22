@@ -35,12 +35,12 @@ def generate_app_icons():
     fg.paste(scaled_logo, (paste_x, paste_y), scaled_logo)
     fg.save(os.path.join(assets_dir, "android-icon-foreground.png"), "PNG")
 
-    # 2. Background: 1024x1024 solid pure white
-    bg = Image.new("RGBA", (1024, 1024), (255, 255, 255, 255))
+    # 2. Background: 1024x1024 solid pure black
+    bg = Image.new("RGBA", (1024, 1024), (0, 0, 0, 255))
     bg.save(os.path.join(assets_dir, "android-icon-background.png"), "PNG")
 
-    # 3. Universal icon.png (Solid RGB 24-bit with pure white background)
-    icon_rgba = Image.new("RGBA", (1024, 1024), (255, 255, 255, 255))
+    # 3. Universal icon.png (Solid RGB 24-bit with pure black background)
+    icon_rgba = Image.new("RGBA", (1024, 1024), (0, 0, 0, 255))
     icon_rgba = Image.alpha_composite(icon_rgba, fg)
     icon_rgb = icon_rgba.convert("RGB")
     icon_rgb.save(os.path.join(assets_dir, "icon.png"), "PNG")
@@ -53,8 +53,8 @@ def generate_app_icons():
     mono.paste(white_logo, (paste_x, paste_y), white_logo)
     mono.save(os.path.join(assets_dir, "android-icon-monochrome.png"), "PNG")
 
-    # 5. Favicon: 512x512 solid RGB pure white background
-    fav_rgba = Image.new("RGBA", (512, 512), (255, 255, 255, 255))
+    # 5. Favicon: 512x512 solid RGB pure black background
+    fav_rgba = Image.new("RGBA", (512, 512), (0, 0, 0, 255))
     fav_logo = fg.resize((512, 512), Image.Resampling.LANCZOS)
     fav_rgba = Image.alpha_composite(fav_rgba, fav_logo)
     fav_rgb = fav_rgba.convert("RGB")
@@ -62,7 +62,7 @@ def generate_app_icons():
 
     # 6. Splash icon
     icon_rgb.save(os.path.join(assets_dir, "splash-icon.png"), "PNG")
-    print("All icons successfully generated using cikka-fe/public/logo.png on pure white background!")
+    print("All icons successfully generated using cikka-fe/public/logo.png on pure black background!")
 
 if __name__ == "__main__":
     generate_app_icons()

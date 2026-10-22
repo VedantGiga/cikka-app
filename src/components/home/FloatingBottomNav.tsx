@@ -32,6 +32,10 @@ interface GenieItem {
 }
 
 const GENIE_CONFIG: Record<number, GenieItem[]> = {
+  0: [
+    { id: 'overview', label: 'Overview', icon: 'overview' },
+    { id: 'insights', label: 'Insights', icon: 'insights' },
+  ],
   1: [
     { id: 'due', label: 'Dues', icon: 'due' },
     { id: 'cards', label: 'Cards', icon: 'cards' },
@@ -231,13 +235,13 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     }).start();
   }, [activeTab, tabWidth]);
 
-  // --- Smooth Whole-Screen Blur Control ---
+  // --- Smooth Whole-Screen Blur Control (Gentle & Light) ---
   const showBlur = () => {
     setIsBlurVisible(true);
     Animated.timing(blurOpacity, {
       toValue: 1,
-      duration: 240,
-      easing: Easing.bezier(0.16, 1, 0.3, 1),
+      duration: 220,
+      easing: Easing.out(Easing.ease),
       useNativeDriver: true,
     }).start();
   };
@@ -245,8 +249,8 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
   const hideBlur = (callback?: () => void) => {
     Animated.timing(blurOpacity, {
       toValue: 0,
-      duration: 200,
-      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      duration: 180,
+      easing: Easing.in(Easing.ease),
       useNativeDriver: true,
     }).start(() => {
       setIsBlurVisible(false);
@@ -254,7 +258,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     });
   };
 
-  // --- Quick Action Menu Toggle ---
+  // --- Quick Action Menu Toggle (No Blur Effect on Plus Icon) ---
   const toggleQuickMenu = (forcedState?: boolean) => {
     const nextState = forcedState !== undefined ? forcedState : !quickMenuOpen;
     
@@ -262,12 +266,6 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     if (genieOpen) closeGenieCapsule();
 
     setQuickMenuOpen(nextState);
-
-    if (nextState) {
-      showBlur();
-    } else if (!genieOpen) {
-      hideBlur();
-    }
 
     Animated.parallel([
       Animated.spring(quickMenuScale, {
@@ -290,7 +288,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     ]).start();
   };
 
-  // --- Genie Capsule Menu Open / Close ---
+  // --- Genie Capsule Menu Open / Close (Clean Animation, No Blur) ---
   const openGenieCapsule = (tabIndex: number) => {
     const items = GENIE_CONFIG[tabIndex] || [];
     if (items.length === 0) return;
@@ -298,7 +296,6 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 
     setGenieTab(tabIndex);
     setGenieOpen(true);
-    showBlur();
 
     Animated.parallel([
       Animated.spring(genieScale, {
@@ -343,12 +340,11 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     ]).start(() => {
       setGenieOpen(false);
       setGenieTab(null);
-      if (!quickMenuOpen) hideBlur();
       if (callback) callback();
     });
   };
 
-  // --- Global Dismiss (tapped on blur backdrop) ---
+  // --- Global Dismiss (tapped outside) ---
   const dismissAll = () => {
     if (tabHoldTimerRef.current) {
       clearTimeout(tabHoldTimerRef.current);
@@ -362,7 +358,6 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     }
     if (quickMenuOpen) toggleQuickMenu(false);
     if (genieOpen) closeGenieCapsule();
-    hideBlur();
   };
 
   // Geometry ref kept in sync for accurate hit-testing during pan gestures
@@ -406,7 +401,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 
     // Vertical hit-test corridor
     const capsuleBottomY = screenH - (bOffset + 74);
-    const capsuleTopY = capsuleBottomY - 60;
+    const capsuleTopY = capsuleBottomY - 68;
     const padY = 70; // Generous vertical margin for thumb dragging
 
     if (pageY < capsuleTopY - padY || pageY > capsuleBottomY + padY) {
@@ -647,34 +642,11 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 
   return (
     <>
-      {/* ─── FULL-SCREEN HOLDING BLUR BACKDROP OVERLAY (#genie-backdrop from HTML) ─── */}
-      {isBlurVisible && (
-        <Animated.View
-          style={[
-            styles.backdrop,
-            {
-              opacity: blurOpacity,
-            },
-          ]}
-          pointerEvents="auto"
-        >
-          <TouchableWithoutFeedback onPress={dismissAll}>
-            <View style={StyleSheet.absoluteFillObject}>
-              <BlurView
-                intensity={Platform.OS === 'ios' ? 12 : 16}
-                tint="dark"
-                experimentalBlurMethod="dimezisBlurView"
-                style={StyleSheet.absoluteFillObject}
-              />
-              <View
-                style={[
-                  StyleSheet.absoluteFillObject,
-                  { backgroundColor: 'rgba(15, 23, 42, 0.22)' },
-                ]}
-              />
-            </View>
-          </TouchableWithoutFeedback>
-        </Animated.View>
+      {/* ─── INVISIBLE DISMISS BACKDROP (No blur overlay on holding or quick menu) ─── */}
+      {(quickMenuOpen || genieOpen) && (
+        <TouchableWithoutFeedback onPress={dismissAll}>
+          <View style={[StyleSheet.absoluteFillObject, { zIndex: 140 }]} pointerEvents="auto" />
+        </TouchableWithoutFeedback>
       )}
 
       {/* ─── GENIE RADIAL LONG-PRESS CAPSULE MENU (.genie-capsule-pill from HTML) ─── */}
@@ -986,24 +958,23 @@ const styles = StyleSheet.create({
     shadowRadius: 36,
     elevation: 10,
   },
-  /* Quick Action Menu Card (#quick-action-menu from HTML) */
+  /* Quick Action Menu Card (#quick-action-menu from HTML) — Exact 68px Navbar Height & #343142 Bg */
   quickMenu: {
     position: 'absolute',
-    width: 184,
-    height: 60,
-    borderRadius: 22,
-    backgroundColor: 'rgba(18, 17, 25, 0.94)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    borderTopColor: 'rgba(255, 255, 255, 0.25)',
+    width: 196,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#343142',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     zIndex: 160,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.6,
+    shadowOpacity: 0.5,
     shadowRadius: 28,
     elevation: 16,
   },
@@ -1012,37 +983,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    height: 56,
     paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   menuItemText: {
     fontSize: 11,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.75)',
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   menuDivider: {
     width: 1,
-    height: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    height: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
-  /* Genie Radial Long-Press Capsule Menu (.genie-capsule-pill from HTML) */
+  /* Genie Radial Long-Press Capsule Menu (.genie-capsule-pill from HTML) — Exact 68px Navbar Height & #343142 Bg */
   genieCapsule: {
     position: 'absolute',
-    height: 60,
-    borderRadius: 22,
-    backgroundColor: 'rgba(18, 17, 25, 0.94)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    borderTopColor: 'rgba(255, 255, 255, 0.25)',
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#343142',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     gap: 2,
     zIndex: 160,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.6,
+    shadowOpacity: 0.5,
     shadowRadius: 28,
     elevation: 16,
   },
@@ -1050,9 +1021,9 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 66,
-    height: 50,
-    borderRadius: 14,
+    width: 68,
+    height: 56,
+    borderRadius: 24,
     gap: 3,
     paddingVertical: 2,
   },
@@ -1063,22 +1034,23 @@ const styles = StyleSheet.create({
   genieItemText: {
     fontSize: 10.5,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.75)',
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   genieDivider: {
     width: 1,
-    height: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    height: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
   genieItemHovered: {
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.40)',
-    transform: [{ scale: 1.12 }],
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderRadius: 24,
+    transform: [{ scale: 1.08 }],
     shadowColor: '#ffffff',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
   },
   genieItemTextHovered: {
     color: '#ffffff',

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = '@cikka_mall_wishlist_v2';
@@ -28,6 +28,8 @@ const WishlistContext = createContext<WishlistContextType>(defaultContext);
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [wishlist, setWishlist] = useState<Set<string>>(new Set());
 
+  const isLoadedRef = useRef(false);
+
   // Load persisted favorites from AsyncStorage on startup
   useEffect(() => {
     let isMounted = true;
@@ -42,6 +44,8 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       } catch (err) {
         console.warn('Failed to load wishlist:', err);
+      } finally {
+        if (isMounted) isLoadedRef.current = true;
       }
     })();
     return () => {
@@ -49,13 +53,13 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
-  const saveToStorage = async (nextSet: Set<string>) => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(nextSet)));
-    } catch (err) {
+  // Persist to storage outside of render cycles
+  useEffect(() => {
+    if (!isLoadedRef.current) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(wishlist))).catch((err) => {
       console.warn('Failed to persist wishlist:', err);
-    }
-  };
+    });
+  }, [wishlist]);
 
   const isFavorite = useCallback(
     (id: string) => {
@@ -69,8 +73,8 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const toggleWishlist = useCallback(
     (id: string) => {
       if (!id) return;
+      const cleanId = id.split('-inf-')[0];
       setWishlist((prev) => {
-        const cleanId = id.split('-inf-')[0];
         const next = new Set(prev);
         if (next.has(id) || next.has(cleanId)) {
           next.delete(id);
@@ -78,7 +82,6 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } else {
           next.add(cleanId);
         }
-        saveToStorage(next);
         return next;
       });
     },
@@ -87,31 +90,27 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const addToWishlist = useCallback((id: string) => {
     if (!id) return;
+    const cleanId = id.split('-inf-')[0];
     setWishlist((prev) => {
-      const cleanId = id.split('-inf-')[0];
       const next = new Set(prev);
       next.add(cleanId);
-      saveToStorage(next);
       return next;
     });
   }, []);
 
   const removeFromWishlist = useCallback((id: string) => {
     if (!id) return;
+    const cleanId = id.split('-inf-')[0];
     setWishlist((prev) => {
-      const cleanId = id.split('-inf-')[0];
       const next = new Set(prev);
       next.delete(id);
       next.delete(cleanId);
-      saveToStorage(next);
       return next;
     });
   }, []);
 
   const clearWishlist = useCallback(() => {
-    const next = new Set<string>();
-    setWishlist(next);
-    saveToStorage(next);
+    setWishlist(new Set<string>());
   }, []);
 
   return (

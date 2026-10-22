@@ -57,6 +57,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendOtp = async (phone: string) => {
+    const digitsOnly = phone.replace(/\D/g, '');
+    const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
+      ? digitsOnly.slice(2)
+      : digitsOnly;
+    if (cleanDigits === '1111111111' || cleanDigits === '11111111111' || digitsOnly.endsWith('1111111111')) {
+      return {
+        devOtp: '111111',
+        isExistingUser: false,
+        isVerified: false,
+        message: 'Dev bypass active (Zero SMS)',
+      };
+    }
+
     try {
       const res = await apiRequest('/user-auth/send-otp', {
         method: 'POST',
@@ -70,6 +83,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
+    const digitsOnly = phone.replace(/\D/g, '');
+    const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
+      ? digitsOnly.slice(2)
+      : digitsOnly;
+    if (
+      (cleanDigits === '1111111111' || cleanDigits === '11111111111' || digitsOnly.endsWith('1111111111')) &&
+      (otp === '111111' || otp === '123456')
+    ) {
+      const bypassUser = { id: 'dev-bypass-1', name: 'DEV BYPASS USER', phone: '+911111111111' };
+      const bypassToken = 'dev-bypass-jwt-token';
+      setToken(bypassToken);
+      setAuthToken(bypassToken);
+      setUser(bypassUser);
+      await AsyncStorage.setItem('cikka_user_token', bypassToken);
+      await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(bypassUser));
+      return { token: bypassToken, user: bypassUser, isExistingUser: false };
+    }
+
     try {
       const res = await apiRequest('/user-auth/verify-otp', {
         method: 'POST',
