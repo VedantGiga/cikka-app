@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CikkaIcon, CikkaToastAlert } from '@/components/CikkaComponents';
+import { CikkaToastAlert } from '@/components/CikkaComponents';
 
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -63,26 +63,25 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
       const keyboardHeight = e?.endCoordinates?.height || 280;
-      // Lift button cleanly above the keyboard with a slight 12px margin
-      const lift = Math.min(keyboardHeight - insets.bottom + 12, keyboardHeight);
-      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 220;
+      const lift = Math.max(keyboardHeight - (Platform.OS === 'android' ? 0 : insets.bottom) + 8, 0);
+      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
 
       Animated.timing(keyboardShiftAnim, {
-        toValue: -lift,
+        toValue: lift,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start();
     };
 
     const handleKeyboardHide = (e: any) => {
-      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 200;
+      const duration = Platform.OS === 'ios' ? (e?.duration || 250) : 180;
 
       Animated.timing(keyboardShiftAnim, {
         toValue: 0,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start();
     };
 
@@ -145,18 +144,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
       />
 
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={[styles.mainLayout, { paddingTop: insets.top + 12 }]}>
-          {/* ── Top Bar: Back Button on Left ── */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              onPress={onBack}
-              style={styles.circleBackBtn}
-              activeOpacity={0.7}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            >
-              <CikkaIcon name="ArrowLeft" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
+        <View style={[styles.mainLayout, { paddingTop: insets.top + 28 }]}>
 
           {/* ── Upper Content: Centered Text + Upper Side OTP Field ── */}
           <View style={styles.upperContent}>
@@ -251,8 +239,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             style={[
               styles.bottomArea,
               {
-                paddingBottom: baseBottomPadding,
-                transform: [{ translateY: keyboardShiftAnim }],
+                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
               },
             ]}
           >

@@ -305,11 +305,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#fff',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 8,
   },
   primaryCtaText: {
     fontFamily: 'Inter_700Bold',
