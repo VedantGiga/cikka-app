@@ -178,8 +178,6 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             </TouchableOpacity>
           </View>
         )}
-
-        {/* 3. Search Bar with placeholder for Products Tab */}
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>

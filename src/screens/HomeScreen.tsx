@@ -6,6 +6,7 @@ import {
 import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
+import { useNavVisibility } from '@/context/NavVisibilityContext';
 import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -55,6 +56,7 @@ export default function HomeScreen({
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { appWidth, appHeight } = useResponsiveLayout();
+  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
   const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
@@ -115,7 +117,26 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
-  const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
+
+  // Check if notifications have already been viewed
+  useEffect(() => {
+    let isMounted = true;
+    const checkNotifsStatus = async () => {
+      try {
+        const viewed = await AsyncStorage.getItem('@cikka_notifs_viewed');
+        if (isMounted && viewed === 'true') {
+          setHasUnreadNotifs(false);
+        }
+      } catch (_) {}
+    };
+    checkNotifsStatus();
+    const interval = setInterval(checkNotifsStatus, 1000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [isActive]);
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -456,7 +477,13 @@ export default function HomeScreen({
               {/* 1. Notification Bell Button (Squircle with purple dot & black border) */}
               <TouchableOpacity
                 style={styles.notifBtn}
-                onPress={() => setNotificationsVisible(true)}
+                onPress={async () => {
+                  setHasUnreadNotifs(false);
+                  try {
+                    await AsyncStorage.setItem('@cikka_notifs_viewed', 'true');
+                  } catch (_) {}
+                  onNavigate?.('notifications');
+                }}
                 activeOpacity={0.75}
                 accessibilityLabel="Notifications"
               >
@@ -465,7 +492,7 @@ export default function HomeScreen({
                   <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </Svg>
                 {/* Purple Notification Dot with dark ring on top-right */}
-                <View style={styles.purpleNotifDot} />
+                {hasUnreadNotifs && <View style={styles.purpleNotifDot} />}
               </TouchableOpacity>
 
               {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
@@ -714,6 +741,10 @@ export default function HomeScreen({
           scrollEnabled={true}
           bounces={true}
           overScrollMode="never"
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
         >
           <View style={{ position: 'relative', width: '100%' }}>
             {/* TAB VIEW 0: EXPLORE HUB */}
@@ -966,16 +997,6 @@ export default function HomeScreen({
           onActionSelect={handleActionSelect}
         />
       )}
-
-      {/* ── NOTIFICATIONS SLIDE-IN RIGHT DRAWER SCREEN ── */}
-      <NotificationsScreen
-        visible={notificationsVisible}
-        onClose={() => setNotificationsVisible(false)}
-        onNavigate={(screen, data) => {
-          setNotificationsVisible(false);
-          onNavigate?.(screen, data);
-        }}
-      />
 
       {/* AutoPay Schedule Modal */}
       <AutoPayScheduleModal
