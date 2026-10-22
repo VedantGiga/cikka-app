@@ -281,86 +281,83 @@ export default function MallShareModal({
       {/* TAB 1: Copy Link & Social Platforms */}
       {activeTab === 'link' && (
         <View style={styles.tabContent}>
-          {/* Main Box matching the exact height & styling of the QR Code Box */}
-          <View style={styles.linkContainerBox}>
-            {/* Product Link Input & Copy Button */}
-            <View style={styles.fieldSection}>
-              <Text style={styles.fieldLabel}>PRODUCT LINK</Text>
-              <View style={styles.linkBar}>
-                <Text style={styles.linkText} numberOfLines={1}>
-                  {shareUrl}
+          {/* Product Link Input & Copy Button */}
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>PRODUCT LINK</Text>
+            <View style={styles.linkBar}>
+              <Text style={styles.linkText} numberOfLines={1}>
+                {shareUrl}
+              </Text>
+              <TouchableOpacity
+                style={[styles.copyPillBtn, copied && styles.copyPillBtnSuccess]}
+                activeOpacity={0.85}
+                onPress={copyLink}
+              >
+                <Text style={styles.copyPillBtnText}>
+                  {copied ? 'Copied! ✓' : 'Copy'}
                 </Text>
-                <TouchableOpacity
-                  style={[styles.copyPillBtn, copied && styles.copyPillBtnSuccess]}
-                  activeOpacity={0.85}
-                  onPress={copyLink}
-                >
-                  <Text style={styles.copyPillBtnText}>
-                    {copied ? 'Copied! ✓' : 'Copy'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             </View>
+          </View>
 
-            {/* Social Platforms Row (5 Columns) */}
-            <View style={styles.fieldSection}>
-              <Text style={styles.fieldLabel}>SHARE VIA PLATFORM</Text>
-              <View style={styles.socialGrid}>
-                {/* WhatsApp */}
-                <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToWhatsApp}>
-                  <View style={styles.socialIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="#25D366">
-                      <Path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-1.143 4.174 4.286-1.124z" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>WhatsApp</Text>
-                </TouchableOpacity>
+          {/* Social Platforms Row (5 Columns) */}
+          <View style={styles.fieldSection}>
+            <Text style={styles.fieldLabel}>SHARE VIA PLATFORM</Text>
+            <View style={styles.socialGrid}>
+              {/* WhatsApp */}
+              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToWhatsApp}>
+                <View style={styles.socialIconBox}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="#25D366">
+                    <Path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-1.143 4.174 4.286-1.124z" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>WhatsApp</Text>
+              </TouchableOpacity>
 
-                {/* IG Feed */}
-                <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
-                  <View style={styles.socialIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                      <Rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                      <Path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <Line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>IG Feed</Text>
-                </TouchableOpacity>
+              {/* IG Feed */}
+              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
+                <View style={styles.socialIconBox}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
+                    <Rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                    <Path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <Line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>IG Feed</Text>
+              </TouchableOpacity>
 
-                {/* IG Story */}
-                <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
-                  <View style={styles.socialIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                      <Circle cx="12" cy="12" r="9" strokeDasharray="4 2" />
-                      <Path d="M12 8v8m-4-4h8" strokeLinecap="round" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>IG Story</Text>
-                </TouchableOpacity>
+              {/* IG Story */}
+              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
+                <View style={styles.socialIconBox}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
+                    <Circle cx="12" cy="12" r="9" strokeDasharray="4 2" />
+                    <Path d="M12 8v8m-4-4h8" strokeLinecap="round" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>IG Story</Text>
+              </TouchableOpacity>
 
-                {/* X / Twitter */}
-                <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToX}>
-                  <View style={styles.socialIconBox}>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="#09090B">
-                      <Path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>X</Text>
-                </TouchableOpacity>
+              {/* X / Twitter */}
+              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToX}>
+                <View style={styles.socialIconBox}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="#09090B">
+                    <Path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>X</Text>
+              </TouchableOpacity>
 
-                {/* More */}
-                <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareMore}>
-                  <View style={styles.socialIconBox}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#9333EA" strokeWidth={2.2}>
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>More</Text>
-                </TouchableOpacity>
-              </View>
+              {/* More */}
+              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareMore}>
+                <View style={styles.socialIconBox}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#9333EA" strokeWidth={2.2}>
+                    <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                    <Polyline points="16 6 12 2 8 6" />
+                    <Line x1="12" y1="2" x2="12" y2="15" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>More</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -380,14 +377,14 @@ export default function MallShareModal({
       {/* TAB 2: QR Code View */}
       {activeTab === 'qr' && (
         <View style={styles.tabContent}>
-          <View style={styles.qrContainerBox}>
+          <View style={styles.qrContentWrap}>
             <Text style={styles.qrHeaderLabel}>SCAN QR TO VIEW PRODUCT</Text>
 
             {/* Dynamic Generated Scannable QR Code with Centered Cikka Logo Badge */}
             <View style={styles.qrMatrixWrap}>
               <QRCode
                 value={fullUrl}
-                size={132}
+                size={136}
                 color="#09090B"
                 backgroundColor="#FFFFFF"
                 ecl="H"
@@ -602,24 +599,14 @@ const styles = StyleSheet.create({
 
   /* Tab Content */
   tabContent: {
-    gap: 12,
-  },
-  linkContainerBox: {
-    height: 232,
-    paddingHorizontal: 14,
-    paddingVertical: 18,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    justifyContent: 'center',
-    gap: 18,
+    gap: 16,
+    marginTop: 2,
   },
   fieldSection: {
-    gap: 8,
+    gap: 7,
   },
   fieldLabel: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontFamily: 'Inter_800ExtraBold',
     color: '#94A3B8',
     letterSpacing: 0.8,
@@ -628,9 +615,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: 10,
-    paddingRight: 4,
-    paddingVertical: 4,
+    paddingLeft: 12,
+    paddingRight: 5,
+    paddingVertical: 5,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -638,15 +625,15 @@ const styles = StyleSheet.create({
   },
   linkText: {
     flex: 1,
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: 'Inter_500Medium',
     color: '#334155',
-    marginRight: 6,
+    marginRight: 8,
   },
   copyPillBtn: {
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
+    paddingVertical: 6.5,
+    borderRadius: 8,
     backgroundColor: '#09090B',
     alignItems: 'center',
     justifyContent: 'center',
@@ -655,7 +642,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
   },
   copyPillBtnText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
   },
@@ -664,16 +651,16 @@ const styles = StyleSheet.create({
   socialGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginTop: 2,
   },
   socialBtn: {
     alignItems: 'center',
-    gap: 5,
-    width: (340 - 32 - 24) / 5,
+    gap: 6,
   },
   socialIconBox: {
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     borderRadius: 13,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -687,29 +674,24 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   socialLabel: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontFamily: 'Inter_700Bold',
     color: '#1E293B',
     textAlign: 'center',
   },
 
   /* QR Code View */
-  qrContainerBox: {
-    height: 232,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+  qrContentWrap: {
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    gap: 12,
   },
   qrHeaderLabel: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontFamily: 'Inter_800ExtraBold',
     color: '#94A3B8',
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
   },
   qrMatrixWrap: {
     width: 148,
@@ -752,14 +734,15 @@ const styles = StyleSheet.create({
   },
   qrCopyFullBtn: {
     width: '100%',
-    height: 38,
-    borderRadius: 999,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#09090B',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
   },
   qrCopyFullBtnText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
   },

@@ -15,6 +15,8 @@ export interface CikkaBlurBackdropProps {
   darkness?: string;
   /** Blur radius for web in pixels (default: 5) */
   blurRadius?: number;
+  /** Whether this backdrop is rendered inside a Modal dialog (avoids Android sampling background Activity) */
+  inModal?: boolean;
   /** Custom wrapper style */
   style?: StyleProp<ViewStyle>;
   /** Optional nested children components */
@@ -29,9 +31,10 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
   opacityAnim,
   isClosing = false,
   onPress,
-  blurIntensity = 12,
-  darkness = 'rgba(10, 8, 20, 0.32)',
-  blurRadius = 5,
+  blurIntensity = 8,
+  darkness = 'rgba(0, 0, 0, 0.12)',
+  blurRadius = 4,
+  inModal = false,
   style,
   children,
 }) => {
@@ -49,7 +52,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: darkness,
+              backgroundColor: inModal ? (darkness ?? 'rgba(7, 6, 14, 0.75)') : darkness,
               backdropFilter: `blur(${blurRadius}px)`,
               WebkitBackdropFilter: `blur(${blurRadius}px)`,
               animation: isClosing
@@ -60,21 +63,48 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
           ]}
         />
       ) : Platform.OS === 'ios' ? (
-        <BlurView
-          intensity={blurIntensity}
-          tint="dark"
-          style={StyleSheet.absoluteFill}
-        />
-      ) : (
-        /* Android: Safe translucent dark overlay to avoid dimezisBlurView Activity-capture bleed-through inside Modals */
+        <View style={StyleSheet.absoluteFill}>
+          <BlurView
+            intensity={blurIntensity ?? 8}
+            tint={inModal ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: inModal ? (darkness ?? 'rgba(7, 6, 14, 0.45)') : (darkness ?? 'rgba(0, 0, 0, 0.12)') },
+            ]}
+          />
+        </View>
+      ) : inModal ? (
+        /* Inside a Modal on Android: Avoid dimezisBlurView sampling the background Activity DecorView.
+           Render a rich, translucent dark glass scrim so the modal's actual coupon content remains visibly dimmed in the background. */
         <View
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: darkness ? darkness : 'rgba(9, 8, 16, 0.82)',
+              backgroundColor: darkness && darkness !== 'rgba(0, 0, 0, 0.12)' ? darkness : 'rgba(7, 6, 14, 0.78)',
             },
           ]}
         />
+      ) : (
+        /* Android outside Modal: Native BlurView with dimezisBlurView + light translucent glass wash */
+        <View style={StyleSheet.absoluteFill}>
+          <BlurView
+            intensity={blurIntensity ?? 8}
+            tint="light"
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: darkness ?? 'rgba(0, 0, 0, 0.12)',
+              },
+            ]}
+          />
+        </View>
       )}
 
       {onPress && (

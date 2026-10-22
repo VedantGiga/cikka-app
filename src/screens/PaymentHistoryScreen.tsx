@@ -190,41 +190,45 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     } catch (_) {}
   };
 
-  const renderIcon = (type: PaymentTransaction['iconType'], color: string) => {
+  const renderIcon = (type: PaymentTransaction['iconType'], size: number = 20) => {
+    const iconColor = '#0f172a';
     switch (type) {
       case 'card':
         return (
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Rect x="2" y="5" width="20" height="14" rx="3" />
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <Rect x="2" y="5" width="20" height="14" rx="3.5" />
             <Line x1="2" y1="10" x2="22" y2="10" />
+            <Line x1="6" y1="15" x2="10" y2="15" strokeWidth={2} />
           </Svg>
         );
       case 'electricity':
         return (
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
           </Svg>
         );
       case 'mobile':
         return (
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Rect x="5" y="2" width="14" height="20" rx="3" />
-            <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <Rect x="5" y="2" width="14" height="20" rx="3.5" />
+            <Line x1="10" y1="18" x2="14" y2="18" strokeWidth={2} />
+            <Line x1="11" y1="5" x2="13" y2="5" strokeWidth={1.5} />
           </Svg>
         );
       case 'gas':
         return (
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M8.5 14.5A3.5 3.5 0 0 0 12 18a3.5 3.5 0 0 0 3.5-3.5C15.5 11 12 8 12 8s-3.5 3-3.5 6.5z" />
+            <Path d="M12 2C6.5 7.5 5 12 5 15a7 7 0 0 0 14 0c0-3-1.5-7.5-7-13z" />
           </Svg>
         );
       case 'broadband':
         return (
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
             <Path d="M5 12.55a11 11 0 0 1 14.08 0" />
             <Path d="M1.42 9a16 16 0 0 1 21.16 0" />
             <Path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-            <Line x1="12" y1="20" x2="12.01" y2="20" strokeWidth={2.5} />
+            <Circle cx="12" cy="19.5" r="1.2" fill={iconColor} />
           </Svg>
         );
       default:
@@ -324,8 +328,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 onPress={() => setSelectedTx(tx)}
               >
                 <View style={styles.txRowLeft}>
-                  <View style={[styles.txIconBox, { backgroundColor: tx.iconBg }]}>
-                    {renderIcon(tx.iconType, tx.iconColor)}
+                  <View style={styles.txIconBox}>
+                    {renderIcon(tx.iconType, 20)}
                   </View>
                   <View style={styles.txInfoWrap}>
                     <Text style={styles.txNameText} numberOfLines={1}>
@@ -368,8 +372,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
           {selectedTx && (
             <View style={styles.receiptCard}>
               <View style={styles.receiptTopHandle} />
-              <View style={[styles.receiptIconCircle, { backgroundColor: selectedTx.iconBg }]}>
-                {renderIcon(selectedTx.iconType, selectedTx.iconColor)}
+              <View style={styles.receiptIconCircle}>
+                {renderIcon(selectedTx.iconType, 26)}
               </View>
 
               <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
@@ -579,11 +583,11 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   txIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'transparent',
   },
   txInfoWrap: {
     flex: 1,
@@ -652,6 +656,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.2,
+    borderColor: '#e2e8f0',
   },
   receiptTitle: {
     fontSize: 16,

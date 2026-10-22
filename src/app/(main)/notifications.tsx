@@ -15,7 +15,9 @@ export default function NotificationsScreenRoute() {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
         }
       }}
-      onBack={() => router.back()}
+      onBack={() => {
+        router.replace('/(main)/(tabs)/home' as any);
+      }}
       data={params}
     />
   );

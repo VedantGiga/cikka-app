@@ -16,7 +16,7 @@ export interface HoldableCardProps {
   delayLongPress?: number;
 }
 
-export const HoldableCard: React.FC<HoldableCardProps> = ({
+export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   children,
   style,
   containerStyle,
@@ -32,20 +32,20 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
   }));
 
   const handlePressIn = () => {
-    scale.value = 0.96;
+    scale.value = withSpring(0.96, { damping: 14, stiffness: 280 });
   };
 
   const handlePressOut = () => {
-    scale.value = 1;
+    scale.value = withSpring(1, { damping: 14, stiffness: 280 });
   };
 
   const handleLongPress = () => {
     try {
-      Vibration.vibrate(25);
-    } catch (_) { }
+      Vibration.vibrate(Platform.OS === 'ios' ? 15 : 25);
+    } catch (_) {}
 
-    scale.value = 1;
-    // Trigger hold popup immediately without any async callback delay
+    scale.value = withSpring(1, { damping: 14, stiffness: 280 });
+    // Trigger hold popup smoothly on UI thread
     onHold?.(null);
   };
 
@@ -63,12 +63,13 @@ export const HoldableCard: React.FC<HoldableCardProps> = ({
           onPressOut={handlePressOut}
           onLongPress={handleLongPress}
           delayLongPress={delayLongPress}
+          unstable_pressDelay={Platform.OS === 'web' ? 0 : 70}
         >
           {children}
         </Pressable>
       </Reanimated.View>
     </View>
   );
-};
+});
 
 export default HoldableCard;
