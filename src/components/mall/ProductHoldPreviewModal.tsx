@@ -76,13 +76,15 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       setActiveProduct(product);
       setModalMode('preview');
 
-      // Instant popup without any animation at all
-      previewScale.value = 1;
-      previewTranslateX.value = 0;
-      previewTranslateY.value = 0;
-      previewOpacity.value = 1;
-      backdropOpacity.value = 1;
+      // Fluid 60fps Apple Peek & Pop spring running on GPU thread
+      previewScale.value = 0.88;
+      previewOpacity.value = 0;
+      backdropOpacity.value = 0;
       shareMorphProgress.value = 0;
+
+      backdropOpacity.value = withTiming(1, { duration: 160 });
+      previewOpacity.value = withTiming(1, { duration: 130 });
+      previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
     }
   }, [visible, product]);
 
@@ -98,10 +100,13 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const closeWithAnimation = (onDone?: () => void) => {
     if (isClosingRef.current) return;
     isClosingRef.current = true;
-    backdropOpacity.value = 0;
-    previewOpacity.value = 0;
-    previewScale.value = 1;
-    handleFinishClose(onDone);
+    backdropOpacity.value = withTiming(0, { duration: 140 });
+    previewOpacity.value = withTiming(0, { duration: 120 });
+    previewScale.value = withTiming(0.92, { duration: 140 }, (finished) => {
+      if (finished) {
+        runOnJS(handleFinishClose)(onDone);
+      }
+    });
   };
 
   const handleOpenShare = () => {

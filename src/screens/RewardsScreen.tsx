@@ -1,7 +1,8 @@
-import '@/utils/applyGlobalFont';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
-import { LinearGradient } from 'expo-linear-gradient';
+import { useAuth } from '@/context/AuthContext';
+import { HubbleAppService } from '@/services/hubbleService';
+import '@/utils/applyGlobalFont';
 import React, { useState } from 'react';
 import {
   Dimensions,
@@ -13,9 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { HubbleAppService } from '@/services/hubbleService';
 import { useNavVisibility } from '../context/NavVisibilityContext';
-import { useAuth } from '@/context/AuthContext';
 
 const { width } = Dimensions.get('window');
 
@@ -126,7 +125,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   // Pre-warm Hubble SSO session in background for instant opening
   React.useEffect(() => {
-    HubbleAppService.fetchSSOToken().catch(() => {});
+    HubbleAppService.fetchSSOToken().catch(() => { });
   }, []);
 
   return (
