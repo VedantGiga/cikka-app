@@ -17,7 +17,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { apiRequest } from '../api/client';
+import { Image as ExpoImage } from 'expo-image';
+import { apiRequest, getActiveBaseUrl } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useNavVisibility } from '../context/NavVisibilityContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
@@ -170,12 +172,26 @@ const TOP_BRAND_CONFIGS = [
 ];
 
 const resolveApiImageUrl = (url?: string): string | null => {
-  if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('/')) {
-    return `https://api.cikka.club${url}`;
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  let fullUrl = trimmed;
+  if (trimmed.startsWith('/')) {
+    const active = getActiveBaseUrl();
+    if (active) {
+      const baseOrigin = active.replace(/\/api\/?$/, '');
+      fullUrl = `${baseOrigin}${trimmed}`;
+    } else {
+      fullUrl = `https://api.cikka.club${trimmed}`;
+    }
   }
-  return url;
+
+  try {
+    return encodeURI(decodeURI(fullUrl));
+  } catch (_) {
+    return fullUrl;
+  }
 };
 
 const getBrandRedeemInstructions = (brand: BrandItem | null): string[] => {
@@ -591,15 +607,20 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
 ];
 
 export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
-  userPhone = '9876543210',
-  userName = 'Cikka Member',
-  userEmail = 'member@cikka.app',
+  userPhone = '',
+  userName = '',
+  userEmail = '',
   searchQuery: externalSearch = '',
   onOrderSuccess,
   onNavigate,
   isActive = true,
   onSearchOpenChange,
 }) => {
+  const { user } = useAuth();
+  const activeUserPhone = userPhone || user?.phone || '';
+  const activeUserName = userName || user?.name || 'Member';
+  const activeUserEmail = userEmail || user?.email || (activeUserPhone ? `${activeUserPhone}@cikka.app` : 'member@cikka.app');
+
   const [activeCategory, setActiveCategory] = useState<string>('New Brands');
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
@@ -933,6 +954,78 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     }
   }, [externalSearch]);
 
+  // Helper: Filter brands locally if remote category query returns 0 brands
+  const filterLocalCategory = useCallback((pool: BrandItem[], categoryName: string): BrandItem[] => {
+    const cat = categoryName.toUpperCase().trim();
+    if (cat === 'NEW BRANDS' || cat === 'ALL') return pool;
+    if (cat === 'HOT DEALS') {
+      return [...pool]
+        .filter((b) => (b.discountPercentage && b.discountPercentage >= 3.0) || (b.tags || []).some((t) => t.toUpperCase().includes('DEAL')))
+        .sort((a, b) => (b.discountPercentage || 0) - (a.discountPercentage || 0));
+    }
+    if (cat === 'GROCERY') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['GROCERY', 'SUPERMARKET', 'INSTAMART'].includes(c)) ||
+          tags.some((t) => ['GROCERY', 'SUPERMARKET', 'INSTAMART', 'DAILY'].includes(t))
+        );
+      });
+    }
+    if (cat === 'ONE STOP') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['ONE_STOP_SHOPS', 'SHOPPING', 'RETAIL', 'ELECTRONICS', 'FURNISHING'].includes(c)) ||
+          tags.some((t) => ['SHOPPING', 'ELECTRONICS', 'FURNISHING', 'MEGASTORE'].includes(t))
+        );
+      });
+    }
+    if (cat === 'TRAVEL') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['TRAVEL', 'TRAVEL_AND_TRANSPORT', 'TRANSPORT', 'HOTELS'].includes(c)) ||
+          tags.some((t) => ['TRAVEL', 'FLIGHTS', 'HOTELS', 'COMMUTE'].includes(t))
+        );
+      });
+    }
+    if (cat === 'BEVERAGES' || cat === 'FOOD') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['FOOD', 'BEVERAGES', 'DINING', 'RESTAURANTS'].includes(c)) ||
+          tags.some((t) => ['FOOD', 'BEVERAGES', 'DINING', 'COFFEE'].includes(t))
+        );
+      });
+    }
+    if (cat === 'FASHION') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['FASHION', 'FOOTWEAR', 'BEAUTY', 'JEWELLERY'].includes(c)) ||
+          tags.some((t) => ['FASHION', 'CLOTHING', 'BEAUTY'].includes(t))
+        );
+      });
+    }
+    if (cat === 'GAMING') {
+      return pool.filter((b) => {
+        const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
+        const tags = (b.tags || []).map((t) => String(t).toUpperCase());
+        return (
+          cats.some((c) => ['GAMING', 'ENTERTAINMENT'].includes(c)) ||
+          tags.some((t) => ['GAMING', 'GAMES', 'PLAYSTATION', 'STEAM'].includes(t))
+        );
+      });
+    }
+    return pool;
+  }, []);
+
   // Fetch category brands
   const fetchCategoryBrands = async (categoryName: string) => {
     try {
@@ -941,12 +1034,23 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
       const res = await apiRequest(`/hubble/brands?limit=100${catParam}`);
-      if (res && res.data && Array.isArray(res.data)) {
+      if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const mapped = res.data.map(mapApiBrandToItem);
         setBrands(mapped);
+      } else {
+        const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
+        const local = filterLocalCategory(pool, categoryName);
+        if (local.length > 0) {
+          setBrands(local);
+        }
       }
     } catch (err: any) {
       console.warn('[HubbleCoupons] Failed to fetch category brands:', err.message);
+      const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
+      const local = filterLocalCategory(pool, categoryName);
+      if (local.length > 0) {
+        setBrands(local);
+      }
     } finally {
       setLoading(false);
     }
@@ -1123,9 +1227,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         amount: denomination,
         quantity: 1,
         customerDetails: {
-          name: userName,
-          phoneNumber: userPhone,
-          email: userEmail,
+          name: activeUserName,
+          phoneNumber: activeUserPhone,
+          email: activeUserEmail,
         },
       };
 
@@ -1152,10 +1256,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             })
             .toLowerCase();
 
+        const randomCard = Array.from({ length: 4 }, () => Math.floor(1000 + Math.random() * 9000)).join('');
+        const randomPin = String(Math.floor(100000 + Math.random() * 900000));
+
         const successData = {
-          cardNumber: v.cardNumber || '9000006850804459',
-          cardPin: v.cardPin || (v.pin ? String(v.pin) : '441594'),
-          validTill: v.validTill || '1 year',
+          cardNumber: v.cardNumber || randomCard,
+          cardPin: v.cardPin || (v.pin ? String(v.pin) : randomPin),
+          validTill: v.validTill || '12 Months',
           amount: denomination,
           timestamp: formattedDate,
           brand: selectedBrand,
@@ -1194,55 +1301,66 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setIsShareModalOpen(true);
   };
 
-  // Brand Logo & Photo Renderer: Photo covers the whole frame
+  // Brand Logo & Photo Renderer: Handles Hero (Detail Modal) and Tile Card with intelligent candidate fallback cascade
   const renderBrandLogo = (brand: BrandItem, isHero: boolean = false) => {
-    const rawPhotoUrl = brand.thumbnailUrl || brand.iconImageUrl || brand.logoUrl;
-    const resolvedPhotoUrl = resolveApiImageUrl(rawPhotoUrl);
-    const resolvedLogoUrl = resolveApiImageUrl(brand.logoUrl);
-    const hasPhotoFailed = brand.id ? !!failedLogos[`photo_${brand.id}`] : false;
+    const brandKey = brand.id || brand.title;
 
-    // In tile card: The company photo completely fills the rounded square tile
     if (!isHero) {
-      const photoToDisplay = (!hasPhotoFailed && resolvedPhotoUrl)
-        ? resolvedPhotoUrl
-        : resolveApiImageUrl(brand.iconImageUrl || brand.logoUrl);
+      // In tile card: Candidate order: thumbnailUrl -> iconImageUrl -> logoUrl
+      const tileCandidates = [brand.thumbnailUrl, brand.iconImageUrl, brand.logoUrl].filter(Boolean) as string[];
+      const validTileCandidate = tileCandidates.find(
+        (c) => !failedLogos[`tile_${brandKey}_${c}`]
+      );
+      const resolvedTileUrl = resolveApiImageUrl(validTileCandidate);
 
-      if (photoToDisplay) {
+      if (resolvedTileUrl) {
         return (
-          <Image
-            source={{ uri: photoToDisplay }}
+          <ExpoImage
+            source={{ uri: resolvedTileUrl }}
             style={styles.tileImage}
-            resizeMode="cover"
+            contentFit="cover"
+            transition={150}
+            cachePolicy="memory-disk"
             onError={() => {
-              if (brand.id && !failedLogos[`photo_${brand.id}`]) {
-                setFailedLogos((prev) => ({ ...prev, [`photo_${brand.id}`]: true }));
+              if (validTileCandidate) {
+                setFailedLogos((prev) => ({ ...prev, [`tile_${brandKey}_${validTileCandidate}`]: true }));
               }
             }}
           />
         );
       }
 
-      // Fallback background if photo is not available or failed to load
+      // Elegant tile fallback background with monogram
+      const tileInitials = (brand.title || 'CI').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase();
       return (
         <LinearGradient
           colors={['#2D1B69', '#14121F']}
-          style={StyleSheet.absoluteFill}
-        />
+          style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}
+        >
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 18, fontWeight: '800' }}>{tileInitials}</Text>
+        </LinearGradient>
       );
     }
 
-    // In detail hero: crisp logo on gradient card
-    const resolvedHeroUrl = resolvedLogoUrl || resolvedPhotoUrl;
-    if (isHero && resolvedHeroUrl) {
+    // In detail hero: Candidate order: logoUrl -> iconImageUrl -> thumbnailUrl
+    const heroCandidates = [brand.logoUrl, brand.iconImageUrl, brand.thumbnailUrl].filter(Boolean) as string[];
+    const validHeroCandidate = heroCandidates.find(
+      (c) => !failedLogos[`hero_${brandKey}_${c}`]
+    );
+    const resolvedHeroUrl = resolveApiImageUrl(validHeroCandidate);
+
+    if (resolvedHeroUrl) {
       return (
         <View style={styles.heroLogoImageContainer}>
-          <Image
+          <ExpoImage
             source={{ uri: resolvedHeroUrl }}
             style={styles.heroLogoImage}
-            resizeMode="contain"
+            contentFit="contain"
+            transition={150}
+            cachePolicy="memory-disk"
             onError={() => {
-              if (brand.id) {
-                setFailedLogos((prev) => ({ ...prev, [brand.id]: true }));
+              if (validHeroCandidate) {
+                setFailedLogos((prev) => ({ ...prev, [`hero_${brandKey}_${validHeroCandidate}`]: true }));
               }
             }}
           />
@@ -1250,6 +1368,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       );
     }
 
+    // If all remote image candidates have failed or none are provided, render custom brand badge or luxury emblem
     const titleLower = brand.title.toLowerCase();
 
     // 1. MakeMyTrip (make in white, my in red, trip in white with FLIGHTS & HOTELS below)
@@ -1332,10 +1451,37 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       return <Text style={styles.zomatoLogoText}>zomato</Text>;
     }
 
+    // 9. Uber
+    if (titleLower.includes('uber')) {
+      return (
+        <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#FFFFFF', fontSize: 32, fontWeight: '900', letterSpacing: -1 }}>Uber</Text>
+        </View>
+      );
+    }
+
+    // 10. High-Fidelity Branded Monogram Capsule
+    const emblemInitials = (brand.title || 'CI').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase();
     return (
       <View style={styles.genericLogoWrap}>
-        <CikkaIcon name="Gift" size={32} color="#A78BFA" />
-        <Text style={styles.genericLogoText}>{brand.title.slice(0, 10)}</Text>
+        <LinearGradient
+          colors={['rgba(139, 92, 246, 0.35)', 'rgba(91, 33, 182, 0.2)']}
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: 16,
+            borderWidth: 1.5,
+            borderColor: 'rgba(167, 139, 250, 0.4)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 6,
+          }}
+        >
+          <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '900', letterSpacing: 0.5 }}>
+            {emblemInitials}
+          </Text>
+        </LinearGradient>
+        <Text style={styles.genericLogoText} numberOfLines={1}>{brand.title}</Text>
       </View>
     );
   };
@@ -1596,12 +1742,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   ];
 
   const segmentedBrands = useMemo(() => {
-    const pool =
-      allCatalogBrands.length > 0
-        ? allCatalogBrands
-        : brands.length > 0
-          ? [...brands, ...INITIAL_FEATURED_BRANDS]
-          : INITIAL_FEATURED_BRANDS;
+    // Combine full catalog brands and initial featured brands, deduplicating by ID/title
+    const brandMap = new Map<string, BrandItem>();
+    INITIAL_FEATURED_BRANDS.forEach((b) => brandMap.set(b.id, b));
+    (allCatalogBrands.length > 0 ? allCatalogBrands : brands).forEach((b) => {
+      const existing = brandMap.get(b.id);
+      brandMap.set(b.id, { ...(existing || {}), ...b });
+    });
+    const pool = Array.from(brandMap.values());
 
     const findBrands = (
       categoryKeys: string[],
@@ -1746,25 +1894,25 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return result;
   }, [allCatalogBrands, brands]);
 
-  // Zepto discovery feed batches:
+  // Zepto discovery feed batches across complete unique catalog:
   const discoveryPool = useMemo(() => {
-    return brands.length > 0 ? brands : INITIAL_FEATURED_BRANDS;
-  }, [brands]);
+    const raw = brands.length > 0 ? brands : (allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS);
+    const seen = new Set<string>();
+    const unique: BrandItem[] = [];
+    raw.forEach((b) => {
+      const key = (b.title || '').trim().toLowerCase();
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        unique.push(b);
+      }
+    });
+    return unique;
+  }, [brands, allCatalogBrands]);
 
-  // Helper to slice non-overlapping mixed brand batches for alternating feed
+  // Helper to slice non-overlapping mixed brand batches for alternating feed without duplicate wrapping
   const getFeedBatch = useCallback((startIndex: number, count: number): BrandItem[] => {
-    if (discoveryPool.length === 0) return [];
-    if (discoveryPool.length >= startIndex + count) {
-      return discoveryPool.slice(startIndex, startIndex + count);
-    }
-    if (startIndex < discoveryPool.length) {
-      return discoveryPool.slice(startIndex);
-    }
-    const wrapped: BrandItem[] = [];
-    for (let i = 0; i < count; i++) {
-      wrapped.push(discoveryPool[(startIndex + i) % discoveryPool.length]);
-    }
-    return wrapped;
+    if (discoveryPool.length === 0 || startIndex >= discoveryPool.length) return [];
+    return discoveryPool.slice(startIndex, startIndex + count);
   }, [discoveryPool]);
 
   const mixedBatch1 = useMemo(() => getFeedBatch(0, 6), [getFeedBatch]);
@@ -2025,7 +2173,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             >
                               <View style={styles.recentAvatarCircle}>
                                 {logoUri ? (
-                                  <Image source={{ uri: logoUri }} style={styles.recentAvatarImg} resizeMode="cover" />
+                                  <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
                                 ) : (
                                   <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
                                     <CikkaIcon name="Search" size={16} color="#FFFFFF" />
@@ -2069,7 +2217,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             >
                               <View style={styles.recentAvatarCircle}>
                                 {logoUri ? (
-                                  <Image source={{ uri: logoUri }} style={styles.recentAvatarImg} resizeMode="cover" />
+                                  <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
                                 ) : (
                                   <LinearGradient colors={[item.bg, '#161424']} style={styles.recentAvatarGrad}>
                                     <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
@@ -2737,7 +2885,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
-
 
             {/* ========================================================================= */}
             {/* B. CONFIRMATION BOTTOM SHEET OVERLAY */}
@@ -3980,10 +4127,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   heroLogoImage: {
-    width: 160,
-    height: 60,
-    maxWidth: '85%',
-    maxHeight: 60,
+    width: 180,
+    height: 64,
+    maxWidth: '90%',
+    maxHeight: 64,
   },
   genericLogoWrap: {
     alignItems: 'center',
@@ -4567,7 +4714,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 16,
     paddingHorizontal: 22,
     borderTopWidth: 0,
     borderLeftWidth: 0,

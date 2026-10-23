@@ -287,7 +287,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         <View style={[styles.couponsTabWrap, isCouponsSearchOpen && { paddingBottom: 0 }]}>
           <HubbleCouponsSection
             userPhone={user?.phone || ''}
-            userName={user?.name || 'Cikka Customer'}
+            userName={user?.name || ''}
+            userEmail={user?.email || ''}
             onNavigate={onNavigate}
             isActive={isActive && tab === 'coupons'}
             onSearchOpenChange={setIsCouponsSearchOpen}

@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -14,6 +15,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View
 } from 'react-native';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
@@ -244,6 +246,22 @@ export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) =
     );
   }
 
+  // Other Bank
+  if (n.includes('other')) {
+    return (
+      <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size * 0.22 }]}>
+        <Svg width={size} height={size} viewBox="0 0 32 32">
+          <Rect width="32" height="32" rx="6" fill="#475569" />
+          <Path d="M16 7L7 13H25L16 7Z" fill="#ffffff" />
+          <Rect x="9" y="14" width="2.5" height="8" fill="#ffffff" />
+          <Rect x="14.75" y="14" width="2.5" height="8" fill="#ffffff" />
+          <Rect x="20.5" y="14" width="2.5" height="8" fill="#ffffff" />
+          <Rect x="7" y="23" width="18" height="2" fill="#ffffff" />
+        </Svg>
+      </View>
+    );
+  }
+
   // Fallback: Luxury dark slate credit card emblem
   return (
     <View style={[styles.bankLogoWrap, { width: size, height: size, borderRadius: size * 0.22 }]}>
@@ -435,6 +453,20 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [cvv, setCvv] = useState('');
   const [saveCardConsent, setSaveCardConsent] = useState(true);
 
+  // Delivery address input refs
+  const addrPhoneRef = useRef<TextInput>(null);
+  const addrFlatRef = useRef<TextInput>(null);
+  const addrStreetRef = useRef<TextInput>(null);
+  const addrLandmarkRef = useRef<TextInput>(null);
+  const addrPincodeRef = useRef<TextInput>(null);
+  const addrCityRef = useRef<TextInput>(null);
+
+  // Add card input refs
+  const cardHolderRef = useRef<TextInput>(null);
+  const cardNumberRef = useRef<TextInput>(null);
+  const cardExpiryRef = useRef<TextInput>(null);
+  const cardCvvRef = useRef<TextInput>(null);
+
   // Extract items list
   const itemsList = React.useMemo(() => {
     if (!data) return [];
@@ -591,55 +623,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Screen dimensions for responsive keyboard lift
   const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-  // Keyboard elevation listener to lift bottom sheets smoothly above software keyboard
-  const [currentKeyboardHeight, setCurrentKeyboardHeight] = useState(0);
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const handleKeyboardShow = (e: any) => {
-      const keyboardHeight = e?.endCoordinates?.height || 280;
-      setCurrentKeyboardHeight(keyboardHeight);
-      // Lift the sheet up by keyboardHeight with safe headroom
-      const lift = Platform.OS === 'ios' ? keyboardHeight - 16 : keyboardHeight;
-      const duration = Platform.OS === 'ios' ? (e?.duration || 260) : 200;
-
-      Animated.timing(keyboardShiftAnim, {
-        toValue: -Math.max(0, lift),
-        duration,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    };
-
-    const handleKeyboardHide = (e: any) => {
-      setCurrentKeyboardHeight(0);
-      const duration = Platform.OS === 'ios' ? (e?.duration || 220) : 180;
-
-      Animated.timing(keyboardShiftAnim, {
-        toValue: 0,
-        duration,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    };
-
-    const showSubWill = Keyboard.addListener('keyboardWillShow', handleKeyboardShow);
-    const showSubDid = Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
-    const hideSubWill = Keyboard.addListener('keyboardWillHide', handleKeyboardHide);
-    const hideSubDid = Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
-
-    return () => {
-      showSubWill.remove();
-      showSubDid.remove();
-      hideSubWill.remove();
-      hideSubDid.remove();
-    };
-  }, []);
-
-  // Compute dynamic max height for modal scroll views so all fields are visible at once
-  const maxModalContentHeight = currentKeyboardHeight > 0
-    ? Math.max(280, SCREEN_HEIGHT - currentKeyboardHeight - (Platform.OS === 'ios' ? 80 : 70))
-    : Math.min(SCREEN_HEIGHT * 0.85, 720);
+  // Fixed comfortable max height for modal scroll views (prevents re-render lag during keyboard transitions)
+  const maxModalContentHeight = Math.min(SCREEN_HEIGHT * 0.58, 480);
 
   // Address Sheet Animation Controls
   const openAddressSheet = () => {
@@ -648,8 +633,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     } else {
       setShowNewAddressForm(false);
     }
-    setCurrentKeyboardHeight(0);
-    keyboardShiftAnim.setValue(0);
     setAddressSheetVisible(true);
     Animated.spring(addressSheetAnim, {
       toValue: 0,
@@ -661,14 +644,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeAddressSheet = () => {
     Keyboard.dismiss();
-    setCurrentKeyboardHeight(0);
     Animated.timing(addressSheetAnim, {
       toValue: 600,
       duration: 250,
       useNativeDriver: true,
     }).start(() => {
       setAddressSheetVisible(false);
-      keyboardShiftAnim.setValue(0);
     });
   };
 
@@ -723,8 +704,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Card Sheet Animation Controls
   const openCardSheet = () => {
-    setCurrentKeyboardHeight(0);
-    keyboardShiftAnim.setValue(0);
     setCardSheetVisible(true);
     Animated.spring(cardSheetAnim, {
       toValue: 0,
@@ -736,22 +715,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeCardSheet = () => {
     Keyboard.dismiss();
-    setCurrentKeyboardHeight(0);
     Animated.timing(cardSheetAnim, {
       toValue: 600,
       duration: 250,
       useNativeDriver: true,
     }).start(() => {
       setCardSheetVisible(false);
-      keyboardShiftAnim.setValue(0);
     });
   };
 
   // OTP Popup Modal Animation Controls
   const openOtpModal = () => {
     Keyboard.dismiss();
-    setCurrentKeyboardHeight(0);
-    keyboardShiftAnim.setValue(0);
     setOtpModalVisible(true);
     Animated.spring(otpSheetAnim, {
       toValue: 0,
@@ -772,14 +747,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeOtpModal = () => {
     Keyboard.dismiss();
-    setCurrentKeyboardHeight(0);
     Animated.timing(otpSheetAnim, {
       toValue: 600,
       duration: 250,
       useNativeDriver: true,
     }).start(() => {
       setOtpModalVisible(false);
-      keyboardShiftAnim.setValue(0);
       resetSlider();
     });
   };
@@ -1344,21 +1317,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={addressSheetVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent
+        statusBarTranslucent={false}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop onPress={closeAddressSheet} />
-        <Animated.View
-          style={[
-            styles.bottomSheet,
-            {
-              transform: [
-                { translateY: addressSheetAnim },
-                { translateY: keyboardShiftAnim },
-              ],
-            },
-          ]}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoidingWrap}
+          pointerEvents="box-none"
         >
+          <Animated.View
+            style={[
+              styles.bottomSheet,
+              {
+                transform: [
+                  { translateY: addressSheetAnim },
+                ],
+              },
+            ]}
+          >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
             <Text style={styles.sheetTitle}>Delivery Addresses</Text>
@@ -1371,122 +1348,156 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={{ maxHeight: maxModalContentHeight }}
             contentContainerStyle={{ paddingBottom: 24 }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
           >
-            {/* List Saved Addresses */}
-            <View style={{ gap: 10, marginBottom: 14 }}>
-              {addressesList.map((addr, idx) => {
-                const isSelected = idx === selectedAddressIdx;
-                return (
-                  <TouchableOpacity
-                    key={addr.id || idx}
-                    style={[
-                      styles.addressItemBox,
-                      isSelected ? styles.addressItemBoxActive : styles.addressItemBoxInactive,
-                    ]}
-                    onPress={() => {
-                      setSelectedAddressIdx(idx);
-                      closeAddressSheet();
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <View style={{ flex: 1, paddingRight: 10 }}>
-                      <Text style={styles.addrItemName}>{addr.name}</Text>
-                      <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
-                    </View>
-                    <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                      {isSelected && <View style={styles.radioDot} />}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Toggle Add Address Form */}
-            {!showNewAddressForm ? (
-              <TouchableOpacity
-                style={styles.addAddressToggleBtn}
-                onPress={() => setShowNewAddressForm(true)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.addAddressToggleText}>+ Add New Delivery Address</Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.sheetForm}>
-                <Text style={styles.newAddrHeading}>New Address Details</Text>
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
-                  placeholderTextColor="#94a3b8"
-                  value={addrFormName}
-                  onChangeText={setAddrFormName}
-                />
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder={welcomePhone ? `Mobile (+91 ${welcomePhone})` : "Mobile Phone Number"}
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="phone-pad"
-                  value={addrFormPhone}
-                  onChangeText={setAddrFormPhone}
-                />
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder="House/Flat No., Building Name"
-                  placeholderTextColor="#94a3b8"
-                  value={flatNo}
-                  onChangeText={setFlatNo}
-                />
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder="Street / Locality / Sector"
-                  placeholderTextColor="#94a3b8"
-                  value={street}
-                  onChangeText={setStreet}
-                />
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder="Landmark (Optional)"
-                  placeholderTextColor="#94a3b8"
-                  value={landmark}
-                  onChangeText={setLandmark}
-                />
-                <View style={styles.inputRow}>
-                  <TextInput
-                    style={[styles.sheetInput, { flex: 1 }]}
-                    placeholder="PIN Code"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    value={pincode}
-                    onChangeText={setPincode}
-                  />
-                  <TextInput
-                    style={[styles.sheetInput, { flex: 1 }]}
-                    placeholder="City"
-                    placeholderTextColor="#94a3b8"
-                    value={city}
-                    onChangeText={setCity}
-                  />
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+              <View>
+                {/* List Saved Addresses */}
+                <View style={{ gap: 10, marginBottom: 14 }}>
+                  {addressesList.map((addr, idx) => {
+                    const isSelected = idx === selectedAddressIdx;
+                    return (
+                      <TouchableOpacity
+                        key={addr.id || idx}
+                        style={[
+                          styles.addressItemBox,
+                          isSelected ? styles.addressItemBoxActive : styles.addressItemBoxInactive,
+                        ]}
+                        onPress={() => {
+                          setSelectedAddressIdx(idx);
+                          closeAddressSheet();
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.addrItemName}>{addr.name}</Text>
+                          <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
+                        </View>
+                        <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
+                          {isSelected && <View style={styles.radioDot} />}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
-                {/* Save to Profile Toggle */}
-                <TouchableOpacity
-                  style={styles.consentRow}
-                  onPress={() => setSaveToProfile(!saveToProfile)}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
-                    {saveToProfile && <Text style={styles.checkmark}>✓</Text>}
-                  </View>
-                  <Text style={styles.consentText}>Save address to profile for future orders</Text>
-                </TouchableOpacity>
+                {/* Toggle Add Address Form */}
+                {!showNewAddressForm ? (
+                  <TouchableOpacity
+                    style={styles.addAddressToggleBtn}
+                    onPress={() => setShowNewAddressForm(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.addAddressToggleText}>+ Add New Delivery Address</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.sheetForm}>
+                    <Text style={styles.newAddrHeading}>New Address Details</Text>
+                    <TextInput
+                      style={styles.sheetInput}
+                      placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
+                      placeholderTextColor="#94a3b8"
+                      value={addrFormName}
+                      onChangeText={setAddrFormName}
+                      returnKeyType="next"
+                      onSubmitEditing={() => addrPhoneRef.current?.focus()}
+                    />
+                    <TextInput
+                      ref={addrPhoneRef}
+                      style={styles.sheetInput}
+                      placeholder={welcomePhone ? `Mobile (+91 ${welcomePhone})` : "Mobile Phone Number"}
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="phone-pad"
+                      value={addrFormPhone}
+                      onChangeText={setAddrFormPhone}
+                      returnKeyType="next"
+                      onSubmitEditing={() => addrFlatRef.current?.focus()}
+                    />
+                    <TextInput
+                      ref={addrFlatRef}
+                      style={styles.sheetInput}
+                      placeholder="House/Flat No., Building Name"
+                      placeholderTextColor="#94a3b8"
+                      value={flatNo}
+                      onChangeText={setFlatNo}
+                      returnKeyType="next"
+                      onSubmitEditing={() => addrStreetRef.current?.focus()}
+                    />
+                    <TextInput
+                      ref={addrStreetRef}
+                      style={styles.sheetInput}
+                      placeholder="Street / Locality / Sector"
+                      placeholderTextColor="#94a3b8"
+                      value={street}
+                      onChangeText={setStreet}
+                      returnKeyType="next"
+                      onSubmitEditing={() => addrLandmarkRef.current?.focus()}
+                    />
+                    <TextInput
+                      ref={addrLandmarkRef}
+                      style={styles.sheetInput}
+                      placeholder="Landmark (Optional)"
+                      placeholderTextColor="#94a3b8"
+                      value={landmark}
+                      onChangeText={setLandmark}
+                      returnKeyType="next"
+                      onSubmitEditing={() => addrPincodeRef.current?.focus()}
+                    />
+                    <View style={styles.inputRow}>
+                      <TextInput
+                        ref={addrPincodeRef}
+                        style={[styles.sheetInput, { flex: 1 }]}
+                        placeholder="PIN Code"
+                        placeholderTextColor="#94a3b8"
+                        keyboardType="numeric"
+                        value={pincode}
+                        onChangeText={setPincode}
+                        returnKeyType="next"
+                        onSubmitEditing={() => addrCityRef.current?.focus()}
+                      />
+                      <TextInput
+                        ref={addrCityRef}
+                        style={[styles.sheetInput, { flex: 1 }]}
+                        placeholder="City"
+                        placeholderTextColor="#94a3b8"
+                        value={city}
+                        onChangeText={setCity}
+                        returnKeyType="done"
+                        blurOnSubmit={true}
+                        onSubmitEditing={() => Keyboard.dismiss()}
+                      />
+                    </View>
 
-                <TouchableOpacity style={styles.sheetSaveBtn} onPress={handleSaveAddress} activeOpacity={0.88}>
-                  <Text style={styles.sheetSaveBtnText}>Save Delivery Address</Text>
-                </TouchableOpacity>
+                    {/* Save to Profile Toggle */}
+                    <TouchableOpacity
+                      style={styles.consentRow}
+                      onPress={() => setSaveToProfile(!saveToProfile)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
+                        {saveToProfile && <Text style={styles.checkmark}>✓</Text>}
+                      </View>
+                      <Text style={styles.consentText}>Save address to profile for future orders</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.sheetSaveBtn}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        handleSaveAddress();
+                      }}
+                      activeOpacity={0.88}
+                    >
+                      <Text style={styles.sheetSaveBtnText}>Save Delivery Address</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
-            )}
+            </TouchableWithoutFeedback>
           </ScrollView>
         </Animated.View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── ADD CARD BOTTOM SHEET (Tokenization Compliant) ── */}
@@ -1494,21 +1505,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={cardSheetVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent
+        statusBarTranslucent={false}
         onRequestClose={closeCardSheet}
       >
         <CikkaBlurBackdrop onPress={closeCardSheet} />
-        <Animated.View
-          style={[
-            styles.bottomSheet,
-            {
-              transform: [
-                { translateY: cardSheetAnim },
-                { translateY: keyboardShiftAnim },
-              ],
-            },
-          ]}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoidingWrap}
+          pointerEvents="box-none"
         >
+          <Animated.View
+            style={[
+              styles.bottomSheet,
+              {
+                transform: [
+                  { translateY: cardSheetAnim },
+                ],
+              },
+            ]}
+          >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
             <Text style={styles.sheetTitle}>Add New Credit Card</Text>
@@ -1521,101 +1536,128 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={{ maxHeight: maxModalContentHeight }}
             contentContainerStyle={{ paddingBottom: 24 }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
           >
-            <View style={styles.sheetForm}>
-              {/* Quick Bank Chips */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bankChipsScroll}>
-                {[
-                  { name: 'HDFC Bank', code: 'HDFC' },
-                  { name: 'ICICI Bank', code: 'ICICI' },
-                  { name: 'Axis Bank', code: 'AXIS' },
-                  { name: 'SBI Card', code: 'SBI' },
-                  { name: 'Kotak Bank', code: 'KOTAK' },
-                  { name: 'IndusInd Bank', code: 'INDUS' },
-                  { name: 'YES Bank', code: 'YES' },
-                ].map((b) => {
-                  const isChipSel = newCardBank.toLowerCase().includes(b.code.toLowerCase());
-                  return (
-                    <TouchableOpacity
-                      key={b.name}
-                      style={[styles.bankChip, isChipSel && styles.bankChipActive]}
-                      onPress={() => setNewCardBank(b.name)}
-                      activeOpacity={0.8}
-                    >
-                      <BankLogo name={b.name} size={18} />
-                      <Text style={[styles.bankChipText, isChipSel && styles.bankChipTextActive]}>
-                        {b.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="Bank Name (e.g. HDFC, ICICI, Axis, SBI)"
-                placeholderTextColor="#94a3b8"
-                value={newCardBank}
-                onChangeText={setNewCardBank}
-              />
-              <TextInput
-                style={styles.sheetInput}
-                placeholder="Name on Card"
-                placeholderTextColor="#94a3b8"
-                value={newCardHolder}
-                onChangeText={setNewCardHolder}
-              />
-              <TextInput
-                style={[styles.sheetInput, { letterSpacing: 2 }]}
-                placeholder="Card Number (16 Digits)"
-                placeholderTextColor="#94a3b8"
-                keyboardType="numeric"
-                maxLength={19}
-                value={cardNumber}
-                onChangeText={setCardNumber}
-              />
-              <View style={styles.inputRow}>
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+              <View style={styles.sheetForm}>
+                {/* Quick Bank Chips */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bankChipsScroll}>
+                  {[
+                    { name: 'HDFC Bank', code: 'HDFC' },
+                    { name: 'ICICI Bank', code: 'ICICI' },
+                    { name: 'Axis Bank', code: 'AXIS' },
+                    { name: 'SBI Card', code: 'SBI' },
+                    { name: 'Kotak Bank', code: 'KOTAK' },
+                    { name: 'IndusInd Bank', code: 'INDUS' },
+                    { name: 'YES Bank', code: 'YES' },
+                    { name: 'Other', code: 'OTHER' },
+                  ].map((b) => {
+                    const isChipSel = newCardBank.toLowerCase().includes(b.code.toLowerCase());
+                    return (
+                      <TouchableOpacity
+                        key={b.name}
+                        style={[styles.bankChip, isChipSel && styles.bankChipActive]}
+                        onPress={() => setNewCardBank(b.name)}
+                        activeOpacity={0.8}
+                      >
+                        <BankLogo name={b.name} size={18} />
+                        <Text style={[styles.bankChipText, isChipSel && styles.bankChipTextActive]}>
+                          {b.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
                 <TextInput
-                  style={[styles.sheetInput, { flex: 1 }]}
-                  placeholder="MM/YY"
+                  style={styles.sheetInput}
+                  placeholder="Bank Name (e.g. HDFC, ICICI, Axis, SBI)"
                   placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  maxLength={5}
-                  value={expiry}
-                  onChangeText={setExpiry}
+                  value={newCardBank}
+                  onChangeText={setNewCardBank}
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardHolderRef.current?.focus()}
                 />
                 <TextInput
-                  style={[styles.sheetInput, { flex: 1 }]}
-                  placeholder="CVV"
+                  ref={cardHolderRef}
+                  style={styles.sheetInput}
+                  placeholder="Name on Card"
+                  placeholderTextColor="#94a3b8"
+                  value={newCardHolder}
+                  onChangeText={setNewCardHolder}
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardNumberRef.current?.focus()}
+                />
+                <TextInput
+                  ref={cardNumberRef}
+                  style={[styles.sheetInput, { letterSpacing: 2 }]}
+                  placeholder="Card Number (16 Digits)"
                   placeholderTextColor="#94a3b8"
                   keyboardType="numeric"
-                  secureTextEntry
-                  maxLength={4}
-                  value={cvv}
-                  onChangeText={setCvv}
+                  maxLength={19}
+                  value={cardNumber}
+                  onChangeText={setCardNumber}
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardExpiryRef.current?.focus()}
                 />
-              </View>
-
-              {/* RBI CoF Tokenization Consent */}
-              <TouchableOpacity
-                style={styles.consentRow}
-                onPress={() => setSaveCardConsent(!saveCardConsent)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.checkbox, saveCardConsent && styles.checkboxActive]}>
-                  {saveCardConsent && <Text style={styles.checkmark}>✓</Text>}
+                <View style={styles.inputRow}>
+                  <TextInput
+                    ref={cardExpiryRef}
+                    style={[styles.sheetInput, { flex: 1 }]}
+                    placeholder="MM/YY"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    maxLength={5}
+                    value={expiry}
+                    onChangeText={setExpiry}
+                    returnKeyType="next"
+                    onSubmitEditing={() => cardCvvRef.current?.focus()}
+                  />
+                  <TextInput
+                    ref={cardCvvRef}
+                    style={[styles.sheetInput, { flex: 1 }]}
+                    placeholder="CVV"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    secureTextEntry
+                    maxLength={4}
+                    value={cvv}
+                    onChangeText={setCvv}
+                    returnKeyType="done"
+                    blurOnSubmit={true}
+                    onSubmitEditing={() => Keyboard.dismiss()}
+                  />
                 </View>
-                <Text style={styles.consentText}>
-                  Save card securely as per RBI guidelines
-                </Text>
-              </TouchableOpacity>
 
-              <TouchableOpacity style={styles.sheetSaveBtn} onPress={handleSaveCard} activeOpacity={0.88}>
-                <Text style={styles.sheetSaveBtnText}>Save Card</Text>
-              </TouchableOpacity>
-            </View>
+                {/* RBI CoF Tokenization Consent */}
+                <TouchableOpacity
+                  style={styles.consentRow}
+                  onPress={() => setSaveCardConsent(!saveCardConsent)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkbox, saveCardConsent && styles.checkboxActive]}>
+                    {saveCardConsent && <Text style={styles.checkmark}>✓</Text>}
+                  </View>
+                  <Text style={styles.consentText}>
+                    Save card securely as per RBI guidelines
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.sheetSaveBtn}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    handleSaveCard();
+                  }}
+                  activeOpacity={0.88}
+                >
+                  <Text style={styles.sheetSaveBtnText}>Save Card</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
           </ScrollView>
         </Animated.View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── BANK 3D SECURE OTP POPUP MODAL (Brex Reference & Bank Authenticity) ── */}
@@ -1623,21 +1665,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={otpModalVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent
+        statusBarTranslucent={false}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop onPress={closeOtpModal} />
-        <Animated.View
-          style={[
-            styles.otpModalSheet,
-            {
-              transform: [
-                { translateY: otpSheetAnim },
-                { translateY: keyboardShiftAnim },
-              ],
-            },
-          ]}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoidingWrap}
+          pointerEvents="box-none"
         >
+          <Animated.View
+            style={[
+              styles.otpModalSheet,
+              {
+                transform: [
+                  { translateY: otpSheetAnim },
+                ],
+              },
+            ]}
+          >
           <View style={styles.sheetHandle} />
 
           <ScrollView
@@ -1756,6 +1802,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
           </ScrollView>
         </Animated.View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -2413,11 +2460,11 @@ const styles = StyleSheet.create({
   /* ────────────────────────────────────────────── */
   /* ── MODAL BOTTOM SHEETS ── */
   /* ────────────────────────────────────────────── */
+  keyboardAvoidingWrap: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
   bottomSheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -2646,10 +2693,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   otpModalSheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,

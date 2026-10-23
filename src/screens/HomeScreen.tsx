@@ -19,6 +19,7 @@ import {
   Easing,
   Image,
   Keyboard,
+  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -187,6 +188,72 @@ export default function HomeScreen({
   const cardFloatAnim = useRef(new Animated.Value(0)).current;
   const cardSheenAnim = useRef(new Animated.Value(0)).current;
 
+  // Sheet Expansion Animation matching Screens.html (0 = 65% height, 1 = 80% height)
+  const [isSheetExpanded, setIsSheetExpanded] = useState(false);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
+  const sheetExpandAnim = useRef(new Animated.Value(0)).current;
+  const isSheetExpandedRef = useRef(false);
+  const panStartAnimVal = useRef(0);
+  const dragDistance = Math.round(appHeight * 0.15); // ~120px travel distance between 65% and 80% sheet
+
+  const animateSheetExpansion = (expanded: boolean) => {
+    isSheetExpandedRef.current = expanded;
+    setIsSheetExpanded(expanded);
+    Animated.spring(sheetExpandAnim, {
+      toValue: expanded ? 1 : 0,
+      damping: 24,
+      stiffness: 240,
+      mass: 0.8,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  // PanResponder to allow buttery smooth dragging of white sheet up to 80% or down to 65%
+  const dragPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => true,
+      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 2,
+      onMoveShouldSetPanResponderCapture: (_, gestureState) => Math.abs(gestureState.dy) > 2,
+      onPanResponderTerminationRequest: () => false, // PREVENTS SCROLLVIEW FROM PREEMPTING GESTURE!
+      onPanResponderGrant: () => {
+        setIsDraggingSheet(true);
+        sheetExpandAnim.stopAnimation((val) => {
+          panStartAnimVal.current = val;
+        });
+      },
+      onPanResponderMove: (_, gestureState) => {
+        // Dragging up (negative dy) increases progress towards 80% (progress = 1)
+        // Dragging down (positive dy) decreases progress towards 65% (progress = 0)
+        const deltaProgress = -gestureState.dy / dragDistance;
+        const nextVal = Math.min(1, Math.max(0, panStartAnimVal.current + deltaProgress));
+        sheetExpandAnim.setValue(nextVal);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        setIsDraggingSheet(false);
+        if (gestureState.dy < -15 || gestureState.vy < -0.3) {
+          animateSheetExpansion(true);
+        } else if (gestureState.dy > 15 || gestureState.vy > 0.3) {
+          animateSheetExpansion(false);
+        } else if (Math.abs(gestureState.dy) <= 6) {
+          // Tap toggle
+          animateSheetExpansion(!isSheetExpandedRef.current);
+        } else {
+          // Snap to closest boundary
+          sheetExpandAnim.stopAnimation((currentVal) => {
+            animateSheetExpansion(currentVal >= 0.5);
+          });
+        }
+      },
+      onPanResponderTerminate: () => {
+        setIsDraggingSheet(false);
+        sheetExpandAnim.stopAnimation((currentVal) => {
+          animateSheetExpansion(currentVal >= 0.5);
+        });
+      },
+    })
+  ).current;
+
   // Staged HTML-matching Entrance & Exit Animations
   // blackStage0 entrance: delay 0.04s, 0.48s cubic-bezier(0.16, 1, 0.3, 1), translateY 18->0, scale 0.99->1, opacity 0->1
   // tabView0 (butterTabIn): 0.42s cubic-bezier(0.16, 1, 0.3, 1), translateY 16->0, scale 0.985->1, opacity 0->1
@@ -259,6 +326,8 @@ export default function HomeScreen({
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
       setKeyboardHeight(e.endCoordinates.height);
+      // Automatically pull up sheet when keyboard pops up
+      animateSheetExpansion(true);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);
@@ -271,6 +340,7 @@ export default function HomeScreen({
   }, []);
 
   const handleInputFocus = (offsetY: number) => {
+    animateSheetExpansion(true);
     setTimeout(() => {
       sheetScrollRef.current?.scrollTo({ y: offsetY, animated: true });
     }, 60);
@@ -280,16 +350,33 @@ export default function HomeScreen({
     sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
     setIsAddCardMounted(true);
     setIsAddCardMode(true);
-    addCardTransitionAnim.setValue(1);
+    sheetExpandAnim.setValue(0);
+    isSheetExpandedRef.current = false;
+    setIsSheetExpanded(false);
+    Animated.spring(addCardTransitionAnim, {
+      toValue: 1,
+      damping: 24,
+      stiffness: 240,
+      mass: 0.8,
+      useNativeDriver: true,
+    }).start();
     onToggleAddCard?.(true);
   };
 
   const closeAddCard = () => {
     Keyboard.dismiss();
-    addCardTransitionAnim.setValue(0);
-    setIsAddCardMode(false);
-    setIsAddCardMounted(false);
-    onToggleAddCard?.(false);
+    animateSheetExpansion(false);
+    Animated.timing(addCardTransitionAnim, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    setTimeout(() => {
+      setIsAddCardMode(false);
+      setIsAddCardMounted(false);
+      onToggleAddCard?.(false);
+    }, 200);
   };
 
   const handleLinkCardSubmit = () => {
@@ -340,7 +427,21 @@ export default function HomeScreen({
     outputRange: [0.985, 1],
   });
 
-  // Live Card transforms
+  // Dynamic Section Heights & Live Card Transforms matching Screens.html:
+  // Normal Mode: black section is 38-40% height.
+  // Add Card Mode (Default 65% sheet): black section is 35% height.
+  // Add Card Mode (Expanded 80% sheet): black section compresses to 20% height.
+  // Add Card Mode: black section is fixed at 35% height.
+  // When sheetExpandAnim moves 0 -> 1 (dragged up to 80%), whiteSheet translates UP by -dragDistance (-15% viewport),
+  // naturally revealing the top 20% of the obsidian container with zero Yoga layout recalculations!
+  const defaultAddCardBlackHeight = Math.round(appHeight * 0.35);
+
+  const sheetPullTranslateY = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -dragDistance],
+  });
+
+  // Live Card transforms (scale 1.0 down to 0.72 and translateY 0 to -10px when expanded)
   const cardFloatY = cardFloatAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -6],
@@ -349,6 +450,27 @@ export default function HomeScreen({
     inputRange: [0, 1],
     outputRange: ['0deg', '0.6deg'],
   });
+  const cardExpandScale = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.72],
+  });
+  const cardExpandTranslateY = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -10],
+  });
+  const cardExpandOpacity = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.88],
+  });
+  const stageTitleScale = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.82],
+  });
+  const stageTitleTranslateY = sheetExpandAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -2],
+  });
+
   const sheenTranslateX = cardSheenAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [-cardWidth, cardWidth * 1.5],
@@ -400,7 +522,7 @@ export default function HomeScreen({
         style={[
           styles.blackSection,
           {
-            height: blackSectionHeight,
+            height: isAddCardMode ? defaultAddCardBlackHeight : blackSectionHeight,
             paddingTop: topPadding,
             opacity: headerOpacity,
             transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
@@ -620,23 +742,45 @@ export default function HomeScreen({
             ]}
             pointerEvents="auto"
           >
-            {/* Top Bar: Clean Centered Title matching All V.1.0.0. html white.html */}
-            <View style={styles.addCardTopBar}>
+            {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
+            <Animated.View
+              style={[
+                styles.addCardTopBar,
+                {
+                  transform: [
+                    { scale: stageTitleScale },
+                    { translateY: stageTitleTranslateY },
+                  ],
+                },
+              ]}
+            >
               <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
-            </View>
+            </Animated.View>
 
-            {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) */}
+            {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
             <View style={styles.addCardLiveCardWrap}>
               <Animated.View
-                style={[
-                  styles.liveCardPreview,
-                  {
-                    width: cardWidth,
-                    height: cardHeight,
-                    transform: [{ translateY: cardFloatY }, { rotateZ: cardTilt }],
-                  },
-                ]}
+                style={{
+                  opacity: cardExpandOpacity,
+                  transform: [
+                    { scale: cardExpandScale },
+                    { translateY: cardExpandTranslateY },
+                  ],
+                }}
               >
+                <Animated.View
+                  style={[
+                    styles.liveCardPreview,
+                    {
+                      width: cardWidth,
+                      height: cardHeight,
+                      transform: [
+                        { translateY: cardFloatY },
+                        { rotateZ: cardTilt },
+                      ],
+                    },
+                  ]}
+                >
                 {/* Brushed Titanium Surface */}
                 <LinearGradient
                   colors={['#1c1c24', '#0f0f14', '#181820']}
@@ -710,6 +854,7 @@ export default function HomeScreen({
                     <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
                   </View>
                 </View>
+                </Animated.View>
               </Animated.View>
             </View>
           </View>
@@ -722,7 +867,10 @@ export default function HomeScreen({
           styles.whiteSheet,
           {
             opacity: sheetOpacity,
-            transform: [{ translateY: sheetTranslateY }, { scale: sheetScale }],
+            transform: [
+              { translateY: isAddCardMode ? sheetPullTranslateY : sheetTranslateY },
+              { scale: sheetScale },
+            ],
           },
         ]}
       >
@@ -731,10 +879,10 @@ export default function HomeScreen({
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 140 },
+            isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 180 },
           ]}
           showsVerticalScrollIndicator={false}
-          scrollEnabled={true}
+          scrollEnabled={!isDraggingSheet}
           bounces={true}
           overScrollMode="never"
           onScroll={onScrollHandler}
@@ -859,10 +1007,26 @@ export default function HomeScreen({
               style={styles.addCardTabContainer}
               pointerEvents="auto"
             >
+                {/* Pull handle indicator matching Screens.html (.sheet-pull-handle) */}
+                <View
+                  style={styles.sheetPullPillWrap}
+                  {...dragPanResponder.panHandlers}
+                >
+                  <View style={styles.sheetPullPill} />
+                </View>
+
                 {/* Header: Card Credentials + Close 'X' button */}
                 <View style={styles.addCardHeaderBar}>
-                  <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                  <TouchableOpacity onPress={closeAddCard} style={styles.addCardCloseBtn} activeOpacity={0.75}>
+                  <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
+                    <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
+                    <Text style={styles.addCardHeaderSub}>Drag up to expand or enter details below</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={closeAddCard}
+                    style={styles.addCardCloseBtn}
+                    activeOpacity={0.75}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  >
                     <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                       <Line x1="18" y1="6" x2="6" y2="18" />
                       <Line x1="6" y1="6" x2="18" y2="18" />
@@ -1225,6 +1389,19 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingBottom: 24,
   },
+  sheetPullPillWrap: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 2,
+    paddingBottom: 10,
+  },
+  sheetPullPill: {
+    width: 36,
+    height: 4.5,
+    borderRadius: 3,
+    backgroundColor: '#E2E8F0',
+  },
   addCardHeaderBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1236,6 +1413,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#09090b',
     letterSpacing: -0.3,
+  },
+  addCardHeaderSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#94A3B8',
+    marginTop: 1,
   },
   addCardCloseBtn: {
     width: 32,
@@ -1644,6 +1827,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 28,
     elevation: 16,
+    zIndex: 20,
+    marginBottom: -160,
   },
   whiteSheetAddCard: {
     flex: 1,

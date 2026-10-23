@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,6 +13,7 @@ import {
   Platform,
   Dimensions,
   Image,
+  Keyboard,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -303,8 +304,39 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // Micro scale bounce on balance value change
   const textScaleAnim = useRef(new Animated.Value(1)).current;
 
-  // Caution Sheet Modal State (Shown when Rewards Wallet opens, as per Screens.html)
-  const [cautionModalVisible, setCautionModalVisible] = useState(true);
+  // Caution Sheet Modal State & Animation (Smooth Spring Slide-Up)
+  const [cautionModalVisible, setCautionModalVisible] = useState(false);
+  const cautionTranslateY = useRef(new Animated.Value(600)).current;
+
+  const openCautionSheet = useCallback(() => {
+    setCautionModalVisible(true);
+    cautionTranslateY.setValue(600);
+    Animated.spring(cautionTranslateY, {
+      toValue: 0,
+      tension: 65,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+  }, [cautionTranslateY]);
+
+  const closeCautionSheet = useCallback((onComplete?: () => void) => {
+    Animated.timing(cautionTranslateY, {
+      toValue: 600,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(() => {
+      setCautionModalVisible(false);
+      onComplete?.();
+    });
+  }, [cautionTranslateY]);
+
+  // Emerge smoothly after a gentle delay so it does not pop up suddenly on screen load
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      openCautionSheet();
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [openCautionSheet]);
 
   // Withdraw Sheet Modal State & Step
   const [withdrawVisible, setWithdrawVisible] = useState(false);
@@ -349,7 +381,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
   const openWithdrawSheet = () => {
     setWithdrawStep(1);
-    setWithdrawAmount(activeTab === 'cashback' ? '2,300' : '5,500');
+    setWithdrawAmount(activeTab === 'cashback' ? '500' : '1000');
+    sheetTranslateY.setValue(600);
     setWithdrawVisible(true);
     Animated.spring(sheetTranslateY, {
       toValue: 0,
@@ -360,12 +393,37 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   };
 
   const closeWithdrawSheet = () => {
+    Keyboard.dismiss();
     Animated.timing(sheetTranslateY, {
       toValue: 600,
       duration: 220,
       useNativeDriver: true,
     }).start(() => {
       setWithdrawVisible(false);
+      setWithdrawStep(1);
+    });
+  };
+
+  const handleProceedWithdraw = () => {
+    Keyboard.dismiss();
+    const finalAmount = withdrawAmount.trim() || (activeTab === 'cashback' ? '500' : '1000');
+    setConfirmedAmount(finalAmount);
+    setConfirmedMode(activeTab);
+
+    // Smoothly animate the sheet down and spring up with the Withdrawal Successful popup
+    Animated.timing(sheetTranslateY, {
+      toValue: 550,
+      duration: 160,
+      useNativeDriver: true,
+    }).start(() => {
+      setWithdrawStep(2);
+      sheetTranslateY.setValue(550);
+      Animated.spring(sheetTranslateY, {
+        toValue: 0,
+        tension: 65,
+        friction: 11,
+        useNativeDriver: true,
+      }).start();
     });
   };
 
@@ -525,7 +583,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         <View style={styles.withdrawButtonWrap}>
           <TouchableOpacity
             style={styles.withdrawMainBtn}
-            onPress={openWithdrawSheet}
+            onPress={openCautionSheet}
             activeOpacity={0.88}
           >
             <UpArrowIcon size={20} color="#09090b" />
@@ -541,12 +599,20 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         visible={cautionModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setCautionModalVisible(false)}
+        onRequestClose={() => closeCautionSheet()}
       >
         <View style={styles.cautionModalOverlay}>
-          <CikkaBlurBackdrop onPress={() => setCautionModalVisible(false)} />
+          <CikkaBlurBackdrop onPress={() => closeCautionSheet()} />
 
-          <View style={styles.cautionSheet}>
+          <Animated.View
+            style={[
+              styles.cautionSheet,
+              {
+                paddingBottom: Math.max(insets.bottom + 20, 28),
+                transform: [{ translateY: cautionTranslateY }],
+              },
+            ]}
+          >
             {/* Top Handle Bar */}
             <View style={styles.sheetHandle} />
 
@@ -557,7 +623,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 <Text style={styles.cautionHeaderSubtitle}>Please review the important information below.</Text>
               </View>
               <TouchableOpacity
-                onPress={() => setCautionModalVisible(false)}
+                onPress={() => closeCautionSheet()}
                 style={styles.cautionCloseBtn}
                 activeOpacity={0.7}
                 accessibilityLabel="Close"
@@ -610,7 +676,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               <TouchableOpacity
                 style={styles.cautionPrimaryBtn}
                 activeOpacity={0.88}
-                onPress={() => setCautionModalVisible(false)}
+                onPress={() => closeCautionSheet(() => openWithdrawSheet())}
               >
                 <Text style={styles.cautionPrimaryBtnText}>Understood &amp; Continue</Text>
                 <View style={styles.cautionArrowWrap}>
@@ -623,12 +689,12 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               <TouchableOpacity
                 style={styles.cautionDismissBtn}
                 activeOpacity={0.75}
-                onPress={() => setCautionModalVisible(false)}
+                onPress={() => closeCautionSheet()}
               >
                 <Text style={styles.cautionDismissBtnText}>Dismiss</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -650,15 +716,17 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             },
           ]}
         >
-          {/* Top Close Button */}
-          <View style={styles.withdrawTopCloseRow}>
-            <TouchableOpacity onPress={closeWithdrawSheet} style={styles.withdrawCloseCircularBtn} activeOpacity={0.7}>
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.4}>
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
+          {/* Top Close Button (Only on Step 1: Withdraw Amount popup) */}
+          {withdrawStep === 1 && (
+            <View style={styles.withdrawTopCloseRow}>
+              <TouchableOpacity onPress={closeWithdrawSheet} style={styles.withdrawCloseCircularBtn} activeOpacity={0.7}>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.4}>
+                  <Line x1="18" y1="6" x2="6" y2="18" />
+                  <Line x1="6" y1="6" x2="18" y2="18" />
+                </Svg>
+              </TouchableOpacity>
+            </View>
+          )}
 
 
           {withdrawStep === 1 ? (
@@ -702,12 +770,13 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                     ]
                 ).map((item) => {
                   const isSelected = withdrawAmount.replace(/\D/g, '') === item.val;
+                  const isMax = item.label === 'Max';
                   return (
                     <TouchableOpacity
                       key={item.label}
                       style={[
                         styles.exactPresetChip,
-                        isSelected && (activeTab === 'points' ? styles.exactPresetChipPoints : styles.exactPresetChipCash),
+                        isSelected && (isMax ? styles.exactPresetChipMaxActive : styles.exactPresetChipActive),
                       ]}
                       onPress={() => setWithdrawAmount(item.val)}
                       activeOpacity={0.8}
@@ -715,7 +784,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                       <Text
                         style={[
                           styles.exactPresetChipText,
-                          isSelected && styles.exactPresetChipTextActive,
+                          isSelected && (isMax ? styles.exactPresetChipTextMaxActive : styles.exactPresetChipTextActive),
                         ]}
                       >
                         {item.label}
@@ -725,10 +794,10 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 })}
               </View>
 
-              {/* Transfer Note Banner */}
+              {/* Transfer Note (Clean Minimal Text, No AI Box) */}
               <View style={styles.transferNoteBanner}>
                 <View style={styles.transferNoteHeader}>
-                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                     <Circle cx="12" cy="12" r="10" />
                     <Line x1="12" y1="16" x2="12" y2="12" />
                     <Line x1="12" y1="8" x2="12.01" y2="8" />
@@ -743,12 +812,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               {/* Primary Withdraw Button */}
               <TouchableOpacity
                 style={styles.exactWithdrawPrimaryBtn}
-                onPress={() => {
-                  const finalAmount = withdrawAmount.trim() || (activeTab === 'cashback' ? '2,300' : '5,500');
-                  setConfirmedAmount(finalAmount);
-                  setConfirmedMode(activeTab);
-                  setWithdrawStep(2);
-                }}
+                onPress={handleProceedWithdraw}
                 activeOpacity={0.88}
               >
                 <Text style={styles.exactWithdrawPrimaryBtnText}>Withdraw</Text>
@@ -757,16 +821,36 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           ) : (
             /* ── STEP 2: WITHDRAWAL SUCCESSFUL ── */
             <View style={styles.successStepContainer}>
-              <View style={styles.successStepBadge}>
-                <Svg width={32} height={32} viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                  <Polyline points="22 4 12 14.01 9 11.01" />
-                </Svg>
-              </View>
+              {/* Clean Green Checkmark */}
+              <Svg width={42} height={42} viewBox="0 0 24 24" fill="none" style={{ marginBottom: 18 }}>
+                <Polyline
+                  points="5 13 9 17 19 7"
+                  stroke="#10b981"
+                  strokeWidth={3.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
 
               <Text style={styles.successStepTitle}>Withdrawal Successful!</Text>
+
               <Text style={styles.successStepDesc}>
-                {confirmedMode === 'cashback' ? `₹${confirmedAmount}` : `${confirmedAmount} pts`} successfully withdrawn into your Cikka Account!
+                <Text style={styles.successStepDescBold}>
+                  {confirmedMode === 'cashback'
+                    ? (() => {
+                        const num = parseFloat(confirmedAmount.replace(/,/g, ''));
+                        const formatted = isNaN(num)
+                          ? confirmedAmount
+                          : num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        return `₹${formatted} Cashback`;
+                      })()
+                    : `${confirmedAmount} CI Points`}
+                </Text>
+                {' successfully withdrawn into your Cikka Account!'}
+              </Text>
+
+              <Text style={styles.successStepSubDesc}>
+                Funds credited to your Cikka Account balance.
               </Text>
 
               <TouchableOpacity
@@ -1056,7 +1140,6 @@ const styles = StyleSheet.create({
   /* ── 1. In-Transit Caution Modal Styles ── */
   cautionModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
   cautionSheet: {
@@ -1065,7 +1148,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 22,
     paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
     shadowOpacity: 0.35,
@@ -1297,13 +1379,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  exactPresetChipCash: {
-    backgroundColor: 'rgba(16, 185, 129, 0.25)',
-    borderColor: '#10b981',
+  exactPresetChipActive: {
+    backgroundColor: '#ffffff',
+    borderColor: '#ffffff',
   },
-  exactPresetChipPoints: {
-    backgroundColor: 'rgba(168, 85, 247, 0.25)',
-    borderColor: '#a855f7',
+  exactPresetChipMaxActive: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
   },
   exactPresetChipText: {
     fontSize: 13.5,
@@ -1311,34 +1393,39 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.75)',
   },
   exactPresetChipTextActive: {
-    color: '#ffffff',
+    color: '#000000',
+    fontWeight: '800',
+  },
+  exactPresetChipTextMaxActive: {
+    color: '#000000',
     fontWeight: '800',
   },
   transferNoteBanner: {
-    backgroundColor: 'rgba(217, 119, 6, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(217, 119, 6, 0.25)',
-    borderRadius: 16,
-    padding: 14,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
     marginVertical: 18,
   },
   transferNoteHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
+    gap: 7,
+    marginBottom: 6,
   },
   transferNoteTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#f59e0b',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   transferNoteBody: {
     fontSize: 12,
     lineHeight: 18,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: '#ffffff',
+    opacity: 0.85,
   },
   exactWithdrawPrimaryBtn: {
+    width: '100%',
     height: 52,
     borderRadius: 18,
     backgroundColor: '#ffffff',
@@ -1358,32 +1445,35 @@ const styles = StyleSheet.create({
   },
   successStepContainer: {
     alignItems: 'center',
-    paddingVertical: 16,
-  },
-  successStepBadge: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+    paddingTop: 14,
+    paddingBottom: 4,
+    width: '100%',
   },
   successStepTitle: {
     fontSize: 22,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.3,
-    marginBottom: 8,
+    marginBottom: 10,
+    textAlign: 'center',
   },
   successStepDesc: {
-    fontSize: 14,
+    fontSize: 15,
+    color: '#ffffff',
+    textAlign: 'center',
+    lineHeight: 22,
+    paddingHorizontal: 8,
+    letterSpacing: -0.1,
+  },
+  successStepDescBold: {
+    color: '#ffffff',
+    fontWeight: '800',
+  },
+  successStepSubDesc: {
+    fontSize: 13.5,
     color: '#94a3b8',
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-    paddingHorizontal: 12,
+    marginTop: 10,
+    marginBottom: 26,
   },
 });
