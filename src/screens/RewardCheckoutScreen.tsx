@@ -483,7 +483,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 </Svg>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.addAddressPromptTitle}>+ Add Delivery Address</Text>
+                <Text style={styles.addAddressPromptTitle}>Add Delivery Address</Text>
                 <Text style={styles.addAddressPromptSub}>
                   {panName ? `Deliver reward to ${panName}` : 'Add your home or office address to receive this reward'}
                 </Text>

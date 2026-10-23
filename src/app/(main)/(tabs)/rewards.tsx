@@ -13,11 +13,14 @@ export default function RewardsRoute({
 }) {
   const router = useRouter();
   const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
-  const derivedTab = action === 'real-products' || action === 'products'
-    ? 'real'
-    : action === 'coupons'
-    ? 'coupons'
-    : paramTab || 'coupons';
+  const isProducts =
+    action === 'real-products' ||
+    action === 'products' ||
+    action === 'real' ||
+    paramTab === 'products' ||
+    paramTab === 'real' ||
+    paramTab === 'real-products';
+  const derivedTab = isProducts ? 'real' : 'coupons';
 
   const handleNavigate = (screen: string, data?: any) => {
     switch (screen) {

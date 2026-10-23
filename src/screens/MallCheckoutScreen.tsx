@@ -1160,7 +1160,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 </Svg>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.noAddressTitle}>+ Add Delivery Address</Text>
+                <Text style={styles.noAddressTitle}>Add Delivery Address</Text>
                 <Text style={styles.noAddressSub}>
                   {panName ? `Deliver to ${panName}` : 'Add your home or office address to proceed'}
                 </Text>
@@ -2006,9 +2006,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   cardItemActive: {
-    borderWidth: 2,
-    borderColor: '#7c3aed',
-    backgroundColor: 'rgba(245, 243, 255, 0.7)',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   cardItemInactive: {
     borderWidth: 1,
