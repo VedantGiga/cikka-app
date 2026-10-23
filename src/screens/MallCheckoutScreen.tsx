@@ -741,7 +741,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       toValue: 0,
       friction: 6,
       tension: 80,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   };
 
@@ -1048,7 +1048,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               toValue: limit,
               duration: 120,
               easing: Easing.out(Easing.quad),
-              useNativeDriver: false,
+              useNativeDriver: true,
             }).start(() => {
               initiatePaymentRef.current();
             });
@@ -1057,7 +1057,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               toValue: 0,
               friction: 6,
               tension: 80,
-              useNativeDriver: false,
+              useNativeDriver: true,
             }).start();
           }
         },

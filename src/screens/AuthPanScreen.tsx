@@ -175,7 +175,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         toValue: lift,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -186,7 +186,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         toValue: 0,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -308,7 +308,15 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
             style={[
               styles.bottomArea,
               {
-                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+                paddingBottom: baseBottomPadding,
+                transform: [
+                  {
+                    translateY: keyboardShiftAnim.interpolate({
+                      inputRange: [0, 500],
+                      outputRange: [0, -500],
+                    }),
+                  },
+                ],
               },
             ]}
           >

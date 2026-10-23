@@ -21,7 +21,7 @@ import {
 import { Image as ExpoImage } from 'expo-image';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useNavVisibility } from '../context/NavVisibilityContext';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
@@ -834,8 +834,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [customAmountError, setCustomAmountError] = useState<string | null>(null);
   const customInputRef = useRef<TextInput | null>(null);
 
-  // Scroll Nav Visibility Hook
-  const { isNavVisible, onScrollHandler, onScrollEndHandler, setForceHideNav, resetNavScroll } = useNavVisibility();
+  // Scroll Nav Visibility Hook (actions only, no state churn re-renders)
+  const { onScrollHandler, onScrollEndHandler, setForceHideNav, resetNavScroll } = useNavScrollHandlers();
 
   // Hide global bottom navigation bar whenever search view or brand modal is open
   useEffect(() => {
@@ -848,18 +848,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setForceHideNav(false);
     };
   }, [isSearchOpen, selectedBrand, setForceHideNav]);
-
-  // Collapsible animation for Category Filter Pills matching bottom navigation bar behavior
-  const categoryPillsAnim = useRef(new Animated.Value(isNavVisible ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.timing(categoryPillsAnim, {
-      toValue: isNavVisible ? 1 : 0,
-      duration: isNavVisible ? 260 : 200,
-      easing: isNavVisible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [isNavVisible]);
 
   // Scroll Refs for content grid and category pills
   const gridScrollRef = useRef<ScrollView | null>(null);
@@ -2476,26 +2464,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* 2. Category Filter Pills (Collapses on scroll down, reappears on scroll up matching bottom navigation bar) */}
-          <Animated.View
-            style={[
-              styles.categoryPillsWrapper,
-              {
-                height: categoryPillsAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, 48],
-                }),
-                opacity: categoryPillsAnim.interpolate({
-                  inputRange: [0, 0.35, 1],
-                  outputRange: [0, 0, 1],
-                }),
-                marginBottom: categoryPillsAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, 10],
-                }),
-              },
-            ]}
-          >
+          {/* 2. Category Filter Pills */}
+          <View style={[styles.categoryPillsWrapper, { marginBottom: 10 }]}>
             <ScrollView
               ref={categoryPillsScrollRef}
               horizontal
@@ -2529,7 +2499,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 );
               })}
             </ScrollView>
-          </Animated.View>
+          </View>
 
           {/* 3. Segmented / Grid Content */}
           <ScrollView

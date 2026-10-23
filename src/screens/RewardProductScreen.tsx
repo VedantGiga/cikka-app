@@ -1,16 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   TouchableOpacity,
-  Image,
   Dimensions,
   Platform,
-  FlatList,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
+import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 
@@ -108,6 +108,22 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
     }
   };
 
+
+  const renderHeroItem = useCallback(
+    ({ item: imgUri }: { item: string }) => (
+      <View style={styles.heroImageWrap}>
+        <Image
+          source={{ uri: imgUri }}
+          style={styles.heroImage}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+        />
+      </View>
+    ),
+    []
+  );
+
   return (
     <View style={styles.container}>
       {/* ── TOP FLOATING NAVIGATION BAR ── */}
@@ -133,7 +149,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
 
       {/* ── HERO MEDIA SECTION (Slightly Bigger, Edge-to-Edge Cover Framing) ── */}
       <View style={styles.heroSection}>
-        <FlatList
+        <FlashList
           data={item.images}
           horizontal
           pagingEnabled
@@ -141,11 +157,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           onScroll={onScrollImages}
           scrollEventThrottle={16}
           keyExtractor={(_, index) => `hero_img_${index}`}
-          renderItem={({ item: imgUri }) => (
-            <View style={styles.heroImageWrap}>
-              <Image source={{ uri: imgUri }} style={styles.heroImage} resizeMode="cover" />
-            </View>
-          )}
+          renderItem={renderHeroItem}
         />
 
         {/* Pill Carousel Indicator: [ ━  •  • ] */}

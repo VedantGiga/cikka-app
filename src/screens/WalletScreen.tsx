@@ -12,9 +12,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
-  Image,
   Keyboard,
 } from 'react-native';
+import { Image } from 'expo-image';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
@@ -358,7 +358,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       Animated.timing(fadeAnim, {
         toValue: tab === 'points' ? 1 : 0,
         duration: 700,
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
 
       // Subtle micro-scale pop on balance value
@@ -641,7 +641,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 <Image
                   source={{ uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&q=80' }}
                   style={styles.cautionProductImg}
-                  resizeMode="cover"
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
                 />
               </View>
               <View style={styles.cautionProductInfo}>

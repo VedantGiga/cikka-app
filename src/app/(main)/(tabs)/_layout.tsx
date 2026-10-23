@@ -70,16 +70,13 @@ function TabsLayoutInner() {
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
-  // Lazy tab mounting: mount the initial active tab first to ensure instant 0ms render
-  const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
-    const initial = getTabFromPath(pathname, localParams?.tab) || getGlobalLastActiveTab() || 'home';
-    return {
-      home: true,
-      pay: initial === 'pay',
-      mall: initial === 'mall',
-      rewards: initial === 'rewards',
-      profile: initial === 'profile',
-    };
+  // Pre-mount all navigation tabs: ensures 100% instant 0ms switching across all tabs
+  const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>({
+    home: true,
+    pay: true,
+    mall: true,
+    rewards: true,
+    profile: true,
   });
 
   useEffect(() => {
@@ -103,19 +100,6 @@ function TabsLayoutInner() {
     }
   }, [pathname, localParams?.tab]);
 
-  // Idle Pre-Warming: Pre-mount Cikka Mall & Rewards Store in the background after app launch
-  // Ensures zero cold-boot compilation delay when user taps Mall or Rewards tabs
-  useEffect(() => {
-    const prewarmTimer = setTimeout(() => {
-      setMountedTabs((prev) => ({
-        ...prev,
-        mall: true,
-        rewards: true,
-      }));
-    }, 1200);
-    return () => clearTimeout(prewarmTimer);
-  }, []);
-
   const [previousTab, setPreviousTab] = useState('home');
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
@@ -123,6 +107,12 @@ function TabsLayoutInner() {
   const handleTabPress = (tabName: string) => {
     resetNavScroll();
     setMountedTabs((prev) => (prev[tabName] ? prev : { ...prev, [tabName]: true }));
+    if (tabName !== 'rewards') {
+      setRewardsInitialAction(null);
+    }
+    if (tabName !== 'pay') {
+      setPayInitialAction(null);
+    }
     if (activeTab === tabName) {
       if (tabName === 'home' && isAddCardOpen) {
         setIsAddCardOpen(false);
@@ -221,6 +211,7 @@ function TabsLayoutInner() {
               onSelectTab={handleTabPress}
               isActive={activeTab === 'rewards'}
               action={rewardsInitialAction}
+              onClearAction={() => setRewardsInitialAction(null)}
             />
           </View>
         )}
@@ -264,14 +255,14 @@ function TabsLayoutInner() {
           onActionSelect={(action) => {
             const act = action.toLowerCase();
             if (act === 'cards') {
-              handleTabPress('pay');
               setPayInitialAction('cards');
+              handleTabPress('pay');
             } else if (act === 'due' || act === 'dues') {
-              handleTabPress('pay');
               setPayInitialAction('due');
-            } else if (act === 'card-art' || act === 'card art') {
               handleTabPress('pay');
+            } else if (act === 'card-art' || act === 'card art') {
               setPayInitialAction('card-art');
+              handleTabPress('pay');
             } else if (act === 'support' || act === 'help center') {
               router.push('/(main)/help-support' as any);
             } else if (act === 'about cikka' || act === 'terms') {

@@ -164,14 +164,9 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
       toValue: value ? 1 : 0,
       duration: 180,
       easing: Easing.bezier(0.2, 0, 0, 1),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [value]);
-
-  const trackBg = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['#E2E8F0', '#0F172A'],
-  });
 
   const thumbTranslateX = anim.interpolate({
     inputRange: [0, 1],
@@ -185,7 +180,13 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
       style={styles.switchTouchWrap}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
     >
-      <Animated.View style={[styles.switchTrack, { backgroundColor: trackBg }]}>
+      <View style={[styles.switchTrack, { backgroundColor: '#E2E8F0', position: 'relative', overflow: 'hidden' }]}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFillObject,
+            { backgroundColor: '#0F172A', borderRadius: 11, opacity: anim },
+          ]}
+        />
         <Animated.View
           style={[
             styles.switchThumb,
@@ -194,7 +195,7 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
             },
           ]}
         />
-      </Animated.View>
+      </View>
     </TouchableOpacity>
   );
 };

@@ -13,7 +13,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Image,
   Keyboard,
   Linking,
   Modal,
@@ -30,6 +29,7 @@ import {
   View,
   ViewStyle
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
@@ -1010,7 +1010,9 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
               <Image
                 source={{ uri: photoUri }}
                 style={styles.avatarImage}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
               />
             ) : (
               <View style={styles.avatarInner}>
@@ -2180,7 +2182,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                     {/* Product Details White Box */}
                     <View style={styles.exactOrderProductBox}>
                       {order.image ? (
-                        <Image source={{ uri: order.image }} style={styles.exactOrderProductImg} />
+                        <Image
+                          source={{ uri: order.image }}
+                          style={styles.exactOrderProductImg}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                          transition={120}
+                        />
                       ) : (
                         <View style={[styles.exactOrderProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
                           <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -2532,7 +2540,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.68, 520) }}>
             {/* Top Product Summary Card */}
             <View style={styles.dialogTopProductCard}>
-              <Image source={{ uri: selectedOrder.image }} style={styles.dialogTopProductImg} />
+              <Image
+                source={{ uri: selectedOrder.image }}
+                style={styles.dialogTopProductImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
               <View style={{ flex: 1, justifyContent: 'center' }}>
                 <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
                 <Text style={styles.dialogTopTitleText} numberOfLines={1}>{selectedOrder.title}</Text>
@@ -2644,7 +2658,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.68, 520) }}>
             {/* Top Product Summary Card */}
             <View style={styles.dialogTopProductCard}>
-              <Image source={{ uri: selectedOrder.image }} style={styles.dialogTopProductImg} />
+              <Image
+                source={{ uri: selectedOrder.image }}
+                style={styles.dialogTopProductImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
               <View style={{ flex: 1, justifyContent: 'center' }}>
                 <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
                 <Text style={styles.dialogTopTitleText} numberOfLines={1}>{selectedOrder.title}</Text>
@@ -2760,7 +2780,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.68, 520) }}>
             {/* Top Product Summary Card */}
             <View style={styles.dialogTopProductCard}>
-              <Image source={{ uri: selectedOrder.image }} style={styles.dialogTopProductImg} />
+              <Image
+                source={{ uri: selectedOrder.image }}
+                style={styles.dialogTopProductImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
               <View style={{ flex: 1, justifyContent: 'center' }}>
                 <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
                 <Text style={styles.dialogTopTitleText} numberOfLines={1}>{selectedOrder.title}</Text>
@@ -2893,7 +2919,13 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.68, 520) }}>
             {/* Top Product Summary Card */}
             <View style={styles.dialogTopProductCard}>
-              <Image source={{ uri: selectedOrder.image }} style={styles.dialogTopProductImg} />
+              <Image
+                source={{ uri: selectedOrder.image }}
+                style={styles.dialogTopProductImg}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
               <View style={{ flex: 1, justifyContent: 'center' }}>
                 <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
                 <Text style={styles.dialogTopTitleText} numberOfLines={1}>{selectedOrder.title}</Text>

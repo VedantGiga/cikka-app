@@ -6,7 +6,7 @@ import {
 import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
-import { useNavVisibility } from '@/context/NavVisibilityContext';
+import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
@@ -17,7 +17,6 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Image,
   Keyboard,
   PanResponder,
   Platform,
@@ -29,6 +28,7 @@ import {
   Vibration,
   View
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -70,7 +70,7 @@ export default function HomeScreen({
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { appWidth, appHeight } = useResponsiveLayout();
-  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
+  const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
   const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
@@ -639,7 +639,9 @@ export default function HomeScreen({
                   <Image
                     source={{ uri: activeProfilePic }}
                     style={styles.profileAvatarImg}
-                    resizeMode="cover"
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={150}
                   />
                 ) : (
                   <View style={[styles.profileAvatarImg, { backgroundColor: '#18181b', alignItems: 'center', justifyContent: 'center' }]}>

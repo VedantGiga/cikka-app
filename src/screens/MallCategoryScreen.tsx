@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ScrollView,
   Dimensions,
-  Image,
   StatusBar,
   Platform,
   Animated,
@@ -16,6 +15,8 @@ import {
   Vibration,
   Easing,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { FlashList } from '@shopify/flash-list';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
@@ -39,6 +40,97 @@ const SORT_OPTIONS = [
   { id: 'high-low', label: 'Price: High to Low' },
   { id: 'rating', label: 'Highest Rated' },
 ];
+
+interface MallCategoryProductCardProps {
+  item: MallProduct;
+  isFav: boolean;
+  index: number;
+  onPress: (p: MallProduct) => void;
+  onHold: (p: MallProduct, origin: OriginLayout | null) => void;
+  onToggleWishlist: (id: string) => void;
+}
+
+const MallCategoryProductCard = React.memo(({
+  item,
+  isFav,
+  index,
+  onPress,
+  onHold,
+  onToggleWishlist,
+}: MallCategoryProductCardProps) => {
+  const ciPts = getCIPointsForPrice(item.price, 1);
+  const isLeft = index % 2 === 0;
+
+  return (
+    <View
+      collapsable={false}
+      style={{
+        flex: 1,
+        paddingLeft: isLeft ? 0 : 7,
+        paddingRight: isLeft ? 7 : 0,
+        marginBottom: 14,
+        position: 'relative',
+      }}
+    >
+      <HoldableCard
+        style={styles.cardContainer}
+        onPress={() => onPress(item)}
+        onHold={(origin) => onHold(item, origin)}
+      >
+        {/* Card Image Container */}
+        <View style={styles.cardImageWrap}>
+          <Image
+            source={{ uri: item.image }}
+            style={styles.cardImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+          />
+        </View>
+
+        {/* Card Info Container with Tinted Background */}
+        <View style={styles.cardInfoWrap}>
+          {/* Brand & Star Rating Row */}
+          <View style={styles.cardBrandRow}>
+            <Text style={styles.cardBrandText} numberOfLines={1}>
+              {item.brand?.toUpperCase() || 'OFFICIAL'}
+            </Text>
+            <View style={styles.cardRatingWrap}>
+              <Text style={styles.cardStar}>★</Text>
+              <Text style={styles.cardRatingScore}>{item.rating ? item.rating.toFixed(1) : '4.9'}</Text>
+            </View>
+          </View>
+
+          {/* Product Title */}
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+
+          {/* Price & CI Points Badge Row */}
+          <View style={styles.cardPriceRow}>
+            <Text style={styles.cardPriceText}>
+              ₹{item.price.toLocaleString('en-IN')}
+            </Text>
+            <View style={styles.cardPointsBadge}>
+              <Text style={styles.cardPointsBadgeText}>
+                +{ciPts}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </HoldableCard>
+
+      {/* Wishlist Button floating top-right (Exact MallScreen Style) */}
+      <AnimatedHeartButton
+        isFav={isFav}
+        onPress={() => onToggleWishlist(String(item.id))}
+        size={17}
+        buttonSize={36}
+        style={styles.cardHeartBtn}
+      />
+    </View>
+  );
+});
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
   const initialCat = data?.category || 'All';
@@ -82,92 +174,19 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     return list;
   }, [selectedCategory, selectedSort, wishlist, isWishlistMode]);
 
-  const handleProductPress = (p: MallProduct) => {
+  const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
-  };
+  }, [onNavigate, selectedCategory]);
 
-  const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
-    const chunks: T[][] = [];
-    for (let i = 0; i < items.length; i += 2) {
-      chunks.push(items.slice(i, i + 2));
-    }
-    return chunks;
-  };
-
-  /* ── 2-COLUMN STANDARD PRODUCT CARD (Matching Cikka Mall Box Size & Color Exactly) ── */
-  const renderProductCard = (p: MallProduct) => {
-    const isFav = isFavorite(p.id);
-    const ciPts = getCIPointsForPrice(p.price, 1);
-
-    return (
-      <View
-        key={p.id}
-        collapsable={false}
-        style={{ flex: 1, position: 'relative' }}
-      >
-        <HoldableCard
-          style={styles.cardContainer}
-          onPress={() => handleProductPress(p)}
-          onHold={(origin) => handleProductHold(p, origin)}
-        >
-          {/* Card Image Container */}
-          <View style={styles.cardImageWrap}>
-            <Image source={{ uri: p.image }} style={styles.cardImage} resizeMode="cover" />
-          </View>
-
-          {/* Card Info Container with Tinted Background */}
-          <View style={styles.cardInfoWrap}>
-            {/* Brand & Star Rating Row */}
-            <View style={styles.cardBrandRow}>
-              <Text style={styles.cardBrandText} numberOfLines={1}>
-                {p.brand?.toUpperCase() || 'OFFICIAL'}
-              </Text>
-              <View style={styles.cardRatingWrap}>
-                <Text style={styles.cardStar}>★</Text>
-                <Text style={styles.cardRatingScore}>{p.rating ? p.rating.toFixed(1) : '4.9'}</Text>
-              </View>
-            </View>
-
-            {/* Product Title */}
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {p.title}
-            </Text>
-
-            {/* Price & CI Points Badge Row */}
-            <View style={styles.cardPriceRow}>
-              <Text style={styles.cardPriceText}>
-                ₹{p.price.toLocaleString('en-IN')}
-              </Text>
-              <View style={styles.cardPointsBadge}>
-                <Text style={styles.cardPointsBadgeText}>
-                  +{ciPts}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </HoldableCard>
-
-        {/* Wishlist Button floating top-right (Exact MallScreen Style) */}
-        <AnimatedHeartButton
-          isFav={isFav}
-          onPress={() => toggleWishlist(p.id)}
-          size={17}
-          buttonSize={36}
-          style={styles.cardHeartBtn}
-        />
-      </View>
-    );
-  };
-
-  const handleProductHold = (product: MallProduct, layout: OriginLayout | null) => {
+  const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
     setPreviewProduct(product);
     setIsPreviewVisible(true);
-  };
+  }, []);
 
-  const handleClosePreview = () => {
+  const handleClosePreview = useCallback(() => {
     setIsPreviewVisible(false);
-  };
+  }, []);
 
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
@@ -179,52 +198,25 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     } catch (_) {}
   };
 
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <View style={styles.safeAreaTop} />
+  const renderItem = useCallback(
+    ({ item, index }: { item: MallProduct; index: number }) => (
+      <MallCategoryProductCard
+        item={item}
+        isFav={isFavorite(item.id)}
+        index={index}
+        onPress={handleProductPress}
+        onHold={handleProductHold}
+        onToggleWishlist={toggleWishlist}
+      />
+    ),
+    [isFavorite, handleProductPress, handleProductHold, toggleWishlist]
+  );
 
-      {/* Header Bar */}
-      <View style={styles.headerBar}>
-        <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="15 18 9 12 15 6" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isWishlistMode ? 'Luxury Wishlist' : 'Category & Filter Boutique'}</Text>
-        <TouchableOpacity
-          style={styles.headerWishlistBtn}
-          activeOpacity={0.8}
-          onPress={() => setSelectedCategory('Wishlist')}
-        >
-          <Svg
-            width={18}
-            height={18}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#09090b"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </Svg>
-          {wishlistCount > 0 && (
-            <View style={styles.headerWishlistBadge}>
-              <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
+  const keyExtractor = useCallback((item: MallProduct) => `mall_cat_${item.id}`, []);
 
-      <ScrollView
-        style={styles.mainScroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          filteredProducts.length === 0 && styles.scrollContentEmpty,
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
+  const renderHeader = useCallback(() => {
+    return (
+      <View>
         {/* Category Filter Pills Row (Hidden in Wishlist Mode) */}
         {!isWishlistMode && (
           <ScrollView
@@ -284,46 +276,84 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
             </Text>
           </View>
         ) : null}
+      </View>
+    );
+  }, [isWishlistMode, selectedCategory, filteredProducts.length, selectedSort]);
 
-        {/* Product Grid or Empty State */}
-        {filteredProducts.length > 0 ? (
-          <View style={styles.gridContainer}>
-            {chunkProductsInPairs(filteredProducts).map((pair, rowIndex) => (
-              <View key={`row-${rowIndex}`} style={styles.gridRow}>
-                {pair.map(renderProductCard)}
-                {pair.length === 1 && (
-                  <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
-                )}
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={styles.emptyStateBox}>
-            <View style={styles.emptyIconCircle}>
-              <Svg width={28} height={28} fill="#7C3AED" viewBox="0 0 24 24">
-                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-              </Svg>
+  const renderEmpty = useCallback(() => (
+    <View style={styles.emptyStateBox}>
+      <View style={styles.emptyIconCircle}>
+        <Svg width={28} height={28} fill="#7C3AED" viewBox="0 0 24 24">
+          <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+        </Svg>
+      </View>
+      <Text style={styles.emptyTitle}>
+        {isWishlistMode ? 'Your Wishlist is Empty' : 'No Items Found'}
+      </Text>
+      <Text style={styles.emptySub}>
+        {isWishlistMode
+          ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
+          : 'No products match this filter currently.'}
+      </Text>
+      <TouchableOpacity
+        style={styles.emptyCTA}
+        activeOpacity={0.88}
+        onPress={() => setSelectedCategory('All')}
+      >
+        <Text style={styles.emptyCTAText}>Explore Luxury Mall →</Text>
+      </TouchableOpacity>
+    </View>
+  ), [isWishlistMode]);
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <View style={styles.safeAreaTop} />
+
+      {/* Header Bar */}
+      <View style={styles.headerBar}>
+        <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Polyline points="15 18 9 12 15 6" />
+          </Svg>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>{isWishlistMode ? 'Luxury Wishlist' : 'Category & Filter Boutique'}</Text>
+        <TouchableOpacity
+          style={styles.headerWishlistBtn}
+          activeOpacity={0.8}
+          onPress={() => setSelectedCategory('Wishlist')}
+        >
+          <Svg
+            width={18}
+            height={18}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#09090b"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </Svg>
+          {wishlistCount > 0 && (
+            <View style={styles.headerWishlistBadge}>
+              <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
             </View>
-            <Text style={styles.emptyTitle}>
-              {isWishlistMode ? 'Your Wishlist is Empty' : 'No Items Found'}
-            </Text>
-            <Text style={styles.emptySub}>
-              {isWishlistMode
-                ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
-                : 'No products match this filter currently.'}
-            </Text>
-            <TouchableOpacity
-              style={styles.emptyCTA}
-              activeOpacity={0.88}
-              onPress={() => setSelectedCategory('All')}
-            >
-              <Text style={styles.emptyCTAText}>Explore Luxury Mall →</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          )}
+        </TouchableOpacity>
+      </View>
 
-        {filteredProducts.length > 0 && <View style={{ height: 60 }} />}
-      </ScrollView>
+      <FlashList
+        data={filteredProducts}
+        renderItem={renderItem}
+        numColumns={2}
+        keyExtractor={keyExtractor}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+      />
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal
