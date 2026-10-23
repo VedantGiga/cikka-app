@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
   Image,
@@ -25,6 +26,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart } from '@/utils/cartHelper';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface MallCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -350,7 +353,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
-  const otpSheetAnim = useRef(new Animated.Value(600)).current;
+  const otpSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   // Slider State (Brex-Style "Slide to Pay")
   const [sliderTrackWidth, setSliderTrackWidth] = useState(0);
@@ -391,7 +394,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
-  const addressSheetAnim = useRef(new Animated.Value(600)).current;
+  const addressSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   // New address form fields (prefilled with genuine PAN verified name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
@@ -445,7 +448,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Add Card Sheet State
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
-  const cardSheetAnim = useRef(new Animated.Value(600)).current;
+  const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
   const [newCardBank, setNewCardBank] = useState('HDFC Bank');
   const [newCardHolder, setNewCardHolder] = useState(panName);
   const [cardNumber, setCardNumber] = useState('');
@@ -620,14 +624,97 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   }, [otpModalVisible, resendTimer]);
 
-  // Screen dimensions for responsive keyboard lift
-  const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+  // Allow the full content of bottom sheets to show completely in one view without scrolling
+  const maxModalContentHeight = Math.min(SCREEN_HEIGHT * 0.85, 720);
 
-  // Fixed comfortable max height for modal scroll views (prevents re-render lag during keyboard transitions)
-  const maxModalContentHeight = Math.min(SCREEN_HEIGHT * 0.58, 480);
+  // Smooth native-driven keyboard avoidance for bottom sheets (instant & zero fluctuation)
+  useEffect(() => {
+    const onKeyboardShow = (e: any) => {
+      const kh = e?.endCoordinates?.height || 0;
+      if (kh <= 0) return;
+      const bottomInset = Platform.OS === 'ios' ? 24 : 10;
+      const targetShift = -Math.max(0, kh - bottomInset);
+
+      keyboardShiftAnim.stopAnimation();
+      Animated.timing(keyboardShiftAnim, {
+        toValue: targetShift,
+        duration: Platform.OS === 'ios' ? (e.duration || 250) : 120,
+        useNativeDriver: true,
+        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.quad),
+      }).start();
+    };
+
+    const onKeyboardHide = (e: any) => {
+      keyboardShiftAnim.stopAnimation();
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration: Platform.OS === 'ios' ? (e.duration || 250) : 100,
+        useNativeDriver: true,
+        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.quad),
+      }).start();
+    };
+
+    const showSubWill = Keyboard.addListener('keyboardWillShow', onKeyboardShow);
+    const showSubDid = Keyboard.addListener('keyboardDidShow', onKeyboardShow);
+    const hideSubWill = Keyboard.addListener('keyboardWillHide', onKeyboardHide);
+    const hideSubDid = Keyboard.addListener('keyboardDidHide', onKeyboardHide);
+
+    return () => {
+      showSubWill.remove();
+      showSubDid.remove();
+      hideSubWill.remove();
+      hideSubDid.remove();
+    };
+  }, []);
+
+  // Android hardware back button / navigation gesture handling
+  useEffect(() => {
+    const handleHardwareBack = () => {
+      if (cardSheetVisible) {
+        closeCardSheet();
+        return true;
+      }
+      if (addressSheetVisible) {
+        closeAddressSheet();
+        return true;
+      }
+      if (otpModalVisible) {
+        closeOtpModal();
+        return true;
+      }
+      return false;
+    };
+
+    const backSub = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
+    return () => backSub.remove();
+  }, [cardSheetVisible, addressSheetVisible, otpModalVisible]);
+
+  // Header back navigation handler
+  const handleHeaderBack = () => {
+    Keyboard.dismiss();
+    if (cardSheetVisible) {
+      closeCardSheet();
+      return;
+    }
+    if (addressSheetVisible) {
+      closeAddressSheet();
+      return;
+    }
+    if (otpModalVisible) {
+      closeOtpModal();
+      return;
+    }
+    if (onBack) {
+      onBack();
+    }
+  };
 
   // Address Sheet Animation Controls
   const openAddressSheet = () => {
+    Keyboard.dismiss();
+    keyboardShiftAnim.stopAnimation();
+    keyboardShiftAnim.setValue(0);
+    addressSheetAnim.setValue(SCREEN_HEIGHT);
     if (addressesList.length === 0) {
       setShowNewAddressForm(true);
     } else {
@@ -636,20 +723,35 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     setAddressSheetVisible(true);
     Animated.spring(addressSheetAnim, {
       toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
       useNativeDriver: true,
-      tension: 65,
-      friction: 11,
     }).start();
   };
 
   const closeAddressSheet = () => {
     Keyboard.dismiss();
-    Animated.timing(addressSheetAnim, {
-      toValue: 600,
-      duration: 250,
-      useNativeDriver: true,
-    }).start(() => {
+    addressSheetAnim.stopAnimation();
+    keyboardShiftAnim.stopAnimation();
+    Animated.parallel([
+      Animated.timing(addressSheetAnim, {
+        toValue: SCREEN_HEIGHT,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+    ]).start(() => {
       setAddressSheetVisible(false);
+      setShowNewAddressForm(false);
+      addressSheetAnim.setValue(SCREEN_HEIGHT);
+      keyboardShiftAnim.setValue(0);
     });
   };
 
@@ -704,35 +806,57 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Card Sheet Animation Controls
   const openCardSheet = () => {
+    Keyboard.dismiss();
+    keyboardShiftAnim.stopAnimation();
+    keyboardShiftAnim.setValue(0);
+    cardSheetAnim.setValue(SCREEN_HEIGHT);
     setCardSheetVisible(true);
     Animated.spring(cardSheetAnim, {
       toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
       useNativeDriver: true,
-      tension: 65,
-      friction: 11,
     }).start();
   };
 
   const closeCardSheet = () => {
     Keyboard.dismiss();
-    Animated.timing(cardSheetAnim, {
-      toValue: 600,
-      duration: 250,
-      useNativeDriver: true,
-    }).start(() => {
+    cardSheetAnim.stopAnimation();
+    keyboardShiftAnim.stopAnimation();
+    Animated.parallel([
+      Animated.timing(cardSheetAnim, {
+        toValue: SCREEN_HEIGHT,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+    ]).start(() => {
       setCardSheetVisible(false);
+      cardSheetAnim.setValue(SCREEN_HEIGHT);
+      keyboardShiftAnim.setValue(0);
     });
   };
 
   // OTP Popup Modal Animation Controls
   const openOtpModal = () => {
     Keyboard.dismiss();
+    keyboardShiftAnim.stopAnimation();
+    keyboardShiftAnim.setValue(0);
+    otpSheetAnim.setValue(SCREEN_HEIGHT);
     setOtpModalVisible(true);
     Animated.spring(otpSheetAnim, {
       toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
       useNativeDriver: true,
-      tension: 65,
-      friction: 11,
     }).start();
   };
 
@@ -747,13 +871,26 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const closeOtpModal = () => {
     Keyboard.dismiss();
-    Animated.timing(otpSheetAnim, {
-      toValue: 600,
-      duration: 250,
-      useNativeDriver: true,
-    }).start(() => {
+    otpSheetAnim.stopAnimation();
+    keyboardShiftAnim.stopAnimation();
+    Animated.parallel([
+      Animated.timing(otpSheetAnim, {
+        toValue: SCREEN_HEIGHT,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+    ]).start(() => {
       setOtpModalVisible(false);
       resetSlider();
+      otpSheetAnim.setValue(SCREEN_HEIGHT);
+      keyboardShiftAnim.setValue(0);
     });
   };
 
@@ -1072,7 +1209,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     <View style={styles.container}>
       {/* ── TOP HEADER ── */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.circleHeaderBtn} onPress={onBack} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.circleHeaderBtn} onPress={handleHeaderBack} activeOpacity={0.8}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Line x1="19" y1="12" x2="5" y2="12" />
             <Polyline points="12 19 5 12 12 5" />
@@ -1317,25 +1454,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={addressSheetVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent={false}
+        statusBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop onPress={closeAddressSheet} />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardAvoidingWrap}
-          pointerEvents="box-none"
-        >
+        <View style={styles.sheetModalContainer} pointerEvents="box-none">
           <Animated.View
             style={[
               styles.bottomSheet,
               {
                 transform: [
                   { translateY: addressSheetAnim },
+                  { translateY: keyboardShiftAnim },
                 ],
               },
             ]}
           >
+          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
             <Text style={styles.sheetTitle}>Delivery Addresses</Text>
@@ -1346,13 +1482,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
           <ScrollView
             style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 24 }}
+            contentContainerStyle={{ paddingBottom: 14 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
           >
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-              <View>
+            <View>
                 {/* List Saved Addresses */}
                 <View style={{ gap: 10, marginBottom: 14 }}>
                   {addressesList.map((addr, idx) => {
@@ -1400,6 +1537,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       placeholderTextColor="#94a3b8"
                       value={addrFormName}
                       onChangeText={setAddrFormName}
+                      autoCorrect={false}
+                      spellCheck={false}
+                      autoCapitalize="words"
                       returnKeyType="next"
                       onSubmitEditing={() => addrPhoneRef.current?.focus()}
                     />
@@ -1410,7 +1550,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       placeholderTextColor="#94a3b8"
                       keyboardType="phone-pad"
                       value={addrFormPhone}
-                      onChangeText={setAddrFormPhone}
+                      onChangeText={(t) => setAddrFormPhone(t.replace(/\D/g, '').slice(0, 10))}
+                      autoCorrect={false}
+                      spellCheck={false}
+                      maxLength={10}
                       returnKeyType="next"
                       onSubmitEditing={() => addrFlatRef.current?.focus()}
                     />
@@ -1421,6 +1564,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       placeholderTextColor="#94a3b8"
                       value={flatNo}
                       onChangeText={setFlatNo}
+                      autoCorrect={false}
+                      spellCheck={false}
                       returnKeyType="next"
                       onSubmitEditing={() => addrStreetRef.current?.focus()}
                     />
@@ -1431,6 +1576,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       placeholderTextColor="#94a3b8"
                       value={street}
                       onChangeText={setStreet}
+                      autoCorrect={false}
+                      spellCheck={false}
                       returnKeyType="next"
                       onSubmitEditing={() => addrLandmarkRef.current?.focus()}
                     />
@@ -1441,6 +1588,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       placeholderTextColor="#94a3b8"
                       value={landmark}
                       onChangeText={setLandmark}
+                      autoCorrect={false}
+                      spellCheck={false}
                       returnKeyType="next"
                       onSubmitEditing={() => addrPincodeRef.current?.focus()}
                     />
@@ -1451,8 +1600,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         placeholder="PIN Code"
                         placeholderTextColor="#94a3b8"
                         keyboardType="numeric"
+                        maxLength={6}
                         value={pincode}
-                        onChangeText={setPincode}
+                        onChangeText={(t) => setPincode(t.replace(/\D/g, '').slice(0, 6))}
+                        autoCorrect={false}
+                        spellCheck={false}
                         returnKeyType="next"
                         onSubmitEditing={() => addrCityRef.current?.focus()}
                       />
@@ -1463,6 +1615,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                         placeholderTextColor="#94a3b8"
                         value={city}
                         onChangeText={setCity}
+                        autoCorrect={false}
+                        spellCheck={false}
+                        autoCapitalize="words"
                         returnKeyType="done"
                         blurOnSubmit={true}
                         onSubmitEditing={() => Keyboard.dismiss()}
@@ -1494,10 +1649,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                 )}
               </View>
-            </TouchableWithoutFeedback>
           </ScrollView>
         </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       {/* ── ADD CARD BOTTOM SHEET (Tokenization Compliant) ── */}
@@ -1505,25 +1659,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={cardSheetVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent={false}
+        statusBarTranslucent={true}
         onRequestClose={closeCardSheet}
       >
         <CikkaBlurBackdrop onPress={closeCardSheet} />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardAvoidingWrap}
-          pointerEvents="box-none"
-        >
+        <View style={styles.sheetModalContainer} pointerEvents="box-none">
           <Animated.View
             style={[
               styles.bottomSheet,
               {
                 transform: [
                   { translateY: cardSheetAnim },
+                  { translateY: keyboardShiftAnim },
                 ],
               },
             ]}
           >
+          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
             <Text style={styles.sheetTitle}>Add New Credit Card</Text>
@@ -1534,13 +1687,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
           <ScrollView
             style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 24 }}
+            contentContainerStyle={{ paddingBottom: 12 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
           >
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-              <View style={styles.sheetForm}>
+            <View style={styles.sheetForm}>
                 {/* Quick Bank Chips */}
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bankChipsScroll}>
                   {[
@@ -1575,6 +1729,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   placeholderTextColor="#94a3b8"
                   value={newCardBank}
                   onChangeText={setNewCardBank}
+                  autoCorrect={false}
+                  spellCheck={false}
                   returnKeyType="next"
                   onSubmitEditing={() => cardHolderRef.current?.focus()}
                 />
@@ -1585,6 +1741,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   placeholderTextColor="#94a3b8"
                   value={newCardHolder}
                   onChangeText={setNewCardHolder}
+                  autoCorrect={false}
+                  spellCheck={false}
+                  autoCapitalize="words"
                   returnKeyType="next"
                   onSubmitEditing={() => cardNumberRef.current?.focus()}
                 />
@@ -1596,7 +1755,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   keyboardType="numeric"
                   maxLength={19}
                   value={cardNumber}
-                  onChangeText={setCardNumber}
+                  onChangeText={(text) => {
+                    const cleaned = text.replace(/\D/g, '').slice(0, 16);
+                    const formatted = cleaned.match(/.{1,4}/g)?.join(' ') || cleaned;
+                    setCardNumber(formatted);
+                  }}
+                  autoCorrect={false}
+                  spellCheck={false}
                   returnKeyType="next"
                   onSubmitEditing={() => cardExpiryRef.current?.focus()}
                 />
@@ -1609,7 +1774,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     keyboardType="numeric"
                     maxLength={5}
                     value={expiry}
-                    onChangeText={setExpiry}
+                    onChangeText={(text) => {
+                      const cleaned = text.replace(/\D/g, '').slice(0, 4);
+                      if (cleaned.length >= 3) {
+                        setExpiry(`${cleaned.slice(0, 2)}/${cleaned.slice(2)}`);
+                      } else {
+                        setExpiry(cleaned);
+                      }
+                    }}
+                    autoCorrect={false}
+                    spellCheck={false}
                     returnKeyType="next"
                     onSubmitEditing={() => cardCvvRef.current?.focus()}
                   />
@@ -1622,7 +1796,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     secureTextEntry
                     maxLength={4}
                     value={cvv}
-                    onChangeText={setCvv}
+                    onChangeText={(text) => setCvv(text.replace(/\D/g, '').slice(0, 4))}
+                    autoCorrect={false}
+                    spellCheck={false}
                     returnKeyType="done"
                     blurOnSubmit={true}
                     onSubmitEditing={() => Keyboard.dismiss()}
@@ -1654,10 +1830,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   <Text style={styles.sheetSaveBtnText}>Save Card</Text>
                 </TouchableOpacity>
               </View>
-            </TouchableWithoutFeedback>
           </ScrollView>
         </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       {/* ── BANK 3D SECURE OTP POPUP MODAL (Brex Reference & Bank Authenticity) ── */}
@@ -1665,25 +1840,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         visible={otpModalVisible}
         transparent
         animationType="fade"
-        statusBarTranslucent={false}
+        statusBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop onPress={closeOtpModal} />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardAvoidingWrap}
-          pointerEvents="box-none"
-        >
+        <View style={styles.sheetModalContainer} pointerEvents="box-none">
           <Animated.View
             style={[
               styles.otpModalSheet,
               {
                 transform: [
                   { translateY: otpSheetAnim },
+                  { translateY: keyboardShiftAnim },
                 ],
               },
             ]}
           >
+          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
           <View style={styles.sheetHandle} />
 
           <ScrollView
@@ -1691,6 +1865,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             contentContainerStyle={{ paddingBottom: 24 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
           >
             {/* Header with Bank Badge & Close Button */}
             <View style={styles.otpModalHeader}>
@@ -1802,7 +1978,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
           </ScrollView>
         </Animated.View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );
@@ -2464,13 +2640,25 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
+  sheetModalContainer: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheetBottomSkirt: {
+    position: 'absolute',
+    bottom: -SCREEN_HEIGHT,
+    left: 0,
+    right: 0,
+    height: SCREEN_HEIGHT,
+    backgroundColor: '#ffffff',
+  },
   bottomSheet: {
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    paddingTop: 14,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 18,
+    paddingTop: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.15,
@@ -2483,13 +2671,13 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#cbd5e1',
     alignSelf: 'center',
-    marginBottom: 16,
+    marginBottom: 10,
   },
   sheetHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   sheetTitle: {
     fontSize: 17,
@@ -2502,10 +2690,10 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   sheetForm: {
-    gap: 12,
+    gap: 10,
   },
   sheetInput: {
-    height: 48,
+    height: 46,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#e2e8f0',
