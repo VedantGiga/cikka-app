@@ -15,21 +15,29 @@ export default function RewardsRoute({
 }) {
   const router = useRouter();
   const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
-  const [currentTab, setCurrentTab] = React.useState<string>(paramTab || 'coupons');
+
+  const normalizeTab = (raw?: string | null): 'real' | 'coupons' | undefined => {
+    if (!raw) return undefined;
+    if (raw === 'real' || raw === 'products' || raw === 'real-products') return 'real';
+    if (raw === 'coupons') return 'coupons';
+    return undefined;
+  };
+
+  const initialTab = normalizeTab(action) || normalizeTab(paramTab) || 'coupons';
+  const [currentTab, setCurrentTab] = React.useState<'real' | 'coupons'>(initialTab);
 
   React.useEffect(() => {
-    if (action === 'real-products' || action === 'products') {
-      setCurrentTab('real');
-      onClearAction?.();
-    } else if (action === 'coupons') {
-      setCurrentTab('coupons');
+    const target = normalizeTab(action);
+    if (target) {
+      setCurrentTab(target);
       onClearAction?.();
     }
   }, [action, onClearAction]);
 
   React.useEffect(() => {
-    if (paramTab && (paramTab === 'real' || paramTab === 'coupons')) {
-      setCurrentTab(paramTab);
+    const target = normalizeTab(paramTab);
+    if (target) {
+      setCurrentTab(target);
     }
   }, [paramTab]);
 

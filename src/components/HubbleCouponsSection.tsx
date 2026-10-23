@@ -8,7 +8,6 @@ import {
   Easing,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -829,7 +828,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [showDenomPicker, setShowDenomPicker] = useState<boolean>(false);
 
   // Custom Amount Editing State (Capped at max ₹25,000)
-  const [showEditAmountModal, setShowEditAmountModal] = useState<boolean>(false);
+  const [isAmountFocused, setIsAmountFocused] = useState<boolean>(false);
   const [customAmountInput, setCustomAmountInput] = useState<string>('100');
   const [customAmountError, setCustomAmountError] = useState<string | null>(null);
   const customInputRef = useRef<TextInput | null>(null);
@@ -866,47 +865,42 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     }
   }, [activeCategory, resetNavScroll]);
 
-  const handleCustomAmountChange = (text: string) => {
+  const handleInlineAmountChange = (text: string) => {
     const cleanNum = text.replace(/[^0-9]/g, '');
+    setCustomAmountInput(cleanNum);
     if (!cleanNum) {
-      setCustomAmountInput('');
-      setCustomAmountError(`Enter amount between ₹${MIN_GIFT_CARD_VALUE} and ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
+      setCustomAmountError(`Min ₹${MIN_GIFT_CARD_VALUE} • Max ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
       return;
     }
     const val = parseInt(cleanNum, 10);
     if (val > MAX_GIFT_CARD_VALUE) {
       setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
       setDenomination(MAX_GIFT_CARD_VALUE);
-      setCustomAmountError(`Maximum allowed value is ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
+      setCustomAmountError(`Max value is ₹${MAX_GIFT_CARD_VALUE.toLocaleString()}`);
+    } else if (val < MIN_GIFT_CARD_VALUE) {
+      setCustomAmountError(`Min value is ₹${MIN_GIFT_CARD_VALUE}`);
     } else {
-      setCustomAmountInput(String(val));
-      if (val < MIN_GIFT_CARD_VALUE) {
-        setCustomAmountError(`Minimum value is ₹${MIN_GIFT_CARD_VALUE}`);
-      } else {
-        setDenomination(val);
-        setCustomAmountError(null);
-      }
+      setDenomination(val);
+      setCustomAmountError(null);
     }
   };
 
-  const handleApplyCustomAmount = (valueToApply?: number) => {
-    const val = valueToApply !== undefined ? valueToApply : parseInt(customAmountInput, 10);
+  const handleInlineAmountBlur = () => {
+    setIsAmountFocused(false);
+    const val = parseInt(customAmountInput, 10);
     if (isNaN(val) || val < MIN_GIFT_CARD_VALUE) {
-      setCustomAmountError(`Minimum value is ₹${MIN_GIFT_CARD_VALUE}`);
-      return;
+      const fallback = Math.max(MIN_GIFT_CARD_VALUE, isNaN(val) ? 100 : val);
+      setCustomAmountInput(String(fallback));
+      setDenomination(fallback);
+      setCustomAmountError(null);
+    } else if (val > MAX_GIFT_CARD_VALUE) {
+      setCustomAmountInput(String(MAX_GIFT_CARD_VALUE));
+      setDenomination(MAX_GIFT_CARD_VALUE);
+      setCustomAmountError(null);
+    } else {
+      setDenomination(val);
+      setCustomAmountError(null);
     }
-    const clampedVal = Math.min(MAX_GIFT_CARD_VALUE, Math.max(MIN_GIFT_CARD_VALUE, val));
-    setDenomination(clampedVal);
-    closeEditAmountModal();
-    setShowDenomPicker(false);
-    setCustomAmountError(null);
-  };
-
-  const adjustCustomAmount = (delta: number) => {
-    const current = parseInt(customAmountInput, 10) || denomination || 250;
-    const nextVal = Math.min(MAX_GIFT_CARD_VALUE, Math.max(MIN_GIFT_CARD_VALUE, current + delta));
-    setCustomAmountInput(String(nextVal));
-    setCustomAmountError(null);
   };
 
   // Modals state
@@ -936,47 +930,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const slideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
   const infoFadeAnim = useRef(new Animated.Value(0)).current;
   const infoSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
-  const editAmountFadeAnim = useRef(new Animated.Value(0)).current;
-  const editAmountSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
-  const editAmountKeyboardOffset = useRef(new Animated.Value(0)).current;
-
-  // Track keyboard height so the edit amount popup stays cleanly floating right above the keyboard across all devices
-  useEffect(() => {
-    // On Android (adjustResize mode), the OS window automatically resizes to sit directly on top of the soft keyboard.
-    // Therefore on Android no additional translateY offset is needed (preventing the popup from floating far into the middle of the screen).
-    // On iOS, the window does NOT resize automatically, so we dynamically shift translateY by keyboard height.
-    if (Platform.OS !== 'ios') return;
-
-    const showSub = Keyboard.addListener('keyboardWillShow', (e) => {
-      const rawH = e?.endCoordinates?.height || 0;
-      const targetOffset = Math.max(0, rawH - 12);
-      Animated.timing(editAmountKeyboardOffset, {
-        toValue: targetOffset,
-        duration: e?.duration || 250,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    });
-
-    const hideSub = Keyboard.addListener('keyboardWillHide', (e) => {
-      Animated.timing(editAmountKeyboardOffset, {
-        toValue: 0,
-        duration: e?.duration || 200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [editAmountKeyboardOffset]);
 
   // Closing animation state for progressive blur fade-out
   const [isClosingConfirm, setIsClosingConfirm] = useState(false);
   const [isClosingInfo, setIsClosingInfo] = useState(false);
-  const [isClosingEditAmount, setIsClosingEditAmount] = useState(false);
 
   // Sync external search only when non-empty string provided from outside
   useEffect(() => {
@@ -1243,48 +1200,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     });
   };
 
-  const openEditAmountModal = () => {
-    setIsClosingEditAmount(false);
-    setCustomAmountInput(String(denomination));
-    setCustomAmountError(null);
-    editAmountFadeAnim.setValue(0);
-    editAmountSlideAnim.setValue(SHEET_OFFSCREEN_Y);
-    setShowEditAmountModal(true);
-    Animated.parallel([
-      Animated.timing(editAmountFadeAnim, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-      Animated.spring(editAmountSlideAnim, {
-        toValue: 0,
-        damping: 24,
-        stiffness: 240,
-        mass: 0.8,
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-    ]).start();
-  };
-
-  const closeEditAmountModal = () => {
-    setIsClosingEditAmount(true);
-    Animated.parallel([
-      Animated.timing(editAmountFadeAnim, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-      Animated.timing(editAmountSlideAnim, {
-        toValue: SHEET_OFFSCREEN_Y,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-    ]).start(() => {
-      setShowEditAmountModal(false);
-      setIsClosingEditAmount(false);
-    });
-  };
 
   // Perform server-to-server redemption via Hubble REST API
   const handleExecuteRedeem = async () => {
@@ -1885,11 +1800,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         }
       }
 
-      if (unique.length >= 3) {
-        return unique.slice(0, 3);
+      if (unique.length >= 6) {
+        return unique.slice(0, 6);
       }
 
-      // If still fewer than 3, fallback from INITIAL_FEATURED_BRANDS
+      // If still fewer than 6, fallback from INITIAL_FEATURED_BRANDS
       const fallbackInit = INITIAL_FEATURED_BRANDS.filter((b) => {
         const bTitle = b.title.toLowerCase();
         const bCats = (Array.isArray(b.categories) ? b.categories : [b.category || '']).map((c) =>
@@ -1905,48 +1820,64 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         );
       });
 
-      return [...unique, ...fallbackInit].slice(0, 3);
+      const combined = [...unique, ...fallbackInit];
+      if (combined.length >= 6) {
+        return combined.slice(0, 6);
+      }
+
+      // Backfill from pool to guarantee exactly 6 distinct brands showcase in every category box
+      const backfill = pool.filter(
+        (b) =>
+          !combined.some(
+            (c) =>
+              c.id === b.id ||
+              c.title.toLowerCase().trim() === (b.title || '').toLowerCase().trim()
+          ) &&
+          !strictExcludeWords.some((ew) => (b.title || '').toLowerCase().includes(ew.toLowerCase()))
+      );
+
+      return [...combined, ...backfill].slice(0, 6);
     };
 
     const result: Record<string, BrandItem[]> = {};
 
     result['travel'] = findBrands(
       ['TRAVEL_AND_TRANSPORT', 'HOTELS', 'TRAVEL'],
-      ['MakeMyTrip', 'Uber', 'EaseMyTrip', 'Yatra', 'ClearTrip', 'Taj', 'MMT Hotel', 'OLA', 'Fab Hotels', 'Thomas Cook', 'Dpauls', 'ITC Hotels'],
+      ['MakeMyTrip', 'Uber', 'EaseMyTrip', 'Yatra', 'ClearTrip', 'Taj', 'MMT Hotel', 'OLA', 'Fab Hotels', 'Thomas Cook', 'Dpauls', 'ITC Hotels', 'Redbus', 'AbhiBus', 'Zoomcar'],
       ['dominos', 'pizza', 'grocery', 'smart', 'supermarket', 'mart', 'zomato', 'swiggy', 'amazon', 'flipkart', 'clothing', 'fashion']
     );
 
     result['food'] = findBrands(
-      ['FOOD', 'BEVERAGES', 'RESTAURANTS', 'FOOD & DINING'],
-      ['Zomato', 'Swiggy', 'Dominos', 'Starbucks', 'McDonalds', 'KFC', 'Pizza Hut', 'Barbeque Nation', 'Costa Coffee'],
+      ['FOOD', 'BEVERAGES', 'RESTAURANTS', 'FOOD & DINING', 'FOOD_AND_DINING'],
+      ['Zomato', 'Swiggy', 'Dominos', 'Starbucks', 'McDonalds', 'KFC', 'Pizza Hut', 'Barbeque Nation', 'Costa Coffee', 'Burger King', 'Subway', 'Chaayos', 'Baskin Robbins'],
       ['makemytrip', 'uber', 'hotel', 'flight', 'travel', 'myntra', 'ajio', 'clothing']
     );
 
     result['fashion'] = findBrands(
-      ['FASHION', 'FOOTWARE', 'ACCESSORIES', 'HAND_BAGS', 'BEAUTY'],
-      ['Myntra', 'AJIO', 'Nykaa', 'Zara', 'Westside', 'Lifestyle', 'Pantaloons', 'Trends', 'Levi', 'Puma'],
+      ['FASHION', 'FOOTWARE', 'ACCESSORIES', 'HAND_BAGS', 'BEAUTY', 'APPAREL'],
+      ['Myntra', 'AJIO', 'Nykaa', 'Zara', 'Westside', 'Lifestyle', 'Pantaloons', 'Trends', 'Levi', 'Puma', 'H&M', 'Bata', 'Titan', 'Fastrack', 'Biba'],
       ['pizza', 'burger', 'dominos', 'grocery', 'hotel', 'flight', 'makemytrip', 'supermarket']
     );
 
     result['grocery'] = findBrands(
-      ['GROCERY', 'SUPERMARKET'],
-      ['Reliance Smart', 'Jio Mart', 'BigBasket', 'Blinkit', 'Instamart', 'Nature Basket', 'Spencer'],
+      ['GROCERY', 'SUPERMARKET', 'ESSENTIALS'],
+      ['Reliance Smart', 'Jio Mart', 'BigBasket', 'Blinkit', 'Instamart', 'Nature Basket', 'Spencer', 'Zepto', 'Dunzo', 'More Retail', 'DMart'],
       ['makemytrip', 'hotel', 'flight', 'uber', 'myntra', 'clothing', 'fashion', 'playstation', 'steam']
     );
 
     result['gaming'] = findBrands(
       ['GAMING', 'ENTERTAINMENT', 'OTT', 'SOFTWARE'],
-      ['Playstation', 'Steam', 'Valorant', 'Xbox', 'Google Play', 'Razer', 'Unipin'],
+      ['Playstation', 'Steam', 'Valorant', 'Xbox', 'Google Play', 'Razer', 'Unipin', 'Roblox', 'Nintendo', 'Apple Store', 'SonyLiv'],
       ['grocery', 'pizza', 'food', 'hotel', 'flight', 'clothing', 'fashion']
     );
 
     result['onestop'] = findBrands(
-      ['ONE_STOP_SHOPS', 'ELECTRONICS', 'FURNISHING'],
-      ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital', 'IKEA', 'Tata Cliq'],
+      ['ONE_STOP_SHOPS', 'ELECTRONICS', 'FURNISHING', 'RETAIL'],
+      ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital', 'IKEA', 'Tata Cliq', 'Vijay Sales', 'Shoppers Stop', 'Home Centre'],
       ['hotel', 'flight', 'uber', 'dominos', 'pizza', 'makemytrip']
     );
 
-    result['featured'] = pool.length >= 3 ? pool.slice(0, 3) : INITIAL_FEATURED_BRANDS.slice(0, 3);
+    result['featured'] = pool.length >= 6 ? pool.slice(0, 6) : INITIAL_FEATURED_BRANDS.slice(0, 6);
 
     return result;
   }, [allCatalogBrands, brands]);
@@ -2015,10 +1946,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     ));
   };
 
-  // Render professional spotlight card for a specific category
+  // Render professional spotlight card for a specific category (showcasing 6 brands in 2 rows of 3)
   const renderSpotlightCard = (spotlight: typeof ZEPTO_SPOTLIGHTS[0]) => {
-    const items = (segmentedBrands[spotlight.key] || []).slice(0, 3);
+    const items = (segmentedBrands[spotlight.key] || []).slice(0, 6);
     if (items.length === 0) return null;
+
+    // Chunk into 3-column rows (2 rows of 3 for 6 total items)
+    const rows: BrandItem[][] = [];
+    for (let i = 0; i < items.length; i += 3) {
+      rows.push(items.slice(i, i + 3));
+    }
 
     return (
       <LinearGradient
@@ -2046,29 +1983,37 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           </TouchableOpacity>
         </View>
 
-        <View style={styles.zeptoGridRow}>
-          {items.map((brand) => (
-            <TouchableOpacity
-              key={brand.id}
-              style={styles.brandTileCard}
-              activeOpacity={0.85}
-              onPress={() => handleSelectBrand(brand)}
-            >
-              <View style={styles.tileImageContainer}>
-                {renderBrandLogo(brand)}
-              </View>
-              <Text style={styles.tileTitle} numberOfLines={1}>
-                {brand.title}
-              </Text>
-              <Text style={styles.tileRedeemText} numberOfLines={2}>
-                Redeem Against CI Points
-              </Text>
-            </TouchableOpacity>
-          ))}
-          {Array.from({ length: Math.max(0, 3 - items.length) }).map((_, emptyIdx) => (
-            <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
-          ))}
-        </View>
+        {rows.map((row, rowIdx) => (
+          <View
+            key={rowIdx}
+            style={[
+              styles.zeptoGridRow,
+              rowIdx < rows.length - 1 && { marginBottom: 14 },
+            ]}
+          >
+            {row.map((brand) => (
+              <TouchableOpacity
+                key={brand.id}
+                style={styles.brandTileCard}
+                activeOpacity={0.85}
+                onPress={() => handleSelectBrand(brand)}
+              >
+                <View style={styles.tileImageContainer}>
+                  {renderBrandLogo(brand)}
+                </View>
+                <Text style={styles.tileTitle} numberOfLines={1}>
+                  {brand.title}
+                </Text>
+                <Text style={styles.tileRedeemText} numberOfLines={2}>
+                  Redeem Against CI Points
+                </Text>
+              </TouchableOpacity>
+            ))}
+            {Array.from({ length: Math.max(0, 3 - row.length) }).map((_, emptyIdx) => (
+              <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
+            ))}
+          </View>
+        ))}
 
         <TouchableOpacity
           style={styles.zeptoExploreMoreBtn}
@@ -2082,7 +2027,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
   };
 
-  const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showEditAmountModal || showHelpSupport;
+  const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showHelpSupport;
 
   return (
     <View style={styles.container}>
@@ -2729,30 +2674,61 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 <TouchableOpacity
                   style={styles.heroAmountRow}
-                  activeOpacity={0.75}
-                  onPress={openEditAmountModal}
-                  accessibilityLabel="Customise Gift Card Amount"
-                  accessibilityRole="button"
+                  activeOpacity={1}
+                  onPress={() => customInputRef.current?.focus()}
+                  accessibilityLabel="Gift Card Value"
                 >
-                  <CasinoSlotCounter
-                    value={denomination}
-                    currency="₹"
-                    fontSize={36}
-                    color="#FFFFFF"
-                    fontWeight="900"
-                    digitHeight={48}
-                    digitWidth={28}
+                  <Text style={styles.heroAmountCurrency}>₹</Text>
+                  <TextInput
+                    ref={customInputRef}
+                    style={[
+                      styles.heroAmountTextInput,
+                      {
+                        width: Math.max(
+                          64,
+                          ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
+                        ),
+                      },
+                    ]}
+                    value={isAmountFocused ? customAmountInput : String(denomination)}
+                    onChangeText={handleInlineAmountChange}
+                    onFocus={() => {
+                      setIsAmountFocused(true);
+                      setCustomAmountInput(String(denomination));
+                    }}
+                    onBlur={handleInlineAmountBlur}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    selectTextOnFocus
+                    placeholder="100"
+                    placeholderTextColor="rgba(255, 255, 255, 0.4)"
+                    underlineColorAndroid="transparent"
+                    returnKeyType="done"
+                    onSubmitEditing={() => {
+                      Keyboard.dismiss();
+                      handleInlineAmountBlur();
+                    }}
                   />
-                  <TouchableOpacity
-                    style={styles.heroEditPencilWrap}
-                    activeOpacity={0.7}
-                    onPress={openEditAmountModal}
-                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    accessibilityLabel="Edit Amount"
-                  >
-                    <CikkaIcon name="Edit2" size={13} color="#D1D5DB" />
-                  </TouchableOpacity>
+                  {!isAmountFocused && (
+                    <TouchableOpacity
+                      style={styles.heroEditPencilWrap}
+                      activeOpacity={0.7}
+                      onPress={() => customInputRef.current?.focus()}
+                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                      accessibilityLabel="Edit Amount"
+                    >
+                      <CikkaIcon
+                        name="Edit2"
+                        size={13}
+                        color="#D1D5DB"
+                      />
+                    </TouchableOpacity>
+                  )}
                 </TouchableOpacity>
+
+                {customAmountError ? (
+                  <Text style={styles.heroAmountErrorText}>{customAmountError}</Text>
+                ) : null}
 
                 {/* Popular Denominations Selector */}
                 <View style={styles.detailDenomSection}>
@@ -2772,6 +2748,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                             setDenomination(amt);
                             setCustomAmountInput(String(amt));
                             setCustomAmountError(null);
+                            setIsAmountFocused(false);
+                            Keyboard.dismiss();
                           }}
                         >
                           <Text
@@ -2877,86 +2855,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             </ScrollView>
-
-            {/* ========================================================================= */}
-            {/* CUSTOM AMOUNT EDIT POPUP MODAL */}
-            {/* ========================================================================= */}
-            {showEditAmountModal && (
-              <View style={styles.nestedSheetOverlay}>
-                <CikkaBlurBackdrop
-                  opacityAnim={editAmountFadeAnim}
-                  isClosing={isClosingEditAmount}
-                  onPress={closeEditAmountModal}
-                  blurIntensity={12}
-                  blurRadius={5}
-                  darkness="rgba(10, 8, 20, 0.45)"
-                  inModal={true}
-                />
-                <Animated.View
-                  style={[
-                    styles.slidingSheetWrapper,
-                    {
-                      transform: [
-                        {
-                          translateY: Animated.subtract(editAmountSlideAnim, editAmountKeyboardOffset),
-                        },
-                      ],
-                    },
-                  ]}
-                >
-                  <View style={styles.customAmountModalCard}>
-                    <View style={styles.infoPillHandle} />
-
-                    <View style={styles.customAmountHeader}>
-                      <View>
-                        <Text style={styles.customAmountTitle}>Enter Gift Card Value</Text>
-                        <Text style={styles.customAmountSubtitle}>Set any amount between ₹50 and ₹25,000</Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.infoCloseBtn}
-                        onPress={closeEditAmountModal}
-                        activeOpacity={0.7}
-                      >
-                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Editable Amount Input Box */}
-                    <View style={styles.customInputContainer}>
-                      <Text style={styles.customCurrencySymbol}>₹</Text>
-                      <TextInput
-                        style={styles.customTextInput}
-                        value={customAmountInput}
-                        onChangeText={handleCustomAmountChange}
-                        keyboardType="numeric"
-                        maxLength={6}
-                        selectTextOnFocus
-                        autoFocus
-                        placeholder="250"
-                        placeholderTextColor="rgba(255, 255, 255, 0.3)"
-                        underlineColorAndroid="transparent"
-                      />
-                    </View>
-
-                    {customAmountError ? (
-                      <Text style={styles.customErrorText}>{customAmountError}</Text>
-                    ) : null}
-
-                    {/* Apply Button */}
-                    <TouchableOpacity
-                      style={styles.applyCustomAmountBtn}
-                      activeOpacity={0.88}
-                      onPress={() => handleApplyCustomAmount()}
-                    >
-                      <Text style={styles.applyCustomAmountBtnText}>
-                        Apply ₹{(parseInt(customAmountInput, 10) || denomination).toLocaleString()}
-                      </Text>
-                      <CikkaIcon name="Check" size={18} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </View>
-                </Animated.View>
-              </View>
-            )}
 
             {/* ========================================================================= */}
             {/* B. CONFIRMATION BOTTOM SHEET OVERLAY */}
@@ -4297,8 +4195,19 @@ const styles = StyleSheet.create({
   heroAmountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    gap: 4,
     marginTop: 6,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+  },
+  heroAmountRowFocused: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
   },
   heroAmountCurrency: {
     color: '#FFFFFF',
@@ -4314,7 +4223,10 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     paddingHorizontal: 2,
     margin: 0,
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', boxShadow: 'none' } as any) : {}),
   },
   heroAmountText: {
     color: '#FFFFFF',

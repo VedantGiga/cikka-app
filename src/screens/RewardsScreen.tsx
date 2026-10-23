@@ -6,6 +6,7 @@ import '@/utils/applyGlobalFont';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
   Dimensions,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,7 +20,16 @@ import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 
 const { width } = Dimensions.get('window');
 
-type RewardTab = 'real' | 'coupons';
+type RewardTab = 'coupons' | 'real';
+
+const normalizeRewardTab = (rawTab?: any): RewardTab => {
+  if (!rawTab) return 'coupons';
+  const val = String(rawTab).toLowerCase().trim();
+  if (val === 'real' || val === 'products' || val === 'real-products' || val === 'product') {
+    return 'real';
+  }
+  return 'coupons';
+};
 
 const CATEGORIES = ['Fashion', 'Cosmetic', 'Bags', 'Footwear'];
 
@@ -158,7 +168,7 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
 
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
-  const [tab, setTab] = useState<RewardTab>(data?.tab || 'real');
+  const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
@@ -188,10 +198,10 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   const keyExtractor = useCallback((item: any) => item.id, []);
 
-  // Sync tab whenever selected externally (e.g. from bottom navigation drag)
+  // Sync tab whenever selected externally (e.g. from bottom navigation drag or route param changes)
   React.useEffect(() => {
-    if (data?.tab && (data.tab === 'real' || data.tab === 'coupons')) {
-      setTab(data.tab);
+    if (data?.tab) {
+      setTab(normalizeRewardTab(data.tab));
       setIsCouponsSearchOpen(false);
     }
   }, [data?.tab]);
@@ -234,8 +244,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 setIsCouponsSearchOpen(false);
               }}
             >
-              <CikkaIcon name="Gift" color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
-              <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>Coupons</Text>
+              <CikkaIcon
+                name="Gift"
+                color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                size={16}
+              />
+              <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
+                Coupons
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
@@ -245,8 +261,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 setIsCouponsSearchOpen(false);
               }}
             >
-              <CikkaIcon name="ShoppingBag" color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.6)'} size={15} />
-              <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>Products</Text>
+              <CikkaIcon
+                name="ShoppingBag"
+                color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                size={16}
+              />
+              <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
+                Products
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -390,23 +412,24 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
 
-  /* Sleek Floating Pill Segment (No Chalky Blue Boxes) */
+  /* Sleek Floating Pill Segment matching Image 2 */
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 999,
-    padding: 3,
+    padding: 3.5,
     marginBottom: 14,
-    height: 44,
+    height: 46,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   tabBtn: {
     flex: 1,
+    height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 8,
     borderRadius: 999,
   },
   tabBtnActive: {
@@ -414,11 +437,12 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 6,
+    shadowRadius: 5,
     elevation: 3,
+    ...(Platform.OS === 'web' ? ({ boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)' } as any) : {}),
   },
   tabText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.65)',
     letterSpacing: 0.2,
