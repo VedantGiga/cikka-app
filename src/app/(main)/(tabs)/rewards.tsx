@@ -6,21 +6,40 @@ export default function RewardsRoute({
   onSelectTab,
   isActive = true,
   action,
+  onClearAction,
 }: {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
   action?: string | null;
+  onClearAction?: () => void;
 }) {
   const router = useRouter();
   const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
-  const isProducts =
-    action === 'real-products' ||
-    action === 'products' ||
-    action === 'real' ||
-    paramTab === 'products' ||
-    paramTab === 'real' ||
-    paramTab === 'real-products';
-  const derivedTab = isProducts ? 'real' : 'coupons';
+
+  const normalizeTab = (raw?: string | null): 'real' | 'coupons' | undefined => {
+    if (!raw) return undefined;
+    if (raw === 'real' || raw === 'products' || raw === 'real-products') return 'real';
+    if (raw === 'coupons') return 'coupons';
+    return undefined;
+  };
+
+  const initialTab = normalizeTab(action) || normalizeTab(paramTab) || 'coupons';
+  const [currentTab, setCurrentTab] = React.useState<'real' | 'coupons'>(initialTab);
+
+  React.useEffect(() => {
+    const target = normalizeTab(action);
+    if (target) {
+      setCurrentTab(target);
+      onClearAction?.();
+    }
+  }, [action, onClearAction]);
+
+  React.useEffect(() => {
+    const target = normalizeTab(paramTab);
+    if (target) {
+      setCurrentTab(target);
+    }
+  }, [paramTab]);
 
   const handleNavigate = (screen: string, data?: any) => {
     switch (screen) {
@@ -51,10 +70,10 @@ export default function RewardsRoute({
 
   return (
     <RewardsScreen
-      data={{ tab: derivedTab }}
+      data={{ tab: currentTab }}
       isActive={isActive}
       onNavigate={handleNavigate}
-      onBack={() => router.back()}
+      onBack={() => (onSelectTab ? onSelectTab('home') : router.back())}
     />
   );
 }

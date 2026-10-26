@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useRef, useCallback, useMemo } from 'react';
 import { NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 
-interface NavVisibilityContextType {
-  isNavVisible: boolean;
+interface NavVisibilityActionsType {
   setNavVisible: (visible: boolean) => void;
   setForceHideNav: (hide: boolean) => void;
   resetNavScroll: () => void;
@@ -10,8 +9,12 @@ interface NavVisibilityContextType {
   onScrollEndHandler: () => void;
 }
 
-const NavVisibilityContext = createContext<NavVisibilityContextType>({
-  isNavVisible: true,
+interface NavVisibilityContextType extends NavVisibilityActionsType {
+  isNavVisible: boolean;
+}
+
+const NavVisibilityStateContext = createContext<boolean>(true);
+const NavVisibilityActionsContext = createContext<NavVisibilityActionsType>({
   setNavVisible: () => {},
   setForceHideNav: () => {},
   resetNavScroll: () => {},
@@ -65,7 +68,7 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     if (currentY <= 15) {
       // Reached near top — always show nav bar
       setNavVisibleDeduplicated(true);
-    } else if (diff > 4 && currentY > 25) {
+    } else if (diff > 8 && currentY > 30) {
       // User is scrolling down — hide nav bar smoothly
       setNavVisibleDeduplicated(false);
 
@@ -74,8 +77,8 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
         if (!isForceHidden) {
           setNavVisibleDeduplicated(true);
         }
-      }, 600);
-    } else if (diff < -6) {
+      }, 700);
+    } else if (diff < -8) {
       // User is scrolling back up — show nav bar immediately
       setNavVisibleDeduplicated(true);
     } else {
@@ -84,7 +87,7 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
         if (!isForceHidden) {
           setNavVisibleDeduplicated(true);
         }
-      }, 450);
+      }, 500);
     }
 
     lastScrollY.current = currentY;
@@ -93,7 +96,6 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const onScrollEndHandler = useCallback(() => {
     if (isForceHidden) return;
     clearSteadyTimer();
-    // When scroll finishes (finger released / momentum ends and steady), bring nav bar back smoothly
     steadyTimer.current = setTimeout(() => {
       if (!isForceHidden) {
         setNavVisibleDeduplicated(true);
@@ -103,20 +105,38 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 
+  // Stable actions reference: NEVER changes when isNavVisible updates
+  const actionsValue = useMemo<NavVisibilityActionsType>(() => ({
+    setNavVisible: setIsNavVisible,
+    setForceHideNav: setIsForceHidden,
+    resetNavScroll,
+    onScrollHandler,
+    onScrollEndHandler,
+  }), [resetNavScroll, onScrollHandler, onScrollEndHandler]);
+
   return (
-    <NavVisibilityContext.Provider
-      value={{
-        isNavVisible: effectiveNavVisible,
-        setNavVisible: setIsNavVisible,
-        setForceHideNav: setIsForceHidden,
-        resetNavScroll,
-        onScrollHandler,
-        onScrollEndHandler,
-      }}
-    >
-      {children}
-    </NavVisibilityContext.Provider>
+    <NavVisibilityActionsContext.Provider value={actionsValue}>
+      <NavVisibilityStateContext.Provider value={effectiveNavVisible}>
+        {children}
+      </NavVisibilityStateContext.Provider>
+    </NavVisibilityActionsContext.Provider>
   );
 };
 
-export const useNavVisibility = () => useContext(NavVisibilityContext);
+/**
+ * Use when a component only needs scroll event listeners without subscribing to visibility changes.
+ * Does NOT trigger re-renders when bottom nav shows or hides!
+ */
+export const useNavScrollHandlers = () => useContext(NavVisibilityActionsContext);
+
+/**
+ * Full hook providing both visibility state and actions.
+ */
+export const useNavVisibility = (): NavVisibilityContextType => {
+  const isNavVisible = useContext(NavVisibilityStateContext);
+  const actions = useContext(NavVisibilityActionsContext);
+  return {
+    isNavVisible,
+    ...actions,
+  };
+};

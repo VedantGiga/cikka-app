@@ -70,7 +70,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
         toValue: lift,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -81,7 +81,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
         toValue: 0,
         duration,
         easing: Easing.bezier(0.2, 0.9, 0.3, 1),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     };
 
@@ -239,7 +239,15 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             style={[
               styles.bottomArea,
               {
-                paddingBottom: Animated.add(keyboardShiftAnim, baseBottomPadding),
+                paddingBottom: baseBottomPadding,
+                transform: [
+                  {
+                    translateY: keyboardShiftAnim.interpolate({
+                      inputRange: [0, 500],
+                      outputRange: [0, -500],
+                    }),
+                  },
+                ],
               },
             ]}
           >

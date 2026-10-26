@@ -33,7 +33,7 @@ import Reanimated, {
   Easing as ReanimatedEasing,
 } from 'react-native-reanimated';
 import { useResponsive } from '../hooks/useResponsive';
-import { useNavVisibility } from '../context/NavVisibilityContext';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
@@ -269,7 +269,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   const prevWishlistCount = useRef(wishlistCount);
 
   const { insets } = useResponsive();
-  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
+  const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const [activeBanner, setActiveBanner] = useState(0);
   const activeBannerRef = useRef(0);
   const bannerScrollRef = useRef<ScrollView>(null);

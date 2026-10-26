@@ -3,10 +3,9 @@ import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import { useAuth } from '@/context/AuthContext';
 import { HubbleAppService } from '@/services/hubbleService';
 import '@/utils/applyGlobalFont';
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   Dimensions,
-  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -15,7 +14,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useNavVisibility } from '../context/NavVisibilityContext';
+import { Image } from 'expo-image';
+import { FlashList } from '@shopify/flash-list';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 
 const { width } = Dimensions.get('window');
 
@@ -117,13 +118,85 @@ export interface RewardsScreenProps {
   isActive?: boolean;
 }
 
+interface RewardProductCardProps {
+  item: any;
+  onPress: (item: any) => void;
+  index: number;
+}
+
+const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCardProps) => {
+  const isLeft = index % 2 === 0;
+  return (
+    <View style={{ flex: 1, paddingLeft: isLeft ? 0 : 6, paddingRight: isLeft ? 6 : 0, marginBottom: 12 }}>
+      <TouchableOpacity
+        style={styles.referenceProductCard}
+        activeOpacity={0.88}
+        onPress={() => onPress(item)}
+      >
+        <View style={styles.cardImageArea}>
+          <Image
+            source={{ uri: item.image }}
+            style={StyleSheet.absoluteFillObject}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={150}
+          />
+        </View>
+
+        <View style={styles.cardBottomMeta}>
+          <View style={styles.cardMetaTopRow}>
+            <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
+            <View style={styles.cardRatingPill}>
+              <CikkaIcon name="Star" color="#FBBF24" size={11} />
+              <Text style={styles.cardRatingText}>{item.rating}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.cardTitleText} numberOfLines={1}>
+            {item.shortTitle || item.title}
+          </Text>
+
+          <View style={styles.cardPointsRow}>
+            <CikkaIcon name="Star" color="#FBBF24" size={12} style={{ marginRight: 4 }} />
+            <Text style={styles.cardPointsText}>{item.pts}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
-  const { onScrollHandler, onScrollEndHandler } = useNavVisibility();
+  const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return REWARD_STORE_PRODUCTS;
+    return REWARD_STORE_PRODUCTS.filter(
+      (p) => p.title.toLowerCase().includes(q) || p.cat.toLowerCase().includes(q)
+    );
+  }, [search]);
+
+  const handleProductPress = useCallback(
+    (item: any) => {
+      onNavigate?.('reward-product', { item: { ...item, isRealProduct: true } });
+    },
+    [onNavigate]
+  );
+
+  const renderProductItem = useCallback(
+    ({ item, index }: { item: any; index: number }) => (
+      <RewardProductCard item={item} onPress={handleProductPress} index={index} />
+    ),
+    [handleProductPress]
+  );
+
+  const keyExtractor = useCallback((item: any) => item.id, []);
 
   // Sync tab whenever selected externally (e.g. from bottom navigation drag or route param changes)
   React.useEffect(() => {
@@ -238,50 +311,20 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
       {/* 5. Tab Content Body */}
       {tab === 'real' ? (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          onScroll={onScrollHandler}
-          scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
-        >
-          {/* Reference Image 1 2-Column Product Grid */}
-          <View style={styles.productGrid}>
-            {REWARD_STORE_PRODUCTS.filter(p => !search || p.title.toLowerCase().includes(search.toLowerCase()) || p.cat.toLowerCase().includes(search.toLowerCase())).map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                style={styles.referenceProductCard}
-                activeOpacity={0.88}
-                onPress={() => onNavigate?.('reward-product', { item: { ...p, isRealProduct: true } })}
-              >
-                <View style={styles.cardImageArea}>
-                  <Image source={{ uri: p.image }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                </View>
-
-                <View style={styles.cardBottomMeta}>
-                  <View style={styles.cardMetaTopRow}>
-                    <Text style={styles.cardBrandText} numberOfLines={1}>{p.cat}</Text>
-                    <View style={styles.cardRatingPill}>
-                      <CikkaIcon name="Star" color="#FBBF24" size={11} />
-                      <Text style={styles.cardRatingText}>{p.rating}</Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.cardTitleText} numberOfLines={1}>
-                    {p.shortTitle || p.title}
-                  </Text>
-
-                  <View style={styles.cardPointsRow}>
-                    <CikkaIcon name="Star" color="#FBBF24" size={12} style={{ marginRight: 4 }} />
-                    <Text style={styles.cardPointsText}>{p.pts}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
+        <View style={styles.flashListContainer}>
+          <FlashList
+            data={filteredProducts}
+            renderItem={renderProductItem}
+            keyExtractor={keyExtractor}
+            numColumns={2}
+            contentContainerStyle={styles.flashListContent}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScrollHandler}
+            scrollEventThrottle={16}
+            onScrollEndDrag={onScrollEndHandler}
+            onMomentumScrollEnd={onScrollEndHandler}
+          />
+        </View>
       ) : (
         /* Inline Hubble Money Coupons Section */
         <View style={[styles.couponsTabWrap, isCouponsSearchOpen && { paddingBottom: 0 }]}>
@@ -639,15 +682,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
+  flashListContainer: {
+    flex: 1,
+  },
+  flashListContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 110,
+  },
+
   /* Reference Image 1 2-Column Product Card */
   referenceProductCard: {
-    width: (width - 52) / 2,
+    width: '100%',
     backgroundColor: '#120E1C',
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    marginBottom: 12,
+    marginBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,

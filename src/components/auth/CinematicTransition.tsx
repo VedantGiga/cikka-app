@@ -100,7 +100,7 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
         toValue: 2 * Math.PI,
         duration: 2700,
         easing: Easing.inOut(Easing.quad),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }).start();
     }, 5000);
 
@@ -111,7 +111,7 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
           toValue: 0,
           duration: 800,
           easing: Easing.in(Easing.cubic),
-          useNativeDriver: false,
+          useNativeDriver: true,
         }),
         Animated.timing(satScale, {
           toValue: 0,

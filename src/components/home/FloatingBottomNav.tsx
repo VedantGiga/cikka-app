@@ -400,23 +400,26 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
     const { capsuleLeft, capsuleWidth } = getGenieCapsuleLayout(tabIdx);
 
     // Vertical hit-test corridor
+    // Capsule height is ~68px, located at bottom: navBottomOffset + 74
     const capsuleBottomY = screenH - (bOffset + 74);
     const capsuleTopY = capsuleBottomY - 68;
-    const padY = 70; // Generous vertical margin for thumb dragging
+    // Generous vertical margins: allow thumb to drag smoothly above or around the capsule
+    const padTop = 140;
+    const padBottom = 45;
 
-    if (pageY < capsuleTopY - padY || pageY > capsuleBottomY + padY) {
+    if (pageY < capsuleTopY - padTop || pageY > capsuleBottomY + padBottom) {
       return -1;
     }
 
-    // Horizontal check with margin
-    const marginX = 24;
+    // Horizontal check with forgiving side margins (+44px)
+    const marginX = 44;
     if (pageX < capsuleLeft - marginX || pageX > capsuleLeft + capsuleWidth + marginX) {
       return -1;
     }
 
-    // Segment partition across subitems
+    // Segment partition across subitems: clamp cleanly so edge touches select outer items
     const segmentWidth = capsuleWidth / count;
-    const relativeX = pageX - capsuleLeft;
+    const relativeX = Math.max(0, Math.min(capsuleWidth - 0.001, pageX - capsuleLeft));
     const index = Math.floor(relativeX / segmentWidth);
     return Math.max(0, Math.min(count - 1, index));
   };
@@ -443,10 +446,10 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
 
   // --- PanResponders for All 4 Navigation Tabs ---
   // Supports:
-  // 1. Instant quick-tap to switch tab
-  // 2. Intentional hold (260ms) to reveal sublink capsule
+  // 1. Instant quick-tap to switch tab immediately
+  // 2. Intentional hold (240ms) or upward flick to reveal sublink capsule
   // 3. Fluid upward swipe / drag directly onto sublinks (Dues, Cards, Track Order, Cart, Favourites, Products, Coupons)
-  // 4. Release to launch the hovered sublink immediately
+  // 4. Instant release to launch the hovered sublink immediately on all screens
   const createTabPanResponder = (tabIdx: number) => {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -484,15 +487,15 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
             tabHoldTriggeredRef.current = true;
             try { Vibration.vibrate(14); } catch (_) {}
             callbacksRef.current.openGenieCapsule(tabIdx);
-          }, 260);
+          }, 240);
         }
       },
       onPanResponderMove: (evt, gestureState) => {
         const items = GENIE_CONFIG[tabIdx] || [];
         if (items.length === 0) return;
 
-        // If dragging upward (>12px) before 260ms timer fires, immediately trigger capsule
-        if (gestureState.dy < -12 && tabHoldTimerRef.current) {
+        // If dragging upward (>8px) before 240ms timer fires, immediately trigger capsule
+        if (gestureState.dy < -8 && tabHoldTimerRef.current) {
           clearTimeout(tabHoldTimerRef.current);
           tabHoldTimerRef.current = null;
           tabHoldTriggeredRef.current = true;
@@ -526,42 +529,34 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
           }).start();
         }
 
-        const selectedIdx = hoveredGenieIdxRef.current;
         const items = GENIE_CONFIG[tabIdx] || [];
+
+        // Check if released on a sublink:
+        // Try currently hovered item first, or fallback to hit testing release coordinates
+        let selectedIdx = hoveredGenieIdxRef.current;
+        if (selectedIdx === -1 && items.length > 0 && (tabHoldTriggeredRef.current || gestureState.dy < -12 || callbacksRef.current.genieOpen)) {
+          selectedIdx = hitTestGenieItem(evt.nativeEvent.pageX, evt.nativeEvent.pageY, tabIdx);
+        }
+
+        // Clean up tracking state
+        hoveredGenieIdxRef.current = -1;
+        setHoveredGenieIdx(-1);
+        activeHoldingTabRef.current = null;
+        tabHoldTriggeredRef.current = false;
 
         // CASE 1: Released on a sublink!
         if (selectedIdx >= 0 && selectedIdx < items.length) {
           const item = items[selectedIdx];
           try { Vibration.vibrate(20); } catch (_) {}
+          if (callbacksRef.current.quickMenuOpen) callbacksRef.current.toggleQuickMenu(false);
+          callbacksRef.current.closeGenieCapsule();
           callbacksRef.current.onTabPress(tabIdx);
           callbacksRef.current.onActionSelect(item.id);
-          callbacksRef.current.closeGenieCapsule();
-          hoveredGenieIdxRef.current = -1;
-          setHoveredGenieIdx(-1);
-          activeHoldingTabRef.current = null;
-          tabHoldTriggeredRef.current = false;
           return;
         }
 
-        // CASE 2: Hold was triggered but didn't release on a sublink
-        if (tabHoldTriggeredRef.current) {
-          tabHoldTriggeredRef.current = false;
-          hoveredGenieIdxRef.current = -1;
-          setHoveredGenieIdx(-1);
-          activeHoldingTabRef.current = null;
-          const dist = Math.hypot(gestureState.dx, gestureState.dy);
-          if (dist < 24) {
-            // Released right over original tab
-            callbacksRef.current.onTabPress(tabIdx);
-            callbacksRef.current.closeGenieCapsule();
-          }
-          return;
-        }
-
-        // CASE 3: Standard quick tap
-        hoveredGenieIdxRef.current = -1;
-        setHoveredGenieIdx(-1);
-        activeHoldingTabRef.current = null;
+        // CASE 2: Released anywhere else (simple click/tap, long-press release, or drag outside capsule)
+        // Immediately navigate to the clicked/released navigation tab without dropped gestures!
         if (callbacksRef.current.genieOpen) callbacksRef.current.closeGenieCapsule();
         if (callbacksRef.current.quickMenuOpen) callbacksRef.current.toggleQuickMenu(false);
         callbacksRef.current.onTabPress(tabIdx);
