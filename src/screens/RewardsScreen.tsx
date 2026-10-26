@@ -214,8 +214,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   return (
     <View style={styles.container}>
       {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
-      <View style={[styles.stickyHeader, isCouponsSearchOpen && { paddingBottom: 4 }]}>
-        <View style={[styles.headerRow, isCouponsSearchOpen && { marginBottom: 4 }]}>
+      <View style={styles.stickyHeader}>
+        <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
             <View style={styles.balanceSummaryWrap}>
@@ -233,45 +233,43 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           </View>
         </View>
 
-        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) - Hidden during search */}
-        {!isCouponsSearchOpen && (
-          <View style={styles.tabBar}>
-            <TouchableOpacity
-              style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
-              activeOpacity={0.85}
-              onPress={() => {
-                setTab('coupons');
-                setIsCouponsSearchOpen(false);
-              }}
-            >
-              <CikkaIcon
-                name="Gift"
-                color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-                size={16}
-              />
-              <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
-                Coupons
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
-              activeOpacity={0.85}
-              onPress={() => {
-                setTab('real');
-                setIsCouponsSearchOpen(false);
-              }}
-            >
-              <CikkaIcon
-                name="ShoppingBag"
-                color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-                size={16}
-              />
-              <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
-                Products
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) */}
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
+            activeOpacity={0.85}
+            onPress={() => {
+              setTab('coupons');
+              setIsCouponsSearchOpen(false);
+            }}
+          >
+            <CikkaIcon
+              name="Gift"
+              color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+              size={16}
+            />
+            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
+              Coupons
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
+            activeOpacity={0.85}
+            onPress={() => {
+              setTab('real');
+              setIsCouponsSearchOpen(false);
+            }}
+          >
+            <CikkaIcon
+              name="ShoppingBag"
+              color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+              size={16}
+            />
+            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
+              Products
+            </Text>
+          </TouchableOpacity>
+        </View>
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>
@@ -327,7 +325,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
       ) : (
         /* Inline Hubble Money Coupons Section */
-        <View style={[styles.couponsTabWrap, isCouponsSearchOpen && { paddingBottom: 0 }]}>
+        <View style={styles.couponsTabWrap}>
           <HubbleCouponsSection
             userPhone={user?.phone || ''}
             userName={user?.name || ''}

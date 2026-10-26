@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
   Image,
@@ -623,7 +624,88 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const searchInputRef = useRef<TextInput | null>(null);
 
-  // Notify parent screen (RewardsScreen) when search opens/closes so it hides sticky header & tabs on phone
+  // Silky-smooth 60fps native animated values for search bar & overlay
+  const searchOverlayAnim = useRef(new Animated.Value(0)).current;
+  const cancelAnim = useRef(new Animated.Value(0)).current;
+  const tickerOpacityAnim = useRef(new Animated.Value(externalSearch ? 0 : 1)).current;
+  const searchBorderAnim = useRef(new Animated.Value(0)).current;
+
+  const openSearch = useCallback(() => {
+    setIsSearchOpen(true);
+    Animated.parallel([
+      Animated.timing(searchOverlayAnim, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(cancelAnim, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(tickerOpacityAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(searchBorderAnim, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+    ]).start(() => {
+      searchInputRef.current?.focus();
+    });
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim]);
+
+  const closeSearch = useCallback(() => {
+    Keyboard.dismiss();
+    Animated.parallel([
+      Animated.timing(searchOverlayAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(cancelAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(tickerOpacityAnim, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(searchBorderAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: false,
+      }),
+    ]).start(() => {
+      setIsSearchOpen(false);
+      setSearchTerm('');
+    });
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim]);
+
+  // Hardware back press on Android smoothly dismisses search
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeSearch();
+      return true;
+    });
+    return () => backHandler.remove();
+  }, [isSearchOpen, closeSearch]);
+
+  // Notify parent screen (RewardsScreen) when search opens/closes
   useEffect(() => {
     onSearchOpenChange?.(isSearchOpen);
   }, [isSearchOpen, onSearchOpenChange]);
@@ -740,14 +822,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return DEFAULT_CATALOG_IDEAS.slice(0, 8);
   }, [recentSearches]);
 
-  useEffect(() => {
-    if (isSearchOpen) {
-      const timer = setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 80);
-      return () => clearTimeout(timer);
-    }
-  }, [isSearchOpen]);
+
 
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [allCatalogBrands, setAllCatalogBrands] = useState<BrandItem[]>([]);
@@ -1097,6 +1172,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, [searchTerm]);
 
   const handleSelectBrand = (brand: BrandItem) => {
+    Keyboard.dismiss();
+    searchOverlayAnim.setValue(0);
+    cancelAnim.setValue(0);
+    tickerOpacityAnim.setValue(1);
+    searchBorderAnim.setValue(0);
     setIsSearchOpen(false);
     setSelectedBrand(brand);
     const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
@@ -2027,56 +2107,201 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   return (
     <View style={styles.container}>
-      {isSearchOpen ? (
-        /* ========================================================================= */
-        /* SEARCH VIEW MATCHING PHOTO 2 (DARK THEME)                                 */
-        /* ========================================================================= */
-        <View style={styles.searchScreenRoot}>
-          {/* Top Search Header */}
-          <View style={styles.searchScreenHeader}>
-            <View style={styles.searchScreenInputContainer}>
-              <CikkaIcon name="Search" size={17} color="#94A3B8" style={{ marginRight: 8 }} />
+      {/* 1. Unified Persistent Search Bar with Smooth Animated Cancel & Ticker */}
+      <View style={styles.searchBarContainer}>
+        <View style={styles.searchBarRow}>
+          <Animated.View
+            style={[
+              styles.searchBar,
+              {
+                borderColor: searchBorderAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['rgba(255, 255, 255, 0.08)', 'rgba(139, 92, 246, 0.5)'],
+                }),
+                backgroundColor: searchBorderAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['#15131E', 'rgba(22, 20, 36, 0.95)'],
+                }),
+              },
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                openSearch();
+                searchInputRef.current?.focus();
+              }}
+              style={{ justifyContent: 'center' }}
+            >
+              <CikkaIcon name="Search" size={18} color="#94A3B8" />
+            </TouchableOpacity>
+
+            <View style={styles.searchInputArea}>
               <TextInput
                 ref={searchInputRef}
-                style={styles.searchScreenInput}
+                style={styles.searchInput}
                 value={searchTerm}
-                onChangeText={setSearchTerm}
-                placeholder={`Redeem for ${SMART_SEARCH_CATEGORIES[smartWordIdx]}`}
-                placeholderTextColor="#6B7280"
-                autoFocus={true}
+                onChangeText={(text) => {
+                  setSearchTerm(text);
+                  if (text.length > 0) {
+                    tickerOpacityAnim.setValue(0);
+                  } else if (!isSearchOpen) {
+                    tickerOpacityAnim.setValue(1);
+                  }
+                }}
+                onFocus={() => {
+                  if (!isSearchOpen) {
+                    openSearch();
+                  } else {
+                    Animated.timing(tickerOpacityAnim, {
+                      toValue: 0,
+                      duration: 180,
+                      useNativeDriver: true,
+                    }).start();
+                  }
+                }}
+                returnKeyType="search"
                 autoCapitalize="none"
                 autoCorrect={false}
-                returnKeyType="search"
                 onSubmitEditing={() => {
                   if (searchTerm.trim()) {
                     saveRecentSearch(searchTerm.trim());
                   }
                 }}
               />
-              {searchTerm.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => setSearchTerm('')}
-                  style={styles.searchScreenClearBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  activeOpacity={0.7}
+
+              {/* Smooth Ticker Overlay: Only Word X Animates Vertically; Fades out smoothly like Screens.html */}
+              {!searchTerm && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.smartSearchRow,
+                    {
+                      opacity: tickerOpacityAnim,
+                    },
+                  ]}
                 >
-                  <CikkaIcon name="X" size={16} color="#94A3B8" />
-                </TouchableOpacity>
+                  <Text style={styles.smartSearchPrefixText}>Redeem for </Text>
+                  <View style={styles.smartSearchClipper}>
+                    <Animated.View
+                      style={[
+                        styles.smartSearchWordWrapper,
+                        {
+                          transform: [
+                            {
+                              translateY: smartSlideAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, -22],
+                              }),
+                            },
+                          ],
+                          opacity: smartSlideAnim.interpolate({
+                            inputRange: [0, 0.75, 1],
+                            outputRange: [1, 0.2, 0],
+                          }),
+                        },
+                      ]}
+                    >
+                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                        {SMART_SEARCH_CATEGORIES[smartWordIdx]}
+                      </Text>
+                    </Animated.View>
+                    <Animated.View
+                      style={[
+                        styles.smartSearchWordWrapper,
+                        {
+                          transform: [
+                            {
+                              translateY: smartSlideAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [22, 0],
+                              }),
+                            },
+                          ],
+                          opacity: smartSlideAnim.interpolate({
+                            inputRange: [0, 0.25, 1],
+                            outputRange: [0, 0.8, 1],
+                          }),
+                        },
+                      ]}
+                    >
+                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
+                        {SMART_SEARCH_CATEGORIES[nextSmartWordIdx]}
+                      </Text>
+                    </Animated.View>
+                  </View>
+                </Animated.View>
               )}
             </View>
 
+            {searchTerm.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchTerm('');
+                  searchInputRef.current?.focus();
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+                style={styles.clearBtn}
+              >
+                <CikkaIcon name="X" size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+          </Animated.View>
+
+          {/* Smooth animated Cancel button sliding in from the right */}
+          <Animated.View
+            style={[
+              styles.cancelBtnWrap,
+              {
+                width: cancelAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, 68],
+                }),
+                opacity: cancelAnim,
+                transform: [
+                  {
+                    translateX: cancelAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [16, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             <TouchableOpacity
-              onPress={() => {
-                setIsSearchOpen(false);
-                setSearchTerm('');
-              }}
+              onPress={closeSearch}
               style={styles.searchScreenCancelBtn}
               activeOpacity={0.7}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Text style={styles.searchScreenCancelText}>Cancel</Text>
             </TouchableOpacity>
-          </View>
+          </Animated.View>
+        </View>
+      </View>
+
+      {/* 2. Content Container: Main Feed + Smooth Animated Search Overlay */}
+      <View style={styles.contentContainer}>
+        {/* Search Overlay (Absolute over main feed) */}
+        {isSearchOpen && (
+          <Animated.View
+            style={[
+              styles.searchOverlayRoot,
+              {
+                opacity: searchOverlayAnim,
+                transform: [
+                  {
+                    translateY: searchOverlayAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [10, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
 
           {/* Scrollable Content */}
           <ScrollView
@@ -2317,94 +2542,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               </View>
             )}
           </ScrollView>
-        </View>
-      ) : (
-        /* ========================================================================= */
-        /* MAIN REWARDS / COUPONS VIEW                                               */
-        /* ========================================================================= */
-        <>
-          {/* 1. Smart Animated Search Bar matching Photos */}
-          <View style={styles.searchBarContainer}>
-            <TouchableOpacity
-              activeOpacity={0.82}
-              onPress={() => setIsSearchOpen(true)}
-              style={styles.searchBar}
-              accessibilityRole="button"
-              accessibilityLabel="Search brands and gift cards"
-            >
-              <CikkaIcon name="Search" size={18} color="#94A3B8" />
-              {searchTerm ? (
-                <Text style={styles.searchBarActiveText} numberOfLines={1}>
-                  {searchTerm}
-                </Text>
-              ) : (
-                <View style={styles.smartSearchRow} pointerEvents="none">
-                  <Text style={styles.smartSearchPrefixText}>Redeem for </Text>
-                  <View style={styles.smartSearchClipper}>
-                    <Animated.View
-                      style={[
-                        styles.smartSearchWordWrapper,
-                        {
-                          transform: [
-                            {
-                              translateY: smartSlideAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [0, -22],
-                              }),
-                            },
-                          ],
-                          opacity: smartSlideAnim.interpolate({
-                            inputRange: [0, 0.75, 1],
-                            outputRange: [1, 0.2, 0],
-                          }),
-                        },
-                      ]}
-                    >
-                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                        {SMART_SEARCH_CATEGORIES[smartWordIdx]}
-                      </Text>
-                    </Animated.View>
-                    <Animated.View
-                      style={[
-                        styles.smartSearchWordWrapper,
-                        {
-                          transform: [
-                            {
-                              translateY: smartSlideAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [22, 0],
-                              }),
-                            },
-                          ],
-                          opacity: smartSlideAnim.interpolate({
-                            inputRange: [0, 0.25, 1],
-                            outputRange: [0, 0.8, 1],
-                          }),
-                        },
-                      ]}
-                    >
-                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                        {SMART_SEARCH_CATEGORIES[nextSmartWordIdx]}
-                      </Text>
-                    </Animated.View>
-                  </View>
-                </View>
-              )}
-              {searchTerm.length > 0 && (
-                <TouchableOpacity
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    setSearchTerm('');
-                  }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="X" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-              )}
-            </TouchableOpacity>
-          </View>
+        </Animated.View>
+      )}
 
+      {/* Main Feed: Kept rendered in background for instantaneous zero-lag return */}
+      <View style={[styles.mainFeedWrap, isSearchOpen && { pointerEvents: 'none' }]}>
           {/* 2. Category Filter Pills */}
           <View style={[styles.categoryPillsWrapper, { marginBottom: 10 }]}>
             <ScrollView
@@ -2609,8 +2751,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               </View>
             )}
           </ScrollView>
-        </>
-      )}
+        </View>
+      </View>
 
       {/* ========================================================================= */}
       {/* 4. BRAND VOUCHER DETAIL MODAL matching Photo 2 */}
@@ -3274,47 +3416,64 @@ const styles = StyleSheet.create({
   searchBarContainer: {
     paddingHorizontal: 16,
     paddingTop: 4,
-    paddingBottom: 12,
+    paddingBottom: 10,
+    zIndex: 20,
   },
-  searchBar: {
+  searchBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#15131E',
+    width: '100%',
+  },
+  searchBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: 16,
     height: 48,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  searchInputArea: {
+    flex: 1,
+    height: '100%',
+    justifyContent: 'center',
+    position: 'relative',
+    marginLeft: 10,
   },
   searchInput: {
-    flex: 1,
+    width: '100%',
+    height: '100%',
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '500',
-    marginLeft: 10,
+    paddingVertical: 0,
     outlineStyle: 'none' as any,
   },
-  searchBarPlaceholderText: {
-    flex: 1,
-    color: '#6B7280',
-    fontSize: 14,
-    fontWeight: '500',
-    marginLeft: 10,
-    ...(Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'pointer' } as any) : {}),
+  cancelBtnWrap: {
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'flex-end',
   },
-  searchBarActiveText: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '500',
-    marginLeft: 10,
+  searchScreenCancelBtn: {
+    paddingLeft: 12,
+    paddingRight: 4,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchScreenCancelText: {
+    color: '#A78BFA',
+    fontSize: 14.5,
+    fontWeight: '600',
   },
   smartSearchRow: {
-    flex: 1,
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: 10,
-    height: 36,
     overflow: 'hidden',
   },
   smartSearchPrefixText: {
@@ -3345,55 +3504,24 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   clearBtn: {
-    padding: 4,
+    padding: 6,
   },
 
-  // Search Screen (Matching Photo 2 in Dark Theme)
-  searchScreenRoot: {
+  // Content Container & Search Overlay
+  contentContainer: {
+    flex: 1,
+    position: 'relative',
+    width: '100%',
+    overflow: 'hidden',
+  },
+  mainFeedWrap: {
     flex: 1,
     width: '100%',
-    height: '100%',
+  },
+  searchOverlayRoot: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: '#090810',
-  },
-  searchScreenHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 12,
-    gap: 10,
-  },
-  searchScreenCancelBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  searchScreenCancelText: {
-    color: '#A78BFA',
-    fontSize: 14.5,
-    fontWeight: '600',
-  },
-  searchScreenInputContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#161424',
-    borderRadius: 16,
-    height: 46,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  searchScreenInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 14.5,
-    fontWeight: '500',
-    outlineStyle: 'none' as any,
-  },
-  searchScreenClearBtn: {
-    padding: 6,
+    zIndex: 10,
   },
   searchScreenScroll: {
     flex: 1,
