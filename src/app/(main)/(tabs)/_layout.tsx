@@ -1,5 +1,5 @@
 import '../../../utils/applyGlobalFont';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { usePathname, useRouter, useLocalSearchParams } from 'expo-router';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
@@ -8,6 +8,20 @@ import PayRoute from './pay';
 import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
+
+// Tabs stay mounted while hidden, so memoize them: with stable callbacks below, a hidden tab only
+// re-renders when its own `isActive` flips or a context it reads changes, not on every tab switch.
+const MemoHomeRoute = React.memo(HomeRoute);
+const MemoPayRoute = React.memo(PayRoute);
+const MemoMallRoute = React.memo(MallRoute);
+const MemoRewardsRoute = React.memo(RewardsRoute);
+const MemoProfileScreen = React.memo(ProfileScreen);
+
+// Tabs that weren't opened at launch are mounted one by one after startup settles, so the first
+// render only pays for the visible tab but switching later is still instant.
+const PREWARM_ORDER = ['pay', 'mall', 'rewards', 'profile'];
+const PREWARM_START_DELAY_MS = 1500;
+const PREWARM_STEP_DELAY_MS = 400;
 import { getGlobalLastActiveTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
 export { getGlobalLastActiveTab, setGlobalLastActiveTab };
 
@@ -70,14 +84,22 @@ function TabsLayoutInner() {
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
-  // Pre-mount all navigation tabs: ensures 100% instant 0ms switching across all tabs
-  const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>({
+  const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => ({
     home: true,
-    pay: true,
-    mall: true,
-    rewards: true,
-    profile: true,
-  });
+    [activeTab]: true,
+  }));
+
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    PREWARM_ORDER.forEach((tab, i) => {
+      timers.push(
+        setTimeout(() => {
+          setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        }, PREWARM_START_DELAY_MS + i * PREWARM_STEP_DELAY_MS)
+      );
+    });
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   useEffect(() => {
     const currentTab = getTabFromPath(pathname, localParams?.tab);
@@ -104,7 +126,7 @@ function TabsLayoutInner() {
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
 
-  const handleTabPress = (tabName: string) => {
+  const handleTabPressImpl = (tabName: string) => {
     resetNavScroll();
     setMountedTabs((prev) => (prev[tabName] ? prev : { ...prev, [tabName]: true }));
     if (tabName !== 'rewards') {
@@ -126,6 +148,31 @@ function TabsLayoutInner() {
     setActiveTab(tabName);
   };
 
+  // Stable identity for callbacks passed to the memoized tabs; always calls the latest logic.
+  const latestRef = useRef({ handleTabPressImpl, previousTab });
+  useLayoutEffect(() => {
+    latestRef.current = { handleTabPressImpl, previousTab };
+  });
+  const handleTabPress = useCallback((tabName: string) => latestRef.current.handleTabPressImpl(tabName), []);
+  const clearPayAction = useCallback(() => setPayInitialAction(null), []);
+  const clearRewardsAction = useCallback(() => setRewardsInitialAction(null), []);
+  const handleProfileNavigate = useCallback(
+    (screen: string, data?: any) => {
+      if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
+        handleTabPress(screen);
+      } else if (screen === 'auth') {
+        router.replace('/(auth)/onboarding');
+      } else {
+        router.push({ pathname: `/(main)/${screen}` as any, params: { ...data, from: 'profile' } } as any);
+      }
+    },
+    [handleTabPress, router]
+  );
+  const handleProfileBack = useCallback(
+    () => handleTabPress(latestRef.current.previousTab || 'home'),
+    [handleTabPress]
+  );
+
   const isHomeVisible = activeTab === 'home' || (activeTab === 'profile' && (previousTab === 'home' || !previousTab));
 
   return (
@@ -144,7 +191,7 @@ function TabsLayoutInner() {
           ]}
           pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
         >
-          <HomeRoute
+          <MemoHomeRoute
             onSelectTab={handleTabPress}
             isActive={activeTab === 'home'}
             isAddCardOpen={isAddCardOpen}
@@ -165,11 +212,11 @@ function TabsLayoutInner() {
             ]}
             pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
           >
-            <PayRoute
+            <MemoPayRoute
               onSelectTab={handleTabPress}
               isActive={activeTab === 'pay'}
               action={payInitialAction}
-              onClearAction={() => setPayInitialAction(null)}
+              onClearAction={clearPayAction}
             />
           </View>
         )}
@@ -187,7 +234,7 @@ function TabsLayoutInner() {
             ]}
             pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
           >
-            <MallRoute
+            <MemoMallRoute
               onSelectTab={handleTabPress}
               isActive={activeTab === 'mall'}
             />
@@ -207,11 +254,11 @@ function TabsLayoutInner() {
             ]}
             pointerEvents={activeTab === 'rewards' ? 'auto' : 'none'}
           >
-            <RewardsRoute
+            <MemoRewardsRoute
               onSelectTab={handleTabPress}
               isActive={activeTab === 'rewards'}
               action={rewardsInitialAction}
-              onClearAction={() => setRewardsInitialAction(null)}
+              onClearAction={clearRewardsAction}
             />
           </View>
         )}
@@ -229,18 +276,10 @@ function TabsLayoutInner() {
             ]}
             pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}
           >
-            <ProfileScreen
+            <MemoProfileScreen
               isActive={activeTab === 'profile'}
-              onNavigate={(screen, data) => {
-                if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
-                  handleTabPress(screen);
-                } else if (screen === 'auth') {
-                  router.replace('/(auth)/onboarding');
-                } else {
-                  router.push({ pathname: `/(main)/${screen}` as any, params: { ...data, from: 'profile' } } as any);
-                }
-              }}
-              onBack={() => handleTabPress(previousTab || 'home')}
+              onNavigate={handleProfileNavigate}
+              onBack={handleProfileBack}
             />
           </View>
         )}

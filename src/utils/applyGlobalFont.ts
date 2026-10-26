@@ -134,6 +134,10 @@ export const patchStyle = (style: any): any => {
   };
 };
 
+// Style objects produced by the patched StyleSheet.create that already carry the resolved Inter font.
+// Passing one of these straight through is equivalent to patching it again, minus the work.
+const fontPatchedStyles = new WeakSet<object>();
+
 // 1. Patch StyleSheet.create so all static and nested styles automatically get the exact Inter font
 const originalStyleSheetCreate = StyleSheet.create;
 (StyleSheet as any).create = function <T extends StyleSheet.NamedStyles<T> | StyleSheet.NamedStyles<any>>(styles: T): T {
@@ -183,12 +187,33 @@ const originalStyleSheetCreate = StyleSheet.create;
     }
   }
 
-  return originalStyleSheetCreate(modifiedStyles);
+  const created = originalStyleSheetCreate(modifiedStyles);
+  for (const key in created) {
+    const rule = (created as any)[key];
+    if (rule && typeof rule === 'object' && rule.fontFamily !== undefined && rule.fontWeight === undefined) {
+      fontPatchedStyles.add(rule);
+    }
+  }
+  return created;
 };
 
 // 2. Patch modern JSX runtimes (React 17/18/19 dev & prod)
+// These wrappers run for every element the app creates, so keep the hot path cheap.
+const textComponentCache = new WeakMap<object, boolean>();
+
 const isTextComponent = (type: any): boolean => {
   if (!type) return false;
+  if (type === RNText || type === RNTextInput) return true;
+  if (typeof type !== 'object' && typeof type !== 'function') return false;
+  let cached = textComponentCache.get(type);
+  if (cached === undefined) {
+    cached = computeIsTextComponent(type);
+    textComponentCache.set(type, cached);
+  }
+  return cached;
+};
+
+const computeIsTextComponent = (type: any): boolean => {
   return (
     type === RNText ||
     type === RNTextInput ||
@@ -201,15 +226,33 @@ const isTextComponent = (type: any): boolean => {
   );
 };
 
+const patchedStyleCache = new WeakMap<object, any>();
+const DEFAULT_TEXT_STYLE = patchStyle(undefined);
+
+// Same result as patchStyle, but reuses earlier results so a re-render with the same style object
+// doesn't flatten and copy it again (and keeps the style prop referentially stable).
+const getPatchedStyle = (style: any): any => {
+  if (!style) return DEFAULT_TEXT_STYLE;
+  if (typeof style !== 'object') return patchStyle(style);
+  if (fontPatchedStyles.has(style)) return style;
+  let patched = patchedStyleCache.get(style);
+  if (patched === undefined) {
+    patched = patchStyle(style);
+    patchedStyleCache.set(style, patched);
+  }
+  return patched;
+};
+
+const withPatchedStyle = (props: any) => {
+  const style = getPatchedStyle(props.style);
+  return style === props.style ? props : { ...props, style };
+};
+
 const patchJsx = (origFn: any) => {
   if (typeof origFn !== 'function') return origFn;
   return function (this: any, type: any, props: any, key: any, isStaticChildren: any, source: any, self: any) {
     if (props && isTextComponent(type)) {
-      const patchedProps = {
-        ...props,
-        style: patchStyle(props.style),
-      };
-      return origFn.call(this, type, patchedProps, key, isStaticChildren, source, self);
+      return origFn.call(this, type, withPatchedStyle(props), key, isStaticChildren, source, self);
     }
     return origFn.call(this, type, props, key, isStaticChildren, source, self);
   };
@@ -236,11 +279,7 @@ try {
   if (origCreateElement) {
     (React as any).createElement = function (this: any, type: any, props: any, ...children: any[]) {
       if (props && isTextComponent(type)) {
-        const patchedProps = {
-          ...props,
-          style: patchStyle(props.style),
-        };
-        return origCreateElement.call(this, type, patchedProps, ...children);
+        return origCreateElement.call(this, type, withPatchedStyle(props), ...children);
       }
       return origCreateElement.call(this, type, props, ...children);
     };

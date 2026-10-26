@@ -111,28 +111,37 @@ export function CikkaAuroraGlow({ isSweepingUp = false }: CikkaAuroraGlowProps) 
   useEffect(() => {
     if (Platform.OS !== 'web') {
       // Loop Blob 1
-      Animated.loop(
+      const loop1 = Animated.loop(
         Animated.sequence([
           Animated.timing(move1Anim, { toValue: 1, duration: 2250, useNativeDriver: true }),
           Animated.timing(move1Anim, { toValue: 0, duration: 2250, useNativeDriver: true }),
         ])
-      ).start();
+      );
 
       // Loop Blob 2
-      Animated.loop(
+      const loop2 = Animated.loop(
         Animated.sequence([
           Animated.timing(move2Anim, { toValue: 1, duration: 1900, useNativeDriver: true }),
           Animated.timing(move2Anim, { toValue: 0, duration: 1900, useNativeDriver: true }),
         ])
-      ).start();
+      );
 
       // Loop Blob 3
-      Animated.loop(
+      const loop3 = Animated.loop(
         Animated.sequence([
           Animated.timing(move3Anim, { toValue: 1, duration: 2600, useNativeDriver: true }),
           Animated.timing(move3Anim, { toValue: 0, duration: 2600, useNativeDriver: true }),
         ])
-      ).start();
+      );
+
+      loop1.start();
+      loop2.start();
+      loop3.start();
+      return () => {
+        loop1.stop();
+        loop2.stop();
+        loop3.stop();
+      };
     }
   }, []);
 

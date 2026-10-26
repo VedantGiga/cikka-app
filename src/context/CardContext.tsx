@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface AppCardItem {
@@ -130,16 +130,16 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     })();
   }, []);
 
-  const saveCards = async (newCards: AppCardItem[]) => {
+  const saveCards = useCallback(async (newCards: AppCardItem[]) => {
     setCards(newCards);
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(newCards));
     } catch (err) {
       console.warn('Failed to persist cards:', err);
     }
-  };
+  }, []);
 
-  const addCard = async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
+  const addCard = useCallback(async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
     const bankName = newCard.bankName || newCard.name || 'HDFC Bank';
     const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '4820';
     const cleanNetwork = (newCard.network?.toLowerCase() as any) || 'visa';
@@ -179,24 +179,29 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = [...cards, fullCard];
     await saveCards(updated);
     return fullCard;
-  };
+  }, [cards, saveCards]);
 
-  const removeCard = async (id: string) => {
+  const removeCard = useCallback(async (id: string) => {
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
-  };
+  }, [cards, saveCards]);
 
-  const updateCard = async (id: string, updates: Partial<AppCardItem>) => {
+  const updateCard = useCallback(async (id: string, updates: Partial<AppCardItem>) => {
     const updated = cards.map((c) => (c.id === id ? { ...c, ...updates } : c));
     await saveCards(updated);
-  };
+  }, [cards, saveCards]);
 
-  const resetCards = async () => {
+  const resetCards = useCallback(async () => {
     await saveCards(DEFAULT_INITIAL_CARDS);
-  };
+  }, [saveCards]);
+
+  const value = useMemo(
+    () => ({ cards, addCard, removeCard, updateCard, resetCards }),
+    [cards, addCard, removeCard, updateCard, resetCards]
+  );
 
   return (
-    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, resetCards }}>
+    <CardContext.Provider value={value}>
       {children}
     </CardContext.Provider>
   );

@@ -12,7 +12,8 @@ import NotificationsScreen from '@/screens/NotificationsScreen';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -134,8 +135,9 @@ export default function HomeScreen({
   const { hasUnread } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
 
-  // Check if notifications have already been viewed
-  useEffect(() => {
+  // Check if notifications have already been viewed. Re-checked whenever this screen regains
+  // focus (e.g. returning from the notifications screen) instead of polling storage every second.
+  useFocusEffect(useCallback(() => {
     let isMounted = true;
     const checkNotifsStatus = async () => {
       try {
@@ -150,12 +152,10 @@ export default function HomeScreen({
       } catch (_) {}
     };
     checkNotifsStatus();
-    const interval = setInterval(checkNotifsStatus, 1000);
     return () => {
       isMounted = false;
-      clearInterval(interval);
     };
-  }, [isActive, hasUnread]);
+  }, [isActive, hasUnread]));
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);

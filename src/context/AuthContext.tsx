@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useCallback, useState, useEffect, useContext, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, setAuthToken } from '../api/client';
 
@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadStorage();
   }, []);
 
-  const sendOtp = async (phone: string) => {
+  const sendOtp = useCallback(async (phone: string) => {
     const digitsOnly = phone.replace(/\D/g, '');
     const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
       ? digitsOnly.slice(2)
@@ -80,9 +80,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('[AuthContext] Backend offline or slow. Using dev OTP 123456:', err?.message);
       return { devOtp: '123456', message: 'Dev Mode: Default OTP 123456' };
     }
-  };
+  }, []);
 
-  const verifyOtp = async (phone: string, otp: string) => {
+  const verifyOtp = useCallback(async (phone: string, otp: string) => {
     const digitsOnly = phone.replace(/\D/g, '');
     const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
       ? digitsOnly.slice(2)
@@ -140,9 +140,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('[AuthContext] Verification rejected:', err?.message);
       throw err;
     }
-  };
+  }, []);
 
-  const updateUserProfile = async (updates: Partial<User>) => {
+  const updateUserProfile = useCallback(async (updates: Partial<User>) => {
     setUser((prev) => {
       const updated = prev ? { ...prev, ...updates } : ({ id: 'user-me', phone: '', ...updates } as User);
       AsyncStorage.setItem('cikka_user_profile', JSON.stringify(updated)).catch(() => {});
@@ -166,19 +166,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       console.warn('[AuthContext] Backend profile update note:', err?.message);
     }
-  };
+  }, [token]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     setToken(null);
     setAuthToken(null);
     setUser(null);
 
     await AsyncStorage.removeItem('cikka_user_token');
     await AsyncStorage.removeItem('cikka_user_profile');
-  };
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, token, isLoading, sendOtp, verifyOtp, updateUserProfile, logout }),
+    [user, token, isLoading, sendOtp, verifyOtp, updateUserProfile, logout]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, sendOtp, verifyOtp, updateUserProfile, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
