@@ -19,6 +19,7 @@ import {
   NativeScrollEvent,
   Vibration,
   Easing,
+  InteractionManager,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -198,6 +199,529 @@ const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) =
   );
 });
 
+/* ── CURATED CATEGORY STRIPE THEMES (Hoisted to avoid re-creation on render) ── */
+const CATEGORY_STRIPE_THEMES: Record<string, {
+  bgGradient: [string, string];
+  cardBg: string;
+  cardBorder: string;
+  accentColor: string;
+}> = {
+  beauty: {
+    bgGradient: ['#1e0a24', '#0d0414'],
+    cardBg: '#1f0d26',
+    cardBorder: 'rgba(244, 114, 182, 0.25)',
+    accentColor: '#f472b6',
+  },
+  fashion: {
+    bgGradient: ['#0c1533', '#050a1a'],
+    cardBg: '#111b3d',
+    cardBorder: 'rgba(96, 165, 250, 0.25)',
+    accentColor: '#60a5fa',
+  },
+  bags: {
+    bgGradient: ['#241506', '#0e0802'],
+    cardBg: '#2a1a08',
+    cardBorder: 'rgba(251, 191, 36, 0.25)',
+    accentColor: '#fbbf24',
+  },
+  shoeswear: {
+    bgGradient: ['#072119', '#030f0b'],
+    cardBg: '#0c2e23',
+    cardBorder: 'rgba(52, 211, 153, 0.25)',
+    accentColor: '#34d399',
+  },
+  perfumes: {
+    bgGradient: ['#1a0930', '#0a0314'],
+    cardBg: '#220e3d',
+    cardBorder: 'rgba(192, 132, 252, 0.25)',
+    accentColor: '#c084fc',
+  },
+};
+
+const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) {
+    chunks.push(items.slice(i, i + 2));
+  }
+  return chunks;
+};
+
+/* ── MEMOIZED 2-COLUMN STANDARD PRODUCT CARD ── */
+interface MemoizedMallProductCardProps {
+  product: MallProduct;
+  isFav: boolean;
+  onPress: (p: MallProduct) => void;
+  onHold: (p: MallProduct, origin: OriginLayout | null) => void;
+  onToggleWishlist: (id: string) => void;
+}
+
+const MemoizedMallProductCard = React.memo(({
+  product,
+  isFav,
+  onPress,
+  onHold,
+  onToggleWishlist,
+}: MemoizedMallProductCardProps) => {
+  const ciPts = getCIPointsForPrice(product.price, 1);
+
+  return (
+    <View style={{ flex: 1, position: 'relative' }}>
+      <HoldableCard
+        style={styles.cardContainer}
+        onPress={() => onPress(product)}
+        onHold={(origin) => onHold(product, origin)}
+      >
+        <View style={styles.cardImageWrap}>
+          <Image
+            source={{ uri: product.image }}
+            style={styles.cardImage}
+            contentFit="cover"
+            transition={150}
+            cachePolicy="memory-disk"
+          />
+        </View>
+
+        <View style={styles.cardInfoWrap}>
+          <View style={styles.cardBrandRow}>
+            <Text style={styles.cardBrandText} numberOfLines={1}>
+              {product.brand?.toUpperCase() || 'OFFICIAL'}
+            </Text>
+            <View style={styles.cardRatingWrap}>
+              <Text style={styles.cardStar}>★</Text>
+              <Text style={styles.cardRatingScore}>{product.rating ? product.rating.toFixed(1) : '4.9'}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {product.title}
+          </Text>
+
+          <View style={styles.cardPriceRow}>
+            <Text style={styles.cardPriceText}>
+              ₹{product.price.toLocaleString('en-IN')}
+            </Text>
+            <View style={styles.cardPointsBadge}>
+              <Text style={styles.cardPointsBadgeText}>
+                +{ciPts}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </HoldableCard>
+
+      <AnimatedHeartButton
+        isFav={isFav}
+        onPress={() => onToggleWishlist(product.id)}
+        size={17}
+        buttonSize={36}
+        style={styles.cardHeartBtn}
+      />
+    </View>
+  );
+});
+
+/* ── MEMOIZED 2-COLUMN CURATED ESSENTIALS CARD ── */
+interface MemoizedCuratedEssentialCardProps {
+  item: CuratedEssentialItem;
+  isFav: boolean;
+  onPress: (p: MallProduct) => void;
+  onHold: (p: MallProduct, origin: OriginLayout | null) => void;
+  onToggleWishlist: (id: string) => void;
+}
+
+const MemoizedCuratedEssentialCard = React.memo(({
+  item,
+  isFav,
+  onPress,
+  onHold,
+  onToggleWishlist,
+}: MemoizedCuratedEssentialCardProps) => {
+  const rewardPts = getCIPointsForPrice(item.price, 1);
+
+  return (
+    <View style={{ flex: 1, position: 'relative' }}>
+      <HoldableCard
+        style={styles.cardContainer}
+        onPress={() => onPress(item as any)}
+        onHold={(origin) => onHold(item as any, origin)}
+      >
+        <View style={styles.cardImageWrap}>
+          <Image
+            source={{ uri: item.image }}
+            style={styles.cardImage}
+            contentFit="cover"
+            transition={150}
+            cachePolicy="memory-disk"
+          />
+        </View>
+
+        <View style={styles.cardInfoWrap}>
+          <View style={styles.cardBrandRow}>
+            <Text style={styles.cardBrandText} numberOfLines={1}>
+              {item.brand.toUpperCase()}
+            </Text>
+            <View style={styles.cardRatingWrap}>
+              <Text style={styles.cardStar}>★</Text>
+              <Text style={styles.cardRatingScore}>
+                {item.rating ? item.rating.toFixed(1) : '4.9'}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
+
+          <View style={styles.cardPriceRow}>
+            <Text style={styles.cardPriceText}>₹{item.price.toLocaleString('en-IN')}</Text>
+            <View style={styles.cardPointsBadge}>
+              <Text style={styles.cardPointsBadgeText}>+{rewardPts}</Text>
+            </View>
+          </View>
+        </View>
+      </HoldableCard>
+
+      <AnimatedHeartButton
+        isFav={isFav}
+        onPress={() => onToggleWishlist(item.id)}
+        size={17}
+        buttonSize={36}
+        style={styles.cardHeartBtn}
+      />
+    </View>
+  );
+});
+
+/* ── MEMOIZED TRENDY PICK CARD ── */
+interface MemoizedTrendyPickCardProps {
+  item: MallProduct;
+  isFav: boolean;
+  onPress: (p: MallProduct) => void;
+  onHold: (p: MallProduct, origin: OriginLayout | null) => void;
+  onToggleWishlist: (id: string) => void;
+}
+
+const MemoizedTrendyPickCard = React.memo(({
+  item,
+  isFav,
+  onPress,
+  onHold,
+  onToggleWishlist,
+}: MemoizedTrendyPickCardProps) => {
+  return (
+    <View style={{ position: 'relative' }}>
+      <HoldableCard
+        style={styles.trendyPickCard}
+        onPress={() => onPress(item)}
+        onHold={(origin) => onHold(item, origin)}
+      >
+        <View style={styles.trendyPickImgWrap}>
+          <Image
+            source={{ uri: item.image }}
+            style={styles.trendyPickImg}
+            contentFit="cover"
+            transition={150}
+            cachePolicy="memory-disk"
+          />
+        </View>
+        <View style={styles.trendyPickInfo}>
+          <Text style={styles.trendyPickBrand}>{item.brand}</Text>
+          <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
+          <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
+        </View>
+      </HoldableCard>
+      <AnimatedHeartButton
+        isFav={isFav}
+        onPress={() => onToggleWishlist(item.id)}
+        size={15}
+        buttonSize={32}
+        style={styles.cardHeartBtn}
+      />
+    </View>
+  );
+});
+
+/* ── REUSABLE MEMOIZED CURATED CATEGORY GROUP SECTION ── */
+interface CuratedCategoryGroupProps {
+  sectionTitle: string;
+  exploreTitle: string;
+  brands: CuratedBrandPartner[];
+  essentialsTitle: string;
+  essentials: CuratedEssentialItem[];
+  categoryId: string;
+  isFavorite: (id: string) => boolean;
+  onProductPress: (p: MallProduct) => void;
+  onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
+  onToggleWishlist: (id: string) => void;
+  onCategoryPress: (category: string) => void;
+}
+
+const CuratedCategoryGroupSection = React.memo(({
+  sectionTitle,
+  exploreTitle,
+  brands,
+  essentialsTitle,
+  essentials,
+  categoryId,
+  isFavorite,
+  onProductPress,
+  onProductHold,
+  onToggleWishlist,
+  onCategoryPress,
+}: CuratedCategoryGroupProps) => {
+  const sTitle = sectionTitle.toLowerCase();
+  let themeKey = 'beauty';
+  if (sTitle.includes('fashion')) themeKey = 'fashion';
+  else if (sTitle.includes('bag')) themeKey = 'bags';
+  else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
+  else if (sTitle.includes('perfume')) themeKey = 'perfumes';
+  const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
+
+  return (
+    <View style={{ gap: 16 }}>
+      {/* Curated Stripe Container with distinctive theme color gradient */}
+      <LinearGradient
+        colors={theme.bgGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.beautyPartnerSection}
+      >
+        <View style={styles.beautyPartnerHeaderRow}>
+          <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId)}>
+            <Text style={styles.beautyPartnerExploreBtn}>
+              {exploreTitle} →
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.beautyPartnerScrollContent}
+        >
+          {brands.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              style={[
+                styles.beautyBrandCard,
+                {
+                  backgroundColor: theme.cardBg,
+                  borderColor: theme.cardBorder,
+                  borderWidth: 1.2,
+                },
+              ]}
+              activeOpacity={0.88}
+              onPress={() => onCategoryPress(categoryId)}
+            >
+              <View style={styles.beautyBrandImageWrap}>
+                <Image
+                  source={{ uri: item.image }}
+                  style={styles.beautyBrandImg}
+                  contentFit="cover"
+                  transition={150}
+                  cachePolicy="memory-disk"
+                />
+                <View style={styles.beautyBrandOverlayBadge}>
+                  <Text style={styles.beautyBrandOverlayText}>{item.overlayTitle}</Text>
+                </View>
+              </View>
+              <View style={styles.beautyBrandInfo}>
+                <Text style={styles.beautyBrandName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.beautyBrandCategory}>{item.category}</Text>
+                <Text style={styles.beautyBrandReward}>
+                  {item.reward}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </LinearGradient>
+
+      {/* Essentials 2-Column Grid */}
+      <View style={styles.sectionWrap}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId)}>
+            <Text style={styles.viewAllBtn}>View All →</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.gridContainer}>
+          {chunkProductsInPairs(essentials).map((pair, rowIndex) => (
+            <View key={`row-${rowIndex}`} style={styles.gridRow}>
+              {pair.map((item) => (
+                <MemoizedCuratedEssentialCard
+                  key={item.id}
+                  item={item}
+                  isFav={isFavorite(item.id)}
+                  onPress={onProductPress}
+                  onHold={onProductHold}
+                  onToggleWishlist={onToggleWishlist}
+                />
+              ))}
+              {pair.length === 1 && (
+                <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
+              )}
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+});
+
+/* ── ISOLATED HERO BANNER CAROUSEL COMPONENT ── */
+interface MallHeroBannerCarouselProps {
+  isActive: boolean;
+  appWidth: number;
+  bannerAnimatedStyle: any;
+  onCategoryPress: (id: string) => void;
+}
+
+const MallHeroBannerCarousel = React.memo(({
+  isActive,
+  appWidth,
+  bannerAnimatedStyle,
+  onCategoryPress,
+}: MallHeroBannerCarouselProps) => {
+  const [activeBanner, setActiveBanner] = useState(0);
+  const activeBannerRef = useRef(0);
+  const bannerScrollRef = useRef<ScrollView>(null);
+  const isUserInteractingWithBannerRef = useRef(false);
+  const bannerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    activeBannerRef.current = activeBanner;
+  }, [activeBanner]);
+
+  const startBannerAutoSlide = useCallback(() => {
+    if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+    if (!isActive) return;
+
+    bannerIntervalRef.current = setInterval(() => {
+      if (isUserInteractingWithBannerRef.current) return;
+      const slideWidth = Math.max(appWidth - 32, 280);
+      const nextIdx = (activeBannerRef.current + 1) % BANNERS.length;
+      bannerScrollRef.current?.scrollTo({
+        x: nextIdx * slideWidth,
+        animated: true,
+      });
+      setActiveBanner(nextIdx);
+    }, 3600);
+  }, [isActive, appWidth]);
+
+  useEffect(() => {
+    startBannerAutoSlide();
+    return () => {
+      if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+    };
+  }, [startBannerAutoSlide]);
+
+  return (
+    <Reanimated.View style={bannerAnimatedStyle}>
+      <View style={styles.bannerContainer}>
+        <ScrollView
+          ref={bannerScrollRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={() => {
+            isUserInteractingWithBannerRef.current = true;
+            if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+          }}
+          onScrollEndDrag={() => {
+            setTimeout(() => {
+              isUserInteractingWithBannerRef.current = false;
+              startBannerAutoSlide();
+            }, 2200);
+          }}
+          onMomentumScrollEnd={(e) => {
+            const slideWidth = Math.max(appWidth - 32, 280);
+            const page = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
+            setActiveBanner(page);
+            isUserInteractingWithBannerRef.current = false;
+            startBannerAutoSlide();
+          }}
+        >
+          {BANNERS.map((banner) => (
+            <TouchableOpacity
+              key={banner.id}
+              style={[styles.bannerSlide, { width: appWidth - 32 }]}
+              activeOpacity={0.94}
+              onPress={() => onCategoryPress(banner.id)}
+            >
+              <LinearGradient
+                colors={banner.gradientColors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+
+              <Image
+                source={{ uri: banner.image }}
+                style={styles.bannerWatchImage}
+                contentFit="contain"
+                transition={150}
+                cachePolicy="memory-disk"
+              />
+
+              <View style={[styles.bannerBadge, { borderColor: banner.badgeBorderColor }]}>
+                <Text style={[styles.bannerBadgeText, { color: banner.badgeTextColor }]}>
+                  {banner.badge}
+                </Text>
+              </View>
+
+              <View style={styles.bannerContent}>
+                <Text style={styles.bannerTitle}>
+                  {banner.title1}
+                  {'\n'}
+                  <Text style={{ color: banner.accentColor }}>{banner.titleAccent}</Text>
+                </Text>
+
+                <View style={styles.bannerBottomRow}>
+                  <TouchableOpacity
+                    style={[styles.bannerCtaBtn, { backgroundColor: banner.ctaBgColor }]}
+                    activeOpacity={0.85}
+                    onPress={() => onCategoryPress(banner.id)}
+                  >
+                    <Text style={[styles.bannerCtaText, { color: banner.ctaTextColor }]}>
+                      {banner.cta}
+                    </Text>
+                  </TouchableOpacity>
+                  <Text style={styles.bannerSubText}>{banner.sub}</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <View style={styles.bannerDotsWrap}>
+          {BANNERS.map((_, idx) => (
+            <TouchableOpacity
+              key={idx}
+              activeOpacity={0.7}
+              onPress={() => {
+                const slideWidth = Math.max(appWidth - 32, 280);
+                bannerScrollRef.current?.scrollTo({ x: idx * slideWidth, animated: true });
+                setActiveBanner(idx);
+                startBannerAutoSlide();
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <View
+                style={[
+                  styles.bannerDot,
+                  idx === activeBanner && styles.bannerDotActive,
+                ]}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    </Reanimated.View>
+  );
+});
+
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
@@ -270,38 +794,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
 
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
-  const [activeBanner, setActiveBanner] = useState(0);
-  const activeBannerRef = useRef(0);
-  const bannerScrollRef = useRef<ScrollView>(null);
-  const isUserInteractingWithBannerRef = useRef(false);
-  const bannerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    activeBannerRef.current = activeBanner;
-  }, [activeBanner]);
-
-  const startBannerAutoSlide = useCallback(() => {
-    if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
-    if (!isActive) return;
-
-    bannerIntervalRef.current = setInterval(() => {
-      if (isUserInteractingWithBannerRef.current) return;
-      const slideWidth = Math.max(appWidth - 32, 280);
-      const nextIdx = (activeBannerRef.current + 1) % BANNERS.length;
-      bannerScrollRef.current?.scrollTo({
-        x: nextIdx * slideWidth,
-        animated: true,
-      });
-      setActiveBanner(nextIdx);
-    }, 3600);
-  }, [isActive, appWidth]);
-
-  useEffect(() => {
-    startBannerAutoSlide();
-    return () => {
-      if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
-    };
-  }, [startBannerAutoSlide]);
 
   // Premium Shimmer Skeleton Loading: Appears instantly (0ms) on mount,
   // then smoothly cross-fades out once catalog layout has stabilized
@@ -337,23 +829,32 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   }, [isActive]);
 
   // Progressive Staged Rendering: Mount top fold (Hero carousel, Privileges, Trendy picks) in 0ms,
-  // then mount deep curated category stripes 40ms later without UI thread hiccups.
+  // then mount deep curated category stripes after initial interactions complete.
   const [isContentExpanded, setIsContentExpanded] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const task = InteractionManager.runAfterInteractions(() => {
       setIsContentExpanded(true);
-    }, 40);
-    return () => clearTimeout(timer);
+    });
+    return () => task.cancel();
   }, []);
 
   // Smooth 60fps GPU enter animation on UI thread
   const screenProgress = useSharedValue(0);
   const bannerProgress = useSharedValue(0);
   const catalogProgress = useSharedValue(0);
+  const hasAnimatedEntranceRef = useRef(false);
 
   useEffect(() => {
     if (isActive) {
+      if (hasAnimatedEntranceRef.current) {
+        // Retain 1 on return visits to avoid replaying entrance animation
+        screenProgress.value = 1;
+        bannerProgress.value = 1;
+        catalogProgress.value = 1;
+        return;
+      }
+      hasAnimatedEntranceRef.current = true;
       screenProgress.value = 0;
       bannerProgress.value = 0;
       catalogProgress.value = 0;
@@ -497,154 +998,22 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         );
     }
   };
-
-  /* ── 2-COLUMN STANDARD PRODUCT CARD (Exact Box Background Match) ── */
-  const renderProductCard = (p: MallProduct) => {
-    const isFav = isFavorite(p.id);
-    const ciPts = getCIPointsForPrice(p.price, 1);
-
-    return (
-      <View key={p.id} style={{ flex: 1, position: 'relative' }}>
-        <HoldableCard
-          style={styles.cardContainer}
-          onPress={() => handleProductPress(p)}
-          onHold={(origin) => handleProductHold(p, origin)}
-        >
-          {/* Card Image Container */}
-          <View style={styles.cardImageWrap}>
-            <Image
-              source={{ uri: p.image }}
-              style={styles.cardImage}
-              contentFit="cover"
-              transition={150}
-              cachePolicy="memory-disk"
-            />
-          </View>
-
-          {/* Card Info Container with Tinted Background */}
-          <View style={styles.cardInfoWrap}>
-            {/* Brand & Star Rating Row */}
-            <View style={styles.cardBrandRow}>
-              <Text style={styles.cardBrandText} numberOfLines={1}>
-                {p.brand?.toUpperCase() || 'OFFICIAL'}
-              </Text>
-              <View style={styles.cardRatingWrap}>
-                <Text style={styles.cardStar}>★</Text>
-                <Text style={styles.cardRatingScore}>{p.rating ? p.rating.toFixed(1) : '4.9'}</Text>
-              </View>
-            </View>
-
-            {/* Product Title */}
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {p.title}
-            </Text>
-
-            {/* Price & CI Points Badge Row */}
-            <View style={styles.cardPriceRow}>
-              <Text style={styles.cardPriceText}>
-                ₹{p.price.toLocaleString('en-IN')}
-              </Text>
-              <View style={styles.cardPointsBadge}>
-                <Text style={styles.cardPointsBadgeText}>
-                  +{ciPts}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </HoldableCard>
-
-        {/* Wishlist Button floating top-right (Image 1 Style) */}
-        <AnimatedHeartButton
-          isFav={isFav}
-          onPress={() => toggleWishlist(p.id)}
-          size={17}
-          buttonSize={36}
-          style={styles.cardHeartBtn}
-        />
-      </View>
-    );
-  };
-
-  /* ── 2-COLUMN CURATED ESSENTIALS CARD (Matching Screenshot Box) ── */
-  const renderCuratedEssentialCard = (item: CuratedEssentialItem) => {
-    const isFav = isFavorite(item.id);
-    const rewardPts = getCIPointsForPrice(item.price, 1);
-
-    return (
-      <View key={item.id} style={{ flex: 1, position: 'relative' }}>
-        <HoldableCard
-          style={styles.cardContainer}
-          onPress={() => handleProductPress(item as any)}
-          onHold={(origin) => handleProductHold(item as any, origin)}
-        >
-          {/* Card Image Container (Clean Image Match) */}
-          <View style={styles.cardImageWrap}>
-            <Image
-              source={{ uri: item.image }}
-              style={styles.cardImage}
-              contentFit="cover"
-              transition={150}
-              cachePolicy="memory-disk"
-            />
-          </View>
-
-          {/* Card Info Area with Soft Tinted Ice-Blue Slate Background (#EDF3F9) */}
-          <View style={styles.cardInfoWrap}>
-            {/* Brand & Star Rating Row */}
-            <View style={styles.cardBrandRow}>
-              <Text style={styles.cardBrandText} numberOfLines={1}>
-                {item.brand.toUpperCase()}
-              </Text>
-              <View style={styles.cardRatingWrap}>
-                <Text style={styles.cardStar}>★</Text>
-                <Text style={styles.cardRatingScore}>
-                  {item.rating ? item.rating.toFixed(1) : '4.9'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Product Title */}
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {item.title}
-            </Text>
-
-            {/* Price & Reward Points Pill Badge Row */}
-            <View style={styles.cardPriceRow}>
-              <Text style={styles.cardPriceText}>₹{item.price.toLocaleString('en-IN')}</Text>
-              <View style={styles.cardPointsBadge}>
-                <Text style={styles.cardPointsBadgeText}>+{rewardPts}</Text>
-              </View>
-            </View>
-          </View>
-        </HoldableCard>
-
-        {/* Wishlist Button floating top-right (Image 1 Style) */}
-        <AnimatedHeartButton
-          isFav={isFav}
-          onPress={() => toggleWishlist(item.id)}
-          size={17}
-          buttonSize={36}
-          style={styles.cardHeartBtn}
-        />
-      </View>
-    );
-  };
-
-  const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
-    const chunks: T[][] = [];
-    for (let i = 0; i < items.length; i += 2) {
-      chunks.push(items.slice(i, i + 2));
-    }
-    return chunks;
-  };
-
-  const renderProductGrid = (items: MallProduct[]) => {
+  const renderProductGrid = useCallback((items: MallProduct[]) => {
     const pairs = chunkProductsInPairs(items);
     return (
       <View style={styles.gridContainer}>
         {pairs.map((pair, rowIndex) => (
           <View key={`row-${rowIndex}`} style={styles.gridRow}>
-            {pair.map(renderProductCard)}
+            {pair.map((p) => (
+              <MemoizedMallProductCard
+                key={p.id}
+                product={p}
+                isFav={isFavorite(p.id)}
+                onPress={handleProductPress}
+                onHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+              />
+            ))}
             {pair.length === 1 && (
               <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
             )}
@@ -652,148 +1021,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
         ))}
       </View>
     );
-  };
+  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist]);
 
-  /* ── CURATED CATEGORY STRIPE THEMES (Unique colors for each stripe) ── */
-  const CATEGORY_STRIPE_THEMES: Record<string, {
-    bgGradient: [string, string];
-    cardBg: string;
-    cardBorder: string;
-    accentColor: string;
-  }> = {
-    beauty: {
-      bgGradient: ['#1e0a24', '#0d0414'],
-      cardBg: '#1f0d26',
-      cardBorder: 'rgba(244, 114, 182, 0.25)',
-      accentColor: '#f472b6',
-    },
-    fashion: {
-      bgGradient: ['#0c1533', '#050a1a'],
-      cardBg: '#111b3d',
-      cardBorder: 'rgba(96, 165, 250, 0.25)',
-      accentColor: '#60a5fa',
-    },
-    bags: {
-      bgGradient: ['#241506', '#0e0802'],
-      cardBg: '#2a1a08',
-      cardBorder: 'rgba(251, 191, 36, 0.25)',
-      accentColor: '#fbbf24',
-    },
-    shoeswear: {
-      bgGradient: ['#072119', '#030f0b'],
-      cardBg: '#0c2e23',
-      cardBorder: 'rgba(52, 211, 153, 0.25)',
-      accentColor: '#34d399',
-    },
-    perfumes: {
-      bgGradient: ['#1a0930', '#0a0314'],
-      cardBg: '#220e3d',
-      cardBorder: 'rgba(192, 132, 252, 0.25)',
-      accentColor: '#c084fc',
-    },
-  };
-
-  /* ── REUSABLE CURATED CATEGORY SECTION (Themed Stripe + 2-Col Essentials) ── */
-  const renderCuratedCategoryGroup = (
-    sectionTitle: string,
-    exploreTitle: string,
-    brands: CuratedBrandPartner[],
-    essentialsTitle: string,
-    essentials: CuratedEssentialItem[],
-    categoryId: string
-  ) => {
-    const sTitle = sectionTitle.toLowerCase();
-    let themeKey = 'beauty';
-    if (sTitle.includes('fashion')) themeKey = 'fashion';
-    else if (sTitle.includes('bag')) themeKey = 'bags';
-    else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
-    else if (sTitle.includes('perfume')) themeKey = 'perfumes';
-    const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
-
-    return (
-      <View style={{ gap: 16 }}>
-        {/* Curated Stripe Container with distinctive theme color gradient */}
-        <LinearGradient
-          colors={theme.bgGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.beautyPartnerSection}
-        >
-          <View style={styles.beautyPartnerHeaderRow}>
-            <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress(categoryId)}>
-              <Text style={styles.beautyPartnerExploreBtn}>
-                {exploreTitle} →
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.beautyPartnerScrollContent}
-          >
-            {brands.map((item) => {
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.beautyBrandCard,
-                    {
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.cardBorder,
-                      borderWidth: 1.2,
-                    },
-                  ]}
-                  activeOpacity={0.88}
-                  onPress={() => handleCategoryPress(categoryId)}
-                >
-                  <View style={styles.beautyBrandImageWrap}>
-                    <Image
-                      source={{ uri: item.image }}
-                      style={styles.beautyBrandImg}
-                      contentFit="cover"
-                      transition={150}
-                      cachePolicy="memory-disk"
-                    />
-                    <View style={styles.beautyBrandOverlayBadge}>
-                      <Text style={styles.beautyBrandOverlayText}>{item.overlayTitle}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.beautyBrandInfo}>
-                    <Text style={styles.beautyBrandName} numberOfLines={1}>{item.name}</Text>
-                    <Text style={styles.beautyBrandCategory}>{item.category}</Text>
-                    <Text style={styles.beautyBrandReward}>
-                      {item.reward}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </LinearGradient>
-
-        {/* Essentials 2-Column Grid */}
-        <View style={styles.sectionWrap}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress(categoryId)}>
-              <Text style={styles.viewAllBtn}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.gridContainer}>
-            {chunkProductsInPairs(essentials).map((pair, rowIndex) => (
-              <View key={`row-${rowIndex}`} style={styles.gridRow}>
-                {pair.map(renderCuratedEssentialCard)}
-                {pair.length === 1 && (
-                  <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
-                )}
-              </View>
-            ))}
-          </View>
-        </View>
-      </View>
-    );
-  };
 
   return (
     <View style={styles.screenContainer}>
@@ -990,113 +1219,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           </View>
         ) : (
           <>
-        {/* ── 2. HERO AD BANNER CAROUSEL (Image 1) ── */}
-        <Reanimated.View style={bannerAnimatedStyle}>
-          <View style={styles.bannerContainer}>
-            <ScrollView
-              ref={bannerScrollRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScrollBeginDrag={() => {
-                isUserInteractingWithBannerRef.current = true;
-                if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
-              }}
-              onScrollEndDrag={() => {
-                setTimeout(() => {
-                  isUserInteractingWithBannerRef.current = false;
-                  startBannerAutoSlide();
-                }, 2200);
-              }}
-              onMomentumScrollEnd={(e) => {
-                const slideWidth = Math.max(appWidth - 32, 280);
-                const page = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
-                setActiveBanner(page);
-                isUserInteractingWithBannerRef.current = false;
-                startBannerAutoSlide();
-              }}
-            >
-              {BANNERS.map((banner) => (
-                <TouchableOpacity
-                  key={banner.id}
-                  style={[styles.bannerSlide, { width: appWidth - 32 }]}
-                  activeOpacity={0.94}
-                  onPress={() => handleCategoryPress(banner.id)}
-                >
-                  <LinearGradient
-                    colors={banner.gradientColors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFillObject}
-                  />
-
-                  {/* Floating Product Image on Right */}
-                  <Image
-                    source={{ uri: banner.image }}
-                    style={styles.bannerWatchImage}
-                    contentFit="contain"
-                    transition={150}
-                    cachePolicy="memory-disk"
-                  />
-
-                  {/* Top Badge */}
-                  <View style={[styles.bannerBadge, { borderColor: banner.badgeBorderColor }]}>
-                    <Text style={[styles.bannerBadgeText, { color: banner.badgeTextColor }]}>
-                      {banner.badge}
-                    </Text>
-                  </View>
-
-                  {/* Main Content */}
-                  <View style={styles.bannerContent}>
-                    <Text style={styles.bannerTitle}>
-                      {banner.title1}
-                      {'\n'}
-                      <Text style={{ color: banner.accentColor }}>{banner.titleAccent}</Text>
-                    </Text>
-
-                    <View style={styles.bannerBottomRow}>
-                      <TouchableOpacity
-                        style={[styles.bannerCtaBtn, { backgroundColor: banner.ctaBgColor }]}
-                        activeOpacity={0.85}
-                        onPress={() => handleCategoryPress(banner.id)}
-                      >
-                        <Text style={[styles.bannerCtaText, { color: banner.ctaTextColor }]}>
-                          {banner.cta}
-                        </Text>
-                      </TouchableOpacity>
-                      <Text style={styles.bannerSubText}>{banner.sub}</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* Pagination Dots */}
-            <View style={styles.bannerDotsWrap}>
-              {BANNERS.map((_, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    const slideWidth = Math.max(appWidth - 32, 280);
-                    bannerScrollRef.current?.scrollTo({ x: idx * slideWidth, animated: true });
-                    setActiveBanner(idx);
-                    startBannerAutoSlide();
-                  }}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                >
-                  <View
-                    style={[
-                      styles.bannerDot,
-                      idx === activeBanner && styles.bannerDotActive,
-                    ]}
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </Reanimated.View>
+        {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
+        <MallHeroBannerCarousel
+          isActive={isActive}
+          appWidth={appWidth}
+          bannerAnimatedStyle={bannerAnimatedStyle}
+          onCategoryPress={handleCategoryPress}
+        />
 
         {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
         <Reanimated.View style={categoriesAnimatedStyle}>
@@ -1211,35 +1340,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               contentContainerStyle={styles.trendyPicksScrollContent}
             >
               {TRENDY_PICKS.map((item) => (
-                <View key={item.id} style={{ position: 'relative' }}>
-                  <HoldableCard
-                    style={styles.trendyPickCard}
-                    onPress={() => handleProductPress(item as any)}
-                    onHold={(origin) => handleProductHold(item as any, origin)}
-                  >
-                    <View style={styles.trendyPickImgWrap}>
-                      <Image
-                        source={{ uri: item.image }}
-                        style={styles.trendyPickImg}
-                        contentFit="cover"
-                        transition={150}
-                        cachePolicy="memory-disk"
-                      />
-                    </View>
-                    <View style={styles.trendyPickInfo}>
-                      <Text style={styles.trendyPickBrand}>{item.brand}</Text>
-                      <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
-                      <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
-                    </View>
-                  </HoldableCard>
-                  <AnimatedHeartButton
-                    isFav={isFavorite(item.id)}
-                    onPress={() => toggleWishlist(item.id)}
-                    size={15}
-                    buttonSize={32}
-                    style={styles.cardHeartBtn}
-                  />
-                </View>
+                <MemoizedTrendyPickCard
+                  key={item.id}
+                  item={item}
+                  isFav={isFavorite(item.id)}
+                  onPress={handleProductPress}
+                  onHold={handleProductHold}
+                  onToggleWishlist={toggleWishlist}
+                />
               ))}
             </ScrollView>
           </View>
@@ -1250,62 +1358,87 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           <>
             {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
             <Reanimated.View style={catalogAnimatedStyle}>
-              {renderCuratedCategoryGroup(
-                'Earn More on Beauty',
-                'Explore More',
-                BEAUTY_BRANDS,
-                'Beauty Essentials (8)',
-                BEAUTY_ESSENTIALS,
-                'Cosmetic'
-              )}
+              <CuratedCategoryGroupSection
+                sectionTitle="Earn More on Beauty"
+                exploreTitle="Explore More"
+                brands={BEAUTY_BRANDS}
+                essentialsTitle="Beauty Essentials (8)"
+                essentials={BEAUTY_ESSENTIALS}
+                categoryId="Cosmetic"
+                isFavorite={isFavorite}
+                onProductPress={handleProductPress}
+                onProductHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+                onCategoryPress={handleCategoryPress}
+              />
             </Reanimated.View>
 
             {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
             <Reanimated.View style={catalogAnimatedStyle}>
-              {renderCuratedCategoryGroup(
-                'Earn More on Fashion',
-                'Explore More',
-                FASHION_BRANDS,
-                'Fashion Essentials (8)',
-                FASHION_ESSENTIALS,
-                'Fashion'
-              )}
+              <CuratedCategoryGroupSection
+                sectionTitle="Earn More on Fashion"
+                exploreTitle="Explore More"
+                brands={FASHION_BRANDS}
+                essentialsTitle="Fashion Essentials (8)"
+                essentials={FASHION_ESSENTIALS}
+                categoryId="Fashion"
+                isFavorite={isFavorite}
+                onProductPress={handleProductPress}
+                onProductHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+                onCategoryPress={handleCategoryPress}
+              />
             </Reanimated.View>
 
             {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
             <Reanimated.View style={catalogAnimatedStyle}>
-              {renderCuratedCategoryGroup(
-                'Earn More on Bags',
-                'Explore More',
-                BAG_BRANDS,
-                'Bag Essentials (8)',
-                BAG_ESSENTIALS,
-                'Bags'
-              )}
+              <CuratedCategoryGroupSection
+                sectionTitle="Earn More on Bags"
+                exploreTitle="Explore More"
+                brands={BAG_BRANDS}
+                essentialsTitle="Bag Essentials (8)"
+                essentials={BAG_ESSENTIALS}
+                categoryId="Bags"
+                isFavorite={isFavorite}
+                onProductPress={handleProductPress}
+                onProductHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+                onCategoryPress={handleCategoryPress}
+              />
             </Reanimated.View>
 
             {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
             <Reanimated.View style={catalogAnimatedStyle}>
-              {renderCuratedCategoryGroup(
-                'Earn More on Shoeswear',
-                'Explore More',
-                SHOES_BRANDS,
-                'Shoeswear Essentials (8)',
-                SHOES_ESSENTIALS,
-                'Shoeswear'
-              )}
+              <CuratedCategoryGroupSection
+                sectionTitle="Earn More on Shoeswear"
+                exploreTitle="Explore More"
+                brands={SHOES_BRANDS}
+                essentialsTitle="Shoeswear Essentials (8)"
+                essentials={SHOES_ESSENTIALS}
+                categoryId="Shoeswear"
+                isFavorite={isFavorite}
+                onProductPress={handleProductPress}
+                onProductHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+                onCategoryPress={handleCategoryPress}
+              />
             </Reanimated.View>
 
             {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
             <Reanimated.View style={catalogAnimatedStyle}>
-              {renderCuratedCategoryGroup(
-                'Earn More on Perfumes',
-                'Explore More',
-                PERFUME_BRANDS,
-                'Perfume Essentials (8)',
-                PERFUME_ESSENTIALS,
-                'Cosmetic'
-              )}
+              <CuratedCategoryGroupSection
+                sectionTitle="Earn More on Perfumes"
+                exploreTitle="Explore More"
+                brands={PERFUME_BRANDS}
+                essentialsTitle="Perfume Essentials (8)"
+                essentials={PERFUME_ESSENTIALS}
+                categoryId="Cosmetic"
+                isFavorite={isFavorite}
+                onProductPress={handleProductPress}
+                onProductHold={handleProductHold}
+                onToggleWishlist={toggleWishlist}
+                onCategoryPress={handleCategoryPress}
+              />
             </Reanimated.View>
           </>
         )}

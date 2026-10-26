@@ -179,12 +179,8 @@ const resolveApiImageUrl = (url?: string): string | null => {
   let fullUrl = trimmed;
   if (trimmed.startsWith('/')) {
     const active = getActiveBaseUrl();
-    if (active) {
-      const baseOrigin = active.replace(/\/api\/?$/, '');
-      fullUrl = `${baseOrigin}${trimmed}`;
-    } else {
-      fullUrl = `https://api.cikka.club${trimmed}`;
-    }
+    const baseOrigin = active ? active.replace(/\/api\/?$/, '') : (__DEV__ ? 'http://localhost:4000' : 'https://api.cikka.club');
+    fullUrl = `${baseOrigin}${trimmed}`;
   }
 
   try {

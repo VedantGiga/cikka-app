@@ -95,6 +95,7 @@ export default function HomeScreen({
   const [profilePic, setProfilePic] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isActive) return;
     let isMounted = true;
     (async () => {
       // 1. If user object in AuthContext already has profilePic, use it directly
@@ -131,31 +132,7 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
-  const { hasUnread } = useNotifications();
-  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
-
-  // Check if notifications have already been viewed
-  useEffect(() => {
-    let isMounted = true;
-    const checkNotifsStatus = async () => {
-      try {
-        const viewed = await AsyncStorage.getItem('@cikka_notifs_viewed');
-        if (isMounted) {
-          if (viewed === 'true' || !hasUnread) {
-            setHasUnreadNotifs(false);
-          } else {
-            setHasUnreadNotifs(true);
-          }
-        }
-      } catch (_) {}
-    };
-    checkNotifsStatus();
-    const interval = setInterval(checkNotifsStatus, 1000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [isActive, hasUnread]);
+  const { hasUnreadNotifsBadge, markNotificationsViewed } = useNotifications();
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -596,11 +573,8 @@ export default function HomeScreen({
               {/* 1. Notification Bell Button (Squircle with purple dot & black border) */}
               <TouchableOpacity
                 style={styles.notifBtn}
-                onPress={async () => {
-                  setHasUnreadNotifs(false);
-                  try {
-                    await AsyncStorage.setItem('@cikka_notifs_viewed', 'true');
-                  } catch (_) {}
+                onPress={() => {
+                  markNotificationsViewed();
                   onNavigate?.('notifications');
                 }}
                 activeOpacity={0.75}
@@ -611,7 +585,7 @@ export default function HomeScreen({
                   <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
                 </Svg>
                 {/* Purple Notification Dot with dark ring on top-right */}
-                <NotificationDot hasUnread={hasUnreadNotifs} />
+                <NotificationDot hasUnread={hasUnreadNotifsBadge} />
               </TouchableOpacity>
 
               {/* 2. Rewards Wallet Button (Squircle with card & dot icon) */}
@@ -885,6 +859,7 @@ export default function HomeScreen({
           ]}
           showsVerticalScrollIndicator={false}
           scrollEnabled={!isDraggingSheet}
+          removeClippedSubviews={Platform.OS === 'android'}
           bounces={true}
           overScrollMode="never"
           onScroll={onScrollHandler}

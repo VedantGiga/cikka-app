@@ -212,7 +212,7 @@ export default function NotificationsScreen({
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [showPreferences, setShowPreferences] = useState(false);
 
-  const { markAllRead: contextMarkAllRead, markAsRead: contextMarkAsRead } = useNotifications();
+  const { markAllRead: contextMarkAllRead, markAsRead: contextMarkAsRead, markNotificationsViewed } = useNotifications();
 
   const handleBack = () => {
     if (onBack) {
@@ -224,8 +224,8 @@ export default function NotificationsScreen({
 
   // Clear unread purple dot when entering notifications page
   useEffect(() => {
-    AsyncStorage.setItem('@cikka_notifs_viewed', 'true').catch(() => {});
-  }, []);
+    markNotificationsViewed();
+  }, [markNotificationsViewed]);
 
   // Hardware back button routing back to Home
   useEffect(() => {

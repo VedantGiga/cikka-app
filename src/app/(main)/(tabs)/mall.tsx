@@ -1,15 +1,17 @@
 import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import MallScreen from '../../../screens/MallScreen';
 import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
-export default function MallRoute({
-  onSelectTab,
-  isActive = true,
-}: {
+interface MallRouteProps {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
-}) {
+}
+
+function MallRoute({
+  onSelectTab,
+  isActive = true,
+}: MallRouteProps) {
   const router = useRouter();
 
   useEffect(() => {
@@ -18,7 +20,16 @@ export default function MallRoute({
     }
   }, [isActive]);
 
-  const handleNavigate = (screen: string, data?: any) => {
+  const handleNavigate = useCallback((screen: string, data?: any) => {
+    if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
+      setGlobalLastActiveTab(screen);
+      if (onSelectTab) {
+        onSelectTab(screen);
+      } else {
+        router.replace(`/(main)/(tabs)/${screen}` as any);
+      }
+      return;
+    }
     switch (screen) {
       case 'cart':
       case 'mall-cart':
@@ -47,14 +58,25 @@ export default function MallRoute({
       default:
         break;
     }
-  };
+  }, [onSelectTab, router]);
+
+  const handleBack = useCallback(() => {
+    setGlobalLastActiveTab('home');
+    if (onSelectTab) {
+      onSelectTab('home');
+    } else {
+      router.back();
+    }
+  }, [onSelectTab, router]);
 
   return (
     <MallScreen
       onNavigate={handleNavigate}
       onSelectTab={onSelectTab}
-      onBack={() => router.back()}
+      onBack={handleBack}
       isActive={isActive}
     />
   );
 }
+
+export default React.memo(MallRoute);

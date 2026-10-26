@@ -26,6 +26,7 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isNavVisible, setIsNavVisible] = useState(true);
   const [isForceHidden, setIsForceHidden] = useState(false);
   const isNavVisibleRef = useRef(true);
+  const isForceHiddenRef = useRef(false);
   const lastScrollY = useRef(0);
   const steadyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -43,16 +44,21 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  const setForceHideNav = useCallback((hide: boolean) => {
+    isForceHiddenRef.current = hide;
+    setIsForceHidden(hide);
+  }, []);
+
   const resetNavScroll = useCallback(() => {
     clearSteadyTimer();
     lastScrollY.current = 0;
-    if (!isForceHidden) {
+    if (!isForceHiddenRef.current) {
       setNavVisibleDeduplicated(true);
     }
-  }, [clearSteadyTimer, isForceHidden, setNavVisibleDeduplicated]);
+  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
 
   const onScrollHandler = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (isForceHidden) return;
+    if (isForceHiddenRef.current) return;
     const currentY = event.nativeEvent?.contentOffset?.y ?? 0;
     const diff = currentY - lastScrollY.current;
 
@@ -62,8 +68,10 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    // Clear any pending steady timer on active scroll motion
-    clearSteadyTimer();
+    // Cancel pending restore timer during active user scrolling
+    if (steadyTimer.current) {
+      clearSteadyTimer();
+    }
 
     if (currentY <= 15) {
       // Reached near top — always show nav bar
@@ -71,48 +79,35 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
     } else if (diff > 8 && currentY > 30) {
       // User is scrolling down — hide nav bar smoothly
       setNavVisibleDeduplicated(false);
-
-      // When user holds still (stops moving finger during scroll), bring nav bar back
-      steadyTimer.current = setTimeout(() => {
-        if (!isForceHidden) {
-          setNavVisibleDeduplicated(true);
-        }
-      }, 700);
     } else if (diff < -8) {
       // User is scrolling back up — show nav bar immediately
       setNavVisibleDeduplicated(true);
-    } else {
-      // Motion is very subtle or hovering — arm timer to restore visibility
-      steadyTimer.current = setTimeout(() => {
-        if (!isForceHidden) {
-          setNavVisibleDeduplicated(true);
-        }
-      }, 500);
     }
 
     lastScrollY.current = currentY;
-  }, [clearSteadyTimer, isForceHidden, setNavVisibleDeduplicated]);
+  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
 
   const onScrollEndHandler = useCallback(() => {
-    if (isForceHidden) return;
+    if (isForceHiddenRef.current) return;
     clearSteadyTimer();
+    // Schedule single restore timer when scrolling has completely settled
     steadyTimer.current = setTimeout(() => {
-      if (!isForceHidden) {
+      if (!isForceHiddenRef.current) {
         setNavVisibleDeduplicated(true);
       }
-    }, 150);
-  }, [clearSteadyTimer, isForceHidden, setNavVisibleDeduplicated]);
+    }, 250);
+  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 
-  // Stable actions reference: NEVER changes when isNavVisible updates
+  // Stable actions reference: NEVER changes when isNavVisible or isForceHidden updates
   const actionsValue = useMemo<NavVisibilityActionsType>(() => ({
-    setNavVisible: setIsNavVisible,
-    setForceHideNav: setIsForceHidden,
+    setNavVisible: setNavVisibleDeduplicated,
+    setForceHideNav,
     resetNavScroll,
     onScrollHandler,
     onScrollEndHandler,
-  }), [resetNavScroll, onScrollHandler, onScrollEndHandler]);
+  }), [setNavVisibleDeduplicated, setForceHideNav, resetNavScroll, onScrollHandler, onScrollEndHandler]);
 
   return (
     <NavVisibilityActionsContext.Provider value={actionsValue}>

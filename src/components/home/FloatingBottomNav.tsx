@@ -140,7 +140,7 @@ const renderGenieIcon = (iconName: string) => {
   }
 };
 
-export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
+export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   activeTab,
   onTabPress,
   onActionSelect,
@@ -223,14 +223,22 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
   // Circle diameter: 68px. Gap between dock and circle: 10px.
   // Dock width = totalNavWidth - 68 - 10 = totalNavWidth - 78
   const dockWidth = totalNavWidth - 78;
-  const tabWidth = (dockWidth - 12) / 4;
+  const initialTrackWidth = Math.max(dockWidth - 12, 100);
+  const [measuredTrackWidth, setMeasuredTrackWidth] = useState<number>(initialTrackWidth);
+
+  useEffect(() => {
+    setMeasuredTrackWidth(Math.max(dockWidth - 12, 100));
+  }, [dockWidth]);
+
+  const tabWidth = measuredTrackWidth / 4;
   const pillTranslateX = useRef(new Animated.Value(activeTab * tabWidth)).current;
 
+  // Spring sliding animation: Critically damped, zero bounce, ultra-smooth Apple-grade sliding
   useEffect(() => {
     Animated.spring(pillTranslateX, {
       toValue: activeTab * tabWidth,
-      friction: 8,
-      tension: 70,
+      friction: 14,
+      tension: 130,
       useNativeDriver: true,
     }).start();
   }, [activeTab, tabWidth]);
@@ -782,77 +790,87 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
         <View style={[styles.navInnerRow, { width: totalNavWidth }]}>
           {/* Dock Pill — Perfect #363346 Greyish Obsidian from HTML .floating-nav-pill */}
           <View style={styles.dockPill}>
-          {/* Smooth Sliding Active Indicator Pill — Slate Glass Highlight */}
-          <Animated.View
-            style={[
-              styles.activePill,
-              {
-                width: tabWidth,
-                transform: [{ translateX: pillTranslateX }],
-              },
-            ]}
-            pointerEvents="none"
-          />
+            <View
+              style={styles.tabsTrack}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0 && Math.abs(w - measuredTrackWidth) > 0.5) {
+                  setMeasuredTrackWidth(w);
+                }
+              }}
+            >
+              {/* Smooth Sliding Active Indicator Pill — Slate Glass Highlight */}
+              <Animated.View
+                style={[
+                  styles.activePill,
+                  {
+                    width: tabWidth,
+                    transform: [{ translateX: pillTranslateX }],
+                  },
+                ]}
+                pointerEvents="none"
+              />
 
-          {/* Tab 0: Home */}
-          <Animated.View
-            style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[0] }] }]}
-            {...tabPanResponders[0].panHandlers}
-          >
-            <View style={styles.tabBtn}>
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 0 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
-                <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
-                <Path d="M19 8V4.5h-2.5v2.4" />
-              </Svg>
-            </View>
-          </Animated.View>
+              {/* Tab 0: Home */}
+              <Animated.View
+                style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[0] }] }]}
+                {...tabPanResponders[0].panHandlers}
+              >
+                <View style={styles.tabBtn}>
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 0 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
+                    <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
+                    <Path d="M19 8V4.5h-2.5v2.4" />
+                  </Svg>
+                </View>
+              </Animated.View>
 
-          {/* Tab 1: Cikka Pay */}
-          <Animated.View
-            style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[1] }] }]}
-            {...tabPanResponders[1].panHandlers}
-          >
-            <View style={styles.tabBtn}>
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 1 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Rect x="2" y="5" width="20" height="14" rx="3" />
-                <Line x1="2" y1="10" x2="22" y2="10" />
-                <Circle cx="6.5" cy="14.5" r="1.5" fill={activeTab === 1 ? '#ffffff' : '#a19fb0'} />
-                <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
-                <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
-              </Svg>
-            </View>
-          </Animated.View>
+              {/* Tab 1: Cikka Pay */}
+              <Animated.View
+                style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[1] }] }]}
+                {...tabPanResponders[1].panHandlers}
+              >
+                <View style={styles.tabBtn}>
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 1 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <Rect x="2" y="5" width="20" height="14" rx="3" />
+                    <Line x1="2" y1="10" x2="22" y2="10" />
+                    <Circle cx="6.5" cy="14.5" r="1.5" fill={activeTab === 1 ? '#ffffff' : '#a19fb0'} />
+                    <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
+                    <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
+                  </Svg>
+                </View>
+              </Animated.View>
 
-          {/* Tab 2: Cikka Mall */}
-          <Animated.View
-            style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[2] }] }]}
-            {...tabPanResponders[2].panHandlers}
-          >
-            <View style={styles.tabBtn}>
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 2 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M6 8h12l1.5 12H4.5L6 8z" />
-                <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                <Circle cx="12" cy="14" r="1.5" fill={activeTab === 2 ? '#ffffff' : '#a19fb0'} />
-              </Svg>
-            </View>
-          </Animated.View>
+              {/* Tab 2: Cikka Mall */}
+              <Animated.View
+                style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[2] }] }]}
+                {...tabPanResponders[2].panHandlers}
+              >
+                <View style={styles.tabBtn}>
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 2 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M6 8h12l1.5 12H4.5L6 8z" />
+                    <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
+                    <Circle cx="12" cy="14" r="1.5" fill={activeTab === 2 ? '#ffffff' : '#a19fb0'} />
+                  </Svg>
+                </View>
+              </Animated.View>
 
-          {/* Tab 3: Reward Store */}
-          <Animated.View
-            style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[3] }] }]}
-            {...tabPanResponders[3].panHandlers}
-          >
-            <View style={styles.tabBtn}>
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 3 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Rect x="3" y="8" width="18" height="4" rx="1" />
-                <Path d="M12 8v13" />
-                <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-                <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
-              </Svg>
+              {/* Tab 3: Reward Store */}
+              <Animated.View
+                style={[styles.tabBtnWrap, { transform: [{ scale: tabScales[3] }] }]}
+                {...tabPanResponders[3].panHandlers}
+              >
+                <View style={styles.tabBtn}>
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 3 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <Rect x="3" y="8" width="18" height="4" rx="1" />
+                    <Path d="M12 8v13" />
+                    <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+                    <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+                  </Svg>
+                </View>
+              </Animated.View>
             </View>
-          </Animated.View>
-        </View>
+          </View>
 
         {/* Circular '+' Quick Action Button — #343142 Pill Circle */}
         <Animated.View style={{ transform: [{ scale: plusScale }] }}>
@@ -875,7 +893,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({
       </Animated.View>
     </>
   );
-};
+});
 
 const styles = StyleSheet.create({
   /* Full-Screen Blur Backdrop (#genie-backdrop from HTML) */
@@ -913,12 +931,19 @@ const styles = StyleSheet.create({
     shadowRadius: 36,
     elevation: 10,
   },
+  tabsTrack: {
+    flex: 1,
+    height: '100%',
+    flexDirection: 'row',
+    position: 'relative',
+    alignItems: 'center',
+  },
   /* Active Indicator Pill — Slate Glass Highlight from #nav-active-pill */
   activePill: {
     position: 'absolute',
     top: 5,
     bottom: 5,
-    left: 6,
+    left: 0,
     borderRadius: 29,
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
     borderWidth: 1.2,
