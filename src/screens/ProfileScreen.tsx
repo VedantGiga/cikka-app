@@ -31,7 +31,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -86,6 +86,7 @@ interface UserOrderItem {
   cashPaid: string;
   date: string;
   deliveredDate?: string;
+  returnWindowEnded?: boolean;
   status: 'IN_TRANSIT' | 'DELIVERED' | 'EXCHANGE_IN_PROGRESS' | 'CANCELLED' | 'SUCCESS';
   statusText: string;
   statusSubtext: string;
@@ -589,11 +590,12 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
       title: 'Nespresso Vertuo Next Coffee Machine',
       brand: 'Nespresso Luxe',
       variant: 'Matte Black • Aeroccino Milk Frother',
-      image: 'https://images.unsplash.com/photo-1517668808822-9eaa03eae490?w=800&q=80',
+      image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=800&q=80',
       price: '3,100 CI Points',
       cashPaid: '₹0.00',
       date: '12 Aug 2026',
       deliveredDate: '15 Aug 2026',
+      returnWindowEnded: true,
       status: 'DELIVERED',
       statusText: 'Delivered',
       statusSubtext: 'Delivered on Aug 15, 2026',
@@ -2114,31 +2116,31 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 
                       <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
 
-                      <View style={styles.exactOrderActionsRow}>
+                      <View style={styles.exactOrderActionsRowEnd}>
                         <TouchableOpacity
-                          style={styles.orderReceiptBtn}
+                          style={styles.orderLightBtn}
                           activeOpacity={0.8}
                           onPress={() => showToast(`📥 Downloading Payment Receipt for ${order.id}...`)}
                         >
-                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                             <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                             <Polyline points="14 2 14 8 20 8" />
                           </Svg>
-                          <Text style={styles.orderReceiptBtnText}>Payment Receipt</Text>
+                          <Text style={styles.orderLightBtnText}>Payment Receipt</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                          style={styles.orderManageCardBtn}
+                          style={styles.orderLavenderBtn}
                           activeOpacity={0.8}
                           onPress={() => {
                             setActiveDrawer('cards');
                           }}
                         >
-                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                             <Rect x="2" y="5" width="20" height="14" rx="2" />
                             <Line x1="2" y1="10" x2="22" y2="10" />
                           </Svg>
-                          <Text style={styles.orderManageCardBtnText}>Manage Card</Text>
+                          <Text style={styles.orderLavenderBtnText}>Manage Card</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -2159,22 +2161,22 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                         <View
                           style={[
                             styles.orderStatusDot,
-                            isInTransit && { backgroundColor: '#d97706' },
-                            isDelivered && { backgroundColor: '#059669' },
+                            isInTransit && { backgroundColor: '#f59e0b' },
+                            isDelivered && { backgroundColor: '#10b981' },
                             order.status === 'CANCELLED' && { backgroundColor: '#ef4444' },
-                            order.status === 'EXCHANGE_IN_PROGRESS' && { backgroundColor: '#9333ea' },
+                            order.status === 'EXCHANGE_IN_PROGRESS' && { backgroundColor: '#8b5cf6' },
                           ]}
                         />
                         <Text
                           style={[
                             styles.orderStatusBadgeText,
-                            isInTransit && { color: '#d97706' },
-                            isDelivered && { color: '#059669' },
+                            isInTransit && { color: '#b45309' },
+                            isDelivered && { color: '#1e293b' },
                             order.status === 'CANCELLED' && { color: '#ef4444' },
-                            order.status === 'EXCHANGE_IN_PROGRESS' && { color: '#9333ea' },
+                            order.status === 'EXCHANGE_IN_PROGRESS' && { color: '#8b5cf6' },
                           ]}
                         >
-                          {isInTransit ? 'IN TRANSIT' : isDelivered ? (order.rewardWithdrawn ? 'REWARD WITHDRAWN' : 'DELIVERED') : order.statusText.toUpperCase()}
+                          {isInTransit ? 'IN TRANSIT' : isDelivered ? 'DELIVERED' : order.statusText.toUpperCase()}
                         </Text>
                       </View>
                     </View>
@@ -2213,43 +2215,25 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
                     {isInTransit ? (
                       <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
                     ) : (
-                      <View style={{ marginTop: 10 }}>
-                        <View style={styles.exactOrderDeliveredInfoRow}>
-                          <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
-                            {order.statusSubtext}
-                          </Text>
-                          {order.rewardWithdrawn && (
-                            <TouchableOpacity
-                              style={styles.exactOrderWithdrawnBadge}
-                              activeOpacity={0.7}
-                              onPress={() => {
-                                setSelectedOrder(order);
-                                setActiveDrawer('rewardLockInfo');
-                              }}
-                            >
-                              <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
-                              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                                <Polyline points="20 6 9 17 4 12" />
-                              </Svg>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                        {order.withdrawalDestination && (
+                      <View style={styles.exactOrderDeliveredInfoRow}>
+                        <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
+                          {order.statusSubtext}
+                        </Text>
+                        {order.rewardWithdrawn && (
                           <TouchableOpacity
-                            style={styles.rewardDestinationBox}
-                            activeOpacity={0.75}
+                            style={styles.exactOrderWithdrawnBadge}
+                            activeOpacity={0.7}
                             onPress={() => {
                               setSelectedOrder(order);
                               setActiveDrawer('rewardLockInfo');
                             }}
                           >
-                            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                              <Polyline points="22 4 12 14.01 9 11.01" />
+                            <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
+                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                              <Circle cx="12" cy="12" r="10" />
+                              <Line x1="12" y1="16" x2="12" y2="12" />
+                              <Line x1="12" y1="8" x2="12.01" y2="8" strokeWidth={2.4} />
                             </Svg>
-                            <Text style={styles.rewardDestinationText}>
-                              {order.withdrawalDestination}
-                            </Text>
                           </TouchableOpacity>
                         )}
                       </View>
@@ -2257,105 +2241,149 @@ export default function ProfileScreen({ onNavigate, onBack, isActive = true }: P
 
                     {/* Action Buttons Row */}
                     {isInTransit && (
-                      <View style={styles.exactOrderActionsRow}>
+                      <View style={styles.exactOrderActionsRowEnd}>
                         <TouchableOpacity
-                          style={styles.orderTrackBtn}
+                          style={styles.orderLavenderBtn}
                           activeOpacity={0.8}
                           onPress={() => {
                             setSelectedOrder(order);
                             setActiveDrawer('trackOrder');
                           }}
                         >
-                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Rect x="1" y="3" width="15" height="13" />
-                            <Path d="M16 8h4l3 3v5h-7V8z" />
+                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                            <Rect x="1" y="3" width="15" height="13" rx="1" />
+                            <Polygon points="16 8 20 8 23 11 23 16 16 16 8" />
                             <Circle cx="5.5" cy="18.5" r="2.5" />
                             <Circle cx="18.5" cy="18.5" r="2.5" />
                           </Svg>
-                          <Text style={styles.orderTrackBtnText}>Track Order</Text>
+                          <Text style={styles.orderLavenderBtnText}>Track Order</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
-                          style={styles.orderCancelBtn}
+                          style={styles.orderCancelLightBtn}
                           activeOpacity={0.8}
                           onPress={() => {
                             setSelectedOrder(order);
                             setActiveDrawer('cancelOrder');
                           }}
                         >
-                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                             <Circle cx="12" cy="12" r="10" />
                             <Line x1="15" y1="9" x2="9" y2="15" />
                             <Line x1="9" y1="9" x2="15" y2="15" />
                           </Svg>
-                          <Text style={styles.orderCancelBtnText}>Cancel Order</Text>
+                          <Text style={styles.orderCancelLightBtnText}>Cancel Order</Text>
                         </TouchableOpacity>
                       </View>
                     )}
 
                     {isDelivered && (
-                      <View style={{ gap: 8, marginTop: 12 }}>
-                        {/* Primary Delivered Actions */}
-                        <View style={styles.exactOrderActionsRow}>
-                          <TouchableOpacity
-                            style={styles.orderExchangeBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setSelectedOrder(order);
-                              setActiveDrawer('exchangeOrder');
-                            }}
-                          >
-                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                              <Polyline points="23 4 23 10 17 10" />
-                              <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                            </Svg>
-                            <Text style={styles.orderExchangeBtnText}>Exchange Item</Text>
-                          </TouchableOpacity>
+                      <View style={{ marginTop: 12 }}>
+                        {order.returnWindowEnded ? (
+                          /* Window Ended Layout (Matching Reference Photo 3) */
+                          <View style={styles.exactOrderActionsRow}>
+                            <View style={styles.orderWindowEndedBtn}>
+                              <Text style={styles.orderWindowEndedBtnText}>7-Day Window Ended</Text>
+                            </View>
 
-                          <TouchableOpacity
-                            style={styles.orderReturnBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setSelectedOrder(order);
-                              setActiveDrawer('returnOrder');
-                            }}
-                          >
-                            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                              <Polyline points="9 14 4 9 9 4" />
-                              <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-                            </Svg>
-                            <Text style={styles.orderReturnBtnText}>Return Item</Text>
-                          </TouchableOpacity>
-                        </View>
+                            <TouchableOpacity
+                              style={styles.orderLightBtn}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                setSelectedOrder(order);
+                                setActiveDrawer('rateOrder');
+                              }}
+                            >
+                              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                              </Svg>
+                              <Text style={styles.orderLightBtnText}>
+                                {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                              </Text>
+                            </TouchableOpacity>
 
-                        {/* Secondary Actions: Rate & Invoice */}
-                        <View style={styles.exactOrderActionsRow}>
-                          <TouchableOpacity
-                            style={styles.orderRateBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setSelectedOrder(order);
-                              setActiveDrawer('rateOrder');
-                            }}
-                          >
-                            <Text style={{ fontSize: 13, color: '#ffffff', fontWeight: '800' }}>★</Text>
-                            <Text style={styles.orderRateBtnText}>
-                              {order.rating ? `${order.rating}/5 Rated` : 'Rate Product'}
-                            </Text>
-                          </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.orderLightBtn}
+                              activeOpacity={0.8}
+                              onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
+                            >
+                              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <Polyline points="7 10 12 15 17 10" />
+                                <Line x1="12" y1="15" x2="12" y2="3" />
+                              </Svg>
+                              <Text style={styles.orderLightBtnText}>Invoice</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : (
+                          /* Within 7 Days Layout (Matching Reference Photo 2) */
+                          <View style={{ gap: 8 }}>
+                            <View style={styles.exactOrderActionsRow}>
+                              <TouchableOpacity
+                                style={styles.orderLavenderBtn}
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                  setSelectedOrder(order);
+                                  setActiveDrawer('exchangeOrder');
+                                }}
+                              >
+                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                  <Polyline points="23 4 23 10 17 10" />
+                                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                                  <Polyline points="1 20 1 14 7 14" />
+                                  <Path d="M3.51 9a9 9 0 0 1 2.12-3.36L1 14" />
+                                </Svg>
+                                <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
+                              </TouchableOpacity>
 
-                          <TouchableOpacity
-                            style={styles.orderInvoiceBtn}
-                            activeOpacity={0.8}
-                            onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
-                          >
-                            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                              <Polyline points="14 2 14 8 20 8" />
-                            </Svg>
-                            <Text style={styles.orderInvoiceBtnText}>Invoice</Text>
-                          </TouchableOpacity>
-                        </View>
+                              <TouchableOpacity
+                                style={styles.orderLightBtn}
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                  setSelectedOrder(order);
+                                  setActiveDrawer('returnOrder');
+                                }}
+                              >
+                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                  <Polyline points="9 14 4 9 9 4" />
+                                  <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                                </Svg>
+                                <Text style={styles.orderLightBtnText}>Return Item</Text>
+                              </TouchableOpacity>
+
+                              <TouchableOpacity
+                                style={styles.orderLightBtn}
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                  setSelectedOrder(order);
+                                  setActiveDrawer('rateOrder');
+                                }}
+                              >
+                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                  <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                </Svg>
+                                <Text style={styles.orderLightBtnText}>
+                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.exactOrderActionsRowEnd}>
+                              <TouchableOpacity
+                                style={styles.orderLightBtn}
+                                activeOpacity={0.8}
+                                onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
+                              >
+                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                  <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                  <Polyline points="7 10 12 15 17 10" />
+                                  <Line x1="12" y1="15" x2="12" y2="3" />
+                                </Svg>
+                                <Text style={styles.orderLightBtnText}>Invoice</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        )}
                       </View>
                     )}
                   </View>
@@ -5683,13 +5711,93 @@ const styles = StyleSheet.create({
   },
   exactOrderActionsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
+    gap: 8,
+    alignItems: 'center',
+    flexWrap: 'wrap',
   },
+  exactOrderActionsRowEnd: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  // Soft lavender bordered button (Track Order, Exchange Item)
+  orderLavenderBtn: {
+    height: 38,
+    paddingHorizontal: 16,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ede9fe',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  orderLavenderBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  // Clean white/subtle bordered button (Return Item, Rate Product, Invoice, Receipt)
+  orderLightBtn: {
+    height: 38,
+    paddingHorizontal: 15,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderLightBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  // Soft rose bordered cancel button (Cancel Order)
+  orderCancelLightBtn: {
+    height: 38,
+    paddingHorizontal: 16,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#fecdd3',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderCancelLightBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ef4444',
+  },
+  // Muted grey disabled pill (7-Day Window Ended)
+  orderWindowEndedBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#e2e8f0',
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderWindowEndedBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  // Backwards-compatible aliases
   orderTrackBtn: {
-    flex: 1,
-    height: 44,
-    backgroundColor: '#7c3aed',
+    height: 38,
+    paddingHorizontal: 16,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ede9fe',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5699,27 +5807,31 @@ const styles = StyleSheet.create({
   orderTrackBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderCancelBtn: {
-    height: 44,
-    backgroundColor: '#e11d48',
-    borderRadius: 14,
+    height: 38,
     paddingHorizontal: 16,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#fecdd3',
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 6,
   },
   orderCancelBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#ef4444',
   },
   orderExchangeBtn: {
-    flex: 1,
-    height: 44,
-    backgroundColor: '#7c3aed',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ede9fe',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5727,29 +5839,33 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   orderExchangeBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderReturnBtn: {
-    flex: 1,
-    height: 44,
-    backgroundColor: '#0f172a',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 6,
   },
   orderReturnBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderRateBtn: {
-    flex: 1,
-    height: 40,
-    backgroundColor: '#d97706',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5759,12 +5875,14 @@ const styles = StyleSheet.create({
   orderRateBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderInvoiceBtn: {
-    flex: 1,
-    height: 40,
-    backgroundColor: '#334155',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5774,12 +5892,14 @@ const styles = StyleSheet.create({
   orderInvoiceBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderReceiptBtn: {
-    flex: 1,
-    height: 40,
-    backgroundColor: '#059669',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5789,12 +5909,14 @@ const styles = StyleSheet.create({
   orderReceiptBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderManageCardBtn: {
-    flex: 1,
-    height: 40,
-    backgroundColor: '#7c3aed',
+    height: 38,
+    paddingHorizontal: 14,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ede9fe',
     borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -5804,11 +5926,11 @@ const styles = StyleSheet.create({
   orderManageCardBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#0f172a',
   },
   orderSecondaryBtn: {
     flex: 1,
-    height: 40,
+    height: 38,
     backgroundColor: '#0f172a',
     borderRadius: 14,
     flexDirection: 'row',
