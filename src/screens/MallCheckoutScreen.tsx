@@ -49,6 +49,14 @@ const BANK_PNG_MAP: Record<string, any> = {
   federal: require('../../assets/images/banks/federal.png'),
   rbl: require('../../assets/images/banks/rbl.png'),
   amex: require('../../assets/images/banks/amex.png'),
+  canara: require('../../assets/images/banks/canara.png'),
+  union: require('../../assets/images/banks/union.png'),
+  pnb: require('../../assets/images/banks/pnb.png'),
+  boi: require('../../assets/images/banks/boi.png'),
+  hsbc: require('../../assets/images/banks/hsbc.png'),
+  scb: require('../../assets/images/banks/scb.png'),
+  au: require('../../assets/images/banks/au.png'),
+  sib: require('../../assets/images/banks/sib.png'),
 };
 
 export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) => {
@@ -67,6 +75,14 @@ export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) =
   else if (n.includes('federal')) bankKey = 'federal';
   else if (n.includes('rbl')) bankKey = 'rbl';
   else if (n.includes('amex') || n.includes('american express')) bankKey = 'amex';
+  else if (n.includes('canara')) bankKey = 'canara';
+  else if (n.includes('union')) bankKey = 'union';
+  else if (n.includes('pnb') || n.includes('punjab')) bankKey = 'pnb';
+  else if (n.includes('boi') || n.includes('bank of india')) bankKey = 'boi';
+  else if (n.includes('hsbc')) bankKey = 'hsbc';
+  else if (n.includes('standard') || n.includes('scb')) bankKey = 'scb';
+  else if (n.includes('au small') || n.includes('au bank')) bankKey = 'au';
+  else if (n.includes('south indian') || n.includes('sib')) bankKey = 'sib';
 
   // 1. Primary: Authentic official high-res brand PNG logos
   if (bankKey && BANK_PNG_MAP[bankKey]) {

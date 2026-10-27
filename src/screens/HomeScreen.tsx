@@ -3,7 +3,7 @@ import {
   AutoPaySuccessDetails,
   AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
-import { BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { BankItem, BankPickerModal, CIKKA_BANKS, BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
@@ -347,20 +347,19 @@ export default function HomeScreen({
   };
 
   const openAddCard = () => {
-    sheetScrollRef.current?.scrollTo({ y: 0, animated: false });
     setIsAddCardMounted(true);
     setIsAddCardMode(true);
     sheetExpandAnim.setValue(0);
     isSheetExpandedRef.current = false;
     setIsSheetExpanded(false);
-    Animated.spring(addCardTransitionAnim, {
+    onToggleAddCard?.(true);
+    sheetScrollRef.current?.scrollTo({ y: 0, animated: true });
+    Animated.timing(addCardTransitionAnim, {
       toValue: 1,
-      damping: 24,
-      stiffness: 240,
-      mass: 0.8,
+      duration: 520,
+      easing: CUBIC_BEZIER,
       useNativeDriver: true,
     }).start();
-    onToggleAddCard?.(true);
   };
 
   const closeAddCard = () => {
@@ -368,15 +367,14 @@ export default function HomeScreen({
     animateSheetExpansion(false);
     Animated.timing(addCardTransitionAnim, {
       toValue: 0,
-      duration: 200,
-      easing: Easing.out(Easing.cubic),
+      duration: 440,
+      easing: CUBIC_BEZIER,
       useNativeDriver: true,
-    }).start();
-    setTimeout(() => {
+    }).start(() => {
       setIsAddCardMode(false);
       setIsAddCardMounted(false);
       onToggleAddCard?.(false);
-    }, 200);
+    });
   };
 
   const handleLinkCardSubmit = () => {
@@ -480,7 +478,71 @@ export default function HomeScreen({
     outputRange: [0, 0.16, 0.12, 0],
   });
 
+  // ── Ultra-Smooth Staged Transitions for Add Card Mode ──
+  const homeStageOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.45],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const homeStageTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.6],
+    outputRange: [0, -22],
+    extrapolate: 'clamp',
+  });
+  const homeStageScale = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.6],
+    outputRange: [1, 0.94],
+    extrapolate: 'clamp',
+  });
 
+  const addCardStageOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0.2, 1],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const addCardStageTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [38, 0],
+    extrapolate: 'clamp',
+  });
+  const addCardStageScale = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.90, 1],
+    extrapolate: 'clamp',
+  });
+
+  // White sheet content transitions:
+  const homeContentOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.4],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const homeContentTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.6],
+    outputRange: [0, -26],
+    extrapolate: 'clamp',
+  });
+  const homeContentScale = addCardTransitionAnim.interpolate({
+    inputRange: [0, 0.6],
+    outputRange: [1, 0.96],
+    extrapolate: 'clamp',
+  });
+
+  const addCardFormOpacity = addCardTransitionAnim.interpolate({
+    inputRange: [0.25, 1],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const addCardFormTranslateY = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [50, 0],
+    extrapolate: 'clamp',
+  });
+  const addCardFormScale = addCardTransitionAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.95, 1],
+    extrapolate: 'clamp',
+  });
 
   const handleActionSelect = (action: string) => {
     const act = action.toLowerCase();
@@ -522,7 +584,7 @@ export default function HomeScreen({
         style={[
           styles.blackSection,
           {
-            height: isAddCardMode ? defaultAddCardBlackHeight : blackSectionHeight,
+            height: blackSectionHeight,
             paddingTop: topPadding,
             opacity: headerOpacity,
             transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
@@ -579,10 +641,19 @@ export default function HomeScreen({
         </View>
 
         {/* HOME STAGE VIEW 0 (Dues, Greeting, Action Pills) */}
-        {!isAddCardMode && (
-          <View
-            style={styles.stageView0}
-            pointerEvents="auto"
+        {(!isAddCardMode || isAddCardMounted) && (
+          <Animated.View
+            style={[
+              styles.stageView0,
+              {
+                opacity: homeStageOpacity,
+                transform: [
+                  { translateY: homeStageTranslateY },
+                  { scale: homeStageScale },
+                ],
+              },
+            ]}
+            pointerEvents={isAddCardMode ? 'none' : 'auto'}
           >
           {/* Header: Greeting & Name + 3 Top Right Action Buttons */}
           <View style={styles.headerRow}>
@@ -730,19 +801,24 @@ export default function HomeScreen({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </Animated.View>
       )}
 
         {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
-        {isAddCardMode && (
-          <View
+        {(isAddCardMode || isAddCardMounted) && (
+          <Animated.View
             style={[
               styles.stageViewAddCard,
               {
                 paddingTop: topPadding + 4,
+                opacity: addCardStageOpacity,
+                transform: [
+                  { translateY: addCardStageTranslateY },
+                  { scale: addCardStageScale },
+                ],
               },
             ]}
-            pointerEvents="auto"
+            pointerEvents={isAddCardMode ? 'auto' : 'none'}
           >
             {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
             <Animated.View
@@ -806,7 +882,13 @@ export default function HomeScreen({
                 {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
                 <View style={styles.cardRow1}>
                   <View style={styles.cardBankWrap}>
-                    <View style={styles.cardLogoBox}>{selectedBank.logoComponent}</View>
+                    <View style={styles.cardLogoBox}>
+                      <Image
+                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                        style={styles.cardBankLogoImg}
+                        contentFit="contain"
+                      />
+                    </View>
                     <Text style={styles.cardBankName} numberOfLines={1}>
                       {selectedBank.name}
                     </Text>
@@ -859,7 +941,7 @@ export default function HomeScreen({
                 </Animated.View>
               </Animated.View>
             </View>
-          </View>
+          </Animated.View>
         )}
       </Animated.View>
 
@@ -896,8 +978,21 @@ export default function HomeScreen({
         >
           <View style={{ position: 'relative', width: '100%' }}>
             {/* TAB VIEW 0: EXPLORE HUB */}
-            {!isAddCardMode && (
-              <View style={{ width: '100%' }} pointerEvents="auto">
+            {(!isAddCardMode || isAddCardMounted) && (
+              <Animated.View
+                style={[
+                  { width: '100%' },
+                  isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },
+                  {
+                    opacity: homeContentOpacity,
+                    transform: [
+                      { translateY: homeContentTranslateY },
+                      { scale: homeContentScale },
+                    ],
+                  },
+                ]}
+                pointerEvents={isAddCardMode ? 'none' : 'auto'}
+              >
               {/* Section Heading: EXPLORE */}
               <View style={styles.sectionHeadingRow}>
                 <Text style={styles.sectionHeadingText}>EXPLORE</Text>
@@ -1000,15 +1095,25 @@ export default function HomeScreen({
                 </Svg>
                 <Text style={styles.addCardBtnText}>Add New Card</Text>
               </TouchableOpacity>
-            </View>
-          )}
+              </Animated.View>
+            )}
 
-          {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
-          {isAddCardMode && (
-            <View
-              style={styles.addCardTabContainer}
-              pointerEvents="auto"
-            >
+            {/* TAB VIEW ADD CARD: CARD CREDENTIALS FORM */}
+            {(isAddCardMode || isAddCardMounted) && (
+              <Animated.View
+                style={[
+                  styles.addCardTabContainer,
+                  !isAddCardMode && { position: 'absolute', top: 0, left: 0, right: 0 },
+                  {
+                    opacity: addCardFormOpacity,
+                    transform: [
+                      { translateY: addCardFormTranslateY },
+                      { scale: addCardFormScale },
+                    ],
+                  },
+                ]}
+                pointerEvents={isAddCardMode ? 'auto' : 'none'}
+              >
                 {/* Pull handle indicator matching Screens.html (.sheet-pull-handle) */}
                 <View
                   style={styles.sheetPullPillWrap}
@@ -1045,7 +1150,13 @@ export default function HomeScreen({
                     onPress={() => setShowBankPicker(true)}
                   >
                     <View style={styles.bankPickerLeft}>
-                      <View style={styles.bankPickerLogoBox}>{selectedBank.logoComponent}</View>
+                      <View style={styles.bankPickerLogoBox}>
+                        <Image
+                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                          style={styles.formBankLogoImg}
+                          contentFit="contain"
+                        />
+                      </View>
                       <Text style={styles.bankPickerName}>{selectedBank.name}</Text>
                     </View>
                     <View style={styles.bankPickerRight}>
@@ -1137,7 +1248,7 @@ export default function HomeScreen({
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
                 </TouchableOpacity>
-              </View>
+              </Animated.View>
             )}
           </View>
         </ScrollView>
@@ -1269,15 +1380,25 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   cardLogoBox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  cardBankLogoImg: {
+    width: 26,
+    height: 26,
   },
   cardBankName: {
     fontSize: 13,
@@ -1459,15 +1580,25 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bankPickerLogoBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     overflow: 'hidden',
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: 'rgba(0, 0, 0, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  formBankLogoImg: {
+    width: 26,
+    height: 26,
   },
   bankPickerName: {
     fontSize: 14,
