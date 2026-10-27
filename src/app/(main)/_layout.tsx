@@ -107,7 +107,14 @@ export default function MainLayout() {
           animation: isWeb ? 'none' : 'slide_from_bottom',
         }} 
       />
-      <Stack.Screen name="help-support" />
+      <Stack.Screen 
+        name="help-support" 
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_bottom',
+          animationDuration: isWeb ? 0 : 220,
+          contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
+        }}
+      />
     </Stack>
   );
 }

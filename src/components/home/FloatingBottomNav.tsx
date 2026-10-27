@@ -741,10 +741,15 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         {/* Item 1: Support */}
         <TouchableOpacity
           style={styles.menuItem}
-          activeOpacity={0.7}
+          activeOpacity={0.65}
+          delayPressIn={0}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
           onPress={() => {
-            toggleQuickMenu(false);
+            try { Vibration.vibrate(10); } catch (_) {}
             onActionSelect('Support');
+            setTimeout(() => {
+              toggleQuickMenu(false);
+            }, 60);
           }}
         >
           <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -760,10 +765,15 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         {/* Item 2: Help Center */}
         <TouchableOpacity
           style={styles.menuItem}
-          activeOpacity={0.7}
+          activeOpacity={0.65}
+          delayPressIn={0}
+          hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
           onPress={() => {
-            toggleQuickMenu(false);
+            try { Vibration.vibrate(10); } catch (_) {}
             onActionSelect('Help Center');
+            setTimeout(() => {
+              toggleQuickMenu(false);
+            }, 60);
           }}
         >
           <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -991,12 +1001,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingHorizontal: 12,
-    zIndex: 160,
+    zIndex: 9999,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.5,
     shadowRadius: 28,
-    elevation: 16,
+    elevation: 30,
   },
   menuItem: {
     flexDirection: 'column',
