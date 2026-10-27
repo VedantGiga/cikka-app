@@ -214,8 +214,20 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   return (
     <View style={styles.container}>
       {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
-      <View style={styles.stickyHeader}>
-        <View style={styles.headerRow}>
+      <View
+        style={[
+          styles.stickyHeader,
+          tab === 'coupons' && styles.stickyHeaderCoupons,
+          isCouponsSearchOpen && styles.stickyHeaderSearchOpen,
+        ]}
+      >
+        <View
+          style={[
+            styles.headerRow,
+            tab === 'coupons' && styles.headerRowCoupons,
+            isCouponsSearchOpen && styles.headerRowSearchOpen,
+          ]}
+        >
           <Text style={styles.headerTitle}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
             <View style={styles.balanceSummaryWrap}>
@@ -233,43 +245,45 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           </View>
         </View>
 
-        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) */}
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => {
-              setTab('coupons');
-              setIsCouponsSearchOpen(false);
-            }}
-          >
-            <CikkaIcon
-              name="Gift"
-              color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-              size={16}
-            />
-            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
-              Coupons
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => {
-              setTab('real');
-              setIsCouponsSearchOpen(false);
-            }}
-          >
-            <CikkaIcon
-              name="ShoppingBag"
-              color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-              size={16}
-            />
-            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
-              Products
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) - cleanly hidden during search */}
+        {!isCouponsSearchOpen && (
+          <View style={[styles.tabBar, tab === 'coupons' && styles.tabBarCoupons]}>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
+              activeOpacity={0.85}
+              onPress={() => {
+                setTab('coupons');
+                setIsCouponsSearchOpen(false);
+              }}
+            >
+              <CikkaIcon
+                name="Gift"
+                color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                size={16}
+              />
+              <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
+                Coupons
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
+              activeOpacity={0.85}
+              onPress={() => {
+                setTab('real');
+                setIsCouponsSearchOpen(false);
+              }}
+            >
+              <CikkaIcon
+                name="ShoppingBag"
+                color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                size={16}
+              />
+              <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
+                Products
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>
@@ -325,7 +339,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
       ) : (
         /* Inline Hubble Money Coupons Section */
-        <View style={styles.couponsTabWrap}>
+        <View style={[styles.couponsTabWrap, isCouponsSearchOpen && styles.couponsTabWrapSearchOpen]}>
           <HubbleCouponsSection
             userPhone={user?.phone || ''}
             userName={user?.name || ''}
@@ -348,8 +362,12 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 88 },
 
-  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 14 },
+  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 10 },
+  stickyHeaderCoupons: { paddingBottom: 0 },
+  stickyHeaderSearchOpen: { backgroundColor: '#090810', paddingBottom: 0 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  headerRowCoupons: { marginBottom: 10 },
+  headerRowSearchOpen: { marginBottom: 4 },
   headerTitle: { fontSize: 24, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
   headerRightGroup: {
     flexDirection: 'row',
@@ -416,10 +434,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 999,
     padding: 3.5,
-    marginBottom: 14,
+    marginBottom: 10,
     height: 46,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  tabBarCoupons: {
+    marginBottom: 0,
   },
   tabBtn: {
     flex: 1,
@@ -454,6 +475,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 0,
     paddingBottom: 75,
+  },
+  couponsTabWrapSearchOpen: {
+    paddingBottom: 0,
   },
 
   sectionLabel: {
@@ -651,7 +675,7 @@ const styles = StyleSheet.create({
   },
   /* Category Filter Pills Row (matching Image 1) */
   categoriesBar: {
-    marginTop: 12,
+    marginTop: 10,
     marginHorizontal: -20,
   },
   categoriesScroll: {
@@ -764,7 +788,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
     paddingHorizontal: 14,
     height: 42,
-    marginTop: 6,
+    marginTop: 0,
   },
   searchIconWrap: {
     marginRight: 8,

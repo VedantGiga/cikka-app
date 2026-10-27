@@ -277,7 +277,7 @@ function SmoothDrawerModal({
   );
 }
 
-export default function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenProps) {
+function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, updateUserProfile, logout } = useAuth();
 
@@ -7226,3 +7226,5 @@ const styles = StyleSheet.create({
     color: '#1d4ed8',
   },
 });
+
+export default React.memo(ProfileScreen);

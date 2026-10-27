@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,7 +9,10 @@ import {
   Alert,
   Platform,
   Image,
+  Modal,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
@@ -221,7 +224,6 @@ export const ISSUE_TOPICS = [
   'Gift card code not working',
   'Balance not updating',
   'Gift card expired prematurely',
-  'Voucher refund request',
   'Wrong brand or denomination',
   'Account & Profile update',
   'Payment & billing enquiry',
@@ -229,13 +231,14 @@ export const ISSUE_TOPICS = [
 ];
 
 export default function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
-  const startView = (data?.view || data?.initialView || initialView || 'faq') as
+  const insets = useSafeAreaInsets();
+  const startView = (data?.view || data?.initialView || initialView || 'contact-desk') as
     | 'faq'
     | 'contact-desk'
     | 'closed-conversations'
     | 'ticket-detail';
 
-  // Navigation view: 'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail'
+  // Navigation view: defaults to 'contact-desk' (Image 2)
   const [currentView, setCurrentView] = useState<'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail'>(startView);
   const [expandedFaqId, setExpandedFaqId] = useState<number | null>(null);
 
@@ -245,12 +248,16 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
     INITIAL_CLOSED_TICKETS[0] || null
   );
 
-  // Form State for Support & Assistance Desk
+  // Form State for Support & Assistance Desk (Exact same as Image 2)
+  const emailInputRef = useRef<TextInput>(null);
+  const detailsInputRef = useRef<TextInput>(null);
+  const [isEmailFocused, setIsEmailFocused] = useState<boolean>(false);
+  const [isDetailsFocused, setIsDetailsFocused] = useState<boolean>(false);
   const [selectedTopic, setSelectedTopic] = useState<string>('');
   const [showTopicPicker, setShowTopicPicker] = useState<boolean>(false);
   const [emailInput, setEmailInput] = useState<string>('sujal.p@cikka.luxury');
   const [detailsInput, setDetailsInput] = useState<string>('');
-  const [attachedCount, setAttachedCount] = useState<number>(0);
+  const [attachedImages, setAttachedImages] = useState<string[]>([]);
 
   const handleGlobalClose = () => {
     if (onClose) {
@@ -264,21 +271,37 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
     setExpandedFaqId((prev) => (prev === id ? null : id));
   };
 
+  const getWordCount = (text: string) => {
+    const trimmed = text.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  };
+
+  const wordCount = getWordCount(detailsInput);
+
+  const handleDetailsChange = (text: string) => {
+    const words = text.trim().split(/\s+/);
+    if (words.length > 500 && text.length > detailsInput.length) {
+      return;
+    }
+    setDetailsInput(text);
+  };
+
   const handleSubmitTicket = () => {
     if (!selectedTopic) {
-      Alert.alert('Required', 'Please select an issue topic.');
+      Alert.alert('Select Topic', 'Please select an issue topic to proceed.');
       return;
     }
     if (!detailsInput.trim()) {
-      Alert.alert('Required', 'Please provide details about your support ticket.');
+      Alert.alert('Ticket Details', 'Please provide in-depth details about your support ticket.');
       return;
     }
 
+    const generatedId = `#${Math.floor(10000000 + Math.random() * 90000000)}`;
     const newTicket: ClosedTicket = {
       id: String(Date.now()),
-      ticketId: `#${Math.floor(10000000 + Math.random() * 90000000)}`,
+      ticketId: generatedId,
       title: selectedTopic,
-      subtitle: detailsInput.slice(0, 40) || 'Support ticket',
+      subtitle: detailsInput.slice(0, 45) || 'Support ticket',
       date: 'Just now',
       icon: 'MessageSquare',
       ticketType: 'Ticket for Customer',
@@ -293,63 +316,83 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
     setSelectedTicket(newTicket);
     setDetailsInput('');
     setSelectedTopic('');
-    Alert.alert('Ticket Submitted', 'Your support ticket has been submitted. Our team will review and respond shortly.', [
-      { text: 'View Ticket', onPress: () => setCurrentView('ticket-detail') },
-      { text: 'OK', onPress: () => setCurrentView('closed-conversations') },
-    ]);
+    setAttachedImages([]);
+    Alert.alert(
+      'Ticket Submitted',
+      `Your support ticket ${generatedId} has been submitted successfully.\n\nOur priority team has begun expedited review and you will be notified at ${emailInput || 'sujal.p@cikka.luxury'}.`,
+      [
+        { text: 'View Ticket', onPress: () => setCurrentView('ticket-detail') },
+        { text: 'OK' },
+      ]
+    );
   };
 
   const handleRequestCallback = () => {
     Alert.alert(
-      'Callback Requested',
-      `Our priority support desk has queued a callback to your registered phone number. An agent will contact you within 15 minutes.`
+      'Priority Callback Requested',
+      `Our priority support desk has queued an expedited callback to your registered phone number.\n\nA senior support specialist will contact you within 15 minutes.`
     );
   };
 
-  const handleAttachImage = () => {
-    if (attachedCount >= 4) {
+  const handleAttachImage = async () => {
+    if (attachedImages.length >= 4) {
       Alert.alert('Limit Reached', 'You can attach up to 4 images per ticket.');
       return;
     }
-    setAttachedCount((prev) => prev + 1);
-    Alert.alert('Image Attached', `Attached image ${attachedCount + 1} of 4.`);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setAttachedImages((prev) => [...prev, 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300'].slice(0, 4));
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 4 - attachedImages.length,
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const newUris = result.assets.map((a) => a.uri);
+        setAttachedImages((prev) => [...prev, ...newUris].slice(0, 4));
+      }
+    } catch {
+      setAttachedImages((prev) => [...prev, 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300'].slice(0, 4));
+    }
+  };
+
+  const removeAttachedImage = (idx: number) => {
+    setAttachedImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
   // =========================================================================
-  // VIEW 1: SUPPORT & ASSISTANCE DESK (Screenshots 1 & 2)
+  // VIEW 1: SUPPORT & ASSISTANCE DESK (Exact 2nd Image)
   // =========================================================================
   if (currentView === 'contact-desk') {
     return (
       <View style={styles.deskContainer}>
-        {/* Header */}
-        <View style={styles.deskHeader}>
+        {/* Header matching Image 2 */}
+        <View style={[styles.deskHeader, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
           <TouchableOpacity
             style={styles.deskCircleBtn}
-            onPress={() => setCurrentView('faq')}
-            activeOpacity={0.8}
+            onPress={handleGlobalClose}
+            activeOpacity={0.7}
           >
             <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
           </TouchableOpacity>
 
           <Text style={styles.deskHeaderTitle}>Support & Assistance Desk</Text>
-
-          <TouchableOpacity
-            style={styles.deskCircleBtn}
-            onPress={handleGlobalClose}
-            activeOpacity={0.8}
-          >
-            <CikkaIcon name="X" color="#0F172A" size={18} />
-          </TouchableOpacity>
         </View>
 
         <ScrollView
           contentContainerStyle={styles.deskScrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {/* Priority Client Support Card */}
           <View style={styles.priorityCard}>
-            <View style={styles.priorityIconCircle}>
-              <CikkaIcon name="Headphones" color="#0F172A" size={20} />
+            <View style={styles.priorityIconSquare}>
+              <CikkaIcon name="Headphones" color="#9333EA" size={22} />
             </View>
             <View style={styles.priorityTextWrap}>
               <Text style={styles.priorityTitle}>Priority Client Support</Text>
@@ -364,38 +407,23 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
           <TouchableOpacity
             style={styles.dropdownBtn}
             activeOpacity={0.8}
-            onPress={() => setShowTopicPicker(!showTopicPicker)}
+            onPress={() => setShowTopicPicker(true)}
           >
-            <Text style={[styles.dropdownBtnText, !selectedTopic && { color: '#64748B' }]}>
+            <Text style={[styles.dropdownBtnText, !selectedTopic && styles.dropdownPlaceholderText]}>
               {selectedTopic || '-- Choose option --'}
             </Text>
-            <CikkaIcon name="ChevronDown" size={18} color="#64748B" />
+            <CikkaIcon name="ChevronDown" size={18} color="#94A3B8" />
           </TouchableOpacity>
-
-          {/* Topic Dropdown Options */}
-          {showTopicPicker && (
-            <View style={styles.dropdownMenu}>
-              {ISSUE_TOPICS.map((topic, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={styles.dropdownItem}
-                  onPress={() => {
-                    setSelectedTopic(topic);
-                    setShowTopicPicker(false);
-                  }}
-                >
-                  <Text style={[styles.dropdownItemText, selectedTopic === topic && { color: '#7C3AED', fontWeight: '700' }]}>
-                    {topic}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
 
           {/* 2. EMAIL ADDRESS FOR TICKET UPDATES */}
           <Text style={styles.deskFieldLabel}>2. EMAIL ADDRESS FOR TICKET UPDATES</Text>
-          <View style={styles.inputBox}>
+          <TouchableOpacity
+            style={[styles.inputBox, isEmailFocused && styles.inputBoxFocused]}
+            activeOpacity={1}
+            onPress={() => emailInputRef.current?.focus()}
+          >
             <TextInput
+              ref={emailInputRef}
               style={styles.textInput}
               value={emailInput}
               onChangeText={setEmailInput}
@@ -403,31 +431,40 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               placeholderTextColor="#94A3B8"
               keyboardType="email-address"
               autoCapitalize="none"
+              onFocus={() => setIsEmailFocused(true)}
+              onBlur={() => setIsEmailFocused(false)}
             />
-          </View>
+          </TouchableOpacity>
 
           {/* 3. IN-DEPTH TICKET DETAILS */}
           <View style={styles.fieldHeaderRow}>
             <Text style={styles.deskFieldLabel}>3. IN-DEPTH TICKET DETAILS</Text>
-            <Text style={styles.characterCountText}>{detailsInput.length} / 500 characters</Text>
+            <Text style={styles.characterCountText}>{wordCount} / 500 words</Text>
           </View>
-          <View style={styles.multilineInputBox}>
+          <TouchableOpacity
+            style={[styles.multilineInputBox, isDetailsFocused && styles.inputBoxFocused]}
+            activeOpacity={1}
+            onPress={() => detailsInputRef.current?.focus()}
+          >
             <TextInput
+              ref={detailsInputRef}
               style={styles.multilineInput}
               value={detailsInput}
-              onChangeText={(t) => setDetailsInput(t.slice(0, 500))}
-              placeholder="Provide in-depth details about your support ticket (up to 500 letters)..."
+              onChangeText={handleDetailsChange}
+              placeholder={'Provide in-depth details about your support ticket\n(up to 500 words)...'}
               placeholderTextColor="#94A3B8"
               multiline
-              numberOfLines={6}
+              numberOfLines={5}
               textAlignVertical="top"
+              onFocus={() => setIsDetailsFocused(true)}
+              onBlur={() => setIsDetailsFocused(false)}
             />
-          </View>
+          </TouchableOpacity>
 
           {/* 4. IMAGE ATTACHMENTS */}
           <View style={styles.fieldHeaderRow}>
             <Text style={styles.deskFieldLabel}>4. IMAGE ATTACHMENTS</Text>
-            <Text style={styles.characterCountText}>{attachedCount} / 4 attached</Text>
+            <Text style={styles.characterCountText}>{attachedImages.length} / 4 attached</Text>
           </View>
           <View style={styles.attachmentDashedBox}>
             <TouchableOpacity
@@ -435,33 +472,107 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               activeOpacity={0.8}
               onPress={handleAttachImage}
             >
-              <CikkaIcon name="Image" size={18} color="#0F172A" />
+              <CikkaIcon name="Image" size={18} color="#9333EA" />
               <Text style={styles.attachBtnText}>Attach Images (Max 4)</Text>
             </TouchableOpacity>
             <Text style={styles.attachmentFormatText}>PNG, JPG, WEBP up to 10MB each</Text>
+
+            {/* Attached Thumbnails Preview */}
+            {attachedImages.length > 0 && (
+              <View style={styles.previewContainer}>
+                {attachedImages.map((uri, idx) => (
+                  <View key={idx} style={styles.previewThumbWrapper}>
+                    <Image source={{ uri }} style={styles.previewThumb} />
+                    <TouchableOpacity
+                      style={styles.removeThumbBtn}
+                      onPress={() => removeAttachedImage(idx)}
+                      activeOpacity={0.7}
+                    >
+                      <CikkaIcon name="X" size={10} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
+          {/* Dual Action Buttons (Request Callback on left, Submit Ticket on right) */}
+          <View style={styles.deskActionBar}>
+            <TouchableOpacity
+              style={styles.callbackBtn}
+              activeOpacity={0.85}
+              onPress={handleRequestCallback}
+            >
+              <CikkaIcon name="Phone" size={18} color="#0F172A" />
+              <Text style={styles.callbackBtnText}>Request Callback</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.submitTicketBtn}
+              activeOpacity={0.85}
+              onPress={handleSubmitTicket}
+            >
+              <CikkaIcon name="FileText" size={18} color="#FFFFFF" />
+              <Text style={styles.submitTicketBtnText}>Submit Ticket</Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
 
-        {/* Bottom Dual Action Bar */}
-        <View style={styles.deskBottomBar}>
+        {/* Topic Picker Modal */}
+        <Modal
+          visible={showTopicPicker}
+          transparent
+          animationType="fade"
+          statusBarTranslucent={true}
+          onRequestClose={() => setShowTopicPicker(false)}
+        >
           <TouchableOpacity
-            style={styles.callbackBtn}
-            activeOpacity={0.85}
-            onPress={handleRequestCallback}
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => setShowTopicPicker(false)}
           >
-            <CikkaIcon name="Phone" size={18} color="#0F172A" />
-            <Text style={styles.callbackBtnText}>Request Callback</Text>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Select Issue Topic</Text>
+                <TouchableOpacity
+                  onPress={() => setShowTopicPicker(false)}
+                  style={styles.modalCloseBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <CikkaIcon name="X" size={18} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
+                {ISSUE_TOPICS.map((topic, idx) => {
+                  const isSelected = selectedTopic === topic;
+                  return (
+                    <TouchableOpacity
+                      key={idx}
+                      style={[styles.modalOptionItem, isSelected && styles.modalOptionSelected]}
+                      onPress={() => {
+                        setSelectedTopic(topic);
+                        setShowTopicPicker(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.modalOptionText,
+                          isSelected && styles.modalOptionTextSelected,
+                        ]}
+                      >
+                        {topic}
+                      </Text>
+                      {isSelected && (
+                        <CikkaIcon name="Check" size={18} color="#9333EA" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.submitTicketBtn}
-            activeOpacity={0.85}
-            onPress={handleSubmitTicket}
-          >
-            <CikkaIcon name="FileText" size={18} color="#FFFFFF" />
-            <Text style={styles.submitTicketBtnText}>Submit Ticket</Text>
-          </TouchableOpacity>
-        </View>
+        </Modal>
       </View>
     );
   }
@@ -938,61 +1049,63 @@ const styles = StyleSheet.create({
   },
 
   // =========================================================================
-  // SUPPORT & ASSISTANCE DESK STYLES (Screenshots 1 & 2)
+  // SUPPORT & ASSISTANCE DESK STYLES (Image 2 Redesign)
   // =========================================================================
   deskContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F8F9FC',
   },
   deskHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 52 : 44,
-    paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingBottom: 14,
+    backgroundColor: '#F8F9FC',
   },
   deskCircleBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#EEF2F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   deskHeaderTitle: {
-    fontSize: 18,
+    fontSize: 18.5,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
-    flex: 1,
-    textAlign: 'center',
-    marginHorizontal: 8,
+    marginLeft: 14,
   },
   deskScrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 110,
+    paddingTop: 8,
+    paddingBottom: 40,
   },
   priorityCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    padding: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.02,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  priorityIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F1F5F9',
+  priorityIconSquare: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#F3E8FF',
+    borderWidth: 1,
+    borderColor: '#E9D5FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1001,74 +1114,66 @@ const styles = StyleSheet.create({
   },
   priorityTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#0F172A',
-    marginBottom: 2,
+    marginBottom: 3,
   },
   prioritySubtitle: {
     fontSize: 12.5,
     color: '#64748B',
     lineHeight: 18,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   deskFieldLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#64748B',
+    color: '#475569',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     marginBottom: 8,
   },
   dropdownBtn: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    height: 52,
     paddingHorizontal: 16,
-    paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 20,
   },
   dropdownBtnText: {
-    fontSize: 15,
+    fontSize: 14.5,
     color: '#0F172A',
     fontWeight: '600',
   },
-  dropdownMenu: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    marginTop: -14,
-    marginBottom: 20,
-    overflow: 'hidden',
-  },
-  dropdownItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  dropdownItemText: {
-    fontSize: 14,
-    color: '#334155',
+  dropdownPlaceholderText: {
+    fontSize: 14.5,
+    color: '#475569',
     fontWeight: '500',
   },
   inputBox: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 14,
+    borderWidth: 1.5,
     borderColor: '#E2E8F0',
+    height: 52,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    justifyContent: 'center',
     marginBottom: 20,
   },
+  inputBoxFocused: {
+    borderColor: '#0F172A',
+  },
   textInput: {
-    fontSize: 15,
+    fontSize: 14.5,
     color: '#0F172A',
-    fontWeight: '600',
+    fontWeight: '500',
+    padding: 0,
+    outlineStyle: 'none' as any,
+    outline: 'none' as any,
   },
   fieldHeaderRow: {
     flexDirection: 'row',
@@ -1077,79 +1182,124 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   characterCountText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#94A3B8',
+    letterSpacing: 0.3,
   },
   multilineInputBox: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 14,
+    borderWidth: 1.5,
     borderColor: '#E2E8F0',
+    height: 125,
     padding: 16,
-    height: 140,
     marginBottom: 20,
   },
   multilineInput: {
     flex: 1,
-    fontSize: 14.5,
+    fontSize: 14,
     color: '#0F172A',
-    fontWeight: '500',
-    lineHeight: 22,
+    fontWeight: '400',
+    lineHeight: 20,
+    padding: 0,
+    outlineStyle: 'none' as any,
+    outline: 'none' as any,
   },
   attachmentDashedBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1.5,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1.2,
     borderColor: '#CBD5E1',
     borderStyle: 'dashed',
     paddingVertical: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    marginBottom: 24,
   },
   attachBtn: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1,
   },
   attachBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13.5,
+    fontWeight: '600',
     color: '#0F172A',
   },
   attachmentFormatText: {
     fontSize: 11.5,
-    fontWeight: '600',
-    color: '#64748B',
+    fontWeight: '500',
+    color: '#94A3B8',
+    marginTop: 8,
   },
-  deskBottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+  previewContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 14,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
+    justifyContent: 'center',
+  },
+  previewThumbWrapper: {
+    position: 'relative',
+  },
+  previewThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  removeThumbBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: '#EF4444',
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deskActionBar: {
     flexDirection: 'row',
     gap: 12,
+    marginTop: 4,
+    marginBottom: 28,
+  },
+  submitTicketBtn: {
+    flex: 1,
+    backgroundColor: '#000000',
+    borderRadius: 14,
+    height: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  submitTicketBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   callbackBtn: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: 26,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#0F172A',
+    borderColor: '#E2E8F0',
     height: 52,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1161,20 +1311,56 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
-  submitTicketBtn: {
+  modalOverlay: {
     flex: 1,
-    backgroundColor: '#0F172A',
-    borderRadius: 26,
-    height: 52,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    maxHeight: '80%',
+  },
+  modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 8,
   },
-  submitTicketBtnText: {
-    fontSize: 14.5,
+  modalTitle: {
+    fontSize: 17,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#0F172A',
+  },
+  modalCloseBtn: {
+    padding: 6,
+  },
+  modalOptionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  modalOptionSelected: {
+    backgroundColor: '#F5F3FF',
+  },
+  modalOptionText: {
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#334155',
+  },
+  modalOptionTextSelected: {
+    color: '#9333EA',
+    fontWeight: '700',
   },
 
   // =========================================================================

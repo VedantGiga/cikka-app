@@ -27,10 +27,13 @@ export interface NotificationContextType {
   addNotification: (item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => void;
   updatePreferences: (updates: Partial<NotificationPreferences>) => void;
   resetNotifications: () => void;
+  hasUnreadNotifsBadge: boolean;
+  markNotificationsViewed: () => void;
 }
 
 const STORAGE_KEY_NOTIFS = '@cikka_notifications_v1';
 const STORAGE_KEY_PREFS = '@cikka_notif_prefs_v1';
+const STORAGE_KEY_NOTIFS_VIEWED = '@cikka_notifs_viewed';
 
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
@@ -85,6 +88,7 @@ const defaultContext: NotificationContextType = {
   notifications: INITIAL_NOTIFICATIONS,
   unreadCount: 2,
   hasUnread: true,
+  hasUnreadNotifsBadge: true,
   preferences: INITIAL_PREFERENCES,
   markAllRead: () => {},
   markAsRead: () => {},
@@ -92,6 +96,7 @@ const defaultContext: NotificationContextType = {
   addNotification: () => {},
   updatePreferences: () => {},
   resetNotifications: () => {},
+  markNotificationsViewed: () => {},
 };
 
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
@@ -99,6 +104,7 @@ const NotificationContext = createContext<NotificationContextType>(defaultContex
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
+  const [isNotifsViewed, setIsNotifsViewed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Load persisted notifications and preferences
@@ -106,9 +112,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     let isMounted = true;
     (async () => {
       try {
-        const [savedNotifs, savedPrefs] = await Promise.all([
+        const [savedNotifs, savedPrefs, savedViewed] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEY_NOTIFS),
           AsyncStorage.getItem(STORAGE_KEY_PREFS),
+          AsyncStorage.getItem(STORAGE_KEY_NOTIFS_VIEWED),
         ]);
 
         if (isMounted) {
@@ -123,6 +130,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             if (parsedPrefs && typeof parsedPrefs === 'object') {
               setPreferences((prev) => ({ ...prev, ...parsedPrefs }));
             }
+          }
+          if (savedViewed === 'true') {
+            setIsNotifsViewed(true);
           }
           setIsLoaded(true);
         }
@@ -153,7 +163,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   };
 
+  const markNotificationsViewed = useCallback(() => {
+    setIsNotifsViewed(true);
+    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'true').catch(() => {});
+  }, []);
+
   const markAllRead = useCallback(() => {
+    setIsNotifsViewed(true);
+    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'true').catch(() => {});
     setNotifications((prev) => {
       const updated = prev.map((item) => ({ ...item, read: true }));
       saveNotifications(updated);
@@ -180,6 +197,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
 
   const addNotification = useCallback((item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => {
+    setIsNotifsViewed(false);
+    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'false').catch(() => {});
     const newItem: NotificationItem = {
       ...item,
       id: `n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -211,12 +230,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [notifications]);
 
   const hasUnread = unreadCount > 0;
+  const hasUnreadNotifsBadge = hasUnread && !isNotifsViewed;
 
   const value = useMemo(
     () => ({
       notifications,
       unreadCount,
       hasUnread,
+      hasUnreadNotifsBadge,
       preferences,
       markAllRead,
       markAsRead,
@@ -224,11 +245,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       addNotification,
       updatePreferences,
       resetNotifications,
+      markNotificationsViewed,
     }),
     [
       notifications,
       unreadCount,
       hasUnread,
+      hasUnreadNotifsBadge,
       preferences,
       markAllRead,
       markAsRead,
@@ -236,6 +259,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       addNotification,
       updatePreferences,
       resetNotifications,
+      markNotificationsViewed,
     ]
   );
 

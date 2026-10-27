@@ -1,6 +1,7 @@
 import React from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import ProfileScreen from '../../screens/ProfileScreen';
+import { setGlobalLastActiveTab } from '../../utils/activeTabState';
 
 export default function ProfileScreenRoute() {
   const router = useRouter();
@@ -14,12 +15,14 @@ export default function ProfileScreenRoute() {
         } else if (screen === 'payment-history' || screen === 'history') {
           router.push({ pathname: '/(main)/payment-history' as any, params: { ...data, from: 'profile' } } as any);
         } else if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
+          setGlobalLastActiveTab(screen);
           router.replace(('/(main)/(tabs)/' + screen) as any);
         } else {
           router.push({ pathname: ('/(main)/' + screen) as any, params: { ...data, from: 'profile' } } as any);
         }
       }}
       onBack={() => {
+        setGlobalLastActiveTab('home');
         if (router.canGoBack()) {
           router.back();
         } else {

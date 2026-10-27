@@ -1,25 +1,28 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useCallback } from 'react';
 import PayScreen from '../../../screens/PayScreen';
 import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
-export default function PayRoute({
-  onSelectTab,
-  isActive = false,
-  action,
-  onClearAction,
-}: {
+interface PayRouteProps {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
   action?: string | null;
   onClearAction?: () => void;
-}) {
+}
+
+function PayRoute({
+  onSelectTab,
+  isActive = false,
+  action,
+  onClearAction,
+}: PayRouteProps) {
   const router = useRouter();
 
-  const handleNavigate = (screen: string, data?: any) => {
+  const handleNavigate = useCallback((screen: string, data?: any) => {
     if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
+      setGlobalLastActiveTab(screen);
       if (onSelectTab) onSelectTab(screen);
-      else router.push(`/(main)/(tabs)/${screen}` as any);
+      else router.replace(`/(main)/(tabs)/${screen}` as any);
       return;
     }
     if (screen === 'payment-options') {
@@ -28,15 +31,23 @@ export default function PayRoute({
       return;
     }
     router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
-  };
+  }, [onSelectTab, router]);
+
+  const handleBack = useCallback(() => {
+    setGlobalLastActiveTab('home');
+    if (onSelectTab) onSelectTab('home');
+    else router.back();
+  }, [onSelectTab, router]);
 
   return (
     <PayScreen
       onNavigate={handleNavigate}
-      onBack={() => (onSelectTab ? onSelectTab('home') : router.back())}
+      onBack={handleBack}
       isActive={isActive}
       action={action}
       onClearAction={onClearAction}
     />
   );
 }
+
+export default React.memo(PayRoute);

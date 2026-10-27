@@ -26,6 +26,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { getActiveBaseUrl } from '@/api/client';
 
 export interface BrandShareData {
   id?: string;
@@ -61,7 +62,11 @@ export interface BrandVoucherShareModalProps {
 const resolveImageUrl = (url?: string): string | null => {
   if (!url) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('/')) return `https://api.cikka.club${url}`;
+  if (url.startsWith('/')) {
+    const active = getActiveBaseUrl();
+    const baseOrigin = active.replace(/\/api\/?$/, '');
+    return `${baseOrigin}${url}`;
+  }
   return url;
 };
 

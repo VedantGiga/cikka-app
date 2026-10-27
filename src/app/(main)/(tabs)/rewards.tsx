@@ -1,18 +1,21 @@
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import RewardsScreen from '../../../screens/RewardsScreen';
+import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
-export default function RewardsRoute({
-  onSelectTab,
-  isActive = true,
-  action,
-  onClearAction,
-}: {
+interface RewardsRouteProps {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
   action?: string | null;
   onClearAction?: () => void;
-}) {
+}
+
+function RewardsRoute({
+  onSelectTab,
+  isActive = true,
+  action,
+  onClearAction,
+}: RewardsRouteProps) {
   const router = useRouter();
   const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
 
@@ -41,7 +44,7 @@ export default function RewardsRoute({
     }
   }, [paramTab]);
 
-  const handleNavigate = (screen: string, data?: any) => {
+  const handleNavigate = useCallback((screen: string, data?: any) => {
     switch (screen) {
       case 'coupon-detail':
         router.push({
@@ -59,21 +62,33 @@ export default function RewardsRoute({
         router.push('/(main)/reward-cart');
         break;
       default:
-        if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
-          onSelectTab?.(screen);
+        if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
+          setGlobalLastActiveTab(screen);
+          if (onSelectTab) onSelectTab(screen);
+          else router.replace(`/(main)/(tabs)/${screen}` as any);
         } else {
           router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
         }
         break;
     }
-  };
+  }, [onSelectTab, router]);
+
+  const handleBack = useCallback(() => {
+    setGlobalLastActiveTab('home');
+    if (onSelectTab) onSelectTab('home');
+    else router.back();
+  }, [onSelectTab, router]);
+
+  const screenData = useMemo(() => ({ tab: currentTab }), [currentTab]);
 
   return (
     <RewardsScreen
-      data={{ tab: currentTab }}
+      data={screenData}
       isActive={isActive}
       onNavigate={handleNavigate}
-      onBack={() => (onSelectTab ? onSelectTab('home') : router.back())}
+      onBack={handleBack}
     />
   );
 }
+
+export default React.memo(RewardsRoute);
