@@ -9,6 +9,7 @@ import {
   Easing,
   Image,
   Keyboard,
+  LayoutAnimation,
   Modal,
   Platform,
   ScrollView,
@@ -16,8 +17,13 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  UIManager,
   View,
 } from 'react-native';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { Image as ExpoImage } from 'expo-image';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -631,6 +637,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const searchBorderAnim = useRef(new Animated.Value(0)).current;
 
   const openSearch = useCallback(() => {
+    try {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    } catch (e) {}
+    onSearchOpenChange?.(true);
     setIsSearchOpen(true);
     Animated.parallel([
       Animated.timing(searchOverlayAnim, {
@@ -660,7 +670,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     ]).start(() => {
       searchInputRef.current?.focus();
     });
-  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim]);
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim, onSearchOpenChange]);
 
   const closeSearch = useCallback(() => {
     Keyboard.dismiss();
@@ -690,10 +700,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         useNativeDriver: false,
       }),
     ]).start(() => {
+      try {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      } catch (e) {}
+      onSearchOpenChange?.(false);
       setIsSearchOpen(false);
       setSearchTerm('');
     });
-  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim]);
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim, onSearchOpenChange]);
 
   // Hardware back press on Android smoothly dismisses search
   useEffect(() => {
@@ -1177,6 +1191,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     cancelAnim.setValue(0);
     tickerOpacityAnim.setValue(1);
     searchBorderAnim.setValue(0);
+    onSearchOpenChange?.(false);
     setIsSearchOpen(false);
     setSelectedBrand(brand);
     const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
@@ -2108,7 +2123,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   return (
     <View style={styles.container}>
       {/* 1. Unified Persistent Search Bar with Smooth Animated Cancel & Ticker */}
-      <View style={styles.searchBarContainer}>
+      <View style={[styles.searchBarContainer, isSearchOpen && styles.searchBarContainerOpen]}>
         <View style={styles.searchBarRow}>
           <Animated.View
             style={[
@@ -2303,250 +2318,250 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             ]}
           >
 
-          {/* Scrollable Content */}
-          <ScrollView
-            style={styles.searchScreenScroll}
-            contentContainerStyle={styles.searchScreenContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {searchTerm.trim().length === 0 ? (
-              /* Discovery View matching Photo 2 */
-              <>
-                {/* 1. SEARCH AN IDEA, OCCASION OR A PRODUCT */}
-                <View style={styles.searchIdeaSection}>
-                  <View style={styles.searchIdeaHeader}>
-                    <CikkaIcon name="Sparkles" size={14} color="#E879F9" />
-                    <Text style={styles.searchIdeaTitle}>
-                      {recentSearches.length > 0 ? 'RECOMMENDED BASED ON YOUR SEARCHES' : 'SEARCH AN IDEA, OCCASION OR A PRODUCT'}
-                    </Text>
-                  </View>
-                  <View style={styles.searchChipsWrap}>
-                    {computedRecommendations.map((idea) => (
-                      <TouchableOpacity
-                        key={idea.label}
-                        style={styles.searchChip}
-                        onPress={() => {
-                          setSearchTerm(idea.query);
-                          saveRecentSearch(idea.query);
-                        }}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={styles.searchChipText}>{idea.label}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-
-                {/* 2. RECENT SEARCHES */}
-                <View style={styles.recentSearchesSection}>
-                  <View style={styles.recentSearchesHeaderRow}>
-                    <Text style={styles.recentSearchesTitle}>
-                      {recentSearches.length > 0 ? 'RECENT SEARCHES' : 'POPULAR IN CATALOG'}
-                    </Text>
-                    {recentSearches.length > 0 && (
-                      <TouchableOpacity
-                        onPress={clearAllRecentSearches}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={styles.clearRecentBtnText}>Clear all</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.recentClustersScrollContent}
-                  >
-                    {recentSearches.length > 0 ? (
-                      recentSearches.map((query) => {
-                        const matchedBrand =
-                          allCatalogBrands.find((b) => b.title.toLowerCase().includes(query.toLowerCase())) ||
-                          brands.find((b) => b.title.toLowerCase().includes(query.toLowerCase()));
-
-                        const logoUri = matchedBrand
-                          ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
-                          : null;
-
-                        return (
-                          <View key={query} style={styles.recentClusterItemWrap}>
-                            <TouchableOpacity
-                              style={styles.recentClusterItem}
-                              onPress={() => {
-                                setSearchTerm(query);
-                                saveRecentSearch(query);
-                              }}
-                              activeOpacity={0.8}
-                            >
-                              <View style={styles.recentAvatarCircle}>
-                                {logoUri ? (
-                                  <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
-                                ) : (
-                                  <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
-                                    <CikkaIcon name="Search" size={16} color="#FFFFFF" />
-                                  </LinearGradient>
-                                )}
-                              </View>
-                              <Text style={styles.clusterTitle} numberOfLines={1}>
-                                {matchedBrand ? matchedBrand.title : query}
-                              </Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={styles.removeRecentBtn}
-                              onPress={() => removeRecentSearch(query)}
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              activeOpacity={0.7}
-                            >
-                              <CikkaIcon name="X" size={10} color="#CBD5E1" />
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })
-                    ) : (
-                      DEFAULT_POPULAR_BRANDS.map((item) => {
-                        const matchedBrand =
-                          allCatalogBrands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase())) ||
-                          brands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase()));
-
-                        const logoUri = matchedBrand
-                          ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
-                          : null;
-
-                        return (
-                          <View key={item.match} style={styles.recentClusterItemWrap}>
-                            <TouchableOpacity
-                              style={styles.recentClusterItem}
-                              onPress={() => {
-                                setSearchTerm(item.query);
-                                saveRecentSearch(item.query);
-                              }}
-                              activeOpacity={0.8}
-                            >
-                              <View style={styles.recentAvatarCircle}>
-                                {logoUri ? (
-                                  <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
-                                ) : (
-                                  <LinearGradient colors={[item.bg, '#161424']} style={styles.recentAvatarGrad}>
-                                    <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
-                                      {item.title.charAt(0)}
-                                    </Text>
-                                  </LinearGradient>
-                                )}
-                              </View>
-                              <Text style={styles.clusterTitle} numberOfLines={1}>
-                                {matchedBrand ? matchedBrand.title : item.title}
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })
-                    )}
-                  </ScrollView>
-                </View>
-
-                {/* 3. TOP BRANDS */}
-                <View style={styles.topBrandsSection}>
-                  <Text style={styles.topBrandsTitle}>TOP BRANDS</Text>
-                  <View style={styles.topBrandsContainer}>
-                    {chunkedTopBrands.map((row, rowIdx) => (
-                      <View key={rowIdx} style={styles.topBrandRow}>
-                        {row.map((item) => (
-                          <TouchableOpacity
-                            key={item.id}
-                            style={styles.topBrandTile}
-                            onPress={() => {
-                              saveRecentSearch(item.brand.title);
-                              handleSelectBrand(item.brand);
-                            }}
-                            activeOpacity={0.85}
-                          >
-                            <View style={styles.topBrandImageContainer}>
-                              {renderBrandLogo(item.brand)}
-                            </View>
-                            <Text style={styles.topBrandTileTitle} numberOfLines={1}>
-                              {item.title}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                        {Array.from({ length: 4 - row.length }).map((_, idx) => (
-                          <View key={`empty_${idx}`} style={styles.topBrandTileEmpty} />
-                        ))}
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </>
-            ) : (
-              /* Live Filtered Search Results */
-              <View style={styles.searchResultsSection}>
-                <View style={styles.resultsCountHeader}>
-                  <Text style={styles.resultsCountText}>
-                    {displayedBrands.length} {displayedBrands.length === 1 ? 'BRAND' : 'BRANDS'} FOUND
-                  </Text>
-                </View>
-
-                {displayedBrands.length === 0 ? (
-                  <View style={styles.emptySearchContainer}>
-                    <CikkaIcon name="Search" size={38} color="#6B7280" />
-                    <Text style={styles.emptySearchTitle}>No brands found matching "{searchTerm}"</Text>
-                    <Text style={styles.emptySearchSubtitle}>
-                      Try searching for popular brands like IKEA, Jio, Swiggy, Starbucks, Zepto, or Flipkart
-                    </Text>
-                    <View style={styles.emptySearchSuggestions}>
-                      {['IKEA', 'Jio', 'Swiggy', 'Starbucks', 'Zepto', 'Flipkart'].map((suggestion) => (
+            {/* Scrollable Content */}
+            <ScrollView
+              style={styles.searchScreenScroll}
+              contentContainerStyle={styles.searchScreenContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {searchTerm.trim().length === 0 ? (
+                /* Discovery View matching Photo 2 */
+                <>
+                  {/* 1. SEARCH AN IDEA, OCCASION OR A PRODUCT */}
+                  <View style={styles.searchIdeaSection}>
+                    <View style={styles.searchIdeaHeader}>
+                      <CikkaIcon name="Sparkles" size={14} color="#E879F9" />
+                      <Text style={styles.searchIdeaTitle}>
+                        {recentSearches.length > 0 ? 'RECOMMENDED BASED ON YOUR SEARCHES' : 'SEARCH AN IDEA, OCCASION OR A PRODUCT'}
+                      </Text>
+                    </View>
+                    <View style={styles.searchChipsWrap}>
+                      {computedRecommendations.map((idea) => (
                         <TouchableOpacity
-                          key={suggestion}
-                          style={styles.emptySuggestionPill}
-                          onPress={() => setSearchTerm(suggestion)}
+                          key={idea.label}
+                          style={styles.searchChip}
+                          onPress={() => {
+                            setSearchTerm(idea.query);
+                            saveRecentSearch(idea.query);
+                          }}
+                          activeOpacity={0.75}
                         >
-                          <Text style={styles.emptySuggestionText}>{suggestion}</Text>
+                          <Text style={styles.searchChipText}>{idea.label}</Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                   </View>
-                ) : (
-                  <View style={styles.searchResultsGrid}>
-                    {chunkedSearchResults.map((row, rowIdx) => (
-                      <View key={rowIdx} style={styles.topBrandRow}>
-                        {row.map((brand) => (
-                          <TouchableOpacity
-                            key={brand.id}
-                            style={styles.topBrandTile}
-                            onPress={() => {
-                              if (searchTerm.trim()) {
-                                saveRecentSearch(searchTerm.trim());
-                              } else {
-                                saveRecentSearch(brand.title);
-                              }
-                              handleSelectBrand(brand);
-                            }}
-                            activeOpacity={0.85}
-                          >
-                            <View style={styles.topBrandImageContainer}>
-                              {renderBrandLogo(brand)}
+
+                  {/* 2. RECENT SEARCHES */}
+                  <View style={styles.recentSearchesSection}>
+                    <View style={styles.recentSearchesHeaderRow}>
+                      <Text style={styles.recentSearchesTitle}>
+                        {recentSearches.length > 0 ? 'RECENT SEARCHES' : 'POPULAR IN CATALOG'}
+                      </Text>
+                      {recentSearches.length > 0 && (
+                        <TouchableOpacity
+                          onPress={clearAllRecentSearches}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.clearRecentBtnText}>Clear all</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.recentClustersScrollContent}
+                    >
+                      {recentSearches.length > 0 ? (
+                        recentSearches.map((query) => {
+                          const matchedBrand =
+                            allCatalogBrands.find((b) => b.title.toLowerCase().includes(query.toLowerCase())) ||
+                            brands.find((b) => b.title.toLowerCase().includes(query.toLowerCase()));
+
+                          const logoUri = matchedBrand
+                            ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
+                            : null;
+
+                          return (
+                            <View key={query} style={styles.recentClusterItemWrap}>
+                              <TouchableOpacity
+                                style={styles.recentClusterItem}
+                                onPress={() => {
+                                  setSearchTerm(query);
+                                  saveRecentSearch(query);
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <View style={styles.recentAvatarCircle}>
+                                  {logoUri ? (
+                                    <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
+                                  ) : (
+                                    <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
+                                      <CikkaIcon name="Search" size={16} color="#FFFFFF" />
+                                    </LinearGradient>
+                                  )}
+                                </View>
+                                <Text style={styles.clusterTitle} numberOfLines={1}>
+                                  {matchedBrand ? matchedBrand.title : query}
+                                </Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.removeRecentBtn}
+                                onPress={() => removeRecentSearch(query)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                activeOpacity={0.7}
+                              >
+                                <CikkaIcon name="X" size={10} color="#CBD5E1" />
+                              </TouchableOpacity>
                             </View>
-                            <Text style={styles.topBrandTileTitle} numberOfLines={1}>
-                              {brand.title}
-                            </Text>
+                          );
+                        })
+                      ) : (
+                        DEFAULT_POPULAR_BRANDS.map((item) => {
+                          const matchedBrand =
+                            allCatalogBrands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase())) ||
+                            brands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase()));
+
+                          const logoUri = matchedBrand
+                            ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
+                            : null;
+
+                          return (
+                            <View key={item.match} style={styles.recentClusterItemWrap}>
+                              <TouchableOpacity
+                                style={styles.recentClusterItem}
+                                onPress={() => {
+                                  setSearchTerm(item.query);
+                                  saveRecentSearch(item.query);
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <View style={styles.recentAvatarCircle}>
+                                  {logoUri ? (
+                                    <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
+                                  ) : (
+                                    <LinearGradient colors={[item.bg, '#161424']} style={styles.recentAvatarGrad}>
+                                      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
+                                        {item.title.charAt(0)}
+                                      </Text>
+                                    </LinearGradient>
+                                  )}
+                                </View>
+                                <Text style={styles.clusterTitle} numberOfLines={1}>
+                                  {matchedBrand ? matchedBrand.title : item.title}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })
+                      )}
+                    </ScrollView>
+                  </View>
+
+                  {/* 3. TOP BRANDS */}
+                  <View style={styles.topBrandsSection}>
+                    <Text style={styles.topBrandsTitle}>TOP BRANDS</Text>
+                    <View style={styles.topBrandsContainer}>
+                      {chunkedTopBrands.map((row, rowIdx) => (
+                        <View key={rowIdx} style={styles.topBrandRow}>
+                          {row.map((item) => (
+                            <TouchableOpacity
+                              key={item.id}
+                              style={styles.topBrandTile}
+                              onPress={() => {
+                                saveRecentSearch(item.brand.title);
+                                handleSelectBrand(item.brand);
+                              }}
+                              activeOpacity={0.85}
+                            >
+                              <View style={styles.topBrandImageContainer}>
+                                {renderBrandLogo(item.brand)}
+                              </View>
+                              <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                                {item.title}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                          {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                            <View key={`empty_${idx}`} style={styles.topBrandTileEmpty} />
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                </>
+              ) : (
+                /* Live Filtered Search Results */
+                <View style={styles.searchResultsSection}>
+                  <View style={styles.resultsCountHeader}>
+                    <Text style={styles.resultsCountText}>
+                      {displayedBrands.length} {displayedBrands.length === 1 ? 'BRAND' : 'BRANDS'} FOUND
+                    </Text>
+                  </View>
+
+                  {displayedBrands.length === 0 ? (
+                    <View style={styles.emptySearchContainer}>
+                      <CikkaIcon name="Search" size={38} color="#6B7280" />
+                      <Text style={styles.emptySearchTitle}>No brands found matching "{searchTerm}"</Text>
+                      <Text style={styles.emptySearchSubtitle}>
+                        Try searching for popular brands like IKEA, Jio, Swiggy, Starbucks, Zepto, or Flipkart
+                      </Text>
+                      <View style={styles.emptySearchSuggestions}>
+                        {['IKEA', 'Jio', 'Swiggy', 'Starbucks', 'Zepto', 'Flipkart'].map((suggestion) => (
+                          <TouchableOpacity
+                            key={suggestion}
+                            style={styles.emptySuggestionPill}
+                            onPress={() => setSearchTerm(suggestion)}
+                          >
+                            <Text style={styles.emptySuggestionText}>{suggestion}</Text>
                           </TouchableOpacity>
                         ))}
-                        {Array.from({ length: 4 - row.length }).map((_, idx) => (
-                          <View key={`res_empty_${idx}`} style={styles.topBrandTileEmpty} />
-                        ))}
                       </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            )}
-          </ScrollView>
-        </Animated.View>
-      )}
+                    </View>
+                  ) : (
+                    <View style={styles.searchResultsGrid}>
+                      {chunkedSearchResults.map((row, rowIdx) => (
+                        <View key={rowIdx} style={styles.topBrandRow}>
+                          {row.map((brand) => (
+                            <TouchableOpacity
+                              key={brand.id}
+                              style={styles.topBrandTile}
+                              onPress={() => {
+                                if (searchTerm.trim()) {
+                                  saveRecentSearch(searchTerm.trim());
+                                } else {
+                                  saveRecentSearch(brand.title);
+                                }
+                                handleSelectBrand(brand);
+                              }}
+                              activeOpacity={0.85}
+                            >
+                              <View style={styles.topBrandImageContainer}>
+                                {renderBrandLogo(brand)}
+                              </View>
+                              <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                                {brand.title}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                          {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                            <View key={`res_empty_${idx}`} style={styles.topBrandTileEmpty} />
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          </Animated.View>
+        )}
 
-      {/* Main Feed: Kept rendered in background for instantaneous zero-lag return */}
-      <View style={[styles.mainFeedWrap, isSearchOpen && { pointerEvents: 'none' }]}>
+        {/* Main Feed: Kept rendered in background for instantaneous zero-lag return */}
+        <View style={[styles.mainFeedWrap, isSearchOpen && { pointerEvents: 'none' }]}>
           {/* 2. Category Filter Pills */}
           <View style={[styles.categoryPillsWrapper, { marginBottom: 10 }]}>
             <ScrollView
@@ -3414,10 +3429,19 @@ const styles = StyleSheet.create({
 
   // Search Bar
   searchBarContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 10,
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 0,
+    marginTop: -30,
+    marginBottom: -32,
     zIndex: 20,
+  },
+  searchBarContainerOpen: {
+    marginTop: 0,
+    marginBottom: 0,
+    paddingTop: 4,
+    paddingBottom: 8,
+    backgroundColor: '#090810',
   },
   searchBarRow: {
     flexDirection: 'row',
@@ -3429,7 +3453,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 16,
-    height: 48,
+    height: 44,
     paddingHorizontal: 16,
     borderWidth: 1,
   },
@@ -3756,16 +3780,15 @@ const styles = StyleSheet.create({
 
   // Category Pills
   categoryPillsWrapper: {
-    height: 48,
+    height: 40,
     flexGrow: 0,
     flexShrink: 0,
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   categoryPillsScroll: {
     flexGrow: 0,
     flexShrink: 0,
-    height: 48,
+    height: 40,
     ...(Platform.OS === 'web'
       ? ({
         scrollbarWidth: 'none',
@@ -3774,7 +3797,7 @@ const styles = StyleSheet.create({
       : {}),
   },
   categoryPillsContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     gap: 8,
     alignItems: 'center',
     flexDirection: 'row',
