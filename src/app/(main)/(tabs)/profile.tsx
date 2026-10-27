@@ -15,7 +15,9 @@ export default function ProfileRoute() {
           router.push({ pathname: ('/(main)/' + screen) as any, params: { ...data, from: 'profile' } } as any);
         }
       }}
-      onBack={() => router.back()}
+      onBack={() => {
+        router.replace('/(main)/(tabs)/home' as any);
+      }}
     />
   );
 }

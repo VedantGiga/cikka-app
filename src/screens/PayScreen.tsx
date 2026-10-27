@@ -400,7 +400,7 @@ export default function PayScreen({
             },
           ]}
         >
-          <View style={styles.sheetContent}>
+          <View style={[styles.sheetContent, { paddingBottom: Math.max(insets.bottom + 155, 195) }]}>
             {/* ── EXPANDED CARD FLIGHT CONTROLS (Slides up from downwards) ── */}
             <Animated.View
               pointerEvents={isExpanded ? 'auto' : 'none'}
@@ -1079,7 +1079,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
     paddingTop: 52,
-    paddingBottom: 130,
+    paddingBottom: 195,
     position: 'relative',
   },
   expandedContainer: {

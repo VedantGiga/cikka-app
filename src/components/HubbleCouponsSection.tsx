@@ -3404,17 +3404,13 @@ const styles = StyleSheet.create({
   // Search Bar
   searchBarContainer: {
     paddingHorizontal: 20,
-    paddingTop: 0,
-    paddingBottom: 0,
-    marginTop: -30,
-    marginBottom: -32,
+    paddingTop: 4,
+    paddingBottom: 10,
     zIndex: 20,
   },
   searchBarContainerOpen: {
-    marginTop: 0,
-    marginBottom: 0,
     paddingTop: 4,
-    paddingBottom: 8,
+    paddingBottom: 10,
     backgroundColor: '#090810',
   },
   searchBarRow: {

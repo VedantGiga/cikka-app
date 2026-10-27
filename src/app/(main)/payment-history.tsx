@@ -1,7 +1,7 @@
 import React from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import PaymentHistoryScreen from '../../screens/PaymentHistoryScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { getGlobalLastActiveTab, setGlobalLastActiveTab } from '../../utils/activeTabState';
 
 export default function PaymentHistoryRoute() {
   const router = useRouter();
@@ -21,10 +21,10 @@ export default function PaymentHistoryRoute() {
     } else if (from === 'mall') {
       setGlobalLastActiveTab('mall');
       router.replace('/(main)/(tabs)/mall' as any);
-    } else if (router.canGoBack()) {
-      router.back();
     } else {
-      router.replace('/(main)/profile' as any);
+      const fallback = getGlobalLastActiveTab() === 'pay' ? 'pay' : 'home';
+      setGlobalLastActiveTab(fallback);
+      router.replace(`/(main)/(tabs)/${fallback}` as any);
     }
   };
 
