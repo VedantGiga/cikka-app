@@ -634,43 +634,33 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const searchOverlayAnim = useRef(new Animated.Value(0)).current;
   const cancelAnim = useRef(new Animated.Value(0)).current;
   const tickerOpacityAnim = useRef(new Animated.Value(externalSearch ? 0 : 1)).current;
-  const searchBorderAnim = useRef(new Animated.Value(0)).current;
 
   const openSearch = useCallback(() => {
-    try {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    } catch (e) {}
-    onSearchOpenChange?.(true);
     setIsSearchOpen(true);
+    onSearchOpenChange?.(true);
+    searchInputRef.current?.focus();
+
     Animated.parallel([
       Animated.timing(searchOverlayAnim, {
         toValue: 1,
-        duration: 220,
+        duration: 200,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(cancelAnim, {
         toValue: 1,
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
-      }),
-      Animated.timing(tickerOpacityAnim, {
-        toValue: 0,
-        duration: 180,
+        duration: 200,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.timing(searchBorderAnim, {
-        toValue: 1,
-        duration: 200,
+      Animated.timing(tickerOpacityAnim, {
+        toValue: 0,
+        duration: 160,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }),
-    ]).start(() => {
-      searchInputRef.current?.focus();
-    });
-  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim, onSearchOpenChange]);
+    ]).start();
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, onSearchOpenChange]);
 
   const closeSearch = useCallback(() => {
     Keyboard.dismiss();
@@ -685,29 +675,20 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         toValue: 0,
         duration: 180,
         easing: Easing.in(Easing.cubic),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }),
       Animated.timing(tickerOpacityAnim, {
         toValue: 1,
-        duration: 200,
+        duration: 180,
         easing: Easing.in(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.timing(searchBorderAnim, {
-        toValue: 0,
-        duration: 180,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: false,
-      }),
     ]).start(() => {
-      try {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      } catch (e) {}
       onSearchOpenChange?.(false);
       setIsSearchOpen(false);
       setSearchTerm('');
     });
-  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, searchBorderAnim, onSearchOpenChange]);
+  }, [searchOverlayAnim, cancelAnim, tickerOpacityAnim, onSearchOpenChange]);
 
   // Hardware back press on Android smoothly dismisses search
   useEffect(() => {
@@ -887,7 +868,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const smartSlideAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || isSearchOpen) return;
     const timer = setInterval(() => {
       smartSlideAnim.setValue(0);
       Animated.timing(smartSlideAnim, {
@@ -1190,7 +1171,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     searchOverlayAnim.setValue(0);
     cancelAnim.setValue(0);
     tickerOpacityAnim.setValue(1);
-    searchBorderAnim.setValue(0);
     onSearchOpenChange?.(false);
     setIsSearchOpen(false);
     setSelectedBrand(brand);
@@ -2125,26 +2105,22 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       {/* 1. Unified Persistent Search Bar with Smooth Animated Cancel & Ticker */}
       <View style={[styles.searchBarContainer, isSearchOpen && styles.searchBarContainerOpen]}>
         <View style={styles.searchBarRow}>
-          <Animated.View
-            style={[
-              styles.searchBar,
-              {
-                borderColor: searchBorderAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['rgba(255, 255, 255, 0.08)', 'rgba(139, 92, 246, 0.5)'],
-                }),
-                backgroundColor: searchBorderAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['#15131E', 'rgba(22, 20, 36, 0.95)'],
-                }),
-              },
-            ]}
-          >
+          <View style={styles.searchBar}>
+            {/* Smooth native GPU-driven active highlight overlay */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFillObject,
+                styles.searchBarActiveGlow,
+                {
+                  opacity: searchOverlayAnim,
+                },
+              ]}
+            />
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
                 openSearch();
-                searchInputRef.current?.focus();
               }}
               style={{ justifyContent: 'center' }}
             >
@@ -2262,38 +2238,36 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <CikkaIcon name="X" size={16} color="#94A3B8" />
               </TouchableOpacity>
             )}
-          </Animated.View>
+          </View>
 
           {/* Smooth animated Cancel button sliding in from the right */}
-          <Animated.View
-            style={[
-              styles.cancelBtnWrap,
-              {
-                width: cancelAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, 68],
-                }),
-                opacity: cancelAnim,
-                transform: [
-                  {
-                    translateX: cancelAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [16, 0],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <TouchableOpacity
-              onPress={closeSearch}
-              style={styles.searchScreenCancelBtn}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          {isSearchOpen && (
+            <Animated.View
+              style={[
+                styles.cancelBtnWrap,
+                {
+                  opacity: cancelAnim,
+                  transform: [
+                    {
+                      translateX: cancelAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [16, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
             >
-              <Text style={styles.searchScreenCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </Animated.View>
+              <TouchableOpacity
+                onPress={closeSearch}
+                style={styles.searchScreenCancelBtn}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Text style={styles.searchScreenCancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          )}
         </View>
       </View>
 
@@ -3456,6 +3430,16 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 16,
     borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#15131E',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  searchBarActiveGlow: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.5)',
+    backgroundColor: 'rgba(22, 20, 36, 0.95)',
   },
   searchInputArea: {
     flex: 1,
@@ -3477,6 +3461,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'flex-end',
+    width: 68,
   },
   searchScreenCancelBtn: {
     paddingLeft: 12,
