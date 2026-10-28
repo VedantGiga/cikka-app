@@ -19,7 +19,8 @@ import { Image } from 'expo-image';
 import { FlashList } from '@shopify/flash-list';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { useMallProducts } from '@/hooks/useMallProducts';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
@@ -137,6 +138,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
+  const { products: catalogProducts, refreshing, refresh } = useMallProducts();
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
@@ -149,13 +151,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     selectedCategory.toLowerCase() === 'favorites';
 
   const filteredProducts = useMemo(() => {
+    const baseList = catalogProducts && catalogProducts.length > 0 ? catalogProducts : MALL_PRODUCTS;
     let list: MallProduct[] = [];
     if (isWishlistMode) {
-      list = MALL_PRODUCTS.filter((p) => wishlist.has(p.id));
+      list = baseList.filter((p) => wishlist.has(p.id));
     } else if (selectedCategory.toLowerCase() === 'all') {
-      list = [...MALL_PRODUCTS];
+      list = [...baseList];
     } else {
-      list = MALL_PRODUCTS.filter(
+      list = baseList.filter(
         (p) =>
           (p.category && p.category.toLowerCase() === selectedCategory.toLowerCase()) ||
           (p.brand && p.brand.toLowerCase().includes(selectedCategory.toLowerCase()))
@@ -172,7 +175,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       list.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
     }
     return list;
-  }, [selectedCategory, selectedSort, wishlist, isWishlistMode]);
+  }, [selectedCategory, selectedSort, wishlist, isWishlistMode, catalogProducts]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
@@ -350,6 +353,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         keyExtractor={keyExtractor}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}

@@ -17,7 +17,8 @@ import {
 import Svg, { Path, Line, Circle, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { getInMemoryCatalog } from '@/services/mallService';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
@@ -46,6 +47,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const product: MallProduct = useMemo(() => {
     const rawId = Array.isArray(data?.id) ? data.id[0] : data?.id;
     if (rawId) {
+      const liveCatalog = getInMemoryCatalog();
+      const foundInLive = liveCatalog.find((p) => p.id === rawId);
+      if (foundInLive) return foundInLive;
       const found = MALL_PRODUCTS.find((p) => p.id === rawId);
       if (found) return found;
     }
@@ -59,7 +63,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
         return rawProduct;
       }
     }
-    return MALL_PRODUCTS[0];
+    const catalog = getInMemoryCatalog();
+    return catalog[0] || MALL_PRODUCTS[0];
   }, [data]);
 
   const defaultSizes = product.sizes && product.sizes.length > 0 ? product.sizes : ['XS', 'S', 'M', 'L', 'XL'];
@@ -128,7 +133,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   };
 
   const similarProducts = useMemo(() => {
-    return MALL_PRODUCTS.filter((item) => item.id !== product.id).slice(0, 5);
+    const catalog = getInMemoryCatalog();
+    const source = catalog && catalog.length > 0 ? catalog : MALL_PRODUCTS;
+    return source.filter((item) => item.id !== product.id).slice(0, 5);
   }, [product.id]);
 
   return (

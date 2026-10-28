@@ -11,6 +11,7 @@ export interface MallProduct {
   reviews?: number;
   multiplier?: number;
   image: string;
+  images?: string[];
   description?: string;
   specs?: string[];
   colors?: string[];

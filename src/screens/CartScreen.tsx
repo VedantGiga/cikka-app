@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Path, Line, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from './MallScreen';
+import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
 import { useCart, CartItem } from '@/context/CartContext';
 
 const { width: SCREEN_W } = Dimensions.get('window');

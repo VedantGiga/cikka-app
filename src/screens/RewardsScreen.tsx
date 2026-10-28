@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { FlashList } from '@shopify/flash-list';
+import { useMallProducts } from '@/hooks/useMallProducts';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 
 const { width } = Dimensions.get('window');
@@ -173,14 +174,52 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [search, setSearch] = useState('');
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
+  const { products: mallProducts, refreshing, refresh } = useMallProducts();
+
+  const combinedProducts = useMemo(() => {
+    const liveRewards = (mallProducts || []).map((p) => {
+      const points = Math.round(p.price * 100);
+      return {
+        id: p.id,
+        cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),
+        brand: p.brand || 'Cikka Mall',
+        title: p.title,
+        shortTitle: p.title.length > 22 ? p.title.slice(0, 20) + '...' : p.title,
+        pts: `${points.toLocaleString('en-IN')} Pts`,
+        ptsNum: points,
+        rating: p.rating || 5,
+        desc: p.description || '',
+        image: p.image,
+        images: p.images && p.images.length > 0 ? p.images : [p.image],
+        colors:
+          p.colors && p.colors.length > 0
+            ? p.colors.map((c) => ({ name: c, hex: '#18181B' }))
+            : [{ name: 'Default', hex: '#000000' }],
+        sizes: p.sizes || ['Standard'],
+        isRealProduct: true,
+      };
+    });
+
+    const liveIds = new Set(liveRewards.map((p) => String(p.id)));
+    const fallbackUnique = REWARD_STORE_PRODUCTS.filter((p) => !liveIds.has(String(p.id)));
+    return [...liveRewards, ...fallbackUnique];
+  }, [mallProducts]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return REWARD_STORE_PRODUCTS;
-    return REWARD_STORE_PRODUCTS.filter(
-      (p) => p.title.toLowerCase().includes(q) || p.cat.toLowerCase().includes(q)
+    const catLower = selectedCategory.toLowerCase();
+    let list = combinedProducts.filter((p) => {
+      const pCat = (p.cat || '').toLowerCase();
+      return pCat.includes(catLower) || catLower.includes(pCat);
+    });
+    if (list.length === 0) {
+      list = combinedProducts;
+    }
+    if (!q) return list;
+    return list.filter(
+      (p) => p.title.toLowerCase().includes(q) || (p.cat && p.cat.toLowerCase().includes(q))
     );
-  }, [search]);
+  }, [search, selectedCategory, combinedProducts]);
 
   const handleProductPress = useCallback(
     (item: any) => {
@@ -196,7 +235,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
     [handleProductPress]
   );
 
-  const keyExtractor = useCallback((item: any) => item.id, []);
+  const keyExtractor = useCallback((item: any) => String(item.id), []);
 
   // Sync tab whenever selected externally (e.g. from bottom navigation drag or route param changes)
   React.useEffect(() => {
@@ -317,6 +356,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             numColumns={2}
             contentContainerStyle={styles.flashListContent}
             showsVerticalScrollIndicator={false}
+            refreshing={refreshing}
+            onRefresh={refresh}
             onScroll={onScrollHandler}
             scrollEventThrottle={16}
             onScrollEndDrag={onScrollEndHandler}

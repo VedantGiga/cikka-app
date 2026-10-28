@@ -118,12 +118,15 @@ export const getCandidateBaseUrls = (): string[] => {
       }
     }
 
-    // 5. Android Emulator loopback
+    // 5. Local LAN IP (enables physical devices on Wi-Fi to reach host PC backend directly)
+    candidates.push('http://192.168.31.141:4000/api');
+
+    // 6. Android Emulator loopback
     if (Platform.OS === 'android') {
       candidates.push('http://10.0.2.2:4000/api');
     }
 
-    // 6. Localhost (iOS Simulator, Android adb reverse, or Web)
+    // 7. Localhost (iOS Simulator, Android adb reverse, or Web)
     candidates.push('http://localhost:4000/api');
     candidates.push('http://127.0.0.1:4000/api');
 

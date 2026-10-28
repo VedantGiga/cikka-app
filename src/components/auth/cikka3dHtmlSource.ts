@@ -503,13 +503,12 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     logoGroup.add(mallGroup);
     logoGroup.add(rewardGroup);
 
-    // Initial clean resting position facing forward
-    const REST_ROT_Y = 0;
+    // Initial clean resting position - ALWAYS facing dead straight forward (0, 0, 0)
     logoGroup.position.set(0, 0, -12);
-    logoGroup.rotation.set(0, REST_ROT_Y, 0);
+    logoGroup.rotation.set(0, 0, 0);
     scene.add(logoGroup);
 
-    // ─── 4-Mode Transformation Controller (Order matching cikka3d.html) ───
+    // ─── 4-Mode Transformation Controller (Order matching reference: cikka > rupee > mall > reward) ─────
     const modes = ['cikka', 'rupee', 'mall', 'reward'];
     const groups = {
       cikka: cikkaGroup,
@@ -524,17 +523,20 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     let toMode = 'cikka';
     let isTransforming = false;
     let transformStartTime = 0;
-    const transformDuration = 1000; // Exact 1000ms matching cikka3d.html
+    const transformDuration = 1000; // Exact 1000ms duration matching reference
     let startRotY = 0;
-    let spinDelta = Math.PI * 2;
+    let targetRotY = 0;
 
-    // Interactive Drag variables (strictly horizontal rotation, no vertical up/down movement)
+    // Interactive Drag variables (subtle horizontal turn & swipe page navigation)
     let isPointerDown = false;
     let pointerStartX = 0;
+    let pointerStartY = 0;
     let lastPointerX = 0;
     let dragVelocityX = 0;
-    let dragRotY = REST_ROT_Y;
+    let dragOffset = 0;
 
+    // Exact cubic bezier easeInOut matching reference:
+    // x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
     function easeInOutCubic(x) {
       return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
     }
@@ -548,20 +550,27 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       }
     }
 
-    function startTransformTo(target, forward = true, targetIdx = -1) {
+    // Bidirectional 360° rotation transformation controller:
+    // Forward transitions rotate +360° (+2*PI)
+    // Backward transitions rotate -360° (-2*PI)
+    function startTransformTo(target, isForward) {
       if (currentMode === target && !isTransforming) {
-        dragRotY = REST_ROT_Y;
-        logoGroup.rotation.y = REST_ROT_Y;
-        logoGroup.rotation.x = 0;
-        logoGroup.position.y = 0;
+        dragOffset = 0;
+        logoGroup.rotation.set(0, 0, 0);
         return;
       }
+
+      const fromIdx = modes.indexOf(currentMode);
+      const targetIdx = modes.indexOf(target);
+      if (targetIdx === -1) return;
+
+      const forward = (typeof isForward === 'boolean') ? isForward : (targetIdx >= fromIdx);
+
       isTransforming = true;
       transformStartTime = performance.now();
       fromMode = currentMode;
       toMode = target;
-      currentModeIndex = targetIdx >= 0 ? targetIdx : modes.indexOf(target);
-      if (currentModeIndex === -1) currentModeIndex = 0;
+      currentModeIndex = targetIdx;
 
       // Cleanly prepare all meshes: only fromMode visible at initial scale 1
       modes.forEach(m => {
@@ -570,16 +579,16 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       });
 
       startRotY = logoGroup.rotation.y;
-      // Exact symmetric 360 spin in the swipe direction (positive forward, negative reverse)
-      spinDelta = forward ? (Math.PI * 2) : (-Math.PI * 2);
+      // Forward spins +2*PI (+360°), Backward spins -2*PI (-360°)
+      targetRotY = forward ? (startRotY + Math.PI * 2) : (startRotY - Math.PI * 2);
     }
 
     window.setMode = function(mode) {
       if (isTransforming) isTransforming = false;
-      const idx = modes.indexOf(mode);
-      if (idx !== -1) {
-        const forward = idx >= currentModeIndex;
-        startTransformTo(mode, forward, idx);
+      const targetIdx = modes.indexOf(mode);
+      if (targetIdx !== -1) {
+        const forward = targetIdx >= currentModeIndex;
+        startTransformTo(mode, forward);
       }
     };
 
@@ -587,30 +596,30 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       if (isTransforming) isTransforming = false;
       const idx = modes.indexOf(currentMode);
       const nextIdx = (idx + 1) % modes.length;
-      startTransformTo(modes[nextIdx], true, nextIdx);
+      startTransformTo(modes[nextIdx], true);
       notifyRN({ type: 'PAGE_CHANGE', index: nextIdx });
     };
 
     window.goToPage = function(index) {
       if (index < 0 || index >= modes.length) return;
       if (index === currentModeIndex && !isTransforming) {
-        dragRotY = REST_ROT_Y;
-        logoGroup.rotation.y = REST_ROT_Y;
-        logoGroup.rotation.x = 0;
-        logoGroup.position.y = 0;
+        dragOffset = 0;
+        logoGroup.rotation.set(0, 0, 0);
         return;
       }
       if (isTransforming && modes.indexOf(toMode) === index) return;
       const forward = index >= currentModeIndex;
-      startTransformTo(modes[index], forward, index);
+      startTransformTo(modes[index], forward);
     };
 
-    // ─── Touch / Pointer Gestures for Interactive 3D Horizontal Turn & Swipe ───
+    // ─── Touch / Pointer Gestures for Interactive 3D Horizontal Inspection & Page Swiping ───
     function onPointerDown(e) {
       if (isTransforming) return;
       isPointerDown = true;
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
       pointerStartX = clientX;
+      pointerStartY = clientY;
       lastPointerX = clientX;
       dragVelocityX = 0;
     }
@@ -622,11 +631,11 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       lastPointerX = clientX;
       dragVelocityX = deltaX;
 
-      // STRICTLY ONLY horizontal left/right movement. No upper or downside movement.
-      dragRotY += deltaX * 0.009;
-      logoGroup.rotation.y = dragRotY;
-      logoGroup.rotation.x = 0; // Locked - no vertical rotation
-      logoGroup.position.y = 0; // Locked - no vertical position movement
+      // Subtle responsive 3D yaw inspection around straight perspective
+      dragOffset = (clientX - pointerStartX) * 0.006;
+      logoGroup.rotation.y = dragOffset;
+      logoGroup.rotation.x = 0;
+      logoGroup.rotation.z = 0;
     }
 
     function onPointerUp(e) {
@@ -635,9 +644,10 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       const clientX = e.changedTouches ? e.changedTouches[0].clientX : (e.clientX || lastPointerX);
       const totalDeltaX = clientX - pointerStartX;
 
-      // Swipe horizontally across onboarding steps matching cikka3d.html morphing
+      // Horizontal swipe threshold across onboarding steps
       if (Math.abs(totalDeltaX) > 35 || Math.abs(dragVelocityX) > 5) {
         if (totalDeltaX < -35 || dragVelocityX < -5) {
+          // Swiped LEFT -> forward to next page
           if (currentModeIndex < modes.length - 1) {
             const nextIdx = currentModeIndex + 1;
             window.goToPage(nextIdx);
@@ -645,6 +655,7 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
             return;
           }
         } else if (totalDeltaX > 35 || dragVelocityX > 5) {
+          // Swiped RIGHT -> backward to previous page
           if (currentModeIndex > 0) {
             const prevIdx = currentModeIndex - 1;
             window.goToPage(prevIdx);
@@ -682,9 +693,7 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     window.addEventListener('message', handleWindowMessage);
     document.addEventListener('message', handleWindowMessage);
 
-    // ─── Render Loop with EXACT cikka3d.html Morphing & 360 Spin ───
-    const clock = new THREE.Clock();
-
+    // ─── Render Loop with Bidirectional 360 Spin & Straight Rest ───
     function animate() {
       requestAnimationFrame(animate);
 
@@ -693,15 +702,14 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
         const progress = Math.min(elapsed / transformDuration, 1.0);
         const eased = easeInOutCubic(progress);
 
-        // Continuous smooth rotation: begins at startRotY and lands seamlessly facing front
-        logoGroup.rotation.y = startRotY * (1 - eased) + spinDelta * eased;
-        logoGroup.rotation.x = 0;
-        logoGroup.position.y = 0;
-        dragRotY = logoGroup.rotation.y;
+        // Rotation interpolation in the exact direction (+2*PI forward, -2*PI backward)
+        logoGroup.rotation.y = startRotY + (targetRotY - startRotY) * eased;
+        logoGroup.rotation.x = 0; // Always facing dead straight
+        logoGroup.rotation.z = 0;
 
-        // EXACT morphing transition identical to cikka3d.html (lines 599-605):
-        // In the first 25% of the spin, fromMode's scale.x squashes down to 0.01.
-        // In the remaining 75%, toMode's scale.x expands from 0.01 up to 1.0.
+        // Reference Morphing Scale Transition on X-axis:
+        // In the first 25% of the spin, fromMode squashes down to 0.01.
+        // In the remaining 75%, toMode expands up to 1.0.
         if (progress < 0.25) {
           modes.forEach(m => { groups[m].visible = (m === fromMode); });
           groups[fromMode].scale.x = Math.max(0.01, 1 - (progress / 0.25));
@@ -713,26 +721,26 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
         if (progress >= 1.0) {
           isTransforming = false;
           currentMode = toMode;
-          // Cleanly faces front side
-          logoGroup.rotation.y = REST_ROT_Y;
-          logoGroup.rotation.x = 0;
-          logoGroup.position.y = 0;
-          dragRotY = REST_ROT_Y;
+          currentModeIndex = modes.indexOf(toMode);
+          dragOffset = 0;
           dragVelocityX = 0;
+
+          // Always settle facing DEAD STRAIGHT (0, 0, 0)
+          logoGroup.rotation.set(0, 0, 0);
+
           modes.forEach(m => {
             groups[m].scale.set(1, 1, 1);
             groups[m].visible = (m === currentMode);
           });
         }
       } else {
-        // Idle state: strictly no vertical tilt or bobbing.
-        // Gently return yaw back to front (REST_ROT_Y) if user let go of drag
+        // Idle state: subtle drag damping, always returning to straight (0, 0, 0)
         if (!isPointerDown) {
-          dragVelocityX *= 0.88;
-          dragRotY += (REST_ROT_Y - dragRotY) * 0.08;
-          logoGroup.rotation.y = dragRotY;
+          dragOffset *= 0.88;
+          if (Math.abs(dragOffset) < 0.0001) dragOffset = 0;
+          logoGroup.rotation.y = dragOffset;
           logoGroup.rotation.x = 0;
-          logoGroup.position.y = 0;
+          logoGroup.rotation.z = 0;
         }
       }
 
