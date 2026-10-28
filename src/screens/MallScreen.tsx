@@ -20,6 +20,7 @@ import {
   Vibration,
   Easing,
   InteractionManager,
+  RefreshControl,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -42,6 +43,7 @@ import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { MallSkeleton } from '@/components/mall/MallSkeleton';
+import { useMallProducts } from '@/hooks/useMallProducts';
 
 import {
   MallProduct,
@@ -759,18 +761,25 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     }
   }, [isSortDropdownVisible]);
 
+  const {
+    products: liveCatalogProducts,
+    trendingProducts: liveTrendingProducts,
+    refreshing: isMallRefreshing,
+    refresh: refreshMallCatalog,
+  } = useMallProducts({ autoFetch: true });
+
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      list = MALL_PRODUCTS.filter(
+      list = liveCatalogProducts.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.brand.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q)
       );
     } else if (sortBy !== 'popularity') {
-      list = [...MALL_PRODUCTS];
+      list = [...liveCatalogProducts];
     } else {
       return [];
     }
@@ -785,7 +794,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
       return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     return list;
-  }, [search, sortBy]);
+  }, [search, sortBy, liveCatalogProducts]);
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
@@ -1023,6 +1032,46 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
     );
   }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist]);
 
+  const getLiveCategoryEssentials = useCallback(
+    (catId: string, fallback: CuratedEssentialItem[]): CuratedEssentialItem[] => {
+      const catLower = catId.toLowerCase();
+      const liveMatching = liveCatalogProducts.filter((p) => {
+        const pCat = (p.category || '').toLowerCase();
+        if (catLower === 'cosmetic') {
+          return pCat.includes('cosmetic') || pCat.includes('beauty') || pCat.includes('skin');
+        }
+        if (catLower === 'fashion') {
+          return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth');
+        }
+        if (catLower === 'shoeswear') {
+          return pCat.includes('shoe') || pCat.includes('footwear');
+        }
+        if (catLower === 'bags') {
+          return pCat.includes('bag');
+        }
+        return pCat.includes(catLower);
+      });
+
+      if (liveMatching.length === 0) return fallback;
+
+      const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
+        id: p.id,
+        rewardBadge: `${p.multiplier || 10}X Points`,
+        brand: p.brand,
+        title: p.title,
+        price: p.price,
+        ciText: `Earn +${getCIPointsForPrice(p.price, 1)} CI`,
+        image: p.image,
+        rating: p.rating || 4.9,
+        category: p.category,
+      }));
+
+      const liveIds = new Set(liveAsEssentials.map((e) => e.id));
+      const fallbackRemaining = fallback.filter((f) => !liveIds.has(f.id));
+      return [...liveAsEssentials, ...fallbackRemaining].slice(0, 8);
+    },
+    [liveCatalogProducts]
+  );
 
   return (
     <View style={styles.screenContainer}>
@@ -1042,6 +1091,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
           scrollEventThrottle={16}
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
+          refreshControl={
+            <RefreshControl
+              refreshing={isMallRefreshing}
+              onRefresh={refreshMallCatalog}
+              tintColor="#7c3aed"
+              colors={['#7c3aed']}
+            />
+          }
         >
         {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
         <Reanimated.View style={headerAnimatedStyle}>
@@ -1306,7 +1363,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               </TouchableOpacity>
             </View>
 
-            {renderProductGrid(MALL_PRODUCTS.slice(0, 4))}
+            {renderProductGrid(liveCatalogProducts.slice(0, 8))}
           </View>
         </Reanimated.View>
 
@@ -1321,7 +1378,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
               </TouchableOpacity>
             </View>
 
-            {renderProductGrid(TRENDING_PRODUCTS)}
+            {renderProductGrid(
+              liveTrendingProducts && liveTrendingProducts.length >= 2
+                ? liveTrendingProducts.slice(0, 4)
+                : TRENDING_PRODUCTS
+            )}
           </View>
         </Reanimated.View>
 
@@ -1362,8 +1423,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 sectionTitle="Earn More on Beauty"
                 exploreTitle="Explore More"
                 brands={BEAUTY_BRANDS}
-                essentialsTitle="Beauty Essentials (8)"
-                essentials={BEAUTY_ESSENTIALS}
+                essentialsTitle="Beauty Essentials"
+                essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS)}
                 categoryId="Cosmetic"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1379,8 +1440,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 sectionTitle="Earn More on Fashion"
                 exploreTitle="Explore More"
                 brands={FASHION_BRANDS}
-                essentialsTitle="Fashion Essentials (8)"
-                essentials={FASHION_ESSENTIALS}
+                essentialsTitle="Fashion Essentials"
+                essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS)}
                 categoryId="Fashion"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1396,8 +1457,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 sectionTitle="Earn More on Bags"
                 exploreTitle="Explore More"
                 brands={BAG_BRANDS}
-                essentialsTitle="Bag Essentials (8)"
-                essentials={BAG_ESSENTIALS}
+                essentialsTitle="Bag Essentials"
+                essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS)}
                 categoryId="Bags"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1413,8 +1474,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 sectionTitle="Earn More on Shoeswear"
                 exploreTitle="Explore More"
                 brands={SHOES_BRANDS}
-                essentialsTitle="Shoeswear Essentials (8)"
-                essentials={SHOES_ESSENTIALS}
+                essentialsTitle="Shoeswear Essentials"
+                essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS)}
                 categoryId="Shoeswear"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1430,8 +1491,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
                 sectionTitle="Earn More on Perfumes"
                 exploreTitle="Explore More"
                 brands={PERFUME_BRANDS}
-                essentialsTitle="Perfume Essentials (8)"
-                essentials={PERFUME_ESSENTIALS}
+                essentialsTitle="Perfume Essentials"
+                essentials={getLiveCategoryEssentials('Cosmetic', PERFUME_ESSENTIALS)}
                 categoryId="Cosmetic"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}

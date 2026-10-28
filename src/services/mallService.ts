@@ -1,0 +1,288 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiRequest, getActiveBaseUrl } from '@/api/client';
+import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
+
+const CACHE_KEY = '@cikka_mall_live_products_cache';
+const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp';
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export interface BackendProductVariant {
+  id: string;
+  typeName: string;
+  value: string;
+  stockQty: number;
+  price?: number | string | null;
+}
+
+export interface BackendSellerSummary {
+  id: string;
+  businessName: string;
+  onboardingStatus?: string;
+  rating?: number;
+}
+
+export interface BackendProduct {
+  id: string;
+  name: string;
+  brandName?: string | null;
+  sku: string;
+  category?: string | null;
+  description?: string | null;
+  mrp?: number | string | null;
+  price: number | string;
+  loyaltyPoints?: number;
+  stockQty?: number;
+  imageUrl?: string | null;
+  imageUrls?: string[] | string | null;
+  videoUrl?: string | null;
+  status: string;
+  createdAt?: string;
+  seller?: BackendSellerSummary | null;
+  variants?: BackendProductVariant[];
+}
+
+const getCategoryFallbackImage = (cat?: string | null): string => {
+  const c = (cat || '').toLowerCase();
+  if (c.includes('shoe') || c.includes('footwear')) {
+    return 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1000&q=90';
+  }
+  if (c.includes('fashion') || c.includes('apparel') || c.includes('cloth')) {
+    return 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1000&q=90';
+  }
+  if (c.includes('cosmetic') || c.includes('beauty') || c.includes('skin')) {
+    return 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=1000&q=90';
+  }
+  if (c.includes('bag')) {
+    return 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=1000&q=90';
+  }
+  if (c.includes('watch')) {
+    return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=90';
+  }
+  if (c.includes('electronic') || c.includes('phone') || c.includes('audio')) {
+    return 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1000&q=90';
+  }
+  return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=90';
+};
+
+/**
+ * Maps a PostgreSQL Prisma Product entity to the mobile app's MallProduct interface.
+ */
+export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct => {
+  let images: string[] = [];
+  if (Array.isArray(raw.imageUrls)) {
+    images = raw.imageUrls.filter((url) => typeof url === 'string' && url.trim().length > 0);
+  } else if (typeof raw.imageUrls === 'string') {
+    try {
+      const parsed = JSON.parse(raw.imageUrls);
+      if (Array.isArray(parsed)) {
+        images = parsed.filter((url) => typeof url === 'string' && url.trim().length > 0);
+      } else if (raw.imageUrls.trim().length > 0) {
+        images = [raw.imageUrls.trim()];
+      }
+    } catch {
+      if (raw.imageUrls.trim().length > 0) {
+        images = [raw.imageUrls.trim()];
+      }
+    }
+  }
+
+  if (images.length === 0 && raw.imageUrl && typeof raw.imageUrl === 'string' && raw.imageUrl.trim().length > 0) {
+    images = [raw.imageUrl.trim()];
+  }
+
+  const backendOrigin = getActiveBaseUrl().replace(/\/api\/?$/, '');
+  const resolvedImages = images
+    .map((url) => {
+      if (typeof url !== 'string') return '';
+      const trimmed = url.trim();
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+        return trimmed;
+      }
+      const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+      return `${backendOrigin}${cleanPath}`;
+    })
+    .filter(Boolean);
+
+  const rawImage = resolvedImages[0] || getCategoryFallbackImage(raw.category);
+  const displayImage = rawImage.startsWith('http') ? optimizeImageUrl(rawImage, 600) : rawImage;
+
+  const price = typeof raw.price === 'number' ? raw.price : parseFloat(raw.price || '0');
+  const mrp = raw.mrp ? (typeof raw.mrp === 'number' ? raw.mrp : parseFloat(String(raw.mrp))) : undefined;
+
+  const colorVariants: string[] = [];
+  const sizeVariants: string[] = [];
+
+  if (Array.isArray(raw.variants)) {
+    raw.variants.forEach((v) => {
+      const type = (v.typeName || '').toLowerCase().trim();
+      if (type === 'color' && v.value && !colorVariants.includes(v.value)) {
+        colorVariants.push(v.value);
+      } else if (type === 'size' && v.value && !sizeVariants.includes(v.value)) {
+        sizeVariants.push(v.value);
+      }
+    });
+  }
+
+  const sellerBrand = raw.brandName || raw.seller?.businessName || 'Cikka Exclusive';
+  const loyaltyPoints = raw.loyaltyPoints ?? 0;
+  const multiplier = loyaltyPoints > 0 ? Math.max(1, Math.round(loyaltyPoints / 100)) : 5;
+
+  const displayDescription =
+    raw.description && raw.description.trim().length > 0
+      ? raw.description.trim()
+      : `Authentic ${raw.name || 'product'} from verified merchant ${sellerBrand}. Inspected and approved by Cikka Seller Admin for quality craftsmanship and fastest dispatch.`;
+
+  return {
+    id: String(raw.id),
+    title: raw.name || 'Verified Product',
+    brand: sellerBrand,
+    category: raw.category || 'Curated',
+    price,
+    originalPrice: mrp && mrp > price ? mrp : undefined,
+    rating: raw.seller?.rating || 4.9,
+    reviews: (raw.id.charCodeAt(0) % 50) + 24,
+    multiplier,
+    image: displayImage,
+    images: resolvedImages.length > 0 ? resolvedImages : [displayImage],
+    description: displayDescription,
+    colors: colorVariants.length > 0 ? colorVariants : undefined,
+    sizes: sizeVariants.length > 0 ? sizeVariants : undefined,
+    sale: Boolean(mrp && mrp > price),
+  };
+};
+
+/**
+ * In-memory cache holding the latest merged catalog for instant synchronous lookups.
+ */
+let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
+
+export const getInMemoryCatalog = (): MallProduct[] => memoryCatalogCache;
+
+export const setInMemoryCatalog = (products: MallProduct[]) => {
+  memoryCatalogCache = products;
+};
+
+/**
+ * Reads cached live products from AsyncStorage.
+ */
+export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    console.warn('[MallService] Error reading cached products:', err);
+  }
+  return null;
+};
+
+/**
+ * Persists live products to AsyncStorage.
+ */
+export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(products));
+    await AsyncStorage.setItem(CACHE_TIMESTAMP_KEY, String(Date.now()));
+  } catch (err) {
+    console.warn('[MallService] Error saving cached products:', err);
+  }
+};
+
+/**
+ * Merges live approved products with the curated fallback mock catalog (MALL_PRODUCTS).
+ * Live seller products are prepended, and any duplicate IDs are filtered out.
+ */
+export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
+  const liveIdSet = new Set(liveProducts.map((p) => p.id));
+  const fallbackProducts = MALL_PRODUCTS.filter((m) => !liveIdSet.has(m.id));
+  const merged = [...liveProducts, ...fallbackProducts];
+  setInMemoryCatalog(merged);
+  return merged;
+};
+
+export interface FetchProductsFilter {
+  category?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}
+
+/**
+ * Fetches approved products from GET /api/products?status=ACTIVE.
+ */
+export const fetchActiveProductsFromApi = async (
+  filters: FetchProductsFilter = {}
+): Promise<MallProduct[]> => {
+  const queryParams = new URLSearchParams();
+  queryParams.set('status', 'ACTIVE'); // ONLY Admin-approved products
+
+  if (filters.category && filters.category.toLowerCase() !== 'all') {
+    queryParams.set('category', filters.category);
+  }
+  if (filters.q && filters.q.trim().length > 0) {
+    queryParams.set('q', filters.q.trim());
+  }
+  if (filters.page) {
+    queryParams.set('page', String(filters.page));
+  }
+  if (filters.limit) {
+    queryParams.set('limit', String(filters.limit));
+  } else {
+    queryParams.set('limit', '50');
+  }
+
+  const endpoint = `/products?${queryParams.toString()}`;
+  try {
+    const response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint);
+    const rawList = Array.isArray(response?.data)
+      ? response.data
+      : Array.isArray(response)
+      ? (response as BackendProduct[])
+      : [];
+
+    if (rawList.length === 0) {
+      return [];
+    }
+
+    const mapped = rawList.map(mapBackendProductToMallProduct);
+    console.log(
+      `[MallService] Loaded ${mapped.length} approved seller products:`,
+      mapped.map((p) => `${p.title} (₹${p.price})`).join(', ')
+    );
+    return mapped;
+  } catch (err: any) {
+    console.warn('[MallService] fetchActiveProductsFromApi error:', err?.message || err);
+    throw err;
+  }
+};
+
+/**
+ * Fetches a single product by ID (checks in-memory catalog, then remote API, with fallback).
+ */
+export const fetchProductById = async (id: string): Promise<MallProduct | undefined> => {
+  // 1. Search in-memory catalog first
+  const existing = memoryCatalogCache.find((p) => p.id === id);
+  if (existing) return existing;
+
+  // 2. Search fallback mock catalog
+  const mockFound = MALL_PRODUCTS.find((p) => p.id === id);
+  if (mockFound) return mockFound;
+
+  // 3. Query backend directly
+  try {
+    const raw = await apiRequest<BackendProduct>(`/products/${id}`);
+    if (raw && raw.id) {
+      const mapped = mapBackendProductToMallProduct(raw);
+      // Cache it
+      setInMemoryCatalog([mapped, ...memoryCatalogCache]);
+      return mapped;
+    }
+  } catch (err) {
+    console.warn(`[MallService] Could not fetch product ${id}:`, err);
+  }
+
+  return undefined;
+};
