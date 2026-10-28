@@ -389,8 +389,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 88 },
 
-  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 14 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 10 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   headerTitle: { fontSize: 24, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
   headerRightGroup: {
     flexDirection: 'row',
@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 999,
     padding: 3.5,
-    marginBottom: 14,
+    marginBottom: 10,
     height: 46,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
@@ -692,7 +692,7 @@ const styles = StyleSheet.create({
   },
   /* Category Filter Pills Row (matching Image 1) */
   categoriesBar: {
-    marginTop: 12,
+    marginTop: 10,
     marginHorizontal: -20,
   },
   categoriesScroll: {
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
     paddingHorizontal: 14,
     height: 42,
-    marginTop: 6,
+    marginTop: 0,
   },
   searchIconWrap: {
     marginRight: 8,

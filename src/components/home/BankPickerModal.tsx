@@ -9,6 +9,7 @@ import {
   ScrollView,
   Platform,
   TouchableWithoutFeedback,
+  Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Polygon } from 'react-native-svg';
@@ -21,7 +22,48 @@ export interface BankItem {
   network: 'VISA' | 'MASTERCARD' | 'RUPAY' | 'AMEX';
   bgGradient: [string, string, string];
   logoComponent: React.ReactNode;
+  logoSource?: any;
 }
+
+// ── Official Authentic Bank Logo Asset Map ──
+export const BANK_IMAGE_MAP: Record<string, any> = {
+  hdfc: require('../../../assets/images/banks/hdfc.png'),
+  sbi: require('../../../assets/images/banks/sbi.png'),
+  icici: require('../../../assets/images/banks/icici.png'),
+  axis: require('../../../assets/images/banks/axis.png'),
+  kotak: require('../../../assets/images/banks/kotak.png'),
+  idfc: require('../../../assets/images/banks/idfc.png'),
+  rbl: require('../../../assets/images/banks/rbl.png'),
+  indusind: require('../../../assets/images/banks/indusind.png'),
+  yes: require('../../../assets/images/banks/yes.png'),
+  federal: require('../../../assets/images/banks/federal.png'),
+  bob: require('../../../assets/images/banks/baroda.png'),
+  canara: require('../../../assets/images/banks/canara.png'),
+  union: require('../../../assets/images/banks/union.png'),
+  pnb: require('../../../assets/images/banks/pnb.png'),
+  boi: require('../../../assets/images/banks/boi.png'),
+  amex: require('../../../assets/images/banks/amex.png'),
+  hsbc: require('../../../assets/images/banks/hsbc.png'),
+  scb: require('../../../assets/images/banks/scb.png'),
+  au: require('../../../assets/images/banks/au.png'),
+  sib: require('../../../assets/images/banks/sib.png'),
+};
+
+export const RealBankLogo: React.FC<{
+  bankId: string;
+  size?: number;
+  style?: any;
+}> = ({ bankId, size = 26, style }) => {
+  const source = BANK_IMAGE_MAP[bankId];
+  if (!source) return null;
+  return (
+    <Image
+      source={source}
+      style={[{ width: size, height: size }, style]}
+      resizeMode="contain"
+    />
+  );
+};
 
 export const CIKKA_BANKS: BankItem[] = [
   {
@@ -29,247 +71,160 @@ export const CIKKA_BANKS: BankItem[] = [
     name: 'HDFC Bank',
     network: 'VISA',
     bgGradient: ['#07152b', '#004c8f', '#031b38'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#004c8f" />
-        <Rect x="4" y="4" width="24" height="24" rx="3" fill="#ed232a" />
-        <Rect x="10" y="10" width="12" height="12" fill="#004c8f" />
-        <Rect x="13" y="4" width="6" height="24" fill="#ffffff" />
-        <Rect x="4" y="13" width="24" height="6" fill="#ffffff" />
-        <Rect x="12" y="12" width="8" height="8" fill="#004c8f" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.hdfc,
+    logoComponent: <RealBankLogo bankId="hdfc" size={26} />,
   },
   {
     id: 'sbi',
     name: 'SBI Card',
     network: 'MASTERCARD',
     bgGradient: ['#091a33', '#1e4b85', '#0c2340'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#0091df" />
-        <Circle cx="16" cy="16" r="11" fill="#ffffff" />
-        <Circle cx="16" cy="16" r="6.5" fill="#0091df" />
-        <Rect x="14.5" y="16" width="3" height="9" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.sbi,
+    logoComponent: <RealBankLogo bankId="sbi" size={26} />,
   },
   {
     id: 'icici',
     name: 'ICICI Bank',
     network: 'VISA',
     bgGradient: ['#2b0b08', '#a32a19', '#40100c'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#a82315" />
-        <Circle cx="16" cy="9" r="3" fill="#f58220" />
-        <Path d="M13 15h6v12h-6z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.icici,
+    logoComponent: <RealBankLogo bankId="icici" size={26} />,
   },
   {
     id: 'axis',
     name: 'Axis Bank',
     network: 'MASTERCARD',
     bgGradient: ['#280816', '#861f41', '#3b091e'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#861f41" />
-        <Path d="M6 25L16 7l10 18h-6l-4-8-4 8z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.axis,
+    logoComponent: <RealBankLogo bankId="axis" size={26} />,
   },
   {
     id: 'kotak',
     name: 'Kotak Mahindra Bank',
     network: 'VISA',
     bgGradient: ['#210909', '#c41212', '#3b0b0b'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#e31837" />
-        <Circle cx="16" cy="16" r="8" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.kotak,
+    logoComponent: <RealBankLogo bankId="kotak" size={26} />,
   },
   {
     id: 'idfc',
     name: 'IDFC FIRST Bank',
     network: 'VISA',
     bgGradient: ['#29080c', '#80101f', '#3d0a10'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#80101f" />
-        <Path d="M12 9h4v14h-4z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.idfc,
+    logoComponent: <RealBankLogo bankId="idfc" size={26} />,
   },
   {
     id: 'rbl',
     name: 'RBL Bank',
     network: 'MASTERCARD',
     bgGradient: ['#0c182b', '#17386d', '#0a172e'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#002d62" />
-        <Path d="M8 22V10h7a6 6 0 0 1 0 12zm4-4h3a2 2 0 0 0 0-4h-3z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.rbl,
+    logoComponent: <RealBankLogo bankId="rbl" size={26} />,
   },
   {
     id: 'indusind',
     name: 'IndusInd Bank',
     network: 'VISA',
     bgGradient: ['#240b08', '#7d1c13', '#360f0a'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#6d1b19" />
-        <Circle cx="16" cy="16" r="7" fill="#f8a51d" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.indusind,
+    logoComponent: <RealBankLogo bankId="indusind" size={26} />,
   },
   {
     id: 'yes',
     name: 'YES Bank',
     network: 'MASTERCARD',
     bgGradient: ['#0a1b33', '#0d448a', '#082044'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#003974" />
-        <Path d="M8 12h5l3 7 3-7h5l-6 12h-4z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.yes,
+    logoComponent: <RealBankLogo bankId="yes" size={26} />,
   },
   {
     id: 'federal',
     name: 'Federal Bank',
     network: 'VISA',
     bgGradient: ['#1f1a08', '#695213', '#292009'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#0a2540" />
-        <Circle cx="16" cy="16" r="8" fill="#f2a900" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.federal,
+    logoComponent: <RealBankLogo bankId="federal" size={26} />,
   },
   {
     id: 'bob',
     name: 'Bank of Baroda (BOBCARD)',
     network: 'RUPAY',
     bgGradient: ['#2e1206', '#c45508', '#381607'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#f26522" />
-        <Circle cx="16" cy="16" r="10" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.bob,
+    logoComponent: <RealBankLogo bankId="bob" size={26} />,
   },
   {
     id: 'canara',
     name: 'Canara Bank',
     network: 'RUPAY',
     bgGradient: ['#0a1e30', '#0e5c94', '#082136'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#0091da" />
-        <Path d="M8 12l8 12 8-12z" fill="#fdb813" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.canara,
+    logoComponent: <RealBankLogo bankId="canara" size={26} />,
   },
   {
     id: 'union',
     name: 'Union Bank of India',
     network: 'RUPAY',
     bgGradient: ['#260c14', '#8a1f38', '#330b17'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#d71920" />
-        <Circle cx="16" cy="16" r="7" fill="#005a9c" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.union,
+    logoComponent: <RealBankLogo bankId="union" size={26} />,
   },
   {
     id: 'pnb',
     name: 'Punjab National Bank (PNB)',
     network: 'RUPAY',
     bgGradient: ['#2b0b14', '#91183c', '#3d0c1b'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#a20034" />
-        <Circle cx="16" cy="16" r="9" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.pnb,
+    logoComponent: <RealBankLogo bankId="pnb" size={26} />,
   },
   {
     id: 'boi',
     name: 'Bank of India (BOI)',
     network: 'RUPAY',
     bgGradient: ['#241408', '#945314', '#381d09'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#e66812" />
-        <Circle cx="16" cy="16" r="8" fill="#003865" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.boi,
+    logoComponent: <RealBankLogo bankId="boi" size={26} />,
   },
   {
     id: 'amex',
     name: 'American Express (AmEx)',
     network: 'AMEX',
     bgGradient: ['#111827', '#1f2937', '#030712'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#006fcf" />
-        <Circle cx="16" cy="16" r="8" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.amex,
+    logoComponent: <RealBankLogo bankId="amex" size={26} />,
   },
   {
     id: 'hsbc',
     name: 'HSBC India',
     network: 'VISA',
     bgGradient: ['#1f0b0d', '#94131d', '#2e090b'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#db0011" />
-        <Path d="M16 8L24 16L16 24L8 16Z" fill="#ffffff" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.hsbc,
+    logoComponent: <RealBankLogo bankId="hsbc" size={26} />,
   },
   {
     id: 'scb',
     name: 'Standard Chartered Bank',
     network: 'MASTERCARD',
     bgGradient: ['#091c21', '#0e5b66', '#072026'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#001428" />
-        <Circle cx="16" cy="16" r="7" fill="#00a54f" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.scb,
+    logoComponent: <RealBankLogo bankId="scb" size={26} />,
   },
   {
     id: 'au',
     name: 'AU Small Finance Bank',
     network: 'VISA',
     bgGradient: ['#240b28', '#771a8a', '#360a3d'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#58237b" />
-        <Circle cx="16" cy="16" r="8" fill="#f37021" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.au,
+    logoComponent: <RealBankLogo bankId="au" size={26} />,
   },
   {
     id: 'sib',
     name: 'South Indian Bank',
     network: 'VISA',
     bgGradient: ['#290a12', '#87162b', '#360913'],
-    logoComponent: (
-      <Svg viewBox="0 0 32 32" width={28} height={28}>
-        <Rect width="32" height="32" rx="6" fill="#9e1b32" />
-        <Circle cx="16" cy="16" r="7" fill="#f6a800" />
-      </Svg>
-    ),
+    logoSource: BANK_IMAGE_MAP.sib,
+    logoComponent: <RealBankLogo bankId="sib" size={26} />,
   },
 ];
 
@@ -336,7 +291,13 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
                   activeOpacity={0.7}
                 >
                   <View style={styles.bankLeft}>
-                    <View style={styles.logoWrap}>{bank.logoComponent}</View>
+                    <View style={styles.logoWrap}>
+                      <Image
+                        source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
+                        style={styles.bankLogoImg}
+                        resizeMode="contain"
+                      />
+                    </View>
                     <View>
                       <Text style={styles.bankName}>{bank.name}</Text>
                       <Text style={styles.bankNetwork}>{bank.network} SUPPORTED</Text>
@@ -452,14 +413,24 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   logoWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    overflow: 'hidden',
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.08)',
+    padding: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  bankLogoImg: {
+    width: 34,
+    height: 34,
   },
   bankName: {
     fontSize: 14,

@@ -10,14 +10,12 @@ export default function PaymentOptionsScreenRoute() {
   const ScreenComponent = PaymentOptionsScreen as any;
 
   const handleBack = useCallback(() => {
-    const origin = params?.from === 'pay' ? 'pay' : (params?.from === 'home' ? 'home' : (getGlobalLastActiveTab() || 'home'));
+    const fromParam = params?.from;
+    const origin = (fromParam === 'pay' || fromParam === 'home' || fromParam === 'mall' || fromParam === 'rewards')
+      ? fromParam
+      : (getGlobalLastActiveTab() === 'pay' ? 'pay' : 'home');
     setGlobalLastActiveTab(origin);
-
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace({ pathname: `/(main)/(tabs)/${origin}`, params: { tab: origin } } as any);
-    }
+    router.replace({ pathname: `/(main)/(tabs)/${origin}`, params: { tab: origin } } as any);
     return true;
   }, [params?.from, router]);
 

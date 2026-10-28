@@ -18,8 +18,9 @@ export default function ScheduleOptionsScreenRoute() {
         }
       }}
       onBack={() => {
-        setGlobalLastActiveTab('pay');
-        router.back();
+        const origin = params?.from === 'home' ? 'home' : 'pay';
+        setGlobalLastActiveTab(origin);
+        router.replace(`/(main)/(tabs)/${origin}` as any);
       }}
       data={params}
     />

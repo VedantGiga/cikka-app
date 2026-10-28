@@ -55,6 +55,10 @@ function HomeRoute({
         setGlobalLastActiveTab('home');
         router.push({ pathname: '/(main)/payment-options', params: { from: 'home', ...data } } as any);
         break;
+      case 'help-support':
+      case 'support':
+        router.push('/(main)/help-support');
+        break;
       default:
         router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
         break;

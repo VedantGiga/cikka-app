@@ -28,7 +28,7 @@ const INDEX_TAB_MAP: { [key: number]: string } = {
 import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 const getTabFromPath = (path: string, paramTab?: string) => {
-  if (paramTab && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(paramTab)) {
+  if (paramTab && ['home', 'pay', 'mall', 'rewards'].includes(paramTab)) {
     return paramTab;
   }
   if (
@@ -40,14 +40,14 @@ const getTabFromPath = (path: string, paramTab?: string) => {
     path.includes('cart') ||
     path.includes('orders') ||
     path.includes('wallet') ||
-    path.includes('help-support')
+    path.includes('help-support') ||
+    path.includes('profile')
   ) {
     return null;
   }
   if (path.includes('pay') || path.includes('upi')) return 'pay';
   if (path.includes('mall')) return 'mall';
   if (path.includes('rewards') || path.includes('reward') || path.includes('coupon')) return 'rewards';
-  if (path.includes('profile')) return 'profile';
   if (path.includes('home')) return 'home';
   return null;
 };
@@ -128,13 +128,12 @@ function TabsLayoutInner() {
       }
     } else {
       // When returning from an excluded modal route like payment-options:
-      const target = getGlobalLastActiveTab();
-      if (target && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(target)) {
-        if (target !== activeTabRef.current) {
-          activeTabRef.current = target;
-          setMountedTabs((prev) => (prev[target] ? prev : { ...prev, [target]: true }));
-          setActiveTab(target);
-        }
+      const rawTarget = getGlobalLastActiveTab();
+      const target = (rawTarget && ['home', 'pay', 'mall', 'rewards'].includes(rawTarget)) ? rawTarget : 'home';
+      if (target !== activeTabRef.current) {
+        activeTabRef.current = target;
+        setMountedTabs((prev) => (prev[target] ? prev : { ...prev, [target]: true }));
+        setActiveTab(target);
       }
     }
   }, [pathname, localParams?.tab, resetNavScroll]);
