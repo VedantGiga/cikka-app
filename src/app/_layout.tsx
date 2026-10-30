@@ -59,6 +59,7 @@ import { CardProvider } from '../context/CardContext';
 import { WishlistProvider } from '../context/WishlistContext';
 import { CartProvider } from '../context/CartContext';
 import { NotificationProvider } from '../context/NotificationContext';
+import { WalletProvider } from '../context/WalletContext';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -95,9 +96,11 @@ export default function RootLayout() {
         <WishlistProvider>
           <CartProvider>
             <NotificationProvider>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
-                <Stack.Screen name="index" />
-              </Stack>
+              <WalletProvider>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
+                  <Stack.Screen name="index" />
+                </Stack>
+              </WalletProvider>
             </NotificationProvider>
           </CartProvider>
         </WishlistProvider>
