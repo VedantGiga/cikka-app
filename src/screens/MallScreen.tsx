@@ -102,6 +102,7 @@ export interface MallScreenProps {
   onSelectTab?: (tab: string) => void;
   onBack?: () => void;
   isActive?: boolean;
+  data?: any;
 }
 
 export type MallSortOption = 'popularity' | 'price_low_high' | 'price_high_low' | 'highest_rated';
@@ -724,10 +725,34 @@ const MallHeroBannerCarousel = React.memo(({
   );
 });
 
-export default function MallScreen({ onNavigate, onSelectTab, isActive = true }: MallScreenProps) {
+export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
   const searchInputRef = useRef<TextInput>(null);
+
+  // Exchange Flow State
+  const [exchangeState, setExchangeState] = useState<{
+    originalOrderId: string;
+    originalOrderTitle?: string;
+    originalOrderPrice: number;
+    originalOrderImage?: string;
+    originalOrderVariant?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (data?.exchangeContext) {
+      try {
+        const parsed = typeof data.exchangeContext === 'string'
+          ? JSON.parse(data.exchangeContext)
+          : data.exchangeContext;
+        if (parsed?.originalOrderId) {
+          setExchangeState(parsed);
+        }
+      } catch (e) {
+        console.warn('Failed to parse exchangeContext:', e);
+      }
+    }
+  }, [data?.exchangeContext]);
 
   // Filter Dropdown state (matching reference image)
   const filterBtnRef = useRef<View>(null);
@@ -920,9 +945,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
   // Open Product Details on normal tap
   const handleProductPress = useCallback((product: MallProduct) => {
     if (onNavigate) {
-      onNavigate('mall-product', { id: product.id, product: JSON.stringify(product), from: 'mall' });
+      onNavigate('mall-product', {
+        id: product.id,
+        product: JSON.stringify(product),
+        from: 'mall',
+        exchangeContext: exchangeState ? JSON.stringify(exchangeState) : undefined,
+      });
     }
-  }, [onNavigate]);
+  }, [onNavigate, exchangeState]);
 
   // Trigger Hold / Long Press Pop-up Modal with Origin Measurement
   const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
@@ -1100,6 +1130,35 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true }:
             />
           }
         >
+        {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
+        {exchangeState && (
+          <View style={styles.exchangeStickyBanner}>
+            <View style={styles.exchangeBannerRow}>
+              <View style={{ flex: 1 }}>
+                <View style={styles.exchangeBadgePill}>
+                  <Text style={styles.exchangeBadgePillText}>EXCHANGE MODE</Text>
+                </View>
+                <Text style={styles.exchangeBannerTitle} numberOfLines={1}>
+                  Replacing Order #{exchangeState.originalOrderId.slice(-6).toUpperCase()}
+                </Text>
+                <Text style={styles.exchangeBannerCredit}>
+                  Credit Applied: ₹{Number(exchangeState.originalOrderPrice || 0).toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.exchangeBannerSubtitle}>
+                  Browse Cikka Mall for your replacement. Differential computed automatically.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.exchangeExitBtn}
+                onPress={() => setExchangeState(null)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.exchangeExitBtnText}>Exit</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
         <Reanimated.View style={headerAnimatedStyle}>
           {/* Header Bar */}
@@ -2457,5 +2516,71 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
+  },
+  exchangeStickyBanner: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: '#1e1b4b',
+    borderWidth: 1.5,
+    borderColor: '#6366f1',
+    shadowColor: '#6366f1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  exchangeBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  exchangeBadgePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#4338ca',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  exchangeBadgePillText: {
+    color: '#e0e7ff',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  exchangeBannerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+  },
+  exchangeBannerCredit: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#a5b4fc',
+    marginTop: 2,
+  },
+  exchangeBannerSubtitle: {
+    fontSize: 11,
+    color: '#c7d2fe',
+    marginTop: 3,
+    lineHeight: 15,
+  },
+  exchangeExitBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  exchangeExitBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });
