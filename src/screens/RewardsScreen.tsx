@@ -1,6 +1,7 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import { useAuth } from '@/context/AuthContext';
+import { useWallet } from '@/context/WalletContext';
 import { HubbleAppService } from '@/services/hubbleService';
 import '@/utils/applyGlobalFont';
 import React, { useState, useCallback, useMemo } from 'react';
@@ -169,6 +170,7 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
 
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
+  const { wallet } = useWallet();
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
@@ -257,12 +259,16 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
-            <View style={styles.balanceSummaryWrap}>
-              <Text style={styles.headerBalanceRupee}>₹ 450</Text>
+            <TouchableOpacity
+              style={styles.balanceSummaryWrap}
+              activeOpacity={0.8}
+              onPress={() => onNavigate?.('wallet')}
+            >
+              <Text style={styles.headerBalanceRupee}>₹ {Math.round(wallet.cashRupees)}</Text>
               <Text style={styles.headerDot}>•</Text>
               <CikkaIcon name="Star" color="#FBBF24" size={13} style={{ marginRight: 3 }} />
-              <Text style={styles.headerBalancePoints}>1,250</Text>
-            </View>
+              <Text style={styles.headerBalancePoints}>{wallet.ciPoints.toLocaleString()}</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.cartBtn} activeOpacity={0.85} onPress={() => onNavigate?.('reward-cart')}>
               <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
               <View style={styles.cartBadge}>

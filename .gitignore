@@ -52,3 +52,8 @@ example
 
 # Skills
 .agents/skills/vercel-react-native-skills/
+
+# Postman
+.postman/
+postman/
+*.postman_collection.json
