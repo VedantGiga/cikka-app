@@ -2614,13 +2614,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -2722,13 +2716,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{c.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -2861,13 +2849,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -3089,13 +3071,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.exactAddressLine}>{a.flatNo}, {a.street}, {a.city}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -6732,8 +6708,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   luxurySelectCardActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   luxurySelectTitle: {
     fontSize: 13.5,
@@ -6741,7 +6717,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   luxurySelectTitleActive: {
-    color: '#6d28d9',
+    color: '#0f172a',
   },
   luxurySelectSub: {
     fontSize: 11.5,
@@ -6761,8 +6737,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   luxurySelectCheckWrapActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#7c3aed',
+    borderColor: '#0f172a',
+    backgroundColor: '#ffffff',
+  },
+  luxurySelectDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#0f172a',
   },
   luxurySelectUncheckedDot: {
     width: 6,
