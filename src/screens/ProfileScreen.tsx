@@ -1,5 +1,6 @@
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
@@ -712,6 +713,32 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     });
   };
 
+  // Dedicated slide animation for full-screen CI Rewards Ledger Page
+  const ciLedgerSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [isCiLedgerPageOpen, setIsCiLedgerPageOpen] = useState(false);
+
+  const openCiLedgerPage = () => {
+    setIsCiLedgerPageOpen(true);
+    ciLedgerSlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(ciLedgerSlideAnim, {
+      toValue: 0,
+      duration: 320,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeCiLedgerPage = () => {
+    Animated.timing(ciLedgerSlideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 260,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setIsCiLedgerPageOpen(false);
+    });
+  };
+
   useEffect(() => {
     slideAnim.setValue(0);
   }, [isActive]);
@@ -744,8 +771,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
       openStatementsPage();
-    } else if (itemKey === 'Rewards') {
-      onNavigate?.('rewards');
+    } else if (itemKey === 'Rewards' || itemKey === 'CiLedger') {
+      openCiLedgerPage();
     } else if (itemKey === 'Orders') {
       setActiveDrawer('orders');
     } else if (itemKey === 'Wishlist') {
@@ -2614,13 +2641,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -2722,13 +2743,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{c.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -2861,13 +2876,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.luxurySelectSub}>{r.sub}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -3089,13 +3098,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                     <Text style={styles.exactAddressLine}>{a.flatNo}, {a.street}, {a.city}</Text>
                   </View>
                   <View style={[styles.luxurySelectCheckWrap, isSelected && styles.luxurySelectCheckWrapActive]}>
-                    {isSelected ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="20 6 9 17 4 12" />
-                      </Svg>
-                    ) : (
-                      <View style={styles.luxurySelectUncheckedDot} />
-                    )}
+                    {isSelected && <View style={styles.luxurySelectDot} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -4154,6 +4157,28 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
               </TouchableOpacity>
             </View>
           </ScrollView>
+        </Animated.View>
+      )}
+
+      {/* ── CI REWARDS LEDGER FULL-SCREEN PAGE ── */}
+      {isCiLedgerPageOpen && (
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: '#ffffff',
+              zIndex: 70,
+              transform: [{ translateX: ciLedgerSlideAnim }],
+            },
+          ]}
+        >
+          <CiRewardsLedgerScreen
+            onBack={closeCiLedgerPage}
+            onNavigate={(screen, data) => {
+              closeCiLedgerPage();
+              onNavigate?.(screen, data);
+            }}
+          />
         </Animated.View>
       )}
 
@@ -6732,8 +6757,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   luxurySelectCardActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#faf5ff',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   luxurySelectTitle: {
     fontSize: 13.5,
@@ -6741,7 +6766,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   luxurySelectTitleActive: {
-    color: '#6d28d9',
+    color: '#0f172a',
   },
   luxurySelectSub: {
     fontSize: 11.5,
@@ -6761,8 +6786,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   luxurySelectCheckWrapActive: {
-    borderColor: '#7c3aed',
-    backgroundColor: '#7c3aed',
+    borderColor: '#0f172a',
+    backgroundColor: '#ffffff',
+  },
+  luxurySelectDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#0f172a',
   },
   luxurySelectUncheckedDot: {
     width: 6,
