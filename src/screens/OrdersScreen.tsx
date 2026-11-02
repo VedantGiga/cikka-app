@@ -104,6 +104,22 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
     }
   };
 
+  const handleExchangeOrder = (order: OrderItem) => {
+    let parsedPrice = 1500;
+    if (order.price) {
+      const num = parseInt(order.price.replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(num) && num > 0) parsedPrice = num;
+    }
+    const exchangeContext = {
+      originalOrderId: order.id,
+      originalOrderTitle: order.title,
+      originalOrderPrice: parsedPrice,
+      originalOrderImage: order.image,
+      originalOrderVariant: order.variant,
+    };
+    onNavigate?.('mall', { exchangeContext: JSON.stringify(exchangeContext) });
+  };
+
   return (
     <View style={styles.container}>
       {/* Header */}

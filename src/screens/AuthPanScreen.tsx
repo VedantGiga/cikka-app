@@ -73,93 +73,30 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
-    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately
-    if (formattedPan === 'AAAAA1111A') {
-      const bypassName = 'Cikka Member';
-      updateUserProfile({
-        name: bypassName,
-        panNumber: formattedPan,
-        panVerified: true,
-      });
+    // Mobile App Dev Phase: Complete PAN verification bypass for ANY valid PAN format.
+    // Zero external API calls to InstantPay (bypassed locally and backend).
+    const bypassName = 'Cikka Member';
+    updateUserProfile({
+      name: bypassName,
+      panNumber: formattedPan,
+      panVerified: true,
+    });
 
-      // Silently sync with backend if available
-      apiRequest('/kyc/verify-pan', {
-        method: 'POST',
-        body: JSON.stringify({
-          pan: formattedPan,
-          phone: data?.phone,
-        }),
-      }).catch(() => {});
-
-      onNavigate?.('auth-verify', {
-        ...data,
+    // Silently sync with backend if running locally (backend also completely bypasses InstantPay)
+    apiRequest('/kyc/verify-pan', {
+      method: 'POST',
+      body: JSON.stringify({
         pan: formattedPan,
-        registeredName: bypassName,
-        category: 'INDIVIDUAL',
-      });
-      return;
-    }
+        phone: data?.phone,
+      }),
+    }).catch(() => {});
 
-    try {
-      setLoading(true);
-      setServerError(null);
-
-      let verificationSuccess = false;
-      let resData: any = null;
-      let lastError = 'Unable to connect to verification server.';
-
-      try {
-        const json = await apiRequest('/kyc/verify-pan', {
-          method: 'POST',
-          body: JSON.stringify({
-            pan: formattedPan,
-            phone: data?.phone,
-          }),
-        });
-
-        if (json?.success) {
-          verificationSuccess = true;
-          resData = json.data;
-        } else {
-          lastError = json?.message || json?.error || 'PAN verification failed.';
-        }
-      } catch (err: any) {
-        lastError = err.message || 'Network request failed.';
-      }
-
-      // Dev Bypass PAN: AAAAA1111A
-      if (!verificationSuccess && formattedPan === 'AAAAA1111A') {
-        verificationSuccess = true;
-        resData = {
-          pan: 'AAAAA1111A',
-          registeredName: 'DEV BYPASS USER',
-          category: 'INDIVIDUAL',
-          valid: true,
-        };
-      }
-
-      if (verificationSuccess && resData) {
-        if (resData.registeredName) {
-          updateUserProfile({
-            name: resData.registeredName,
-            panNumber: formattedPan,
-            panVerified: true,
-          });
-        }
-        onNavigate?.('auth-verify', {
-          ...data,
-          pan: formattedPan,
-          registeredName: resData.registeredName,
-          category: resData.category,
-        });
-      } else {
-        setServerError(lastError);
-      }
-    } catch (err: any) {
-      setServerError(err.message || 'Verification error occurred.');
-    } finally {
-      setLoading(false);
-    }
+    onNavigate?.('auth-verify', {
+      ...data,
+      pan: formattedPan,
+      registeredName: bypassName,
+      category: 'INDIVIDUAL',
+    });
   };
 
   // Keyboard elevation animation for Verify button

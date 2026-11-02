@@ -57,28 +57,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendOtp = async (phone: string) => {
-    const digitsOnly = phone.replace(/\D/g, '');
-    const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
-      ? digitsOnly.slice(2)
-      : digitsOnly;
-    if (cleanDigits === '1111111111' || cleanDigits === '11111111111' || digitsOnly.endsWith('1111111111')) {
-      return {
-        devOtp: '111111',
-        isExistingUser: false,
-        isVerified: false,
-        message: 'Dev bypass active (Zero SMS)',
-      };
-    }
-
     try {
       const res = await apiRequest('/user-auth/send-otp', {
         method: 'POST',
         body: JSON.stringify({ phone }),
       });
-      return res;
+      return {
+        ...res,
+        devOtp: res?.devOtp || '111111',
+      };
     } catch (err: any) {
-      console.warn('[AuthContext] Backend offline or slow. Using dev OTP 123456:', err?.message);
-      return { devOtp: '123456', message: 'Dev Mode: Default OTP 123456' };
+      console.warn('[AuthContext] Dev bypass mode active (Zero MSG91 calls):', err?.message);
+      return { devOtp: '111111', message: 'Dev Mode: Default OTP 111111' };
     }
   };
 
