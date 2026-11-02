@@ -1051,6 +1051,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           pincode: currentPincode,
           city: activeAddress.city || '',
           items: itemsPayload,
+          delivery_option: deliveryOption,
+          is_express: deliveryOption === 'express',
         }),
       });
 
@@ -1132,6 +1134,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           city: activeAddress?.city || '',
           amount: finalTotal,
           items: itemsPayload,
+          delivery_option: deliveryOption,
+          is_express: deliveryOption === 'express',
         }),
       });
 

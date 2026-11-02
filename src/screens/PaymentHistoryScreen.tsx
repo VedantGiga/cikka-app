@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Path, Rect, Line, Polyline, Polygon, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getBbpsTransactions, getBbpsReceipt } from '@/api/cikkaPay';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -159,6 +160,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const insets = useSafeAreaInsets();
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities'>('all');
+  const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>(PAYMENT_HISTORY_DATA);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Smooth entrance animation
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -179,7 +182,97 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         useNativeDriver: true,
       }),
     ]).start();
+
+    loadTransactions();
   }, []);
+
+  const loadTransactions = async () => {
+    try {
+      setIsLoading(true);
+      const res = await getBbpsTransactions();
+      if (res?.transactions && res.transactions.length > 0) {
+        const groupsMap = new Map<string, PaymentTransaction[]>();
+
+        for (const t of res.transactions) {
+          const d = new Date(t.createdAt);
+          const monthKey = d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
+          const dateStr = `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}`;
+
+          let iconType: PaymentTransaction['iconType'] = 'electricity';
+          let iconBg = '#fef3c7';
+          let iconColor = '#d97706';
+          const cat = (t.category || '').toLowerCase();
+          if (cat.includes('card')) {
+            iconType = 'card';
+            iconBg = '#f3e8ff';
+            iconColor = '#7c3aed';
+          } else if (cat.includes('mob') || cat.includes('recharge')) {
+            iconType = 'mobile';
+            iconBg = '#e0f2fe';
+            iconColor = '#0284c7';
+          } else if (cat.includes('gas') || cat.includes('cylinder')) {
+            iconType = 'gas';
+            iconBg = '#ecfdf5';
+            iconColor = '#059669';
+          } else if (cat.includes('broadband')) {
+            iconType = 'broadband';
+            iconBg = '#eff6ff';
+            iconColor = '#2563eb';
+          }
+
+          const item: PaymentTransaction = {
+            id: t.internalTxnId || t.id,
+            name: t.billerName,
+            dateStr,
+            category: t.category,
+            amount: `₹${t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            status: t.status === 'SUCCESS' ? 'Successful' : t.status === 'PENDING' ? 'Pending' : 'Failed',
+            iconType,
+            iconBg,
+            iconColor,
+            paymentMethod: t.paymentInstrument ? `BBPS (${t.paymentInstrument})` : 'BBPS Instant Pay',
+            referenceId: t.bbpsRefNo || t.receiptNumber || t.internalTxnId,
+            monthGroup: monthKey,
+          };
+
+          if (!groupsMap.has(monthKey)) {
+            groupsMap.set(monthKey, []);
+          }
+          groupsMap.get(monthKey)!.push(item);
+        }
+
+        const newGroups = Array.from(groupsMap.entries()).map(([month, transactions]) => ({
+          month,
+          transactions,
+        }));
+        setHistoryData(newGroups);
+      }
+    } catch (_err) {
+      // Graceful fallback to cached data
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOpenReceipt = async (tx: PaymentTransaction) => {
+    setSelectedTx(tx);
+    try {
+      const receipt = await getBbpsReceipt(tx.id);
+      if (receipt) {
+        setSelectedTx((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: receipt.billerName || prev.name,
+                amount: `₹${receipt.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                referenceId: receipt.bbpsRefNo || receipt.receiptNumber || prev.referenceId,
+                dateStr: receipt.receiptDate || prev.dateStr,
+              }
+            : null
+        );
+      }
+    } catch (_e) {}
+  };
 
   const handleShareReceipt = async (tx: PaymentTransaction) => {
     try {
@@ -236,7 +329,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     }
   };
 
-  const filteredGroups = PAYMENT_HISTORY_DATA.map((group) => {
+  const filteredGroups = historyData.map((group) => {
     let txs = group.transactions;
     if (activeFilter === 'cards') {
       txs = txs.filter((t) => t.iconType === 'card');
@@ -325,7 +418,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 key={tx.id}
                 style={styles.txRowCard}
                 activeOpacity={0.82}
-                onPress={() => setSelectedTx(tx)}
+                onPress={() => handleOpenReceipt(tx)}
               >
                 <View style={styles.txRowLeft}>
                   <View style={styles.txIconBox}>

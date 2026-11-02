@@ -29,6 +29,7 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { payBbpsBill } from '@/api/cikkaPay';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -192,7 +193,28 @@ export default function PaymentOptionsScreen({
     const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
     setTimestamp(`${dateStr}, ${timeStr}`);
-    setPartnerTxnId('TXN' + Math.floor(100000000000 + Math.random() * 900000000000));
+    const fallbackTxn = 'CKK-BBPS-' + Date.now();
+    setPartnerTxnId(fallbackTxn);
+
+    // Call real Setu BBPS payment fulfilment if platformBillId is present
+    const cleanAmt = amountInput.replace(/,/g, '');
+    const currentNum = parseFloat(cleanAmt) || 28450;
+
+    if (data?.platformBillId) {
+      payBbpsBill({
+        platformBillId: data.platformBillId,
+        amount: currentNum,
+        paymentMode: isDebitCardExpanded ? 'DEBIT_CARD' : selectedBank ? 'NET_BANKING' : 'UPI',
+        billerId: data.billerId,
+        customerParams: data.customerParams,
+      }).then((res) => {
+        if (res?.internalTxnId || res?.bbpsRefNo) {
+          setPartnerTxnId(res.internalTxnId || res.bbpsRefNo || fallbackTxn);
+        }
+      }).catch((e) => {
+        console.warn('[PaymentOptionsScreen] BBPS payment warning:', e.message);
+      });
+    }
 
     setIsSweepingUp(false);
     setProcTitle(`Redirecting to ${methodName}...`);
@@ -274,10 +296,18 @@ export default function PaymentOptionsScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points
+    // Silky slow count-up animation for cashback & CI points (Tiered Cikka Pay Rewards)
     const currentNum = parseFloat(amountInput.replace(/,/g, '')) || 28450;
-    const targetCashback = Math.round(currentNum);
-    const targetCiPoints = Math.round(currentNum * 10);
+    let targetCashback = 2;
+    if (currentNum < 100) targetCashback = 2;
+    else if (currentNum <= 500) targetCashback = 5;
+    else if (currentNum <= 3500) targetCashback = 10;
+    else if (currentNum <= 10000) targetCashback = 15;
+    else if (currentNum <= 50000) targetCashback = 17;
+    else if (currentNum <= 100000) targetCashback = 19;
+    else targetCashback = 22;
+
+    const targetCiPoints = Math.round(currentNum / 10);
     const countDuration = 1800; // ms
     const startTime = Date.now();
 

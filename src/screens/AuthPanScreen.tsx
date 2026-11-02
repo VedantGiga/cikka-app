@@ -73,7 +73,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
-    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately
+    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately without any network calls
     if (formattedPan === 'AAAAA1111A') {
       const bypassName = 'Cikka Member';
       updateUserProfile({
@@ -81,15 +81,6 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         panNumber: formattedPan,
         panVerified: true,
       });
-
-      // Silently sync with backend if available
-      apiRequest('/kyc/verify-pan', {
-        method: 'POST',
-        body: JSON.stringify({
-          pan: formattedPan,
-          phone: data?.phone,
-        }),
-      }).catch(() => {});
 
       onNavigate?.('auth-verify', {
         ...data,
