@@ -26,6 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart } from '@/utils/cartHelper';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
+import { useWallet } from '@/context/WalletContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -401,6 +402,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
+  const { refreshWallet } = useWallet();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -1210,6 +1212,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           }
         }
 
+        refreshWallet().catch(() => {});
+
         onNavigate?.('mall-order-placed', {
           step: 'order-placed',
           total: `₹${finalTotal.toLocaleString('en-IN')}`,
@@ -1217,6 +1221,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           orderId: res.order_id || `#CK-${Math.floor(100000 + Math.random() * 900000)}`,
           carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express',
           paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
+          ciPointsEarned: (res as any).ci_points_earned,
+          cashbackEarned: (res as any).cashback_earned,
         });
       } else {
         setErrorMsg('Bank 3DS OTP verification failed. Please check the code and retry.');
