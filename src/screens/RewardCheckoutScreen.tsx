@@ -39,6 +39,16 @@ export interface AddressItem {
   isDefault?: boolean;
 }
 
+export interface CardItem {
+  id: string;
+  razorpayTokenId?: string;
+  name: string;
+  bankName: string;
+  last: string;
+  cardNetwork?: string;
+  dueText?: string;
+}
+
 export interface RewardCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -49,6 +59,25 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [redeeming, setRedeeming] = useState(false);
   const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // ── CI POINTS BALANCE & VALIDATION ──
+  const [userCiPoints, setUserCiPoints] = useState<number>(100000);
+  const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
+
+  // ── DELIVERY SPEED (Standard FREE vs Express 2-Day ₹50) ──
+  const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
+
+  // ── SAVED TOKENIZED CREDIT CARDS & 3DS FLOW ──
+  const [cardsList, setCardsList] = useState<CardItem[]>([]);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
+  const [cardSheetVisible, setCardSheetVisible] = useState(false);
+  const [otpModalVisible, setOtpModalVisible] = useState(false);
+  const [otp, setOtp] = useState(['4', '8', '2', '9', '1', '0']);
+  const [resendTimer, setResendTimer] = useState(24);
+  const [transactionSession, setTransactionSession] = useState<any>(null);
+  const otpInputs = useRef<Array<TextInput | null>>([]);
+  const cardSheetAnim = useRef(new Animated.Value(600)).current;
+  const otpSheetAnim = useRef(new Animated.Value(600)).current;
 
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
@@ -197,6 +226,67 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     };
   }, [welcomePhone, panName]);
 
+  // ── Fetch User CI Points Balance ──
+  useEffect(() => {
+    let isMounted = true;
+    const fetchBalance = async () => {
+      try {
+        setLoadingPoints(true);
+        const query = welcomePhone ? `?phone=${encodeURIComponent(welcomePhone)}` : '';
+        const res = await apiRequest<{ success: boolean; ci_points?: number }>(`/rewards/balance${query}`);
+        if (isMounted && res.success && res.ci_points !== undefined) {
+          setUserCiPoints(res.ci_points);
+        }
+      } catch (err: any) {
+        console.warn(`[Rewards Balance Fetch Notice] ${err.message}`);
+      } finally {
+        if (isMounted) setLoadingPoints(false);
+      }
+    };
+    fetchBalance();
+    return () => {
+      isMounted = false;
+    };
+  }, [welcomePhone]);
+
+  // ── Fetch Tokenized Saved Cards ──
+  useEffect(() => {
+    let isMounted = true;
+    const fetchSavedCards = async () => {
+      try {
+        const res = await apiRequest<{ success: boolean; cards?: any[] }>('/cards/saved');
+        if (isMounted && res.success && res.cards && res.cards.length > 0) {
+          const mapped: CardItem[] = res.cards.map((c: any) => ({
+            id: c.id,
+            razorpayTokenId: c.razorpayTokenId,
+            name: `${c.bankName} Credit Card`,
+            bankName: c.bankName,
+            last: c.last4 || '4242',
+            cardNetwork: c.cardNetwork || 'VISA',
+            dueText: 'Tokenized Secure Card',
+          }));
+          setCardsList(mapped);
+        }
+      } catch (err: any) {
+        console.warn(`[Rewards Saved Cards Fetch Notice] ${err.message}`);
+      }
+    };
+    fetchSavedCards();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // ── OTP Countdown Timer ──
+  useEffect(() => {
+    if (otpModalVisible && resendTimer > 0) {
+      const timer = setInterval(() => {
+        setResendTimer((t) => (t > 0 ? t - 1 : 0));
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [otpModalVisible, resendTimer]);
+
   const activeAddress: AddressItem | null =
     addressesList.length > 0
       ? addressesList[selectedAddressIdx] || addressesList[0]
@@ -290,6 +380,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     title: 'Sony WH-1000XM5 Wireless Headphones',
     cat: 'PREMIUM ELECTRONICS',
     pts: '1,000 pts',
+    ptsNum: 1000,
     icon: 'Headphones',
   };
 
@@ -308,18 +399,202 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   }
 
-  const productValue = Number(data?.mrpValue) || 1000;
-  const platformFeeTotal = 11.79; // ₹9.99 Base + ₹1.80 GST (18%)
+  const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 1000;
+  const ptsRequired = rawPtsNum;
+  const productValue = Number(data?.mrpValue) || Number(item.ptsNum) || 1000;
+  const hasSufficientPoints = userCiPoints >= ptsRequired;
 
-  const handleStartRedemption = () => {
+  const platformFeeTotal = 11.79; // ₹9.99 Base + ₹1.80 GST (18%)
+  const expressDeliveryFee = deliveryOption === 'express' ? 50.00 : 0.00;
+  const grandTotalPayable = Number((platformFeeTotal + expressDeliveryFee).toFixed(2));
+
+  const openCardSheet = () => {
+    Keyboard.dismiss();
+    cardSheetAnim.setValue(600);
+    setCardSheetVisible(true);
+    Animated.spring(cardSheetAnim, {
+      toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeCardSheet = () => {
+    Animated.timing(cardSheetAnim, {
+      toValue: 600,
+      duration: 200,
+      useNativeDriver: true,
+      easing: Easing.bezier(0.4, 0, 1, 1),
+    }).start(() => {
+      setCardSheetVisible(false);
+      cardSheetAnim.setValue(600);
+    });
+  };
+
+  const openOtpModal = () => {
+    Keyboard.dismiss();
+    otpSheetAnim.setValue(600);
+    setOtpModalVisible(true);
+    Animated.spring(otpSheetAnim, {
+      toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeOtpModal = () => {
+    Animated.timing(otpSheetAnim, {
+      toValue: 600,
+      duration: 200,
+      useNativeDriver: true,
+      easing: Easing.bezier(0.4, 0, 1, 1),
+    }).start(() => {
+      setOtpModalVisible(false);
+      otpSheetAnim.setValue(600);
+    });
+  };
+
+  const handleStartRedemption = async () => {
     setErrorMsg('');
+    if (!hasSufficientPoints) {
+      setErrorMsg("Points doesn't match the required CI points");
+      return;
+    }
     if (!activeAddress || !activeAddress.fullAddr) {
       setErrorMsg('Please add or select a delivery address to receive your reward.');
       setShowNewAddressForm(true);
       openAddressSheet();
       return;
     }
-    setRazorpayModalVisible(true);
+
+    const selectedCard = cardsList[selectedCardIdx] || cardsList[0];
+    if (selectedCard) {
+      setRedeeming(true);
+      try {
+        const res = await apiRequest<{
+          success: boolean;
+          requires_otp?: boolean;
+          order_id: string;
+          payment_id: string;
+          bank_name?: string;
+          card_network?: string;
+          card_last4?: string;
+          phone_last4?: string;
+          amount?: number;
+        }>('/rewards/pay-with-card', {
+          method: 'POST',
+          body: JSON.stringify({
+            card_id: selectedCard.id,
+            token_id: selectedCard.razorpayTokenId,
+            product_name: item.title,
+            product_value: productValue,
+            points_required: ptsRequired,
+            is_express: deliveryOption === 'express',
+            delivery_option: deliveryOption,
+            customer_name: activeAddress?.name || panName || 'Customer',
+            customer_phone: activeAddress?.phone || welcomePhone || '',
+            customer_email: userEmail,
+            delivery_address: activeAddress?.fullAddr || '',
+            pincode: currentPincode || '',
+            city: activeAddress?.city || '',
+          }),
+        });
+
+        if (res.success && res.requires_otp) {
+          setTransactionSession({
+            order_id: res.order_id,
+            payment_id: res.payment_id,
+            bank_name: res.bank_name || selectedCard.bankName || 'HDFC Bank',
+            card_network: res.card_network || selectedCard.cardNetwork || 'VISA',
+            card_last4: res.card_last4 || selectedCard.last || '4821',
+            phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : '9812'),
+            amount: res.amount || grandTotalPayable,
+          });
+          setOtp(['4', '8', '2', '9', '1', '0']);
+          setResendTimer(24);
+          openOtpModal();
+        } else {
+          setRazorpayModalVisible(true);
+        }
+      } catch (err: any) {
+        if (err.message && err.message.toLowerCase().includes('points')) {
+          setErrorMsg("Points doesn't match the required CI points");
+        } else {
+          setRazorpayModalVisible(true);
+        }
+      } finally {
+        setRedeeming(false);
+      }
+    } else {
+      setRazorpayModalVisible(true);
+    }
+  };
+
+  const handleVerifyBankOtp = async () => {
+    if (!transactionSession) return;
+    const enteredOtp = otp.join('').trim();
+    if (enteredOtp.length < 4) {
+      setErrorMsg('Please enter the complete 6-digit bank security OTP.');
+      return;
+    }
+    setRedeeming(true);
+    setErrorMsg('');
+    try {
+      const res = await apiRequest<{
+        success: boolean;
+        verified: boolean;
+        order_id: string;
+        redemption_id: string;
+        payment_id: string;
+        courier?: string;
+        message?: string;
+      }>('/rewards/verify-card-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          order_id: transactionSession.order_id,
+          payment_id: transactionSession.payment_id,
+          otp: enteredOtp,
+          product_name: item.title,
+          product_value: productValue,
+          points_burned: ptsRequired,
+          customer_name: activeAddress?.name || panName || 'Customer',
+          customer_email: userEmail,
+          customer_phone: activeAddress?.phone || welcomePhone || '',
+          delivery_address: activeAddress?.fullAddr || '',
+          pincode: currentPincode || '',
+          city: activeAddress?.city || '',
+          pickup_pincode: '122008',
+          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
+          is_express: deliveryOption === 'express',
+          delivery_option: deliveryOption,
+        }),
+      });
+
+      if (res.success && res.verified) {
+        closeOtpModal();
+        onNavigate?.('reward-order-placed', {
+          step: 'order-placed',
+          orderId: res.order_id || 'CK-696976',
+          redemptionId: res.redemption_id,
+          paymentId: res.payment_id,
+          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Delhivery 3PL Express'),
+          address: activeAddress?.fullAddr,
+          total: `₹${grandTotalPayable.toFixed(2)} (${deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
+          paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
+          item: typeof item === 'object' ? JSON.stringify(item) : item,
+        });
+      } else {
+        setErrorMsg('Bank 3DS OTP verification failed. Please try again.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'OTP authentication failed.');
+    } finally {
+      setRedeeming(false);
+    }
   };
 
   const handlePaymentSuccess = (result: {
@@ -400,6 +675,19 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </View>
         </View>
 
+        {/* INSUFFICIENT POINTS ALERT BANNER */}
+        {!hasSufficientPoints && (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>Points doesn't match the required CI points</Text>
+              <Text style={styles.errorAlertSub}>
+                Your balance: {userCiPoints.toLocaleString('en-IN')} pts • Required: {ptsRequired.toLocaleString('en-IN')} pts (Shortfall: {(ptsRequired - userCiPoints).toLocaleString('en-IN')} pts)
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* POINTS & PAYMENT BREAKDOWN CARD */}
         <LinearGradient
           colors={['#1E1433', '#120B20']}
@@ -416,7 +704,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             <Text style={styles.breakdownLabel}>CI Points Redeemed</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
-              <Text style={styles.breakdownPtsVal}>-{item.pts || '1,000 pts'}</Text>
+              <Text style={styles.breakdownPtsVal}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
             </View>
           </View>
 
@@ -437,14 +725,79 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             <Text style={styles.breakdownVal}>₹1.80</Text>
           </View>
 
+          {deliveryOption === 'express' && (
+            <View style={styles.breakdownRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.breakdownLabel}>Express 2-Day Delivery</Text>
+                <View style={styles.twoDayPill}>
+                  <Text style={styles.twoDayPillText}>AIR PRIORITY</Text>
+                </View>
+              </View>
+              <Text style={styles.breakdownVal}>+₹50.00</Text>
+            </View>
+          )}
+
           <View style={styles.breakdownRowGrand}>
             <View>
               <Text style={styles.payableLabel}>Total Amount Payable</Text>
-              <Text style={styles.payableSub}>Authorized via Razorpay Gateway</Text>
+              <Text style={styles.payableSub}>
+                {deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Direct Cikka S2S Payment'}
+              </Text>
             </View>
-            <Text style={styles.payableVal}>₹{platformFeeTotal.toFixed(2)}</Text>
+            <Text style={styles.payableVal}>₹{grandTotalPayable.toFixed(2)}</Text>
           </View>
         </LinearGradient>
+
+        {/* DELIVERY SPEED */}
+        <Text style={styles.sectionLabel}>DELIVERY SPEED</Text>
+        <View style={styles.deliverySpeedRow}>
+          {/* Standard Delivery */}
+          <TouchableOpacity
+            style={[
+              styles.deliveryOptionCard,
+              deliveryOption === 'standard' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+            ]}
+            onPress={() => setDeliveryOption('standard')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.optionRadioOuter}>
+              {deliveryOption === 'standard' && <View style={styles.optionRadioInner} />}
+            </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.optionTitle}>Standard Delivery</Text>
+                <Text style={styles.optionFreeBadge}>FREE</Text>
+              </View>
+              <Text style={styles.optionSubtitle}>Estimated delivery: 3–5 Business Days</Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* Express 2-Day Delivery */}
+          <TouchableOpacity
+            style={[
+              styles.deliveryOptionCard,
+              deliveryOption === 'express' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+            ]}
+            onPress={() => setDeliveryOption('express')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.optionRadioOuter}>
+              {deliveryOption === 'express' && <View style={styles.optionRadioInner} />}
+            </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.optionTitle}>Express 2-Day</Text>
+                  <View style={styles.twoDayBadge}>
+                    <Text style={styles.twoDayBadgeText}>2 DAYS</Text>
+                  </View>
+                </View>
+                <Text style={styles.optionPriceBadge}>+₹50.00</Text>
+              </View>
+              <Text style={styles.optionSubtitle}>Guaranteed delivery within 2 days</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
 
         {/* DELIVERY ADDRESS */}
         <Text style={styles.sectionLabel}>DELIVERY ADDRESS</Text>
@@ -495,6 +848,33 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           )}
         </View>
 
+        {/* PAYMENT METHOD: SAVED TOKENIZED CREDIT CARD */}
+        <Text style={styles.sectionLabel}>PAYMENT METHOD</Text>
+        <View style={styles.cardSelectCard}>
+          <View style={styles.cardSelectHeader}>
+            <View style={styles.cardIconBox}>
+              <CikkaIcon name="CreditCard" color="#A78BFA" size={18} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.cardSelectTitle}>
+                {cardsList[selectedCardIdx]
+                  ? `${cardsList[selectedCardIdx].bankName} Credit Card`
+                  : 'Tokenized Credit Card'}
+              </Text>
+              <Text style={styles.cardSelectSub}>
+                {cardsList[selectedCardIdx]
+                  ? `•••• •••• •••• ${cardsList[selectedCardIdx].last} · RBI CoF Tokenized`
+                  : 'Pay Platform Fee directly via saved card'}
+              </Text>
+            </View>
+            {cardsList.length > 1 && (
+              <TouchableOpacity onPress={openCardSheet} activeOpacity={0.7}>
+                <Text style={styles.changeBtnText}>Change</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
         {/* ERROR MESSAGE IF ANY */}
         {errorMsg ? (
           <View style={styles.errorBox}>
@@ -506,23 +886,30 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       {/* STICKY BOTTOM ACTION BUTTON */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={styles.confirmBtnWrap}
+          style={[styles.confirmBtnWrap, !hasSufficientPoints && styles.confirmBtnDisabled]}
           onPress={handleStartRedemption}
-          disabled={redeeming}
+          disabled={redeeming || !hasSufficientPoints}
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={['#7C3AED', '#4F46E5']}
+            colors={!hasSufficientPoints ? ['#475569', '#334155'] : ['#7C3AED', '#4F46E5']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.confirmBtnGradient}
           >
             {redeeming ? (
               <ActivityIndicator color="#fff" size="small" />
+            ) : !hasSufficientPoints ? (
+              <>
+                <Text style={styles.confirmBtnTextDisabled}>
+                  Points doesn't match the required CI points
+                </Text>
+                <CikkaIcon name="AlertCircle" color="#94A3B8" size={18} />
+              </>
             ) : (
               <>
                 <Text style={styles.confirmBtnText}>
-                  Pay Platform Fee (₹{platformFeeTotal.toFixed(2)}) & Redeem
+                  Pay Platform Fee (₹{grandTotalPayable.toFixed(2)}) & Redeem
                 </Text>
                 <CikkaIcon name="CheckCircle2" color="#fff" size={18} />
               </>
@@ -706,18 +1093,194 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </Animated.View>
       </Modal>
 
-      {/* RAZORPAY PAYMENT MODAL FOR PLATFORM FEE */}
+      {/* ── SAVED TOKENIZED CREDIT CARDS SHEET MODAL ── */}
+      <Modal
+        visible={cardSheetVisible}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeCardSheet}
+      >
+        <CikkaBlurBackdrop
+          blurIntensity={Platform.OS === 'ios' ? 25 : 18}
+          darkness="rgba(10, 8, 20, 0.45)"
+          style={styles.sheetOverlay}
+          onPress={closeCardSheet}
+        />
+        <Animated.View
+          style={[
+            styles.sheetContainer,
+            { transform: [{ translateY: cardSheetAnim }] },
+          ]}
+        >
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Select Saved Credit Card</Text>
+              <Text style={styles.sheetSubtitle}>
+                RBI Compliant Tokenized Cards (Route Platform Fee)
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closeCardSheet} style={styles.closeBtn}>
+              <CikkaIcon name="X" color="#fff" size={20} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.sheetScroll} showsVerticalScrollIndicator={false}>
+            {cardsList.map((card, idx) => {
+              const isSelected = idx === selectedCardIdx;
+              return (
+                <TouchableOpacity
+                  key={card.id || idx}
+                  style={[styles.cardItemCard, isSelected && styles.cardItemActive]}
+                  onPress={() => {
+                    setSelectedCardIdx(idx);
+                    closeCardSheet();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.cardItemIconWrap}>
+                    <CikkaIcon name="CreditCard" size={20} color={isSelected ? '#8B5CF6' : '#94A3B8'} />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={styles.cardItemTitle}>{card.bankName} Credit Card</Text>
+                    <Text style={styles.cardItemSub}>•••• {card.last} · {card.cardNetwork || 'VISA'}</Text>
+                  </View>
+                  <View style={[styles.cardRadioOuter, isSelected && styles.cardRadioOuterActive]}>
+                    {isSelected && <View style={styles.cardRadioInner} />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </Animated.View>
+      </Modal>
+
+      {/* ── BANK 3DS SECURE OTP MODAL ── */}
+      <Modal
+        visible={otpModalVisible}
+        transparent={true}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeOtpModal}
+      >
+        <CikkaBlurBackdrop
+          blurIntensity={Platform.OS === 'ios' ? 30 : 20}
+          darkness="rgba(5, 3, 10, 0.6)"
+          style={styles.sheetOverlay}
+          onPress={closeOtpModal}
+        />
+        <Animated.View
+          style={[
+            styles.otpModalContainer,
+            { transform: [{ translateY: otpSheetAnim }] },
+          ]}
+        >
+          <View style={styles.otpHeader}>
+            <View style={styles.otpBankBadge}>
+              <CikkaIcon name="ShieldCheck" size={16} color="#10B981" />
+              <Text style={styles.otpBankTitle}>
+                {transactionSession?.bank_name || 'HDFC Bank'} 3D Secure
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closeOtpModal} style={styles.closeBtn}>
+              <CikkaIcon name="X" color="#fff" size={20} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.otpSubtitle}>
+            Enter 6-digit authentication code sent to linked mobile ending with •••• {transactionSession?.phone_last4 || '9812'}
+          </Text>
+
+          <View style={styles.otpAmountPill}>
+            <View>
+              <Text style={styles.otpPayableNote}>Redemption Processing Amount</Text>
+              <Text style={styles.otpAmountText}>₹{grandTotalPayable.toFixed(2)}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.otpPointsBurnText}>CI Points Burned</Text>
+              <Text style={styles.otpPointsBurnVal}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
+            </View>
+          </View>
+
+          {/* OTP Input Boxes */}
+          <View style={styles.otpInputRow}>
+            {otp.map((digit, i) => (
+              <TextInput
+                key={i}
+                ref={(el) => { otpInputs.current[i] = el; }}
+                style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
+                value={digit}
+                onChangeText={(val) => {
+                  const cleaned = val.replace(/[^0-9]/g, '');
+                  const newOtp = [...otp];
+                  newOtp[i] = cleaned ? cleaned[cleaned.length - 1] : '';
+                  setOtp(newOtp);
+                  if (cleaned && i < 5) {
+                    otpInputs.current[i + 1]?.focus();
+                  }
+                }}
+                onKeyPress={({ nativeEvent }) => {
+                  if (nativeEvent.key === 'Backspace' && !otp[i] && i > 0) {
+                    otpInputs.current[i - 1]?.focus();
+                  }
+                }}
+                keyboardType="number-pad"
+                maxLength={1}
+                selectTextOnFocus
+              />
+            ))}
+          </View>
+
+          {/* Resend timer */}
+          <View style={styles.resendRow}>
+            <Text style={styles.resendNote}>Didn't receive SMS?</Text>
+            <TouchableOpacity disabled={resendTimer > 0} onPress={() => setResendTimer(30)}>
+              <Text style={[styles.resendAction, resendTimer > 0 && styles.resendDisabled]}>
+                {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Verify & Authorize Button */}
+          <TouchableOpacity
+            style={styles.verifyOtpBtn}
+            onPress={handleVerifyBankOtp}
+            disabled={redeeming}
+            activeOpacity={0.88}
+          >
+            <LinearGradient
+              colors={['#7C3AED', '#4F46E5']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.verifyOtpBtnGradient}
+            >
+              {redeeming ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.verifyOtpBtnText}>Authorize & Confirm Order</Text>
+                  <CikkaIcon name="Lock" color="#fff" size={16} />
+                </>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
+      </Modal>
+
+      {/* RAZORPAY PAYMENT MODAL FOR PLATFORM FEE (FALLBACK) */}
       <RazorpayModal
         visible={razorpayModalVisible}
-        amount={platformFeeTotal}
+        amount={grandTotalPayable}
         productName={`Rewards Platform Fee · ${item.title}`}
-        description="Rewards Order Platform Processing Fee (18% GST Incl.)"
+        description={`Rewards Order ${deliveryOption === 'express' ? '(with 2-Day Express)' : ''} Processing Fee (18% GST Incl.)`}
         pincode={currentPincode || '400051'}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
           product_name: item.title,
           product_value: productValue,
-          points_burned: 1000,
+          points_burned: ptsRequired,
+          is_express: deliveryOption === 'express',
+          delivery_option: deliveryOption,
           customer_name: activeAddress?.name || panName || 'Customer',
           customer_email: userEmail,
           customer_phone: activeAddress?.phone || welcomePhone || '',
@@ -725,7 +1288,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           pincode: currentPincode || '',
           city: activeAddress?.city || '',
           pickup_pincode: '122008',
-          carrier_name: 'Delhivery 3PL Express (0.5kg)',
+          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
         }}
         onClose={() => setRazorpayModalVisible(false)}
         onSuccess={handlePaymentSuccess}
@@ -1128,5 +1691,357 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#fff',
+  },
+
+  /* ── Error Banner ── */
+  errorAlertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+  },
+  errorAlertTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#EF4444',
+    marginBottom: 2,
+  },
+  errorAlertSub: {
+    fontSize: 11,
+    color: '#FCA5A5',
+    lineHeight: 15,
+  },
+
+  /* ── Delivery Speed Selection ── */
+  deliverySpeedRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  deliveryOptionCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: '#110D1B',
+  },
+  deliveryOptionActive: {
+    borderColor: '#8B5CF6',
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+  },
+  deliveryOptionInactive: {
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  optionRadioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: '#8B5CF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8B5CF6',
+  },
+  optionTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  optionSubtitle: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 3,
+  },
+  optionFreeBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#10B981',
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  optionPriceBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#A78BFA',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  twoDayBadge: {
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  twoDayBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#000',
+    letterSpacing: 0.5,
+  },
+  twoDayPill: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  twoDayPillText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#F59E0B',
+    letterSpacing: 0.5,
+  },
+
+  /* ── Payment Method Saved Card ── */
+  cardSelectCard: {
+    backgroundColor: '#110D1B',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    marginBottom: 16,
+  },
+  cardSelectHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardSelectTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  cardSelectSub: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 2,
+  },
+  confirmBtnDisabled: {
+    opacity: 0.7,
+  },
+  confirmBtnTextDisabled: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#CBD5E1',
+    marginRight: 6,
+  },
+
+  /* ── Card Picker Modal Items ── */
+  cardItemCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#140D24',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 10,
+  },
+  cardItemActive: {
+    borderColor: '#8B5CF6',
+    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+  },
+  cardItemIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardItemTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  cardItemSub: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 2,
+  },
+  cardRadioOuter: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardRadioOuterActive: {
+    borderColor: '#8B5CF6',
+  },
+
+  /* ── 3DS Bank OTP Modal ── */
+  otpModalContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#0F091D',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+    paddingHorizontal: 22,
+    paddingTop: 20,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
+  },
+  otpHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  otpBankBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  otpBankTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#10B981',
+  },
+  otpSubtitle: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.65)',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  otpAmountPill: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#18102B',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  otpPayableNote: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontWeight: '600',
+  },
+  otpAmountText: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#fff',
+    marginTop: 2,
+  },
+  otpPointsBurnText: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontWeight: '600',
+  },
+  otpPointsBurnVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#8B5CF6',
+    marginTop: 2,
+  },
+  otpInputRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 16,
+  },
+  otpBox: {
+    flex: 1,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: '#160E28',
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  otpBoxFilled: {
+    borderColor: '#8B5CF6',
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+  },
+  resendRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 22,
+  },
+  resendNote: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.5)',
+  },
+  resendAction: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#A78BFA',
+  },
+  resendDisabled: {
+    color: 'rgba(255, 255, 255, 0.3)',
+  },
+  verifyOtpBtn: {
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  verifyOtpBtnGradient: {
+    paddingVertical: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  verifyOtpBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sheetScroll: {
+    maxHeight: 340,
+    marginTop: 8,
+  },
+  cardRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8B5CF6',
   },
 });

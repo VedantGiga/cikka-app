@@ -36,3 +36,4 @@ export { default as UpiProcessingScreen } from './UpiProcessingScreen';
 export { default as WalletScreen } from './WalletScreen';
 export { default as Reward3DExperienceScreen } from './Reward3DExperienceScreen';
 export { default as RewardOrderPlacedScreen } from './RewardOrderPlacedScreen';
+export { default as CiRewardsLedgerScreen } from './CiRewardsLedgerScreen';

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiRequest } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 
 export interface NotificationItem {
   id: string;
@@ -29,6 +31,7 @@ export interface NotificationContextType {
   resetNotifications: () => void;
   hasUnreadNotifsBadge: boolean;
   markNotificationsViewed: () => void;
+  refreshNotifications?: () => Promise<void>;
 }
 
 const STORAGE_KEY_NOTIFS = '@cikka_notifications_v1';
@@ -102,10 +105,31 @@ const defaultContext: NotificationContextType = {
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
   const [isNotifsViewed, setIsNotifsViewed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+
+  // Sync notifications from authoritative server API
+  const fetchServerNotifications = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await apiRequest<{ success: boolean; data: NotificationItem[]; meta: { unreadCount: number } }>('/user-notifications');
+      if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        setNotifications(res.data);
+        saveNotifications(res.data);
+      }
+    } catch (err) {
+      console.warn('[NotificationContext] Failed to fetch server notifications:', err);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token) {
+      fetchServerNotifications();
+    }
+  }, [token, fetchServerNotifications]);
 
   // Load persisted notifications and preferences
   useEffect(() => {
@@ -176,7 +200,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-  }, []);
+    if (token) {
+      apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => {});
+    }
+  }, [token]);
 
   const markAsRead = useCallback((id: string) => {
     if (!id) return;
@@ -185,7 +212,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-  }, []);
+    if (token) {
+      apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
+    }
+  }, [token]);
 
   const deleteNotification = useCallback((id: string) => {
     if (!id) return;
@@ -194,7 +224,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-  }, []);
+    if (token) {
+      apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => {});
+    }
+  }, [token]);
 
   const addNotification = useCallback((item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => {
     setIsNotifsViewed(false);
@@ -246,6 +279,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       updatePreferences,
       resetNotifications,
       markNotificationsViewed,
+      refreshNotifications: fetchServerNotifications,
     }),
     [
       notifications,
@@ -260,6 +294,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       updatePreferences,
       resetNotifications,
       markNotificationsViewed,
+      fetchServerNotifications,
     ]
   );
 

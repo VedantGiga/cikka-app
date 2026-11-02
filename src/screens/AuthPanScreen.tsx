@@ -73,6 +73,24 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
+    // Dev bypass for testing: entering AAAAA1111A bypasses verification immediately without any network calls
+    if (formattedPan === 'AAAAA1111A') {
+      const bypassName = 'Cikka Member';
+      updateUserProfile({
+        name: bypassName,
+        panNumber: formattedPan,
+        panVerified: true,
+      });
+
+      onNavigate?.('auth-verify', {
+        ...data,
+        pan: formattedPan,
+        registeredName: bypassName,
+        category: 'INDIVIDUAL',
+      });
+      return;
+    }
+
     // Mobile App Dev Phase: Complete PAN verification bypass for ANY valid PAN format.
     // Zero external API calls to InstantPay (bypassed locally and backend).
     const bypassName = 'Cikka Member';

@@ -194,53 +194,30 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [token, wallet, fetchWallet]
   );
 
-  // 4. Earn points helper (e.g. from completed games, referral, or checkout)
+  // 4. Earn points helper — refreshed from authoritative server ledger
   const creditPoints = useCallback(
-    async (points: number, orderId?: string, description?: string): Promise<boolean> => {
-      if (!token || points <= 0) return false;
+    async (_points: number, _orderId?: string, _description?: string): Promise<boolean> => {
+      if (!token) return false;
       try {
-        const res = await apiRequest('/wallet/earn-points', {
-          method: 'POST',
-          body: JSON.stringify({
-            points,
-            order_id: orderId,
-            description,
-          }),
-        });
-        if (res.success) {
-          await fetchWallet();
-          return true;
-        }
-        return false;
+        await fetchWallet();
+        return true;
       } catch (err) {
-        console.warn('[WalletContext] creditPoints failed:', err);
+        console.warn('[WalletContext] refresh after creditPoints failed:', err);
         return false;
       }
     },
     [token, fetchWallet]
   );
 
-  // 5. Earn cashback helper (e.g. ₹5 order cashback)
+  // 5. Earn cashback helper — refreshed from authoritative server ledger
   const creditCashback = useCallback(
-    async (amountRupees: number, orderId?: string, description?: string): Promise<boolean> => {
-      if (!token || amountRupees <= 0) return false;
+    async (_amountRupees: number, _orderId?: string, _description?: string): Promise<boolean> => {
+      if (!token) return false;
       try {
-        const amountPaise = Math.round(amountRupees * 100);
-        const res = await apiRequest('/wallet/earn-cashback', {
-          method: 'POST',
-          body: JSON.stringify({
-            amount_paise: amountPaise,
-            order_id: orderId,
-            description,
-          }),
-        });
-        if (res.success) {
-          await fetchWallet();
-          return true;
-        }
-        return false;
+        await fetchWallet();
+        return true;
       } catch (err) {
-        console.warn('[WalletContext] creditCashback failed:', err);
+        console.warn('[WalletContext] refresh after creditCashback failed:', err);
         return false;
       }
     },
