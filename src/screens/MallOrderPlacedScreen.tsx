@@ -6,6 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { apiRequest } from '../api/client';
 import { useAuth } from '@/context/AuthContext';
+import { useCart } from '@/context/CartContext';
+import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 
 import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
 
@@ -23,6 +25,14 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   const initialStep = (data?.step as 'connecting' | 'otp' | 'order-placed' | 'rewards') || 'connecting';
   const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
+
+  const { clearCart: clearCartContext } = useCart();
+
+  useEffect(() => {
+    // When landing on order-placed, ensure cart state and storage are completely emptied
+    clearCartHelper().catch(() => {});
+    try { clearCartContext(); } catch (e) {}
+  }, []);
 
   // Spinning animation for Connecting to Bank
   const spinAnim = useRef(new Animated.Value(0)).current;
