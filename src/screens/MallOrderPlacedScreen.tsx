@@ -57,6 +57,9 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const userPhone = data?.phone || data?.userPhone || user?.phone || '';
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
   const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
+  const orderAmount = Number(data?.finalTotal || data?.amount || data?.totalAmount || 2499);
+  const earnedCashback = data?.cashbackEarned || data?.cashback ? `₹${data.cashbackEarned || data.cashback}` : `₹${Math.max(25, Math.round(orderAmount * 0.015))}`;
+  const earnedCiPoints = data?.ciPointsEarned || data?.ciPoints ? String(data.ciPointsEarned || data.ciPoints) : String(Math.round(orderAmount * 0.44));
 
   // Shipway Experience Live Tracking State
   const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Delhivery (0.5kg)';
@@ -517,7 +520,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                       <CikkaIcon name="Wallet" color="#34D399" size={16} />
                       <Text style={styles.rewardGridBoxLabel}>Cashback</Text>
                     </View>
-                    <Text style={styles.cashbackVal}>₹35</Text>
+                    <Text style={styles.cashbackVal}>{earnedCashback}</Text>
                   </View>
 
                   {/* Card 2: CI Points */}
@@ -526,7 +529,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                       <CikkaIcon name="Sparkles" color="#A78BFA" size={16} />
                       <Text style={styles.rewardGridBoxLabel}>CI Points</Text>
                     </View>
-                    <Text style={styles.ptsVal}>837</Text>
+                    <Text style={styles.ptsVal}>{earnedCiPoints}</Text>
                   </View>
                 </View>
               </Animated.View>

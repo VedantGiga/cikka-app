@@ -343,21 +343,37 @@ export const MALL_PRODUCTS: MallProduct[] = [
   },
 ];
 
-/* ── HELPER: CI POINTS CALCULATION ── */
+/* ── HELPER: CIKKA PLATFORM REWARDS & CI POINTS ENGINE ──
+ * RULES:
+ * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
+ * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
+ */
 export const getCIPointsForPrice = (price: number, qty = 1): string => {
   const total = (price || 0) * (qty || 1);
-  let rate = 0.48;
+  let rate = 0.42;
   if (total >= 100000) {
     rate = 0.48;
   } else if (total >= 40000) {
     rate = 0.46;
   } else if (total >= 15000) {
     rate = 0.44;
-  } else {
-    rate = 0.42;
   }
   const pts = Math.round(total * rate);
   return pts.toLocaleString('en-IN');
+};
+
+export const getCashbackForPrice = (price: number, qty = 1): number => {
+  const total = (price || 0) * (qty || 1);
+  return total > 0 ? Math.min(2500, Math.max(20, Math.round(total * 0.015))) : 0;
+};
+
+export const getCIPointsForBillPayment = (amount: number): number => {
+  return Math.round((Number(amount) || 0) * 0.1);
+};
+
+export const getCashbackForBillPayment = (amount: number): number => {
+  const num = Number(amount) || 0;
+  return num > 0 ? Math.min(100, Math.max(15, Math.round(num * 0.0025))) : 0;
 };
 
 /* ── 5 HERO AD BANNERS ── */

@@ -218,9 +218,11 @@ export default function PaymentProcessingScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points
-    const targetCashback = Math.round(numAmount);
-    const targetCiPoints = Math.round(numAmount * 10);
+    // Silky slow count-up animation for cashback & CI points (Cikka Pay Bill Payment Engine)
+    // 0.25% instant cashback (min ₹15, max ₹100 per bill payment)
+    const targetCashback = Math.min(100, Math.max(15, Math.round(numAmount * 0.0025)));
+    // 1 CI Point per ₹10 of bill amount (e.g. ₹28,450 = 2,845 CI points)
+    const targetCiPoints = Math.round(numAmount * 0.1);
     const countDuration = 1800; // ms
     const startTime = Date.now();
 

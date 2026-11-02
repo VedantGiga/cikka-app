@@ -12,7 +12,11 @@ export default function OrdersScreenRoute() {
       onNavigate={(screen: string, data: any) => {
         if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
           setGlobalLastActiveTab(screen);
-          router.replace(('/(main)/(tabs)/' + screen) as any);
+          if (data && Object.keys(data).length > 0) {
+            router.replace({ pathname: ('/(main)/(tabs)/' + screen) as any, params: data } as any);
+          } else {
+            router.replace(('/(main)/(tabs)/' + screen) as any);
+          }
         } else {
           router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
         }

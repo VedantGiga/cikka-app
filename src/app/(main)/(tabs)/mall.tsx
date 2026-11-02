@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useCallback } from 'react';
 import MallScreen from '../../../screens/MallScreen';
 import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
@@ -13,6 +13,7 @@ function MallRoute({
   isActive = true,
 }: MallRouteProps) {
   const router = useRouter();
+  const params = useLocalSearchParams();
 
   useEffect(() => {
     if (isActive) {
@@ -75,6 +76,7 @@ function MallRoute({
       onSelectTab={onSelectTab}
       onBack={handleBack}
       isActive={isActive}
+      data={params}
     />
   );
 }

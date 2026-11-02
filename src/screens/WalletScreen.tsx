@@ -13,15 +13,18 @@ import {
   Platform,
   Dimensions,
   Keyboard,
+  ActivityIndicator,
+  RefreshControl,
+  Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWallet } from '@/context/WalletContext';
 import Svg, {
   Path,
   Rect,
@@ -296,6 +299,7 @@ function PhoneLogoIcon({ size = 48 }: { size?: number }) {
 
 export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
   const insets = useSafeAreaInsets();
+  const { wallet, ledger, isRefreshing, refreshWallet, withdraw } = useWallet();
   const [activeTab, setActiveTab] = useState<TabType>(data?.initialTab || 'cashback');
 
   // Hero Card 700ms dynamic color & gradient bloom crossfade
@@ -341,18 +345,21 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // Withdraw Sheet Modal State & Step
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [withdrawStep, setWithdrawStep] = useState<1 | 2>(1);
-  const [withdrawAmount, setWithdrawAmount] = useState('2,300');
+  const [withdrawAmount, setWithdrawAmount] = useState('500');
+  const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const sheetTranslateY = useRef(new Animated.Value(600)).current;
 
   // Withdrawn State for Confirmation Step
-  const [confirmedAmount, setConfirmedAmount] = useState('2,300');
+  const [confirmedAmount, setConfirmedAmount] = useState('500');
   const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
 
   const handleTabSwitch = useCallback(
     (tab: TabType) => {
       if (tab === activeTab) return;
       setActiveTab(tab);
-      setWithdrawAmount(tab === 'cashback' ? '2,300' : '5,500');
+      setWithdrawError(null);
+      setWithdrawAmount(tab === 'cashback' ? '500' : '1000');
 
       // 700ms exact smooth background bloom transition
       Animated.timing(fadeAnim, {
@@ -381,7 +388,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
   const openWithdrawSheet = () => {
     setWithdrawStep(1);
-    setWithdrawAmount(activeTab === 'cashback' ? '500' : '1000');
+    setWithdrawError(null);
+    const initialAmt = activeTab === 'cashback'
+      ? String(wallet.cashRupees > 0 ? Math.min(500, Math.floor(wallet.cashRupees)) : 500)
+      : String(wallet.ciPoints > 0 ? Math.min(1000, wallet.ciPoints) : 1000);
+    setWithdrawAmount(initialAmt);
     sheetTranslateY.setValue(600);
     setWithdrawVisible(true);
     Animated.spring(sheetTranslateY, {
@@ -401,13 +412,30 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     }).start(() => {
       setWithdrawVisible(false);
       setWithdrawStep(1);
+      setWithdrawError(null);
     });
   };
 
-  const handleProceedWithdraw = () => {
+  const handleProceedWithdraw = async () => {
     Keyboard.dismiss();
-    const finalAmount = withdrawAmount.trim() || (activeTab === 'cashback' ? '500' : '1000');
-    setConfirmedAmount(finalAmount);
+    setWithdrawError(null);
+    const cleanAmountStr = withdrawAmount.replace(/,/g, '').trim();
+    const numAmount = parseFloat(cleanAmountStr) || 0;
+    if (numAmount <= 0) {
+      setWithdrawError('Please enter a valid amount.');
+      return;
+    }
+
+    setIsSubmittingWithdraw(true);
+    const res = await withdraw(activeTab, numAmount);
+    setIsSubmittingWithdraw(false);
+
+    if (!res.success) {
+      setWithdrawError(res.error || 'Withdrawal failed. Please check your balance.');
+      return;
+    }
+
+    setConfirmedAmount(cleanAmountStr);
     setConfirmedMode(activeTab);
 
     // Smoothly animate the sheet down and spring up with the Withdrawal Successful popup
@@ -428,6 +456,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   };
 
   const handlePresetSelect = (val: string) => {
+    setWithdrawError(null);
     setWithdrawAmount(val);
   };
 
@@ -445,7 +474,15 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        bounces={false}
+        bounces={true}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={refreshWallet}
+            tintColor="#A78BFA"
+            colors={['#A78BFA', '#10B981']}
+          />
+        }
       >
         {/* ─── TOP HERO LUXURY DARK CARD WITH CURVED BOTTOM & DISTINCT SEPARATION ─── */}
         <View style={styles.heroCardOuter}>
@@ -568,13 +605,17 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                   },
                 ]}
               >
-                {activeTab === 'cashback' ? '₹2,300.00' : '5,500 pts'}
+                {activeTab === 'cashback'
+                  ? `₹${wallet.cashRupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : `${wallet.ciPoints.toLocaleString('en-IN')} pts`}
               </Animated.Text>
             </View>
 
             {/* 3. Bottom Date Update Note */}
             <View style={styles.dateUpdateWrap}>
-              <Text style={styles.dateUpdateText}>Updates 2/12/2026</Text>
+              <Text style={styles.dateUpdateText}>
+                {ledger.length > 0 ? `Authoritative DB Balance · ${ledger.length} events` : 'Double-Entry Server Ledger Active'}
+              </Text>
             </View>
           </View>
         </View>
@@ -589,6 +630,108 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             <UpArrowIcon size={20} color="#09090b" />
             <Text style={styles.withdrawMainBtnText}>Withdraw!</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* ─── LOWER SECTION: RECENT REWARDS & DOUBLE-ENTRY LEDGER ─── */}
+        <View style={styles.historySection}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <Text style={styles.historySectionTitle}>Activity &amp; Loyalty Ledger</Text>
+            {isRefreshing && (
+              <ActivityIndicator size="small" color="#A78BFA" />
+            )}
+          </View>
+
+          {ledger && ledger.length > 0 ? (
+            <View style={styles.historyList}>
+              {ledger.map((item, idx) => {
+                const isPoints = item.points_delta !== 0;
+                const isCredit = (isPoints ? item.points_delta : item.cash_paise_delta) > 0;
+                const isLast = idx === ledger.length - 1;
+                const formattedDate = item.created_at
+                  ? new Date(item.created_at).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : 'Recent';
+
+                return (
+                  <View key={item.id || idx} style={[styles.historyRow, isLast && styles.historyRowLast]}>
+                    <View style={styles.historyLeft}>
+                      <View
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 22,
+                          backgroundColor: isPoints ? 'rgba(167, 139, 250, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                          borderWidth: 1,
+                          borderColor: isPoints ? 'rgba(167, 139, 250, 0.3)' : 'rgba(16, 185, 129, 0.3)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {isPoints ? (
+                          <CiCoinIcon size={22} />
+                        ) : (
+                          <CashIcon size={20} color="#10B981" />
+                        )}
+                      </View>
+                      <View style={styles.historyInfo}>
+                        <Text style={styles.historyTitle} numberOfLines={1}>
+                          {item.description || (isCredit ? 'Credit' : 'Debit')}
+                        </Text>
+                        <Text style={styles.historySubtitle}>
+                          {formattedDate} • {item.tx_type.replace(/_/g, ' ')}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text
+                        style={[
+                          styles.historyAmount,
+                          isPoints ? styles.historyAmountGold : styles.historyAmountWhite,
+                          { color: isCredit ? (isPoints ? '#FCD34D' : '#10B981') : '#EF4444' },
+                        ]}
+                      >
+                        {isCredit ? '+' : ''}
+                        {isPoints
+                          ? `${item.points_delta.toLocaleString()} pts`
+                          : `₹${(Math.abs(item.cash_paise_delta) / 100).toFixed(2)}`}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
+                        Bal: {isPoints ? `${item.balance_after_points} pts` : `₹${(item.balance_after_paise / 100).toFixed(2)}`}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View
+              style={{
+                paddingVertical: 32,
+                paddingHorizontal: 20,
+                backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.08)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.5}>
+                <Rect x="2" y="5" width="20" height="14" rx="3.5" />
+                <Line x1="2" y1="10" x2="22" y2="10" />
+                <Circle cx="16" cy="14" r="1.5" fill="#64748b" />
+              </Svg>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: '700', marginTop: 12 }}>
+                No Activity Yet
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12.5, textAlign: 'center', marginTop: 4, maxWidth: 280 }}>
+                Orders and cashback rewards will appear here in your double-entry loyalty ledger.
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={{ height: Math.max(insets.bottom + 40, 60) }} />
@@ -762,13 +905,13 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                       { label: '500', val: '500' },
                       { label: '1,000', val: '1000' },
                       { label: '2,000', val: '2000' },
-                      { label: 'Max', val: '2300' },
+                      { label: 'Max', val: String(Math.floor(wallet.cashRupees)) },
                     ]
                   : [
                       { label: '1,000', val: '1000' },
                       { label: '2,500', val: '2500' },
                       { label: '5,000', val: '5000' },
-                      { label: 'Max', val: '5500' },
+                      { label: 'Max', val: String(wallet.ciPoints) },
                     ]
                 ).map((item) => {
                   const isSelected = withdrawAmount.replace(/\D/g, '') === item.val;
@@ -780,7 +923,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                         styles.exactPresetChip,
                         isSelected && (isMax ? styles.exactPresetChipMaxActive : styles.exactPresetChipActive),
                       ]}
-                      onPress={() => setWithdrawAmount(item.val)}
+                      onPress={() => handlePresetSelect(item.val)}
                       activeOpacity={0.8}
                     >
                       <Text
@@ -811,13 +954,37 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 </Text>
               </View>
 
+              {/* Server Validation Error Banner */}
+              {withdrawError ? (
+                <View
+                  style={{
+                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(239, 68, 68, 0.4)',
+                    borderRadius: 14,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    marginBottom: 14,
+                  }}
+                >
+                  <Text style={{ color: '#F87171', fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
+                    {withdrawError}
+                  </Text>
+                </View>
+              ) : null}
+
               {/* Primary Withdraw Button */}
               <TouchableOpacity
-                style={styles.exactWithdrawPrimaryBtn}
+                style={[styles.exactWithdrawPrimaryBtn, isSubmittingWithdraw && { opacity: 0.7 }]}
                 onPress={handleProceedWithdraw}
                 activeOpacity={0.88}
+                disabled={isSubmittingWithdraw}
               >
-                <Text style={styles.exactWithdrawPrimaryBtnText}>Withdraw</Text>
+                {isSubmittingWithdraw ? (
+                  <ActivityIndicator size="small" color="#09090b" />
+                ) : (
+                  <Text style={styles.exactWithdrawPrimaryBtnText}>Withdraw</Text>
+                )}
               </TouchableOpacity>
             </KeyboardAvoidingView>
           ) : (

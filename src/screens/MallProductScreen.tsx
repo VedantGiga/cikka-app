@@ -109,7 +109,52 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     setIsShareModalOpen(true);
   };
 
+  const exchangeContext = useMemo(() => {
+    if (!data?.exchangeContext) return null;
+    try {
+      return typeof data.exchangeContext === 'string'
+        ? JSON.parse(data.exchangeContext)
+        : data.exchangeContext;
+    } catch {
+      return null;
+    }
+  }, [data?.exchangeContext]);
+
+  const exchangeDiff = useMemo(() => {
+    if (!exchangeContext) return 0;
+    const origPrice = Number(exchangeContext.originalOrderPrice || 0);
+    return product.price - origPrice;
+  }, [exchangeContext, product.price]);
+
   const handleAddToCart = () => {
+    if (exchangeContext) {
+      const checkoutPayload = {
+        product: JSON.stringify(product),
+        items: JSON.stringify([
+          {
+            id: product.id,
+            name: product.title,
+            price: product.price,
+            qty: 1,
+            image: product.image,
+            selectedSize,
+            selectedColor,
+          },
+        ]),
+        subtotal: product.price,
+        exchangeContext: JSON.stringify(exchangeContext),
+      };
+
+      if (onNavigate) {
+        onNavigate('mall-checkout', checkoutPayload);
+      } else if (router) {
+        router.push({
+          pathname: '/(main)/mall-checkout',
+          params: checkoutPayload,
+        } as any);
+      }
+      return;
+    }
     addToCart(product, 1, selectedSize);
     setJustAdded(true);
   };
@@ -222,6 +267,35 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             
             {/* 2. 🏷️ Core Product Info & Pricing */}
             <View style={styles.coreInfoSection}>
+              {exchangeContext && (
+                <View style={styles.exchangeProductBanner}>
+                  <View style={styles.exchangePillBadge}>
+                    <Text style={styles.exchangePillBadgeText}>EXCHANGE REPLACEMENT</Text>
+                  </View>
+                  <Text style={styles.exchangeBannerMainText}>
+                    Replacing Order #{exchangeContext.originalOrderId.slice(-6).toUpperCase()}
+                  </Text>
+                  <Text style={styles.exchangeBannerCreditText}>
+                    Credit from Original Item: ₹{Number(exchangeContext.originalOrderPrice || 0).toLocaleString('en-IN')}
+                  </Text>
+                  <View style={styles.exchangeAdjustmentRow}>
+                    <Text style={styles.exchangeAdjustmentLabel}>Net Adjustment:</Text>
+                    <Text
+                      style={[
+                        styles.exchangeAdjustmentVal,
+                        exchangeDiff > 0 ? styles.diffPositive : exchangeDiff < 0 ? styles.diffNegative : styles.diffZero,
+                      ]}
+                    >
+                      {exchangeDiff > 0
+                        ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
+                        : exchangeDiff < 0
+                        ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
+                        : '₹0 (Even Exchange)'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
               <View style={styles.brandRow}>
                 <View style={styles.brandBadge}>
                   <Text style={styles.brandBadgeText}>{product.brand || 'LUXURY EDIT'}</Text>
@@ -561,8 +635,25 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             </View>
           </View>
 
-          {/* Add to Cart Primary Dark CTA Button */}
-          {isAddedToBag ? (
+          {/* Exchange CTA Button or Add to Cart Button */}
+          {exchangeContext ? (
+            <TouchableOpacity
+              style={styles.exchangeConfirmCTA}
+              activeOpacity={0.92}
+              onPress={handleAddToCart}
+            >
+              <Text style={styles.exchangeConfirmCTAText}>
+                {exchangeDiff > 0
+                  ? `Confirm • Pay Extra ₹${exchangeDiff.toLocaleString('en-IN')}`
+                  : exchangeDiff < 0
+                  ? `Confirm • Refund ₹${Math.abs(exchangeDiff).toLocaleString('en-IN')}`
+                  : 'Confirm • Even Swap (₹0)'}
+              </Text>
+              <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
+                <Path d="M5 12h14M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </TouchableOpacity>
+          ) : isAddedToBag ? (
             <TouchableOpacity
               style={styles.addedToBagBtn}
               activeOpacity={0.88}
@@ -1414,5 +1505,87 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 9.5,
     fontWeight: '800',
+  },
+  exchangeConfirmCTA: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#4338ca',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    shadowColor: '#4338ca',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  exchangeConfirmCTAText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  exchangeProductBanner: {
+    backgroundColor: '#1e1b4b',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#6366f1',
+  },
+  exchangePillBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#4338ca',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  exchangePillBadgeText: {
+    color: '#e0e7ff',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  exchangeBannerMainText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  exchangeBannerCreditText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#a5b4fc',
+    marginTop: 2,
+  },
+  exchangeAdjustmentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  exchangeAdjustmentLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#c7d2fe',
+  },
+  exchangeAdjustmentVal: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  diffPositive: {
+    color: '#fbbf24',
+  },
+  diffNegative: {
+    color: '#34d399',
+  },
+  diffZero: {
+    color: '#ffffff',
   },
 });

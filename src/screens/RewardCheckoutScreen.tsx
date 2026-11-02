@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { RazorpayModal } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
+import { useWallet } from '@/context/WalletContext';
 import { apiRequest } from '@/api/client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -80,6 +81,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
+  const { refreshWallet } = useWallet();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -603,6 +605,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   }) => {
     setRazorpayModalVisible(false);
     setRedeeming(false);
+    refreshWallet();
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;

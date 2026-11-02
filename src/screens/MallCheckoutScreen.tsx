@@ -502,11 +502,30 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     return [];
   }, [data]);
 
+  // Exchange Flow Context
+  const exchangeContext = React.useMemo(() => {
+    if (!data?.exchangeContext) return null;
+    try {
+      return typeof data.exchangeContext === 'string'
+        ? JSON.parse(data.exchangeContext)
+        : data.exchangeContext;
+    } catch {
+      return null;
+    }
+  }, [data?.exchangeContext]);
+
   // Pricing calculations
-  const subtotal = data?.subtotal || data?.grandTotal || 24999;
+  const rawSubtotal = data?.subtotal || data?.grandTotal || 24999;
+  const originalCredit = exchangeContext ? Number(exchangeContext.originalOrderPrice || 0) : 0;
+  const exchangeDifference = exchangeContext ? rawSubtotal - originalCredit : 0;
   const ciPointsDiscount = data?.ciPointsDiscount || 0;
   const deliveryFee = deliveryOption === 'express' ? 50 : 0;
-  const finalTotal = Math.max(0, subtotal - ciPointsDiscount + deliveryFee);
+
+  // Final amount to pay by card
+  const payableBase = exchangeContext ? Math.max(0, exchangeDifference) : rawSubtotal;
+  const finalTotal = Math.max(0, payableBase - ciPointsDiscount + deliveryFee);
+  const refundDue = exchangeContext && exchangeDifference < 0 ? Math.abs(exchangeDifference) : 0;
+  const subtotal = rawSubtotal;
 
   // Active selected address (genuine user address or null if none saved)
   const activeAddress: AddressItem | null =
@@ -1002,6 +1021,38 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       return;
     }
 
+    // If this is an exchange order with zero payable balance (even swap or refund), execute directly
+    if (finalTotal === 0 && exchangeContext) {
+      setPaying(true);
+      try {
+        const selectedItem = itemsList[0] || {};
+        await apiRequest('/returns/exchange', {
+          method: 'POST',
+          body: JSON.stringify({
+            orderId: exchangeContext.originalOrderId,
+            newProductId: selectedItem.id || 'PRD-CURATED-1',
+            reason: 'Customer initiated exchange replacement via Cikka Mall',
+          }),
+        });
+
+        clearCart().catch(() => {});
+        onNavigate?.('mall-order-placed', {
+          step: 'order-placed',
+          total: refundDue > 0 ? `Instant Refund: ₹${refundDue.toLocaleString('en-IN')}` : '₹0 (Even Exchange)',
+          paymentId: 'EXCHANGE_AUTO_PROCESSED',
+          orderId: exchangeContext.originalOrderId || `#EX-${Math.floor(100000 + Math.random() * 900000)}`,
+          carrier: 'Shipway Automated Reverse + Forward Dispatch',
+          paymentMethod: 'Exchange Credit Applied',
+        });
+        return;
+      } catch (err: any) {
+        setErrorMsg(err.message || 'Failed to process exchange replacement.');
+        setPaying(false);
+        resetSlider();
+        return;
+      }
+    }
+
     setPaying(true);
 
     const selectedCard = cardsList[selectedCardIdx] || cardsList[0];
@@ -1142,6 +1193,23 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       if (res.success && res.verified) {
         closeOtpModal();
         clearCart().catch(() => {});
+
+        if (exchangeContext) {
+          const selectedItem = itemsList[0] || {};
+          try {
+            await apiRequest('/returns/exchange', {
+              method: 'POST',
+              body: JSON.stringify({
+                orderId: exchangeContext.originalOrderId,
+                newProductId: selectedItem.id || 'PRD-CURATED-1',
+                reason: 'Customer initiated upgrade exchange via Cikka Mall',
+              }),
+            });
+          } catch (exErr) {
+            console.warn('[Exchange API Warning]:', exErr);
+          }
+        }
+
         onNavigate?.('mall-order-placed', {
           step: 'order-placed',
           total: `₹${finalTotal.toLocaleString('en-IN')}`,
@@ -1370,10 +1438,37 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         <View style={styles.card}>
           <Text style={styles.cardSectionLabel}>ORDER BREAKDOWN</Text>
 
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Subtotal</Text>
-            <Text style={styles.breakdownVal}>₹{subtotal.toLocaleString('en-IN')}</Text>
-          </View>
+          {exchangeContext ? (
+            <>
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Replacement Item Price</Text>
+                <Text style={styles.breakdownVal}>₹{rawSubtotal.toLocaleString('en-IN')}</Text>
+              </View>
+              <View style={styles.breakdownRow}>
+                <Text style={[styles.breakdownLabel, { color: '#4f46e5', fontWeight: '600' }]}>
+                  Original Order Credit (#{exchangeContext.originalOrderId.slice(-6).toUpperCase()})
+                </Text>
+                <Text style={[styles.breakdownVal, { color: '#4f46e5', fontWeight: '700' }]}>
+                  -₹{originalCredit.toLocaleString('en-IN')}
+                </Text>
+              </View>
+              {refundDue > 0 && (
+                <View style={styles.breakdownRow}>
+                  <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>
+                    Instant Refund Due to Source
+                  </Text>
+                  <Text style={[styles.breakdownVal, { color: '#059669', fontWeight: '800' }]}>
+                    ₹{refundDue.toLocaleString('en-IN')}
+                  </Text>
+                </View>
+              )}
+            </>
+          ) : (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>Subtotal</Text>
+              <Text style={styles.breakdownVal}>₹{subtotal.toLocaleString('en-IN')}</Text>
+            </View>
+          )}
 
           {ciPointsDiscount > 0 && (
             <View style={styles.breakdownRow}>
@@ -1396,7 +1491,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           <View style={styles.dividerLine} />
 
           <View style={styles.breakdownRowGrand}>
-            <Text style={styles.grandLabel}>Total Payable Amount</Text>
+            <Text style={styles.grandLabel}>
+              {exchangeContext && finalTotal === 0 ? 'Total Due to Pay' : 'Total Payable Amount'}
+            </Text>
             <Text style={styles.grandVal}>₹{finalTotal.toLocaleString('en-IN')}</Text>
           </View>
         </View>
@@ -1444,7 +1541,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-            <Text style={styles.sliderLabelText}>Slide to pay with card</Text>
+            <Text style={styles.sliderLabelText}>
+              {exchangeContext && finalTotal === 0
+                ? 'Slide to confirm exchange'
+                : 'Slide to pay with card'}
+            </Text>
           </Animated.View>
 
           {/* Sliding Knob (Thumb) */}
