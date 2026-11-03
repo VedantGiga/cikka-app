@@ -23,7 +23,8 @@ import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 import { apiRequest } from '@/api/client';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clearCart } from '@/utils/cartHelper';
+import { clearCart as clearCartHelper } from '@/utils/cartHelper';
+import { useCart } from '@/context/CartContext';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
@@ -399,6 +400,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Dynamic user cards synced from Cikka Pay CardContext
   const { addCard: addCardToContext } = useCards();
+  const { clearCart: clearCartContext } = useCart();
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
@@ -499,7 +501,43 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         if (Array.isArray(parsed)) return parsed;
       } catch {}
     }
-    if (data.product) return [data.product];
+    if (Array.isArray(data.cartItems)) {
+      return data.cartItems.map((ci: any) => ({
+        id: ci.product?.id || ci.productId || ci.id,
+        productId: ci.product?.id || ci.productId || ci.id,
+        sellerId: ci.product?.sellerId || ci.sellerId,
+        name: ci.product?.title || ci.product?.name || ci.name,
+        price: ci.product?.price || ci.price,
+        qty: ci.qty || 1,
+        image: ci.product?.image || ci.image,
+      }));
+    }
+    if (typeof data.cartItems === 'string') {
+      try {
+        const parsed = JSON.parse(data.cartItems);
+        if (Array.isArray(parsed)) {
+          return parsed.map((ci: any) => ({
+            id: ci.product?.id || ci.productId || ci.id,
+            productId: ci.product?.id || ci.productId || ci.id,
+            sellerId: ci.product?.sellerId || ci.sellerId,
+            name: ci.product?.title || ci.product?.name || ci.name,
+            price: ci.product?.price || ci.price,
+            qty: ci.qty || 1,
+            image: ci.product?.image || ci.image,
+          }));
+        }
+      } catch {}
+    }
+    if (data.product) {
+      return [{
+        id: data.product.id,
+        productId: data.product.id,
+        sellerId: data.product.sellerId,
+        name: data.product.title || data.product.name,
+        price: data.product.price,
+        qty: 1,
+      }];
+    }
     if (data.name) return [data];
     return [];
   }, [data]);
@@ -1037,7 +1075,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           }),
         });
 
-        clearCart().catch(() => {});
+        clearCartHelper().catch(() => {});
+        try { clearCartContext(); } catch (e) {}
         onNavigate?.('mall-order-placed', {
           step: 'order-placed',
           total: refundDue > 0 ? `Instant Refund: ₹${refundDue.toLocaleString('en-IN')}` : '₹0 (Even Exchange)',
@@ -1194,7 +1233,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
       if (res.success && res.verified) {
         closeOtpModal();
-        clearCart().catch(() => {});
+        clearCartHelper().catch(() => {});
+        try { clearCartContext(); } catch (e) {}
 
         if (exchangeContext) {
           const selectedItem = itemsList[0] || {};
