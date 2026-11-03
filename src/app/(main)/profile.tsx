@@ -6,6 +6,11 @@ import { setGlobalLastActiveTab } from '../../utils/activeTabState';
 export default function ProfileScreenRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
+
+  React.useEffect(() => {
+    setGlobalLastActiveTab('profile');
+  }, []);
+
   const ScreenComponent = ProfileScreen as any;
   return (
     <ScreenComponent

@@ -24,7 +24,9 @@ function HomeRoute({
         router.push('/(main)/notifications');
         break;
       case 'profile':
-        router.push('/(main)/profile');
+        setGlobalLastActiveTab('profile');
+        if (onSelectTab) onSelectTab('profile');
+        else router.push('/(main)/(tabs)/profile');
         break;
       case 'wallet':
         router.push('/(main)/wallet');

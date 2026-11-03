@@ -1,9 +1,14 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import ProfileScreen from '../../../screens/ProfileScreen';
+import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
 
 export default function ProfileRoute() {
   const router = useRouter();
+
+  useEffect(() => {
+    setGlobalLastActiveTab('profile');
+  }, []);
   return (
     <ProfileScreen
       onNavigate={(screen, data) => {
