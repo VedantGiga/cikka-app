@@ -1,8 +1,9 @@
 import '../utils/applyGlobalFont';
+import React, { useEffect } from 'react';
+import { View, StyleSheet } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect } from 'react';
-import { AuthProvider } from '../context/AuthContext';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   useFonts,
   Inter_300Light,
@@ -13,6 +14,15 @@ import {
   Inter_800ExtraBold,
   Inter_900Black,
 } from '@expo-google-fonts/inter';
+
+import { AuthProvider, useAuth } from '../context/AuthContext';
+import { SecurityProvider, useSecurity } from '../context/SecurityContext';
+import { CardProvider } from '../context/CardContext';
+import { WishlistProvider } from '../context/WishlistContext';
+import { CartProvider } from '../context/CartContext';
+import { NotificationProvider } from '../context/NotificationContext';
+import { WalletProvider } from '../context/WalletContext';
+import AppLockScreen from '../screens/AppLockScreen';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -31,7 +41,8 @@ if (typeof document !== 'undefined') {
 
   const fontStyle = document.createElement('style');
   fontStyle.type = 'text/css';
-  fontStyle.appendChild(document.createTextNode(`
+  fontStyle.appendChild(
+    document.createTextNode(`
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
     html, body, #root {
       height: 100% !important;
@@ -51,15 +62,43 @@ if (typeof document !== 'undefined') {
     input, textarea, button, select {
       font-family: 'Inter', sans-serif !important;
     }
-  `));
+  `)
+  );
   document.head.appendChild(fontStyle);
 }
 
-import { CardProvider } from '../context/CardContext';
-import { WishlistProvider } from '../context/WishlistContext';
-import { CartProvider } from '../context/CartContext';
-import { NotificationProvider } from '../context/NotificationContext';
-import { WalletProvider } from '../context/WalletContext';
+function RootSecurityWrapper() {
+  const { isLocked, isBackgrounded } = useSecurity();
+  const { token } = useAuth();
+
+  const showLockScreen = Boolean(token && isLocked);
+
+  return (
+    <View style={layoutStyles.rootContainer}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 },
+        }}
+      >
+        <Stack.Screen name="index" />
+      </Stack>
+
+      {/* Native Biometric & Android Lock Screen Overlay */}
+      {showLockScreen && <AppLockScreen />}
+
+      {/* App Switcher Background Privacy Curtain */}
+      {isBackgrounded && (
+        <View style={layoutStyles.privacyShield}>
+          <LinearGradient
+            colors={['#080614', '#050408']}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -92,19 +131,31 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <CardProvider>
-        <WishlistProvider>
-          <CartProvider>
-            <NotificationProvider>
-              <WalletProvider>
-                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 } }}>
-                  <Stack.Screen name="index" />
-                </Stack>
-              </WalletProvider>
-            </NotificationProvider>
-          </CartProvider>
-        </WishlistProvider>
-      </CardProvider>
+      <SecurityProvider>
+        <CardProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <NotificationProvider>
+                <WalletProvider>
+                  <RootSecurityWrapper />
+                </WalletProvider>
+              </NotificationProvider>
+            </CartProvider>
+          </WishlistProvider>
+        </CardProvider>
+      </SecurityProvider>
     </AuthProvider>
   );
 }
+
+const layoutStyles = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+    backgroundColor: '#09070c',
+  },
+  privacyShield: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#050408',
+    zIndex: 999999,
+  },
+});

@@ -121,7 +121,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         saveNotifications(res.data);
       }
     } catch (err) {
-      console.warn('[NotificationContext] Failed to fetch server notifications:', err);
+      if (!String(err).includes('token') && !String(err).includes('seller') && !String(err).includes('401')) {
+        console.warn('[NotificationContext] Failed to fetch server notifications:', err);
+      }
     }
   }, [token]);
 

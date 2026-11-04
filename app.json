@@ -1,27 +1,28 @@
 {
   "expo": {
-    "name": "cikka",
+    "name": "Cikka",
     "slug": "cikka",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/cikka-logo.png",
     "scheme": "cikkaapp",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
     "ios": {
-      "icon": "./assets/images/icon.png",
+      "icon": "./assets/images/cikka-logo.png",
       "bundleIdentifier": "com.cikka.app",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Cikka requires your location to secure transactions in accordance with NPCI guidelines and auto-detect delivery addresses.",
         "NSCameraUsageDescription": "Cikka needs camera access to scan UPI QR codes and take profile photos.",
-        "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture."
+        "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture.",
+        "NSFaceIDUsageDescription": "Unlock Cikka securely with Face ID."
       }
     },
     "android": {
       "package": "com.cikka.app",
-      "icon": "./assets/images/icon.png",
+      "icon": "./assets/images/cikka-logo.png",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
@@ -32,10 +33,10 @@
         "READ_CONTACTS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundColor": "#050507",
+        "foregroundImage": "./assets/images/cikka-logo.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "monochromeImage": "./assets/images/cikka-logo.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -68,7 +69,8 @@
           "photosPermission": "Cikka needs access to your photos to update your profile picture.",
           "cameraPermission": "Cikka needs camera access to scan UPI QR codes and take profile photos."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

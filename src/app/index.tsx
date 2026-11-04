@@ -1,22 +1,41 @@
 import '../utils/applyGlobalFont';
-import React from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import SplashScreen from '../screens/SplashScreen';
 import { useAuth } from '../context/AuthContext';
+import { useSecurity } from '../context/SecurityContext';
 
 export default function Index() {
   const router = useRouter();
-  const { token } = useAuth();
+  const { token, isLoading: isAuthLoading } = useAuth();
+  const { hasSecurityConfigured, isLoadingSecurity } = useSecurity();
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const navigatedRef = useRef(false);
 
-  const handleNavigate = (screen: string) => {
-    if (screen === 'onboarding') {
-      if (token) {
-        router.replace('/(main)/(tabs)/home' as any);
-      } else {
-        router.replace('/(auth)/onboarding');
-      }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMinSplashDone(true);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    // Only navigate once minimum splash delay is over AND both auth and security state are loaded
+    if (!minSplashDone || isAuthLoading || isLoadingSecurity || navigatedRef.current) {
+      return;
     }
-  };
 
-  return <SplashScreen onNavigate={handleNavigate} />;
+    navigatedRef.current = true;
+
+    if (!token) {
+      router.replace('/(auth)/onboarding');
+    } else if (!hasSecurityConfigured) {
+      router.replace('/(auth)/security-choice' as any);
+    } else {
+      // Authenticated with security configured -> main app (AppLockScreen overlay guards)
+      router.replace('/(main)/(tabs)/home' as any);
+    }
+  }, [minSplashDone, isAuthLoading, isLoadingSecurity, token, hasSecurityConfigured, router]);
+
+  return <SplashScreen />;
 }

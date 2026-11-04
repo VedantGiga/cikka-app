@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, Image, Animated, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -11,9 +11,14 @@ export interface SplashScreenProps {
 }
 
 export default function SplashScreen({ onNavigate }: SplashScreenProps) {
-  const logoScale = React.useRef(new Animated.Value(0.85)).current;
-  const textOpacity = React.useRef(new Animated.Value(0)).current;
-  const textTranslateY = React.useRef(new Animated.Value(8)).current;
+  const logoScale = useRef(new Animated.Value(0.85)).current;
+  const textOpacity = useRef(new Animated.Value(0)).current;
+  const textTranslateY = useRef(new Animated.Value(8)).current;
+
+  const onNavigateRef = useRef(onNavigate);
+  useEffect(() => {
+    onNavigateRef.current = onNavigate;
+  }, [onNavigate]);
 
   useEffect(() => {
     // Animations
@@ -40,10 +45,10 @@ export default function SplashScreen({ onNavigate }: SplashScreenProps) {
       ]),
     ]).start();
 
-    // Auto-navigate to onboarding after 2.5s
+    // Auto-navigate after splash animation finishes if callback provided
     const timer = setTimeout(() => {
-      onNavigate?.('onboarding');
-    }, 2500);
+      onNavigateRef.current?.('onboarding');
+    }, 2000);
 
     return () => clearTimeout(timer);
   }, []);
