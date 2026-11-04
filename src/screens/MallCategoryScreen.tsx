@@ -19,7 +19,16 @@ import { Image } from 'expo-image';
 import { FlashList } from '@shopify/flash-list';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import {
+  MALL_PRODUCTS,
+  MallProduct,
+  getCIPointsForPrice,
+  FASHION_ESSENTIALS,
+  BEAUTY_ESSENTIALS,
+  BAG_ESSENTIALS,
+  SHOES_ESSENTIALS,
+  PERFUME_ESSENTIALS,
+} from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
@@ -135,6 +144,9 @@ const MallCategoryProductCard = React.memo(({
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
   const initialCat = data?.category || 'All';
+  const brandName = data?.brand as string | undefined;
+  const initialBgColor = data?.bgColor as string | undefined;
+
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
@@ -150,18 +162,72 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     selectedCategory.toLowerCase() === 'saved' ||
     selectedCategory.toLowerCase() === 'favorites';
 
+  // Category specific pastel/whitish backgrounds matching MallScreen under the strips
+  const CATEGORY_BG_COLORS: Record<string, string> = {
+    fashion: '#DBEAFE',
+    cosmetic: '#FCE7F3',
+    beauty: '#FCE7F3',
+    bags: '#FEF3C7',
+    shoeswear: '#D1FAE5',
+    shoes: '#D1FAE5',
+    perfumes: '#F3E8FF',
+    perfume: '#F3E8FF',
+    all: '#F1F5F9',
+    wishlist: '#FFFFFF',
+  };
+
+  const pageBgColor = initialBgColor || CATEGORY_BG_COLORS[selectedCategory.toLowerCase()] || '#DBEAFE';
+
+  // Heading format: AERAA x CIKKA, FASHION x CIKKA, or Luxury Wishlist
+  const headerTitle = useMemo(() => {
+    if (isWishlistMode) return 'Luxury Wishlist';
+    if (brandName) {
+      const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
+      return `${b} x CIKKA`;
+    }
+    if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
+      const c = selectedCategory.toLowerCase() === 'zara' ? 'AERAA' : selectedCategory.toUpperCase();
+      return `${c} x CIKKA`;
+    }
+    return 'CIKKA MALL';
+  }, [isWishlistMode, brandName, selectedCategory]);
+
+  // Combine standard catalog products with curated category essentials so all products of the category appear
+  const allCategoryCombined = useMemo(() => {
+    const essentialsAsProducts: MallProduct[] = [
+      ...FASHION_ESSENTIALS,
+      ...BEAUTY_ESSENTIALS,
+      ...BAG_ESSENTIALS,
+      ...SHOES_ESSENTIALS,
+      ...PERFUME_ESSENTIALS,
+    ].map((e) => ({
+      id: e.id,
+      brand: e.brand,
+      title: e.title,
+      price: e.price,
+      image: e.image,
+      rating: e.rating,
+      category: e.category,
+    }));
+
+    const existingIds = new Set(MALL_PRODUCTS.map((p) => p.id));
+    const uniqueEssentials = essentialsAsProducts.filter((e) => !existingIds.has(e.id));
+    return [...MALL_PRODUCTS, ...uniqueEssentials];
+  }, []);
+
   const filteredProducts = useMemo(() => {
-    const baseList = catalogProducts && catalogProducts.length > 0 ? catalogProducts : MALL_PRODUCTS;
+    const baseList = catalogProducts && catalogProducts.length > 0 ? catalogProducts : allCategoryCombined;
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
     } else if (selectedCategory.toLowerCase() === 'all') {
       list = [...baseList];
     } else {
+      const catLower = selectedCategory.toLowerCase();
       list = baseList.filter(
         (p) =>
-          (p.category && p.category.toLowerCase() === selectedCategory.toLowerCase()) ||
-          (p.brand && p.brand.toLowerCase().includes(selectedCategory.toLowerCase()))
+          (p.category && (p.category.toLowerCase() === catLower || (catLower === 'fashion' && p.category.toLowerCase() === 'fashion') || (catLower === 'cosmetic' && (p.category.toLowerCase() === 'cosmetic' || p.category.toLowerCase() === 'beauty' || p.category.toLowerCase() === 'perfume')))) ||
+          (p.brand && p.brand.toLowerCase().includes(catLower))
       );
     }
 
@@ -175,7 +241,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       list.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
     }
     return list;
-  }, [selectedCategory, selectedSort, wishlist, isWishlistMode, catalogProducts]);
+  }, [selectedCategory, selectedSort, wishlist, isWishlistMode, catalogProducts, allCategoryCombined]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
@@ -219,37 +285,11 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const renderHeader = useCallback(() => {
     return (
-      <View>
-        {/* Category Filter Pills Row (Hidden in Wishlist Mode) */}
-        {!isWishlistMode && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterPillsRow}
-          >
-            {CATEGORIES_LIST.map((cat) => {
-              const isActive = cat.toLowerCase() === selectedCategory.toLowerCase();
-              return (
-                <TouchableOpacity
-                  key={cat}
-                  style={[styles.filterPill, isActive && styles.filterPillActive]}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedCategory(cat)}
-                >
-                  <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
-
-        {/* Sort & Count Header (Hidden in Wishlist Mode) */}
+      <View style={{ paddingTop: 6, paddingBottom: 10 }}>
         {!isWishlistMode ? (
           <View style={styles.sortHeaderWrap}>
             <Text style={styles.itemsCountText}>
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
             </Text>
 
             <View style={styles.sortRow}>
@@ -281,7 +321,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         ) : null}
       </View>
     );
-  }, [isWishlistMode, selectedCategory, filteredProducts.length, selectedSort]);
+  }, [isWishlistMode, filteredProducts.length, selectedSort]);
 
   const renderEmpty = useCallback(() => (
     <View style={styles.emptyStateBox}>
@@ -309,18 +349,18 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   ), [isWishlistMode]);
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <View style={styles.safeAreaTop} />
+    <View style={[styles.container, { backgroundColor: pageBgColor }]}>
+      <StatusBar barStyle="dark-content" backgroundColor={pageBgColor} />
+      <View style={[styles.safeAreaTop, { backgroundColor: pageBgColor }]} />
 
       {/* Header Bar */}
-      <View style={styles.headerBar}>
+      <View style={[styles.headerBar, { backgroundColor: pageBgColor, borderBottomColor: 'rgba(0,0,0,0.06)' }]}>
         <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <Polyline points="15 18 9 12 15 6" />
           </Svg>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isWishlistMode ? 'Luxury Wishlist' : 'Category & Filter Boutique'}</Text>
+        <Text style={styles.headerTitle}>{headerTitle}</Text>
         <TouchableOpacity
           style={styles.headerWishlistBtn}
           activeOpacity={0.8}
@@ -403,7 +443,8 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 24,
+    fontWeight: '900',
     fontFamily: 'Inter_800ExtraBold',
     color: '#09090b',
     letterSpacing: -0.3,
@@ -494,10 +535,15 @@ const styles = StyleSheet.create({
   cardContainer: {
     flex: 1,
     borderRadius: 24,
-    backgroundColor: '#EDF3F9',
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(0,0,0,0.06)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   cardImageWrap: {
     width: '100%',
@@ -517,6 +563,27 @@ const styles = StyleSheet.create({
     top: 10,
     right: 10,
     zIndex: 25,
+  },
+  discountBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 7.5,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    zIndex: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  discountBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   headerWishlistBtn: {
     width: 36,
@@ -549,7 +616,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_800ExtraBold',
   },
   cardInfoWrap: {
-    backgroundColor: '#EDF3F9',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 13,
     paddingTop: 11,
     paddingBottom: 14,
