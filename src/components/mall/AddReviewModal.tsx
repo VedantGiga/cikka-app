@@ -1,26 +1,26 @@
-import { apiRequest, getActiveBaseUrl } from '@/api/client';
-import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import { useAuth } from '@/context/AuthContext';
-import * as ImagePicker from 'expo-image-picker';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Dimensions,
-  Easing,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
+  Modal,
+  TouchableOpacity,
+  TextInput,
+  ScrollView,
+  Image,
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  Platform,
+  KeyboardAvoidingView,
+  Animated,
+  Easing,
 } from 'react-native';
-import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import Svg, { Path, Circle, Polygon } from 'react-native-svg';
+import * as ImagePicker from 'expo-image-picker';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { apiRequest, getActiveBaseUrl } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 

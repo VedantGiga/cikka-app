@@ -1,6 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const CACHE_KEY = '@cikka_mall_live_products_cache_v2';
 const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v2';
@@ -255,8 +255,8 @@ export const fetchActiveProductsFromApi = async (
     const rawList = Array.isArray(response?.data)
       ? response.data
       : Array.isArray(response)
-        ? (response as BackendProduct[])
-        : [];
+      ? (response as BackendProduct[])
+      : [];
 
     if (rawList.length === 0) {
       return [];
