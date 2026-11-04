@@ -362,6 +362,16 @@ export const getCIPointsForPrice = (price: number, qty = 1): string => {
   return pts.toLocaleString('en-IN');
 };
 
+export const getProductDiscount = (id: string, title?: string): number => {
+  const discounts = [35, 40, 25, 35, 30, 50, 35, 20, 40, 35, 35, 25, 30, 50, 35];
+  const str = String(id || title || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 33 + str.charCodeAt(i)) >>> 0;
+  }
+  return discounts[hash % discounts.length];
+};
+
 export const getCashbackForPrice = (price: number, qty = 1): number => {
   const total = (price || 0) * (qty || 1);
   return total > 0 ? Math.min(2500, Math.max(20, Math.round(total * 0.015))) : 0;
@@ -500,7 +510,7 @@ export const SEARCH_BRANDS: SearchBrandItem[] = [
   { id: 'Apple', name: 'Apple', type: 'apple' },
   { id: 'Nike', name: 'Nike', type: 'nike' },
   { id: 'Sony', name: 'Sony', type: 'sony' },
-  { id: 'Zara', name: 'Zara', type: 'zara' },
+  { id: 'Zara', name: 'AERAA', type: 'zara' },
   { id: 'Ray-Ban', name: 'Ray-Ban', type: 'rayban' },
   { id: 'Samsung', name: 'Samsung', type: 'samsung' },
   { id: 'Dyson', name: 'Dyson', type: 'dyson' },
@@ -722,10 +732,10 @@ export const BEAUTY_ESSENTIALS: CuratedEssentialItem[] = [
 export const FASHION_BRANDS: CuratedBrandPartner[] = [
   {
     id: 'fb1',
-    name: 'Zara',
+    name: 'AERAA',
     category: 'Fashion',
     reward: 'REWARDS UPTO 35%',
-    overlayTitle: 'ZARA',
+    overlayTitle: 'AERAA',
     image: optimizeImageUrl('https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=80', 450),
   },
   {
@@ -834,7 +844,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
   {
     id: 'fe5',
     rewardBadge: '26% REWARDS',
-    brand: 'ZARA',
+    brand: 'AERAA',
     title: 'Tailored Wool Blend Coat',
     price: 18990,
     ciText: '+8,356 CI',
