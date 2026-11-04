@@ -28,6 +28,7 @@ import { useCart } from '@/context/CartContext';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useAddress } from '@/context/AddressContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -410,7 +411,26 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const userEmail = user?.email || 'customer@cikka.club';
 
   // ── DYNAMIC ADDRESSES STATE ──
+  const { addresses: contextAddresses, saveAddress: contextSaveAddress } = useAddress();
   const [addressesList, setAddressesList] = useState<AddressItem[]>([]);
+
+  useEffect(() => {
+    if (contextAddresses && contextAddresses.length > 0) {
+      const mapped: AddressItem[] = contextAddresses.map((a) => ({
+        id: a.id,
+        name: `${a.tagLabel || a.tag || 'Home'} · ${a.name || panName || 'User'}`,
+        fullAddr: a.fullAddr || `${a.flatNo ? a.flatNo + ', ' : ''}${a.street || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' – ' + a.pincode : ''}`,
+        flatNo: a.flatNo || a.houseNo,
+        street: a.street,
+        landmark: a.landmark,
+        pincode: a.pincode || '',
+        city: a.city || '',
+        phone: a.phone || welcomePhone || '',
+        isDefault: a.isDefault,
+      }));
+      setAddressesList(mapped);
+    }
+  }, [contextAddresses, panName, welcomePhone]);
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
@@ -854,6 +874,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     try {
       if (saveToProfile) {
+        contextSaveAddress({
+          name: resolvedName,
+          flatNo,
+          houseNo: flatNo,
+          street,
+          landmark,
+          pincode: pincode.trim(),
+          city: city.trim(),
+          phone: resolvedPhone,
+          tag: 'HOME',
+          isDefault: true,
+        }).catch(() => {});
         await apiRequest('/user/address', {
           method: 'POST',
           body: JSON.stringify({

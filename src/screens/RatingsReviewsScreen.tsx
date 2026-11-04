@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -12,9 +12,14 @@ import {
   Modal,
   Pressable,
   Vibration,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import Svg, { Path, Line, Circle } from 'react-native-svg';
-import { MALL_PRODUCTS, MallProduct } from './MallScreen';
+import { MallProduct } from '@/data/mallCatalog';
+import { getInMemoryCatalog } from '@/services/mallService';
+import { apiRequest } from '@/api/client';
+import { AddReviewModal } from '@/components/mall/AddReviewModal';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -30,6 +35,7 @@ interface ReviewItem {
   verified: boolean;
   date: string;
   rating: number;
+  title?: string;
   comment: string;
   helpfulYes: number;
   helpfulNo: number;
@@ -37,115 +43,40 @@ interface ReviewItem {
   photos?: string[];
 }
 
-const getProductCustomerReviews = (product: MallProduct): ReviewItem[] => {
-  const pImg = product?.image || 'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=800&q=80';
-  const cat = (product?.category || '').toLowerCase();
+interface ReviewStats {
+  total: number;
+  average: number;
+  breakdown: Record<string, number>;
+  photosCount: number;
+}
 
-  let unboxingPhoto1 = 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=600&q=80';
-  let unboxingPhoto2 = 'https://images.unsplash.com/photo-1580910051074-3eb694886505?w=600&q=80';
-  let unboxingPhoto3 = 'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=600&q=80';
-
-  if (cat.includes('shoe') || cat.includes('footwear')) {
-    unboxingPhoto1 = 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?w=600&q=80';
-    unboxingPhoto2 = 'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=600&q=80';
-    unboxingPhoto3 = 'https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?w=600&q=80';
-  } else if (cat.includes('cosmetic') || cat.includes('beauty')) {
-    unboxingPhoto1 = 'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=600&q=80';
-    unboxingPhoto2 = 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=600&q=80';
-    unboxingPhoto3 = 'https://images.unsplash.com/photo-1571781926291-c477ebfd024b?w=600&q=80';
+const formatRelativeDate = (dateStr: string) => {
+  if (!dateStr) return 'Recently';
+  try {
+    const diffMs = Date.now() - new Date(dateStr).getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHour = Math.floor(diffMin / 60);
+    const diffDay = Math.floor(diffHour / 24);
+    if (diffDay > 30) {
+      return new Date(dateStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    if (diffDay > 0) return `${diffDay} ${diffDay === 1 ? 'day' : 'days'} ago`;
+    if (diffHour > 0) return `${diffHour} ${diffHour === 1 ? 'hour' : 'hours'} ago`;
+    if (diffMin > 0) return `${diffMin} ${diffMin === 1 ? 'min' : 'mins'} ago`;
+    return 'Just now';
+  } catch {
+    return 'Recently';
   }
-
-  return [
-    {
-      id: 'r1',
-      name: 'Ananya R.',
-      verified: true,
-      date: '2 days ago',
-      rating: 5,
-      comment: 'Excellent quality product with great fitting and finish. Completely worth the purchase!',
-      helpfulYes: 14,
-      helpfulNo: 0,
-      hasPhoto: true,
-      photos: [pImg, unboxingPhoto1],
-    },
-    {
-      id: 'r2',
-      name: 'Vikram S.',
-      verified: true,
-      date: '4 days ago',
-      rating: 5,
-      comment: 'Superior luxury feel! Arrived in immaculate condition within 2 days. Highly recommended.',
-      helpfulYes: 28,
-      helpfulNo: 1,
-      hasPhoto: true,
-      photos: [unboxingPhoto2, pImg],
-    },
-    {
-      id: 'r3',
-      name: 'Pooja M.',
-      verified: true,
-      date: '1 week ago',
-      rating: 5,
-      comment: '100% genuine product. Battery life and camera are breathtaking. CI points earned made this a fantastic deal!',
-      helpfulYes: 19,
-      helpfulNo: 0,
-      hasPhoto: false,
-    },
-    {
-      id: 'r4',
-      name: 'Rohan K.',
-      verified: true,
-      date: '2 weeks ago',
-      rating: 4,
-      comment: 'Worth every rupee spent. Exceptional craftsmanship, super fast delivery and seamless checkout.',
-      helpfulYes: 12,
-      helpfulNo: 2,
-      hasPhoto: false,
-    },
-    {
-      id: 'r5',
-      name: 'Priyanka D.',
-      verified: true,
-      date: '3 weeks ago',
-      rating: 5,
-      comment: '100% genuine item, fits perfectly. Cikka points offer made it an unbelievable deal.',
-      helpfulYes: 31,
-      helpfulNo: 0,
-      hasPhoto: true,
-      photos: [pImg, unboxingPhoto3],
-    },
-    {
-      id: 'r6',
-      name: 'Aditya V.',
-      verified: true,
-      date: '1 month ago',
-      rating: 5,
-      comment: 'Unbeatable performance and premium luxury aesthetics. The customer support also assisted with delivery tracking flawlessly.',
-      helpfulYes: 24,
-      helpfulNo: 1,
-      hasPhoto: false,
-    },
-    {
-      id: 'r7',
-      name: 'Tanvi K.',
-      verified: true,
-      date: '1 month ago',
-      rating: 5,
-      comment: 'Arrived nicely packaged in official branding box with warranty documents. Exceeded expectations!',
-      helpfulYes: 16,
-      helpfulNo: 0,
-      hasPhoto: true,
-      photos: [unboxingPhoto1],
-    },
-  ];
 };
 
 export default function RatingsReviewsScreen({ onNavigate, onBack, data }: RatingsReviewsScreenProps) {
-  // Resolve Product Data
+  // ── Resolve Product Data ──
   const product: MallProduct = useMemo(() => {
     const rawId = Array.isArray(data?.id) ? data.id[0] : data?.id;
+    const liveCatalog = getInMemoryCatalog();
     if (rawId) {
-      const found = MALL_PRODUCTS.find((p) => p.id === rawId);
+      const found = liveCatalog.find((p) => p.id === rawId);
       if (found) return found;
     }
     const rawProduct = Array.isArray(data?.product) ? data.product[0] : data?.product;
@@ -158,28 +89,116 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         return rawProduct;
       }
     }
-    return MALL_PRODUCTS[0];
+    return liveCatalog[0] || ({
+      id: rawId || 'product-default',
+      title: 'Luxury Product',
+      brand: 'Cikka Luxe',
+      price: 0,
+      image: '',
+      rating: 0,
+      reviews: 0,
+    } as any);
   }, [data]);
 
-  const totalReviews = product.reviews || 2840;
-  const ratingScore = product.rating || 4.9;
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [reviewsList, setReviewsList] = useState<ReviewItem[]>([]);
+  const [stats, setStats] = useState<ReviewStats>({
+    total: 0,
+    average: 0,
+    breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
+    photosCount: 0,
+  });
 
   const [activeFilter, setActiveFilter] = useState<'all' | '5' | '4' | 'photos'>('all');
   const [votes, setVotes] = useState<Record<string, 'yes' | 'no' | null>>({});
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [isAddReviewModalVisible, setIsAddReviewModalVisible] = useState(
+    Boolean(data?.autoOpenReviewModal)
+  );
 
-  const reviewsList = useMemo(() => getProductCustomerReviews(product), [product]);
+  // ── Fetch Reviews from Live Backend ──
+  const fetchReviews = useCallback(async (isRefresh = false) => {
+    if (!product?.id) {
+      setLoading(false);
+      return;
+    }
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
 
-  const handleVote = (reviewId: string, type: 'yes' | 'no') => {
+    try {
+      const res = await apiRequest<{
+        success: boolean;
+        stats: ReviewStats;
+        reviews: Array<{
+          id: string;
+          userName: string;
+          isVerified: boolean;
+          rating: number;
+          title?: string;
+          comment: string;
+          mediaUrls?: string[];
+          helpfulYes: number;
+          helpfulNo: number;
+          createdAt: string;
+        }>;
+      }>(`/api/products/${product.id}/reviews`);
+
+      if (res?.success) {
+        const mapped: ReviewItem[] = (res.reviews || []).map((r) => ({
+          id: r.id,
+          name: r.userName || 'Verified Customer',
+          verified: r.isVerified ?? true,
+          date: formatRelativeDate(r.createdAt),
+          rating: r.rating || 5,
+          title: r.title,
+          comment: r.comment || '',
+          helpfulYes: r.helpfulYes || 0,
+          helpfulNo: r.helpfulNo || 0,
+          hasPhoto: Boolean(r.mediaUrls && r.mediaUrls.length > 0),
+          photos: r.mediaUrls || [],
+        }));
+        setReviewsList(mapped);
+        if (res.stats) {
+          setStats(res.stats);
+        }
+      }
+    } catch (err) {
+      console.warn('[RatingsReviewsScreen] Error fetching reviews:', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [product?.id]);
+
+  useEffect(() => {
+    fetchReviews();
+  }, [fetchReviews]);
+
+  // ── Helpful Voting Handler ──
+  const handleVote = async (reviewId: string, type: 'yes' | 'no') => {
     try {
       Vibration.vibrate(10);
     } catch (_) {}
+
+    const previousVote = votes[reviewId];
+    const newVote = previousVote === type ? null : type;
     setVotes((prev) => ({
       ...prev,
-      [reviewId]: prev[reviewId] === type ? null : type,
+      [reviewId]: newVote,
     }));
+
+    try {
+      await apiRequest(`/api/products/${product.id}/reviews/${reviewId}/vote`, {
+        method: 'POST',
+        body: JSON.stringify({ voteType: type }),
+      });
+    } catch (err) {
+      console.warn('[RatingsReviewsScreen] Vote sync failed:', err);
+    }
   };
 
+  // ── Filter Reviews ──
   const filteredReviews = useMemo(() => {
     if (activeFilter === '5') {
       return reviewsList.filter((r) => r.rating === 5);
@@ -193,16 +212,23 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     return reviewsList;
   }, [activeFilter, reviewsList]);
 
-  const fiveStarCount = Math.round(totalReviews * 0.85);
-  const fourStarCount = Math.round(totalReviews * 0.10);
-  const photosCount = 19;
+  const totalReviews = stats.total || reviewsList.length;
+  const ratingScore = stats.average > 0 ? stats.average.toFixed(1) : (totalReviews > 0 ? '5.0' : '0.0');
+  const fiveStarCount = stats.breakdown?.['5'] || 0;
+  const fourStarCount = stats.breakdown?.['4'] || 0;
+  const threeStarCount = stats.breakdown?.['3'] || 0;
+  const photosCount = stats.photosCount || 0;
+
+  const pct5 = totalReviews > 0 ? Math.round((fiveStarCount / totalReviews) * 100) : 0;
+  const pct4 = totalReviews > 0 ? Math.round((fourStarCount / totalReviews) * 100) : 0;
+  const pct3 = totalReviews > 0 ? Math.round((threeStarCount / totalReviews) * 100) : 0;
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
       <View style={styles.safeAreaTop} />
 
-      {/* ── TOP HEADER (Back Button + Title + Close Button) ── */}
+      {/* ── TOP HEADER (Back Button + Title + Write CTA) ── */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={onBack}
@@ -218,14 +244,13 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         <Text style={styles.headerTitle}>Verified Customer Reviews</Text>
 
         <TouchableOpacity
-          onPress={onBack}
-          style={styles.headerCircleBtn}
+          onPress={() => setIsAddReviewModalVisible(true)}
+          style={styles.headerWriteBtn}
           activeOpacity={0.8}
-          accessibilityLabel="Close"
+          accessibilityLabel="Write a Review"
         >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Line x1="18" y1="6" x2="6" y2="18" />
-            <Line x1="6" y1="6" x2="18" y2="18" />
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
           </Svg>
         </TouchableOpacity>
       </View>
@@ -235,15 +260,27 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
         style={styles.scrollBody}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchReviews(true)}
+            tintColor="#7c3aed"
+            colors={['#7c3aed']}
+          />
+        }
       >
         {/* 1. 🛍️ Product Context Card */}
         <View style={styles.productContextCard}>
           <View style={styles.productThumbWrap}>
-            <Image
-              source={{ uri: product.image }}
-              style={styles.productThumb}
-              resizeMode="cover"
-            />
+            {product.image ? (
+              <Image
+                source={{ uri: product.image }}
+                style={styles.productThumb}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.productThumb, { backgroundColor: '#18181b' }]} />
+            )}
           </View>
           <View style={styles.productMeta}>
             <Text style={styles.productTitle} numberOfLines={1}>
@@ -254,7 +291,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
               <Text style={styles.productRatingNum}>{ratingScore}</Text>
               <Text style={styles.productDot}>·</Text>
               <Text style={styles.productVerifiedCount}>
-                {totalReviews.toLocaleString('en-IN')} Verified Ratings
+                {totalReviews} Verified {totalReviews === 1 ? 'Rating' : 'Ratings'}
               </Text>
             </View>
           </View>
@@ -265,13 +302,21 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           <View style={styles.scoreCol}>
             <Text style={styles.bigRatingText}>{ratingScore}</Text>
             <View style={styles.starsRow}>
-              <Text style={styles.starIcon}>★</Text>
-              <Text style={styles.starIcon}>★</Text>
-              <Text style={styles.starIcon}>★</Text>
-              <Text style={styles.starIcon}>★</Text>
-              <Text style={styles.starIcon}>★</Text>
+              {[1, 2, 3, 4, 5].map((s) => (
+                <Text
+                  key={s}
+                  style={[
+                    styles.starIcon,
+                    s <= Math.round(Number(ratingScore)) ? styles.starFilled : styles.starEmpty,
+                  ]}
+                >
+                  ★
+                </Text>
+              ))}
             </View>
-            <Text style={styles.overallRatingLabel}>Overall Rating</Text>
+            <Text style={styles.overallRatingLabel}>
+              {totalReviews > 0 ? `${totalReviews} Reviews` : 'No ratings yet'}
+            </Text>
           </View>
 
           <View style={styles.scoreDivider} />
@@ -281,180 +326,247 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
             <View style={styles.barItem}>
               <Text style={styles.barStarLabel}>5★</Text>
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: '85%' }]} />
+                <View style={[styles.barFill, { width: `${pct5}%` }]} />
               </View>
-              <Text style={styles.barPercentText}>85%</Text>
+              <Text style={styles.barPercentText}>{pct5}%</Text>
             </View>
             {/* 4 Star */}
             <View style={styles.barItem}>
               <Text style={styles.barStarLabel}>4★</Text>
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: '10%' }]} />
+                <View style={[styles.barFill, { width: `${pct4}%` }]} />
               </View>
-              <Text style={styles.barPercentText}>10%</Text>
+              <Text style={styles.barPercentText}>{pct4}%</Text>
             </View>
             {/* 3 Star */}
             <View style={styles.barItem}>
               <Text style={styles.barStarLabel}>3★</Text>
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: '5%' }]} />
+                <View style={[styles.barFill, { width: `${pct3}%` }]} />
               </View>
-              <Text style={styles.barPercentText}>5%</Text>
+              <Text style={styles.barPercentText}>{pct3}%</Text>
             </View>
           </View>
         </View>
 
         {/* 3. 🏷️ Filter Pills (Horizontal Scroll) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterPillsRow}
-        >
-          <TouchableOpacity
-            style={[styles.filterPill, activeFilter === 'all' && styles.filterPillActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveFilter('all')}
+        {totalReviews > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterPillsRow}
           >
-            <Text style={[styles.filterPillText, activeFilter === 'all' && styles.filterPillTextActive]}>
-              All ({totalReviews})
+            <TouchableOpacity
+              style={[styles.filterPill, activeFilter === 'all' && styles.filterPillActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveFilter('all')}
+            >
+              <Text style={[styles.filterPillText, activeFilter === 'all' && styles.filterPillTextActive]}>
+                All ({totalReviews})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.filterPill, activeFilter === '5' && styles.filterPillActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveFilter('5')}
+            >
+              <Text style={[styles.filterPillText, activeFilter === '5' && styles.filterPillTextActive]}>
+                5 Star ({fiveStarCount})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.filterPill, activeFilter === '4' && styles.filterPillActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveFilter('4')}
+            >
+              <Text style={[styles.filterPillText, activeFilter === '4' && styles.filterPillTextActive]}>
+                4 Star ({fourStarCount})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.filterPill, activeFilter === 'photos' && styles.filterPillActive]}
+              activeOpacity={0.8}
+              onPress={() => setActiveFilter('photos')}
+            >
+              <Text style={[styles.filterPillText, activeFilter === 'photos' && styles.filterPillTextActive]}>
+                With Media ({photosCount})
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
+        )}
+
+        {/* 4. 📝 Verified Reviews List or Empty State */}
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="small" color="#7c3aed" />
+            <Text style={styles.loadingText}>Fetching verified customer reviews...</Text>
+          </View>
+        ) : filteredReviews.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconBadge}>
+              <Svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8}>
+                <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </Svg>
+            </View>
+            <Text style={styles.emptyTitle}>
+              {reviewsList.length === 0 ? 'No Reviews Yet' : 'No matching reviews'}
             </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.filterPill, activeFilter === '5' && styles.filterPillActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveFilter('5')}
-          >
-            <Text style={[styles.filterPillText, activeFilter === '5' && styles.filterPillTextActive]}>
-              5 Star ({fiveStarCount})
+            <Text style={styles.emptySubtitle}>
+              {reviewsList.length === 0
+                ? 'Be the first verified customer to share your thoughts, photos, or unboxing video of this luxury item.'
+                : 'Try selecting a different filter above to view more feedback.'}
             </Text>
-          </TouchableOpacity>
+            {reviewsList.length === 0 && (
+              <TouchableOpacity
+                style={styles.emptyActionBtn}
+                activeOpacity={0.85}
+                onPress={() => setIsAddReviewModalVisible(true)}
+              >
+                <Text style={styles.emptyActionBtnText}>Write the First Review</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <View style={styles.reviewsList}>
+            {filteredReviews.map((rev) => {
+              const currentVote = votes[rev.id];
+              const yesCount = rev.helpfulYes + (currentVote === 'yes' ? 1 : 0);
+              const noCount = rev.helpfulNo + (currentVote === 'no' ? 1 : 0);
 
-          <TouchableOpacity
-            style={[styles.filterPill, activeFilter === '4' && styles.filterPillActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveFilter('4')}
-          >
-            <Text style={[styles.filterPillText, activeFilter === '4' && styles.filterPillTextActive]}>
-              4 Star ({fourStarCount})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.filterPill, activeFilter === 'photos' && styles.filterPillActive]}
-            activeOpacity={0.8}
-            onPress={() => setActiveFilter('photos')}
-          >
-            <Text style={[styles.filterPillText, activeFilter === 'photos' && styles.filterPillTextActive]}>
-              With Photos ({photosCount})
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-
-        {/* 4. 📝 Verified Reviews List */}
-        <View style={styles.reviewsList}>
-          {filteredReviews.map((rev) => {
-            const currentVote = votes[rev.id];
-            const yesCount = rev.helpfulYes + (currentVote === 'yes' ? 1 : 0);
-            const noCount = rev.helpfulNo + (currentVote === 'no' ? 1 : 0);
-
-            return (
-              <View key={rev.id} style={styles.reviewCard}>
-                {/* Header: Name + Verified Badge + Date */}
-                <View style={styles.reviewHeader}>
-                  <View style={styles.reviewerMeta}>
-                    <Text style={styles.reviewerName}>{rev.name}</Text>
-                    {rev.verified && (
-                      <View style={styles.verifiedBadge}>
-                        <Text style={styles.verifiedBadgeText}>✓ Verified Buyer</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.reviewDate}>{rev.date}</Text>
-                </View>
-
-                {/* Star Rating */}
-                <View style={styles.reviewStarsRow}>
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Text
-                      key={s}
-                      style={[
-                        styles.reviewStarIcon,
-                        s <= rev.rating ? styles.starFilled : styles.starEmpty,
-                      ]}
-                    >
-                      ★
-                    </Text>
-                  ))}
-                </View>
-
-                {/* Comment Text */}
-                <Text style={styles.reviewComment}>"{rev.comment}"</Text>
-
-                {/* 📸 Customer Review Photos */}
-                {rev.photos && rev.photos.length > 0 && (
-                  <View style={styles.reviewPhotosRow}>
-                    {rev.photos.map((photoUri, pIdx) => (
-                      <TouchableOpacity
-                        key={pIdx}
-                        activeOpacity={0.88}
-                        onPress={() => setSelectedPhoto(photoUri)}
-                        style={styles.reviewPhotoWrap}
-                      >
-                        <Image
-                          source={{ uri: photoUri }}
-                          style={styles.reviewPhotoThumb}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.reviewPhotoZoomBadge}>
-                          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
-                            <Circle cx="11" cy="11" r="8" />
-                            <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-                          </Svg>
+              return (
+                <View key={rev.id} style={styles.reviewCard}>
+                  {/* Header: Name + Verified Badge + Date */}
+                  <View style={styles.reviewHeader}>
+                    <View style={styles.reviewerMeta}>
+                      <Text style={styles.reviewerName}>{rev.name}</Text>
+                      {rev.verified && (
+                        <View style={styles.verifiedBadge}>
+                          <Text style={styles.verifiedBadgeText}>✓ Verified Buyer</Text>
                         </View>
-                      </TouchableOpacity>
+                      )}
+                    </View>
+                    <Text style={styles.reviewDate}>{rev.date}</Text>
+                  </View>
+
+                  {/* Star Rating */}
+                  <View style={styles.reviewStarsRow}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Text
+                        key={s}
+                        style={[
+                          styles.reviewStarIcon,
+                          s <= rev.rating ? styles.starFilled : styles.starEmpty,
+                        ]}
+                      >
+                        ★
+                      </Text>
                     ))}
                   </View>
-                )}
 
-                {/* Helpful Voting Row */}
-                <View style={styles.helpfulRow}>
-                  <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.votePill,
-                      currentVote === 'yes' && styles.votePillActiveYes,
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                    activeOpacity={0.7}
-                    onPress={() => handleVote(rev.id, 'yes')}
-                  >
-                    <Text style={[styles.votePillText, currentVote === 'yes' && styles.votePillTextActiveYes]}>
-                      👍 Yes ({yesCount})
-                    </Text>
-                  </TouchableOpacity>
+                  {/* Title if present */}
+                  {Boolean(rev.title) && (
+                    <Text style={styles.reviewTitleText}>{rev.title}</Text>
+                  )}
 
-                  <TouchableOpacity
-                    style={[
-                      styles.votePill,
-                      currentVote === 'no' && styles.votePillActiveNo,
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                    activeOpacity={0.7}
-                    onPress={() => handleVote(rev.id, 'no')}
-                  >
-                    <Text style={[styles.votePillText, currentVote === 'no' && styles.votePillTextActiveNo]}>
-                      👎 No ({noCount})
-                    </Text>
-                  </TouchableOpacity>
+                  {/* Comment Text */}
+                  <Text style={styles.reviewComment}>"{rev.comment}"</Text>
+
+                  {/* 📸 Customer Review Photos & Videos */}
+                  {rev.photos && rev.photos.length > 0 && (
+                    <View style={styles.reviewPhotosRow}>
+                      {rev.photos.map((photoUri, pIdx) => (
+                        <TouchableOpacity
+                          key={pIdx}
+                          activeOpacity={0.88}
+                          onPress={() => setSelectedPhoto(photoUri)}
+                          style={styles.reviewPhotoWrap}
+                        >
+                          <Image
+                            source={{ uri: photoUri }}
+                            style={styles.reviewPhotoThumb}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.reviewPhotoZoomBadge}>
+                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
+                              <Circle cx="11" cy="11" r="8" />
+                              <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                            </Svg>
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  {/* Helpful Voting Row */}
+                  <View style={styles.helpfulRow}>
+                    <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
+                    <TouchableOpacity
+                      style={[
+                        styles.votePill,
+                        currentVote === 'yes' && styles.votePillActiveYes,
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => handleVote(rev.id, 'yes')}
+                    >
+                      <Text style={[styles.votePillText, currentVote === 'yes' && styles.votePillTextActiveYes]}>
+                        👍 Yes ({yesCount})
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.votePill,
+                        currentVote === 'no' && styles.votePillActiveNo,
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => handleVote(rev.id, 'no')}
+                    >
+                      <Text style={[styles.votePillText, currentVote === 'no' && styles.votePillTextActiveNo]}>
+                        👎 No ({noCount})
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        )}
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 80 }} />
       </ScrollView>
+
+      {/* ── STICKY BOTTOM WRITE A REVIEW BAR ── */}
+      <View style={styles.bottomBar}>
+        <TouchableOpacity
+          style={styles.bottomWriteBtn}
+          activeOpacity={0.88}
+          onPress={() => setIsAddReviewModalVisible(true)}
+        >
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
+            <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+          </Svg>
+          <Text style={styles.bottomWriteBtnText}>Write a Review & Add Media</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ── ADD REVIEW MODAL ── */}
+      <AddReviewModal
+        visible={isAddReviewModalVisible}
+        onClose={() => setIsAddReviewModalVisible(false)}
+        productId={product.id}
+        productTitle={product.title}
+        productBrand={product.brand}
+        productImage={product.image}
+        onReviewSubmitted={(_newReview) => {
+          setIsAddReviewModalVisible(false);
+          fetchReviews();
+        }}
+      />
 
       {/* ── FULL SCREEN CUSTOMER REVIEW PHOTO VIEWER LIGHTBOX ── */}
       <Modal
@@ -522,8 +634,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerWriteBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f3e8ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
     letterSpacing: -0.3,
@@ -629,7 +749,12 @@ const styles = StyleSheet.create({
   },
   starIcon: {
     fontSize: 12,
+  },
+  starFilled: {
     color: '#f59e0b',
+  },
+  starEmpty: {
+    color: '#cbd5e1',
   },
   overallRatingLabel: {
     fontSize: 11,
@@ -672,7 +797,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#64748b',
-    width: 32,
+    width: 34,
     textAlign: 'right',
   },
 
@@ -698,6 +823,62 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   filterPillTextActive: {
+    color: '#ffffff',
+  },
+
+  /* ── LOADING & EMPTY ── */
+  loadingContainer: {
+    paddingVertical: 40,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  emptyContainer: {
+    padding: 30,
+    borderRadius: 24,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    textAlign: 'center',
+    marginVertical: 10,
+    gap: 10,
+  },
+  emptyIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#f3e8ff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 19,
+    paddingHorizontal: 16,
+  },
+  emptyActionBtn: {
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+  },
+  emptyActionBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
     color: '#ffffff',
   },
 
@@ -757,11 +938,11 @@ const styles = StyleSheet.create({
   reviewStarIcon: {
     fontSize: 12,
   },
-  starFilled: {
-    color: '#f59e0b',
-  },
-  starEmpty: {
-    color: '#cbd5e1',
+  reviewTitleText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 2,
   },
   reviewComment: {
     fontSize: 13,
@@ -841,6 +1022,42 @@ const styles = StyleSheet.create({
     color: '#dc2626',
     fontWeight: '800',
   },
+
+  /* ── STICKY BOTTOM BAR ── */
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  bottomWriteBtn: {
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#09090b',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  bottomWriteBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+  },
+
+  /* ── LIGHTBOX ── */
   photoLightboxOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.88)',

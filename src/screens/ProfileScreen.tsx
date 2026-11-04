@@ -1,14 +1,16 @@
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { apiRequest } from '@/api/client';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { useAddress } from '@/context/AddressContext';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import {
   Alert,
   Animated,
@@ -456,6 +458,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     { id: '3', name: 'AXIS BANK', last: '3341', limit: '3,00,000', used: '8,900', balance: '₹8,900.00', dueText: 'Due in 18 days', color: '#861f41', network: 'rupay', cardholder: 'SUJAL P' },
   ]);
 
+
   const displayCards: SavedCardItem[] =
     cards && cards.length > 0
       ? cards.map((c) => ({
@@ -473,10 +476,32 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
       : userCards;
 
   // Delivery Addresses State
-  const [savedAddresses, setSavedAddresses] = useState<DeliveryAddressItem[]>([
-    { id: 'addr_1', tag: 'HOME', tagLabel: 'Home', isDefault: true, name: 'Sujal Patel', phone: '+91 98765 43210', flatNo: 'Flat 402, Building A, Horizon Towers', street: 'Altamount Road, Cumballa Hill', city: 'Mumbai', state: 'Maharashtra', pincode: '400026' },
-    { id: 'addr_2', tag: 'OFFICE', tagLabel: 'Office', isDefault: false, name: 'Sujal Patel (Cikka HQ)', phone: '+91 98765 43210', flatNo: 'Suite 1204, Tower 3', street: 'One International Center, Lower Parel', city: 'Mumbai', state: 'Maharashtra', pincode: '400013' },
-  ]);
+  const {
+    addresses: savedAddressesRaw,
+    saveAddress: contextSaveAddress,
+    deleteAddress: contextDeleteAddress,
+    setDefaultAddress: contextSetDefaultAddress,
+    refreshAddresses,
+  } = useAddress();
+
+  const savedAddresses: DeliveryAddressItem[] = useMemo(() => {
+    return savedAddressesRaw.map((a) => ({
+      id: a.id,
+      tag: (a.tag || 'HOME') as 'HOME' | 'OFFICE' | 'OTHER',
+      tagLabel: a.tagLabel || (a.tag === 'OFFICE' ? 'Office' : a.tag === 'OTHER' ? 'Other' : 'Home'),
+      isDefault: a.isDefault,
+      name: a.name || 'User',
+      phone: a.phone || '',
+      flatNo: a.flatNo || a.houseNo || '',
+      street: a.street || '',
+      city: a.city || 'Mumbai',
+      state: a.state || 'Maharashtra',
+      pincode: a.pincode || '',
+    }));
+  }, [savedAddressesRaw]);
+
+
+
 
   // Orders State (Mall Purchases, Card Bill Payments & Reward Withdrawals)
   const [userOrders, setUserOrders] = useState<UserOrderItem[]>([
@@ -607,6 +632,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
         { step: 'Delivered', date: '15 Aug', done: true, current: true },
       ],
     },
+
+
   ]);
 
   // Modal / Drawer Active States
@@ -652,6 +679,48 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
   const [targetEmailStmt, setTargetEmailStmt] = useState('sujal.mehta@gmail.com');
   const [alwaysSendEmail, setAlwaysSendEmail] = useState(true);
   const [currentStmtDocTitle, setCurrentStmtDocTitle] = useState('');
+
+  // Fetch real orders from backend if available
+  const fetchBackendOrders = useCallback(async () => {
+    try {
+      const userPhone = user?.phone || '';
+      const queryParam = userPhone ? `?phone=${encodeURIComponent(userPhone)}` : '';
+      const res = await apiRequest<{ success: boolean; orders: any[] }>(`/user/orders/my-orders${queryParam}`);
+      if (res && res.success && Array.isArray(res.orders) && res.orders.length > 0) {
+        const liveOrders: UserOrderItem[] = res.orders.map((o: any) => ({
+          id: o.id || `CK-${o.orderId || '0000'}`,
+          type: 'PRODUCT',
+          title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall Luxury Order',
+          brand: o.brand || 'Cikka Mall',
+          variant: o.variant || (o.items && `${o.items.length} Item(s)`) || 'Standard Delivery',
+          image: o.image || (o.items && o.items[0]?.image) || '',
+          price: o.price || (o.totalPoints ? `${o.totalPoints.toLocaleString()} CI Points` : `₹${(o.totalAmount || 0).toLocaleString()}`),
+          cashPaid: o.cashPaid || `₹${(o.totalAmount || 0).toLocaleString()}`,
+          date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'),
+          deliveredDate: o.deliveredDate,
+          returnWindowEnded: o.returnWindowEnded ?? false,
+          status: (o.status === 'DELIVERED' ? 'DELIVERED' : o.status === 'CANCELLED' ? 'CANCELLED' : 'IN_TRANSIT') as any,
+          statusText: o.statusText || (o.status === 'DELIVERED' ? 'Delivered' : o.status === 'CANCELLED' ? 'Cancelled' : 'In Transit'),
+          statusSubtext: o.statusSubtext || (o.status === 'DELIVERED' ? 'Delivered safely to your address' : o.courier || 'Dispatched via Express Courier'),
+          rewardWithdrawn: o.rewardWithdrawn ?? false,
+          courier: o.courier || 'Express Logistics',
+          trackingHistory: o.trackingHistory || [
+            { step: 'Order Confirmed', date: 'Confirmed', done: true },
+            { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+            { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+            { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+          ],
+        }));
+        setUserOrders(liveOrders);
+      }
+    } catch (err: any) {
+      console.warn('[ProfileScreen] Orders fetch notice:', err.message);
+    }
+  }, [user?.phone]);
+
+  useEffect(() => {
+    fetchBackendOrders();
+  }, [fetchBackendOrders]);
 
   // Address form & editing state
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
@@ -774,7 +843,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     } else if (itemKey === 'Rewards' || itemKey === 'CiLedger') {
       openCiLedgerPage();
     } else if (itemKey === 'Orders') {
+      fetchBackendOrders();
       setActiveDrawer('orders');
+    } else if (itemKey === 'Coupons' || itemKey === 'Vouchers') {
+      onNavigate?.('my-coupons');
     } else if (itemKey === 'Wishlist') {
       openDetail(
         'Luxury Wishlist',
@@ -855,13 +927,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
   const openAddAddressModal = () => {
     setEditingAddressId(null);
     setNewAddrTag('HOME');
-    setNewAddrName(userName || 'Sujal Patel');
-    setNewAddrPhone(userPhone || '+91 98765 43210');
+    setNewAddrName(userName || user?.name || '');
+    setNewAddrPhone(userPhone || user?.phone || '');
     setNewAddrFlat('');
     setNewAddrStreet('');
     setNewAddrCity('Mumbai');
     setNewAddrState('Maharashtra');
-    setNewAddrPincode('400050');
+    setNewAddrPincode('');
     setNewAddrDefault(savedAddresses.length === 0);
     setActiveDrawer('addAddress');
   };
@@ -880,77 +952,77 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     setActiveDrawer('addAddress');
   };
 
-  const handleSaveNewAddress = () => {
+  const handleSaveNewAddress = async () => {
     if (!newAddrFlat.trim() || !newAddrStreet.trim()) {
       showToast('⚠️ Please enter flat and street address');
       return;
     }
-    const tagMap = { HOME: 'Home', OFFICE: 'Office', OTHER: 'Other' };
-
-    if (editingAddressId) {
-      setSavedAddresses((prev) =>
-        prev.map((a) => {
-          if (a.id === editingAddressId) {
-            return {
-              ...a,
-              tag: newAddrTag,
-              tagLabel: tagMap[newAddrTag],
-              isDefault: newAddrDefault,
-              name: newAddrName.trim() || 'Sujal Patel',
-              phone: newAddrPhone.trim() || '+91 98765 43210',
-              flatNo: newAddrFlat.trim(),
-              street: newAddrStreet.trim(),
-              city: newAddrCity.trim() || 'Mumbai',
-              state: newAddrState.trim() || 'Maharashtra',
-              pincode: newAddrPincode.trim() || '400050',
-            };
-          }
-          return newAddrDefault ? { ...a, isDefault: false } : a;
-        })
-      );
-      showToast('✓ Delivery address updated successfully!');
-      setEditingAddressId(null);
-      setActiveDrawer('addresses');
+    if (!newAddrPincode.trim() || newAddrPincode.trim().length < 6) {
+      showToast('⚠️ Please enter a valid 6-digit pincode');
       return;
     }
 
-    const newAddr: DeliveryAddressItem = {
-      id: `addr_${Date.now()}`,
-      tag: newAddrTag,
-      tagLabel: tagMap[newAddrTag],
-      isDefault: newAddrDefault || savedAddresses.length === 0,
-      name: newAddrName.trim() || 'Sujal Patel',
-      phone: newAddrPhone.trim() || '+91 98765 43210',
-      flatNo: newAddrFlat.trim(),
-      street: newAddrStreet.trim(),
-      city: newAddrCity.trim() || 'Mumbai',
-      state: newAddrState.trim() || 'Maharashtra',
-      pincode: newAddrPincode.trim() || '400050',
-    };
-    if (newAddr.isDefault) {
-      setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: false })).concat(newAddr));
-    } else {
-      setSavedAddresses((prev) => [...prev, newAddr]);
+    try {
+      await contextSaveAddress({
+        id: editingAddressId || undefined,
+        name: newAddrName.trim() || userName || 'User',
+        phone: newAddrPhone.trim() || userPhone || '',
+        flatNo: newAddrFlat.trim(),
+        houseNo: newAddrFlat.trim(),
+        street: newAddrStreet.trim(),
+        city: newAddrCity.trim() || 'Mumbai',
+        state: newAddrState.trim() || 'Maharashtra',
+        pincode: newAddrPincode.trim(),
+        tag: newAddrTag,
+        isDefault: newAddrDefault,
+      });
+      showToast(editingAddressId ? '✓ Delivery address updated!' : `✓ Address saved as "${newAddrTag}"`);
+      setEditingAddressId(null);
+      setActiveDrawer('addresses');
+    } catch (e: any) {
+      showToast(`⚠️ ${e.message || 'Failed to save address'}`);
     }
-    showToast(`✓ Address saved as "${newAddr.tagLabel}"`);
-    setActiveDrawer('addresses');
+    return;
   };
+
+
 
   const handleRemoveAddress = (id: string) => {
-    setSavedAddresses((prev) => {
-      const filtered = prev.filter((a) => a.id !== id);
-      if (filtered.length > 0 && !filtered.some((a) => a.isDefault)) {
-        filtered[0].isDefault = true;
-      }
-      return filtered;
-    });
-    showToast('✓ Address removed');
+    Alert.alert(
+      'Delete Address',
+      'Are you sure you want to remove this delivery address?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await contextDeleteAddress(id);
+              showToast('✓ Address removed');
+            } catch (e: any) {
+              showToast('⚠️ Failed to remove address');
+            }
+          },
+        },
+      ]
+    );
+    return;
   };
 
-  const handleSetDefaultAddress = (id: string) => {
-    setSavedAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === id })));
-    showToast('✓ Set as default delivery address');
+
+
+  const handleSetDefaultAddress = async (id: string) => {
+    try {
+      await contextSetDefaultAddress(id);
+      showToast('✓ Set as default delivery address');
+    } catch (e: any) {
+      showToast('⚠️ Failed to set default address');
+    }
+    return;
   };
+
+
 
   const handleTogglePickupAddress = () => {
     const addr1 = 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai';
@@ -1239,7 +1311,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
           >
             <View style={styles.menuLeft}>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3 -4 z" />
                 <Line x1="3" y1="6" x2="21" y2="6" />
                 <Path d="M16 10a4 4 0 0 1-8 0" />
               </Svg>
@@ -1255,7 +1327,32 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
           <View style={styles.divider} />
 
-          {/* 3. Luxury Wishlist */}
+          {/* 3. Coupons */}
+          <TouchableOpacity
+            style={styles.menuItem}
+            activeOpacity={0.7}
+            onPress={() => handleProfileItem('Coupons')}
+          >
+            <View style={styles.menuLeft}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                <Path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z" />
+                <Path d="M13 5v2" />
+                <Path d="M13 17v2" />
+                <Path d="M13 11v2" />
+              </Svg>
+              <Text style={styles.menuTitle}>Coupons</Text>
+            </View>
+            <View style={styles.menuRight}>
+              <Text style={styles.menuSubText}>Brand Vouchers</Text>
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="9 18 15 12 9 6" />
+              </Svg>
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          {/* 4. Luxury Wishlist */}
           <TouchableOpacity
             style={styles.menuItem}
             activeOpacity={0.7}
@@ -2279,7 +2376,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                         >
                           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                             <Rect x="1" y="3" width="15" height="13" rx="1" />
-                            <Polygon points="16 8 20 8 23 11 23 16 16 16 8" />
+                            <Polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
                             <Circle cx="5.5" cy="18.5" r="2.5" />
                             <Circle cx="18.5" cy="18.5" r="2.5" />
                           </Svg>
@@ -2841,7 +2938,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             <View style={styles.returnWarningCard}>
               <View style={styles.returnWarningIconWrap}>
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                  <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                   <Line x1="12" y1="9" x2="12" y2="13" />
                   <Line x1="12" y1="17" x2="12.01" y2="17" />
                 </Svg>

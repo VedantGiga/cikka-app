@@ -2,6 +2,7 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useRewardCart } from '@/context/RewardCartContext';
 import { HubbleAppService } from '@/services/hubbleService';
 import '@/utils/applyGlobalFont';
 import React, { useState, useCallback, useMemo } from 'react';
@@ -16,6 +17,8 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+
+const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 import { FlashList } from '@shopify/flash-list';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
@@ -159,7 +162,11 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
           </Text>
 
           <View style={styles.cardPointsRow}>
-            <CikkaIcon name="Star" color="#FBBF24" size={12} style={{ marginRight: 4 }} />
+            <Image
+              source={CI_COIN_IMAGE}
+              style={{ width: 13, height: 13, marginRight: 4 }}
+              contentFit="contain"
+            />
             <Text style={styles.cardPointsText}>{item.pts}</Text>
           </View>
         </View>
@@ -171,6 +178,7 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
   const { wallet } = useWallet();
+  const { cartCount } = useRewardCart();
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
@@ -180,7 +188,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   const combinedProducts = useMemo(() => {
     const liveRewards = (mallProducts || []).map((p) => {
-      const points = Math.round(p.price * 100);
+      // Standard Cikka valuation: 1 CI Point = ₹1 Face Value
+      const points = Math.round(p.price);
       return {
         id: p.id,
         cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),
@@ -266,13 +275,17 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             >
               <Text style={styles.headerBalanceRupee}>₹ {Math.round(wallet.cashRupees)}</Text>
               <Text style={styles.headerDot}>•</Text>
-              <CikkaIcon name="Star" color="#FBBF24" size={13} style={{ marginRight: 3 }} />
+              <Image
+                source={CI_COIN_IMAGE}
+                style={styles.headerCoinIcon}
+                contentFit="contain"
+              />
               <Text style={styles.headerBalancePoints}>{wallet.ciPoints.toLocaleString()}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.cartBtn} activeOpacity={0.85} onPress={() => onNavigate?.('reward-cart')}>
               <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
               <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>0</Text>
+                <Text style={styles.cartBadgeText}>{cartCount}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -428,6 +441,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  headerCoinIcon: {
+    width: 15,
+    height: 15,
+    marginRight: -2,
   },
   cartBtn: {
     width: 38,

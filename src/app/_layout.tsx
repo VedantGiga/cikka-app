@@ -18,10 +18,12 @@ import {
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { SecurityProvider, useSecurity } from '../context/SecurityContext';
 import { CardProvider } from '../context/CardContext';
+import { AddressProvider } from '../context/AddressContext';
 import { WishlistProvider } from '../context/WishlistContext';
 import { CartProvider } from '../context/CartContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import { WalletProvider } from '../context/WalletContext';
+import { RewardCartProvider } from '../context/RewardCartContext';
 import AppLockScreen from '../screens/AppLockScreen';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -133,15 +135,19 @@ export default function RootLayout() {
     <AuthProvider>
       <SecurityProvider>
         <CardProvider>
-          <WishlistProvider>
-            <CartProvider>
-              <NotificationProvider>
-                <WalletProvider>
-                  <RootSecurityWrapper />
-                </WalletProvider>
-              </NotificationProvider>
-            </CartProvider>
-          </WishlistProvider>
+          <AddressProvider>
+            <WishlistProvider>
+              <CartProvider>
+                <NotificationProvider>
+                  <WalletProvider>
+                    <RewardCartProvider>
+                      <RootSecurityWrapper />
+                    </RewardCartProvider>
+                  </WalletProvider>
+                </NotificationProvider>
+              </CartProvider>
+            </WishlistProvider>
+          </AddressProvider>
         </CardProvider>
       </SecurityProvider>
     </AuthProvider>

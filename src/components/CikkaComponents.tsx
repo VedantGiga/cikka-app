@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Image, Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 
 const { width } = Dimensions.get('window');
+const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 // Dynamic Lucide Icon Helper
 export const CikkaIcon = ({ name, color = '#fff', size = 20, style, ...props }: { name: string; color?: string; size?: number; style?: any;[key: string]: any }) => {
@@ -106,7 +107,7 @@ export const TopHeader = ({
           </View>
           <View style={styles.walletDivider} />
           <View style={styles.walletPillSection}>
-            <CikkaIcon name="Sparkles" size={13} color="#EAB308" />
+            <Image source={CI_COIN_IMAGE} style={{ width: 14, height: 14, marginRight: 4 }} resizeMode="contain" />
             <Text style={styles.walletPillTextPoints}>{totalPoints.toLocaleString('en-IN')}</Text>
           </View>
         </TouchableOpacity>

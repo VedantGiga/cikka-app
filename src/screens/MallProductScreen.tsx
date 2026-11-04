@@ -19,7 +19,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
 import { getInMemoryCatalog } from '@/services/mallService';
+import { apiRequest } from '@/api/client';
 import MallShareModal from '@/components/mall/MallShareModal';
+import { AddReviewModal } from '@/components/mall/AddReviewModal';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
@@ -94,6 +96,48 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<string | null>(null);
+  const [isAddReviewModalOpen, setIsAddReviewModalOpen] = useState(false);
+  const [liveReviewStats, setLiveReviewStats] = useState<{
+    total: number;
+    average: number;
+    breakdown: Record<string, number>;
+    photosCount: number;
+  } | null>(null);
+  const [recentReview, setRecentReview] = useState<any | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (!product?.id) return;
+    apiRequest<{
+      success: boolean;
+      stats: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
+      reviews: any[];
+    }>(`/api/products/${product.id}/reviews?limit=3`)
+      .then((res) => {
+        if (!isMounted || !res?.success) return;
+        setLiveReviewStats(res.stats);
+        if (res.reviews && res.reviews.length > 0) {
+          setRecentReview(res.reviews[0]);
+        }
+      })
+      .catch((err) => {
+        console.warn('[MallProductScreen] Failed to load review stats:', err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [product?.id]);
+
+  const totalReviewsCount = liveReviewStats ? liveReviewStats.total : (product.reviews || 0);
+  const pct5 = liveReviewStats && liveReviewStats.total > 0
+    ? Math.round(((liveReviewStats.breakdown?.['5'] || 0) / liveReviewStats.total) * 100)
+    : 85;
+  const pct4 = liveReviewStats && liveReviewStats.total > 0
+    ? Math.round(((liveReviewStats.breakdown?.['4'] || 0) / liveReviewStats.total) * 100)
+    : 10;
+  const pct3 = liveReviewStats && liveReviewStats.total > 0
+    ? Math.round(((liveReviewStats.breakdown?.['3'] || 0) / liveReviewStats.total) * 100)
+    : 5;
 
   const handleHelpfulVote = (type: 'yes' | 'no') => {
     try {
@@ -314,8 +358,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 </View>
                 <View style={styles.ratingBox}>
                   <Text style={styles.starIcon}>★</Text>
-                  <Text style={styles.ratingScore}>{product.rating || 4.9}</Text>
-                  <Text style={styles.reviewsCount}>({product.reviews || 2840} Reviews)</Text>
+                  <Text style={styles.ratingScore}>
+                    {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                  </Text>
+                  <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
                 </View>
               </View>
             </View>
@@ -458,7 +504,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
                   <Text style={styles.viewAllReviewsLink}>
-                    View All ({product.reviews || 2840}) →
+                    View All ({totalReviewsCount}) →
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -470,7 +516,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 onPress={handleOpenReviews}
               >
                 <View style={styles.scoreLeft}>
-                  <Text style={styles.bigScoreText}>{product.rating || 4.9}</Text>
+                  <Text style={styles.bigScoreText}>
+                    {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                  </Text>
                   <Text style={styles.fiveStars}>★★★★★</Text>
                   <Text style={styles.scoreLabel}>Overall Rating</Text>
                 </View>
@@ -480,113 +528,143 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   <View style={styles.barRow}>
                     <Text style={styles.barLabel}>5★</Text>
                     <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: '85%' }]} />
+                      <View style={[styles.barFill, { width: `${pct5}%` }]} />
                     </View>
-                    <Text style={styles.barPercent}>85%</Text>
+                    <Text style={styles.barPercent}>{pct5}%</Text>
                   </View>
                   {/* 4 Star */}
                   <View style={styles.barRow}>
                     <Text style={styles.barLabel}>4★</Text>
                     <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: '10%' }]} />
+                      <View style={[styles.barFill, { width: `${pct4}%` }]} />
                     </View>
-                    <Text style={styles.barPercent}>10%</Text>
+                    <Text style={styles.barPercent}>{pct4}%</Text>
                   </View>
                   {/* 3 Star */}
                   <View style={styles.barRow}>
                     <Text style={styles.barLabel}>3★</Text>
                     <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: '5%' }]} />
+                      <View style={[styles.barFill, { width: `${pct3}%` }]} />
                     </View>
-                    <Text style={styles.barPercent}>5%</Text>
+                    <Text style={styles.barPercent}>{pct3}%</Text>
                   </View>
                 </View>
               </TouchableOpacity>
 
               {/* Verified Buyer Review Item */}
-              <View style={styles.reviewItemCard}>
-                <View style={styles.reviewItemHeader}>
-                  <View style={styles.reviewerInfo}>
-                    <Text style={styles.reviewerName}>Ananya R.</Text>
-                    <View style={styles.verifiedBuyerTag}>
-                      <Text style={styles.verifiedBuyerText}>✓ Verified Buyer</Text>
+              {recentReview ? (
+                <View style={styles.reviewItemCard}>
+                  <View style={styles.reviewItemHeader}>
+                    <View style={styles.reviewerInfo}>
+                      <Text style={styles.reviewerName}>{recentReview.userName || 'Verified Buyer'}</Text>
+                      {recentReview.isVerified !== false && (
+                        <View style={styles.verifiedBuyerTag}>
+                          <Text style={styles.verifiedBuyerText}>✓ Verified Buyer</Text>
+                        </View>
+                      )}
                     </View>
+                    <Text style={styles.reviewDate}>
+                      {recentReview.createdAt ? new Date(recentReview.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) : 'Recently'}
+                    </Text>
                   </View>
-                  <Text style={styles.reviewDate}>2 days ago</Text>
-                </View>
 
-                {/* 5-Star Rating */}
-                <View style={styles.reviewItemStarsRow}>
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Text key={s} style={styles.reviewItemStar}>★</Text>
-                  ))}
-                </View>
+                  <View style={styles.reviewItemStarsRow}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Text key={s} style={[styles.reviewItemStar, { color: s <= (recentReview.rating || 5) ? '#f59e0b' : '#cbd5e1' }]}>★</Text>
+                    ))}
+                  </View>
 
-                <Text style={styles.reviewComment}>
-                  "Excellent quality product with great fitting and finish. Completely worth the purchase!"
-                </Text>
+                  {Boolean(recentReview.title) && (
+                    <Text style={[styles.reviewerName, { fontSize: 13, marginTop: 4 }]}>{recentReview.title}</Text>
+                  )}
 
-                {/* Verified Customer Unboxing Photos */}
-                <View style={styles.reviewPhotosRow}>
-                  {[product.image, 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=600&q=80'].map((photoUrl, pIdx) => (
+                  <Text style={styles.reviewComment}>
+                    "{recentReview.comment}"
+                  </Text>
+
+                  {recentReview.mediaUrls && recentReview.mediaUrls.length > 0 && (
+                    <View style={styles.reviewPhotosRow}>
+                      {recentReview.mediaUrls.map((photoUrl: string, pIdx: number) => (
+                        <TouchableOpacity
+                          key={pIdx}
+                          style={styles.reviewPhotoWrap}
+                          activeOpacity={0.85}
+                          onPress={() => setSelectedReviewPhoto(photoUrl)}
+                        >
+                          <Image source={{ uri: photoUrl }} style={styles.reviewPhotoThumb} resizeMode="cover" />
+                          <View style={styles.reviewPhotoZoomBadge}>
+                            <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
+                              <Circle cx="11" cy="11" r="8" />
+                              <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                            </Svg>
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={styles.helpfulRow}>
+                    <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
                     <TouchableOpacity
-                      key={pIdx}
-                      style={styles.reviewPhotoWrap}
-                      activeOpacity={0.85}
-                      onPress={() => setSelectedReviewPhoto(photoUrl)}
+                      style={[
+                        styles.voteBtn,
+                        helpfulVote === 'yes' && styles.voteBtnActiveYes,
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      onPress={() => handleHelpfulVote('yes')}
+                      activeOpacity={0.7}
                     >
-                      <Image source={{ uri: photoUrl }} style={styles.reviewPhotoThumb} resizeMode="cover" />
-                      <View style={styles.reviewPhotoZoomBadge}>
-                        <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
-                          <Circle cx="11" cy="11" r="8" />
-                          <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-                        </Svg>
-                      </View>
+                      <Text style={[styles.voteBtnText, helpfulVote === 'yes' && styles.voteBtnTextActiveYes]}>
+                        👍 Yes ({(recentReview.helpfulYes || 0) + (helpfulVote === 'yes' ? 1 : 0)})
+                      </Text>
                     </TouchableOpacity>
-                  ))}
+                    <TouchableOpacity
+                      style={[
+                        styles.voteBtn,
+                        helpfulVote === 'no' && styles.voteBtnActiveNo,
+                        Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                      ]}
+                      onPress={() => handleHelpfulVote('no')}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.voteBtnText, helpfulVote === 'no' && styles.voteBtnTextActiveNo]}>
+                        👎 No ({(recentReview.helpfulNo || 0) + (helpfulVote === 'no' ? 1 : 0)})
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
+              ) : (
+                <View style={styles.noReviewsNoticeCard}>
+                  <Text style={styles.noReviewsNoticeTitle}>No Reviews Yet</Text>
+                  <Text style={styles.noReviewsNoticeDesc}>
+                    Be the first verified customer to share feedback and upload photos or unboxing videos!
+                  </Text>
+                </View>
+              )}
 
-                <View style={styles.helpfulRow}>
-                  <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.voteBtn,
-                      helpfulVote === 'yes' && styles.voteBtnActiveYes,
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                    onPress={() => handleHelpfulVote('yes')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.voteBtnText, helpfulVote === 'yes' && styles.voteBtnTextActiveYes]}>
-                      👍 Yes ({helpfulYesCount})
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.voteBtn,
-                      helpfulVote === 'no' && styles.voteBtnActiveNo,
-                      Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                    ]}
-                    onPress={() => handleHelpfulVote('no')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.voteBtnText, helpfulVote === 'no' && styles.voteBtnTextActiveNo]}>
-                      👎 No ({helpfulNoCount})
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+              {/* Action Buttons: Write a Review + View All */}
+              <View style={styles.reviewActionsRow}>
+                <TouchableOpacity
+                  style={styles.writeReviewCtaBtn}
+                  activeOpacity={0.85}
+                  onPress={() => setIsAddReviewModalOpen(true)}
+                >
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4}>
+                    <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </Svg>
+                  <Text style={styles.writeReviewCtaBtnText}>Write a Review</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.viewAllReviewsBtn}
+                  activeOpacity={0.85}
+                  onPress={handleOpenReviews}
+                >
+                  <Text style={styles.viewAllReviewsBtnText}>
+                    View All ({totalReviewsCount}) →
+                  </Text>
+                </TouchableOpacity>
               </View>
-
-              {/* Full-width View All Reviews CTA button (Image 1) */}
-              <TouchableOpacity
-                style={styles.viewAllReviewsBtn}
-                activeOpacity={0.85}
-                onPress={handleOpenReviews}
-              >
-                <Text style={styles.viewAllReviewsBtnText}>
-                  View All Reviews ({product.reviews || 2840}) →
-                </Text>
-              </TouchableOpacity>
 
               {/* Recommendation Rail (Similar Products You'll Love) */}
               <View style={styles.similarSection}>
@@ -680,6 +758,29 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           )}
         </View>
       </View>
+
+      {/* ── ADD CUSTOMER REVIEW MODAL ── */}
+      <AddReviewModal
+        visible={isAddReviewModalOpen}
+        productId={product.id}
+        productTitle={product.title}
+        productBrand={product.brand}
+        productImage={product.image}
+        onClose={() => setIsAddReviewModalOpen(false)}
+        onReviewSubmitted={(_newRev) => {
+          setIsAddReviewModalOpen(false);
+          apiRequest<{
+            success: boolean;
+            stats: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
+            reviews: any[];
+          }>(`/api/products/${product.id}/reviews?limit=3`).then((res) => {
+            if (res?.success) {
+              setLiveReviewStats(res.stats);
+              if (res.reviews && res.reviews.length > 0) setRecentReview(res.reviews[0]);
+            }
+          });
+        }}
+      />
 
       {/* ── CUSTOM SHARE PRIVILEGE PRODUCT MODAL (Exact match to Screens.html) ── */}
       <MallShareModal
@@ -1321,14 +1422,58 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#9333ea',
   },
+  reviewActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+  },
+  writeReviewCtaBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 14,
+    borderRadius: 18,
+    backgroundColor: '#f3e8ff',
+    borderWidth: 1,
+    borderColor: '#e9d5ff',
+  },
+  writeReviewCtaBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#7c3aed',
+  },
+  noReviewsNoticeCard: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    marginVertical: 4,
+    gap: 4,
+  },
+  noReviewsNoticeTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  noReviewsNoticeDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 17,
+  },
   viewAllReviewsBtn: {
-    width: '100%',
+    flex: 1,
     paddingVertical: 14,
     borderRadius: 18,
     backgroundColor: '#f0f4f9',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
+    marginTop: 0,
   },
   viewAllReviewsBtnText: {
     fontSize: 13.5,

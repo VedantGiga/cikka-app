@@ -1082,7 +1082,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         return pCat.includes(catLower);
       });
 
-      if (liveMatching.length === 0) return fallback;
+      if (liveMatching.length === 0) return [];
 
       const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
         id: p.id,
@@ -1098,7 +1098,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
       const liveIds = new Set(liveAsEssentials.map((e) => e.id));
       const fallbackRemaining = fallback.filter((f) => !liveIds.has(f.id));
-      return [...liveAsEssentials, ...fallbackRemaining].slice(0, 8);
+      return liveAsEssentials.slice(0, 8);
     },
     [liveCatalogProducts]
   );
@@ -1440,7 +1440,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             {renderProductGrid(
               liveTrendingProducts && liveTrendingProducts.length >= 2
                 ? liveTrendingProducts.slice(0, 4)
-                : TRENDING_PRODUCTS
+                : liveCatalogProducts.slice(0, 4)
             )}
           </View>
         </Reanimated.View>
@@ -1459,7 +1459,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.trendyPicksScrollContent}
             >
-              {TRENDY_PICKS.map((item) => (
+              {(liveCatalogProducts.length > 4 ? liveCatalogProducts.slice(4, 12) : liveCatalogProducts).map((item) => (
                 <MemoizedTrendyPickCard
                   key={item.id}
                   item={item}
@@ -1483,7 +1483,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 exploreTitle="Explore More"
                 brands={BEAUTY_BRANDS}
                 essentialsTitle="Beauty Essentials"
-                essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS)}
+                essentials={getLiveCategoryEssentials('Cosmetic', [])}
                 categoryId="Cosmetic"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1500,7 +1500,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 exploreTitle="Explore More"
                 brands={FASHION_BRANDS}
                 essentialsTitle="Fashion Essentials"
-                essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS)}
+                essentials={getLiveCategoryEssentials('Fashion', [])}
                 categoryId="Fashion"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1517,7 +1517,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 exploreTitle="Explore More"
                 brands={BAG_BRANDS}
                 essentialsTitle="Bag Essentials"
-                essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS)}
+                essentials={getLiveCategoryEssentials('Bags', [])}
                 categoryId="Bags"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
@@ -1534,7 +1534,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 exploreTitle="Explore More"
                 brands={SHOES_BRANDS}
                 essentialsTitle="Shoeswear Essentials"
-                essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS)}
+                essentials={getLiveCategoryEssentials('Shoeswear', [])}
                 categoryId="Shoeswear"
                 isFavorite={isFavorite}
                 onProductPress={handleProductPress}
