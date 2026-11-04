@@ -97,11 +97,15 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsRefreshing(true);
       const [balRes, ledgerRes] = await Promise.all([
         apiRequest<{ success: boolean; balance: any }>('/wallet/balance').catch((err) => {
-          console.warn('[WalletContext] /wallet/balance failed:', err.message);
+          if (!err?.message?.includes('token') && !err?.message?.includes('401')) {
+            console.warn('[WalletContext] /wallet/balance failed:', err.message);
+          }
           return null;
         }),
         apiRequest<{ success: boolean; entries: LedgerItem[] }>('/wallet/ledger?limit=30').catch((err) => {
-          console.warn('[WalletContext] /wallet/ledger failed:', err.message);
+          if (!err?.message?.includes('token') && !err?.message?.includes('401')) {
+            console.warn('[WalletContext] /wallet/ledger failed:', err.message);
+          }
           return null;
         }),
       ]);

@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useSecurity } from '../../context/SecurityContext';
 import AuthOtpScreen from '../../screens/AuthOtpScreen';
 
 export default function OtpRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { verifyOtp } = useAuth();
+  const { hasSecurityConfigured } = useSecurity();
   const [loading, setLoading] = React.useState(false);
 
   const isSignIn = params.isSignIn === 'true';
@@ -23,8 +25,11 @@ export default function OtpRoute() {
       );
 
       if (isVerified) {
-        // Verified user: direct access to main dashboard
-        router.replace('/(main)/(tabs)/home');
+        if (!hasSecurityConfigured) {
+          router.replace('/(auth)/security-choice' as any);
+        } else {
+          router.replace('/(main)/(tabs)/home');
+        }
       } else {
         // Unverified user: proceed to PAN card verification, then greeting & profile verified
         router.push({

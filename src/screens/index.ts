@@ -38,3 +38,5 @@ export { default as Reward3DExperienceScreen } from './Reward3DExperienceScreen'
 export { default as RewardOrderPlacedScreen } from './RewardOrderPlacedScreen';
 export { default as CiRewardsLedgerScreen } from './CiRewardsLedgerScreen';
 export { default as BbpsServiceScreen } from './BbpsServiceScreen';
+export { default as AppLockScreen } from './AppLockScreen';
+export { default as SecurityChoiceScreen } from './SecurityChoiceScreen';

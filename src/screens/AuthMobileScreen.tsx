@@ -18,7 +18,6 @@ import {
   PermissionsAndroid,
 } from 'react-native';
 import * as Location from 'expo-location';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CardShowcase } from '@/components/auth/CardShowcase';
@@ -64,14 +63,10 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
           const perms: any[] = [
             PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-            PermissionsAndroid.PERMISSIONS.CAMERA,
           ];
 
           if (apiLevel >= 33) {
-            perms.push('android.permission.READ_MEDIA_IMAGES');
             perms.push('android.permission.POST_NOTIFICATIONS');
-          } else {
-            perms.push(PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE);
           }
 
           try {
@@ -80,23 +75,9 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             console.warn('[Permissions] Android requestMultiple error:', e);
           }
         } else {
-          // iOS Sequential Prompts
+          // iOS Prompts: Location for BBPS / Financial Security
           try {
             await Location.requestForegroundPermissionsAsync();
-          } catch (e) {}
-
-          if (!isMounted) return;
-          await new Promise((res) => setTimeout(res, 400));
-
-          try {
-            await ImagePicker.requestCameraPermissionsAsync();
-          } catch (e) {}
-
-          if (!isMounted) return;
-          await new Promise((res) => setTimeout(res, 400));
-
-          try {
-            await ImagePicker.requestMediaLibraryPermissionsAsync();
           } catch (e) {}
         }
       } catch (err) {

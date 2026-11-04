@@ -28,6 +28,13 @@ export default function AuthLayout() {
       />
       <Stack.Screen name="pan" />
       <Stack.Screen name="verify" />
+      <Stack.Screen
+        name="security-choice"
+        options={{
+          animation: 'fade',
+          gestureEnabled: false,
+        }}
+      />
     </Stack>
   );
 }
