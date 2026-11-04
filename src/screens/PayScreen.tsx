@@ -262,9 +262,24 @@ export default function PayScreen({
     });
   };
 
+  const SERVICE_ROUTE_MAP: Record<string, string> = {
+    'Mobile Recharge': 'mobile-recharge',
+    'Electricity': 'electricity',
+    'DTH': 'dth',
+    'Cable TV': 'cable-tv',
+    'FASTag': 'fastag',
+    'Piped Gas': 'piped-gas',
+    'Water': 'water',
+    'Book Cylinder': 'book-cylinder',
+    'Insurance': 'insurance',
+    'Loan Repayment': 'loan-repayment',
+    'Taxes': 'taxes',
+    'GST Payment': 'gst-payment',
+  };
+
   const handleServicePress = (serviceName: string) => {
-    setSelectedBbpsCategory(serviceName);
-    setBbpsModalVisible(true);
+    const route = SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
+    onNavigate?.(route, { category: serviceName, title: serviceName });
   };
 
   const handleBbpsProceedToPayment = (billData: {
@@ -993,13 +1008,7 @@ export default function PayScreen({
         </View>
       </Modal>
 
-      {/* Setu BBPS Dynamic Biller & Customer Param Modal */}
-      <BbpsBillerModal
-        visible={bbpsModalVisible}
-        category={selectedBbpsCategory}
-        onClose={() => setBbpsModalVisible(false)}
-        onProceedToPayment={handleBbpsProceedToPayment}
-      />
+      {/* BBPS Pop-up modal removed in favor of dedicated white-theme pages */}
     </View>
   );
 }

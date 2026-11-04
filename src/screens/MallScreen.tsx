@@ -54,6 +54,7 @@ import {
   MALL_SMART_SEARCH_ITEMS,
   MALL_PRODUCTS,
   getCIPointsForPrice,
+  getProductDiscount,
   BANNERS,
   CATEGORY_ITEMS,
   SEARCH_BRANDS,
@@ -208,36 +209,42 @@ const CATEGORY_STRIPE_THEMES: Record<string, {
   cardBg: string;
   cardBorder: string;
   accentColor: string;
+  productsBg: string;
 }> = {
   beauty: {
     bgGradient: ['#1e0a24', '#0d0414'],
     cardBg: '#1f0d26',
     cardBorder: 'rgba(244, 114, 182, 0.25)',
     accentColor: '#f472b6',
+    productsBg: '#FCE7F3', // richer, darker rose blush tint (pink-100)
   },
   fashion: {
     bgGradient: ['#0c1533', '#050a1a'],
     cardBg: '#111b3d',
     cardBorder: 'rgba(96, 165, 250, 0.25)',
     accentColor: '#60a5fa',
+    productsBg: '#DBEAFE', // richer, darker sky blue tint (blue-100)
   },
   bags: {
     bgGradient: ['#241506', '#0e0802'],
     cardBg: '#2a1a08',
     cardBorder: 'rgba(251, 191, 36, 0.25)',
     accentColor: '#fbbf24',
+    productsBg: '#FEF3C7', // richer, darker warm amber tint (amber-100)
   },
   shoeswear: {
     bgGradient: ['#072119', '#030f0b'],
     cardBg: '#0c2e23',
     cardBorder: 'rgba(52, 211, 153, 0.25)',
     accentColor: '#34d399',
+    productsBg: '#D1FAE5', // richer, darker emerald mint tint (emerald-100)
   },
   perfumes: {
     bgGradient: ['#1a0930', '#0a0314'],
     cardBg: '#220e3d',
     cardBorder: 'rgba(192, 132, 252, 0.25)',
     accentColor: '#c084fc',
+    productsBg: '#F3E8FF', // richer, darker royal lilac tint (purple-100)
   },
 };
 
@@ -340,11 +347,23 @@ const MemoizedCuratedEssentialCard = React.memo(({
   onToggleWishlist,
 }: MemoizedCuratedEssentialCardProps) => {
   const rewardPts = getCIPointsForPrice(item.price, 1);
+  const discount = getProductDiscount(item.id, item.title);
 
   return (
     <View style={{ flex: 1, position: 'relative' }}>
       <HoldableCard
-        style={styles.cardContainer}
+        style={[
+          styles.cardContainer,
+          {
+            backgroundColor: '#FFFFFF',
+            borderColor: 'rgba(0,0,0,0.06)',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.04,
+            shadowRadius: 6,
+            elevation: 2,
+          },
+        ]}
         onPress={() => onPress(item as any)}
         onHold={(origin) => onHold(item as any, origin)}
       >
@@ -356,9 +375,12 @@ const MemoizedCuratedEssentialCard = React.memo(({
             transition={150}
             cachePolicy="memory-disk"
           />
+          <View style={styles.discountBadge}>
+            <Text style={styles.discountBadgeText}>{discount}% OFF</Text>
+          </View>
         </View>
 
-        <View style={styles.cardInfoWrap}>
+        <View style={[styles.cardInfoWrap, { backgroundColor: '#FFFFFF' }]}>
           <View style={styles.cardBrandRow}>
             <Text style={styles.cardBrandText} numberOfLines={1}>
               {item.brand.toUpperCase()}
@@ -456,7 +478,7 @@ interface CuratedCategoryGroupProps {
   onProductPress: (p: MallProduct) => void;
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
-  onCategoryPress: (category: string) => void;
+  onCategoryPress: (category: string, brand?: string, bgColor?: string) => void;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -481,7 +503,7 @@ const CuratedCategoryGroupSection = React.memo(({
   const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
 
   return (
-    <View style={{ gap: 16 }}>
+    <View style={styles.curatedGroupSection}>
       {/* Curated Stripe Container with distinctive theme color gradient */}
       <LinearGradient
         colors={theme.bgGradient}
@@ -491,8 +513,8 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.beautyPartnerHeaderRow}>
           <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId)}>
-            <Text style={styles.beautyPartnerExploreBtn}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg)}>
+            <Text style={[styles.beautyPartnerExploreBtn, { color: theme.accentColor }]}>
               {exploreTitle} →
             </Text>
           </TouchableOpacity>
@@ -514,7 +536,7 @@ const CuratedCategoryGroupSection = React.memo(({
                 },
               ]}
               activeOpacity={0.88}
-              onPress={() => onCategoryPress(categoryId)}
+              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg)}
             >
               <View style={styles.beautyBrandImageWrap}>
                 <Image
@@ -531,7 +553,7 @@ const CuratedCategoryGroupSection = React.memo(({
               <View style={styles.beautyBrandInfo}>
                 <Text style={styles.beautyBrandName} numberOfLines={1}>{item.name}</Text>
                 <Text style={styles.beautyBrandCategory}>{item.category}</Text>
-                <Text style={styles.beautyBrandReward}>
+                <Text style={[styles.beautyBrandReward, { color: theme.accentColor }]}>
                   {item.reward}
                 </Text>
               </View>
@@ -540,11 +562,18 @@ const CuratedCategoryGroupSection = React.memo(({
         </ScrollView>
       </LinearGradient>
 
-      {/* Essentials 2-Column Grid */}
-      <View style={styles.sectionWrap}>
+      {/* Essentials Products Container with 10% theme tint + 90% white background till next strip */}
+      <View
+        style={[
+          styles.curatedProductsSection,
+          {
+            backgroundColor: theme.productsBg,
+          },
+        ]}
+      >
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId)}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg)}>
             <Text style={styles.viewAllBtn}>View All →</Text>
           </TouchableOpacity>
         </View>
@@ -965,9 +994,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     setIsPreviewVisible(false);
   }, []);
 
-  const handleCategoryPress = useCallback((category: string) => {
+  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string) => {
     if (onNavigate) {
-      onNavigate('mall-category', { category });
+      onNavigate('mall-category', { category, brand, bgColor });
     }
   }, [onNavigate]);
 
@@ -1007,7 +1036,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       case 'zara':
         return (
           <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '900', fontStyle: 'italic', letterSpacing: 2 }}>
-            ZARA
+            AERAA
           </Text>
         );
       case 'rayban':
@@ -1475,92 +1504,82 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
         {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
         {isContentExpanded && (
-          <>
+          <Reanimated.View style={catalogAnimatedStyle}>
             {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
-            <Reanimated.View style={catalogAnimatedStyle}>
-              <CuratedCategoryGroupSection
-                sectionTitle="Earn More on Beauty"
-                exploreTitle="Explore More"
-                brands={BEAUTY_BRANDS}
-                essentialsTitle="Beauty Essentials"
-                essentials={getLiveCategoryEssentials('Cosmetic', [])}
-                categoryId="Cosmetic"
-                isFavorite={isFavorite}
-                onProductPress={handleProductPress}
-                onProductHold={handleProductHold}
-                onToggleWishlist={toggleWishlist}
-                onCategoryPress={handleCategoryPress}
-              />
-            </Reanimated.View>
+            <CuratedCategoryGroupSection
+              sectionTitle="Earn More on Beauty"
+              exploreTitle="Explore More"
+              brands={BEAUTY_BRANDS}
+              essentialsTitle="Beauty Essentials"
+              essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS)}
+              categoryId="Cosmetic"
+              isFavorite={isFavorite}
+              onProductPress={handleProductPress}
+              onProductHold={handleProductHold}
+              onToggleWishlist={toggleWishlist}
+              onCategoryPress={handleCategoryPress}
+            />
 
             {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
-            <Reanimated.View style={catalogAnimatedStyle}>
-              <CuratedCategoryGroupSection
-                sectionTitle="Earn More on Fashion"
-                exploreTitle="Explore More"
-                brands={FASHION_BRANDS}
-                essentialsTitle="Fashion Essentials"
-                essentials={getLiveCategoryEssentials('Fashion', [])}
-                categoryId="Fashion"
-                isFavorite={isFavorite}
-                onProductPress={handleProductPress}
-                onProductHold={handleProductHold}
-                onToggleWishlist={toggleWishlist}
-                onCategoryPress={handleCategoryPress}
-              />
-            </Reanimated.View>
+            <CuratedCategoryGroupSection
+              sectionTitle="Earn More on Fashion"
+              exploreTitle="Explore More"
+              brands={FASHION_BRANDS}
+              essentialsTitle="Fashion Essentials"
+              essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS)}
+              categoryId="Fashion"
+              isFavorite={isFavorite}
+              onProductPress={handleProductPress}
+              onProductHold={handleProductHold}
+              onToggleWishlist={toggleWishlist}
+              onCategoryPress={handleCategoryPress}
+            />
 
             {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
-            <Reanimated.View style={catalogAnimatedStyle}>
-              <CuratedCategoryGroupSection
-                sectionTitle="Earn More on Bags"
-                exploreTitle="Explore More"
-                brands={BAG_BRANDS}
-                essentialsTitle="Bag Essentials"
-                essentials={getLiveCategoryEssentials('Bags', [])}
-                categoryId="Bags"
-                isFavorite={isFavorite}
-                onProductPress={handleProductPress}
-                onProductHold={handleProductHold}
-                onToggleWishlist={toggleWishlist}
-                onCategoryPress={handleCategoryPress}
-              />
-            </Reanimated.View>
+            <CuratedCategoryGroupSection
+              sectionTitle="Earn More on Bags"
+              exploreTitle="Explore More"
+              brands={BAG_BRANDS}
+              essentialsTitle="Bag Essentials"
+              essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS)}
+              categoryId="Bags"
+              isFavorite={isFavorite}
+              onProductPress={handleProductPress}
+              onProductHold={handleProductHold}
+              onToggleWishlist={toggleWishlist}
+              onCategoryPress={handleCategoryPress}
+            />
 
             {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
-            <Reanimated.View style={catalogAnimatedStyle}>
-              <CuratedCategoryGroupSection
-                sectionTitle="Earn More on Shoeswear"
-                exploreTitle="Explore More"
-                brands={SHOES_BRANDS}
-                essentialsTitle="Shoeswear Essentials"
-                essentials={getLiveCategoryEssentials('Shoeswear', [])}
-                categoryId="Shoeswear"
-                isFavorite={isFavorite}
-                onProductPress={handleProductPress}
-                onProductHold={handleProductHold}
-                onToggleWishlist={toggleWishlist}
-                onCategoryPress={handleCategoryPress}
-              />
-            </Reanimated.View>
+            <CuratedCategoryGroupSection
+              sectionTitle="Earn More on Shoeswear"
+              exploreTitle="Explore More"
+              brands={SHOES_BRANDS}
+              essentialsTitle="Shoeswear Essentials"
+              essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS)}
+              categoryId="Shoeswear"
+              isFavorite={isFavorite}
+              onProductPress={handleProductPress}
+              onProductHold={handleProductHold}
+              onToggleWishlist={toggleWishlist}
+              onCategoryPress={handleCategoryPress}
+            />
 
             {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
-            <Reanimated.View style={catalogAnimatedStyle}>
-              <CuratedCategoryGroupSection
-                sectionTitle="Earn More on Perfumes"
-                exploreTitle="Explore More"
-                brands={PERFUME_BRANDS}
-                essentialsTitle="Perfume Essentials"
-                essentials={getLiveCategoryEssentials('Cosmetic', PERFUME_ESSENTIALS)}
-                categoryId="Cosmetic"
-                isFavorite={isFavorite}
-                onProductPress={handleProductPress}
-                onProductHold={handleProductHold}
-                onToggleWishlist={toggleWishlist}
-                onCategoryPress={handleCategoryPress}
-              />
-            </Reanimated.View>
-          </>
+            <CuratedCategoryGroupSection
+              sectionTitle="Earn More on Perfumes"
+              exploreTitle="Explore More"
+              brands={PERFUME_BRANDS}
+              essentialsTitle="Perfume Essentials"
+              essentials={getLiveCategoryEssentials('Cosmetic', PERFUME_ESSENTIALS)}
+              categoryId="Cosmetic"
+              isFavorite={isFavorite}
+              onProductPress={handleProductPress}
+              onProductHold={handleProductHold}
+              onToggleWishlist={toggleWishlist}
+              onCategoryPress={handleCategoryPress}
+            />
+          </Reanimated.View>
         )}
         </>
         )}
@@ -2252,10 +2271,18 @@ const styles = StyleSheet.create({
   },
 
   /* ── 8. DARK PARTNER SECTIONS ("Earn More on ...") ── */
-  beautyPartnerSection: {
+  curatedGroupSection: {
     marginHorizontal: -16,
+  },
+  curatedProductsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 26,
+  },
+  beautyPartnerSection: {
     paddingVertical: 22,
-    marginVertical: 12,
+    marginTop: 0,
+    marginBottom: 0,
   },
   beautyPartnerHeaderRow: {
     flexDirection: 'row',
@@ -2340,7 +2367,28 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  /* ── 9. CURATED ESSENTIALS BADGES (Image 5) ── */
+  /* ── 9. DISCOUNT & CURATED BADGES ── */
+  discountBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 7.5,
+    paddingVertical: 3.5,
+    borderRadius: 7,
+    zIndex: 10,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  discountBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
   beautyRewardBadge: {
     position: 'absolute',
     top: 10,

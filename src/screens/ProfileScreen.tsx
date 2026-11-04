@@ -813,7 +813,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
   }, [isActive]);
 
   const handleDismiss = () => {
-    onBack?.();
+    if (onBack) {
+      onBack();
+    } else {
+      onNavigate?.('home');
+    }
   };
 
   const openDetail = (title: string, desc: string, ctaText = 'Continue', onCta?: () => void) => {
