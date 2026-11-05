@@ -1,19 +1,18 @@
-import { apiRequest } from '@/api/client';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { apiRequest } from '@/api/client';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
-import { useAddress } from '@/context/AddressContext';
+import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { useAddress } from '@/context/AddressContext';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Sharing from 'expo-sharing';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Dimensions,
@@ -34,10 +33,12 @@ import {
   View,
   ViewStyle
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
-import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
+import * as Sharing from 'expo-sharing';
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -321,8 +322,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const userStorageKey = user?.id
     ? `@cikka_user_profile_pic_${user.id}`
     : user?.phone
-      ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
-      : null;
+    ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+    : null;
 
   // Profile photo state (persisted per-user with 2MB limit validation)
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -362,13 +363,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     setPhotoUri(newUri);
     if (userStorageKey) {
       if (newUri) {
-        await AsyncStorage.setItem(userStorageKey, newUri).catch(() => { });
+        await AsyncStorage.setItem(userStorageKey, newUri).catch(() => {});
       } else {
-        await AsyncStorage.removeItem(userStorageKey).catch(() => { });
+        await AsyncStorage.removeItem(userStorageKey).catch(() => {});
       }
     }
     // Clean up any old global un-scoped key
-    await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => { });
+    await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => {});
     await updateUserProfile({ profilePic: newUri });
     setPhotoSheetVisible(false);
   };
@@ -1150,7 +1151,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text);
         }
-      } catch (_) { }
+      } catch (_) {}
 
       // On iOS: Share.share natively embeds BOTH the PNG image and the message caption
       if (Platform.OS === 'ios' && uri) {
@@ -1178,7 +1179,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } catch (_e) {
       try {
         await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
-      } catch { }
+      } catch {}
     } finally {
       setSharingReferral(false);
     }
