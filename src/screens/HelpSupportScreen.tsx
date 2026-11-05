@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface HelpSupportScreenProps {
@@ -258,6 +259,17 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
   const [emailInput, setEmailInput] = useState<string>('sujal.p@cikka.luxury');
   const [detailsInput, setDetailsInput] = useState<string>('');
   const [attachedImages, setAttachedImages] = useState<string[]>([]);
+  const [ticketSuccessModal, setTicketSuccessModal] = useState<boolean>(false);
+  const [successTicketData, setSuccessTicketData] = useState<{
+    id: string;
+    email: string;
+    topic: string;
+  } | null>(null);
+  const [customAlertModal, setCustomAlertModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+  }>({ visible: false, title: '', message: '' });
 
   const handleGlobalClose = () => {
     if (onClose) {
@@ -317,26 +329,29 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
     setDetailsInput('');
     setSelectedTopic('');
     setAttachedImages([]);
-    Alert.alert(
-      'Ticket Submitted',
-      `Your support ticket ${generatedId} has been submitted successfully.\n\nOur priority team has begun expedited review and you will be notified at ${emailInput || 'sujal.p@cikka.luxury'}.`,
-      [
-        { text: 'View Ticket', onPress: () => setCurrentView('ticket-detail') },
-        { text: 'OK' },
-      ]
-    );
+    setSuccessTicketData({
+      id: generatedId,
+      email: emailInput || 'sujal@cikka.club',
+      topic: selectedTopic || 'Support Request',
+    });
+    setTicketSuccessModal(true);
   };
 
   const handleRequestCallback = () => {
-    Alert.alert(
-      'Priority Callback Requested',
-      `Our priority support desk has queued an expedited callback to your registered phone number.\n\nA senior support specialist will contact you within 15 minutes.`
-    );
+    setCustomAlertModal({
+      visible: true,
+      title: 'Priority Callback Requested',
+      message: 'Our priority support desk has queued an expedited callback to your registered phone number.\n\nA senior support specialist will contact you within 15 minutes.',
+    });
   };
 
   const handleAttachImage = async () => {
     if (attachedImages.length >= 4) {
-      Alert.alert('Limit Reached', 'You can attach up to 4 images per ticket.');
+      setCustomAlertModal({
+        visible: true,
+        title: 'Limit Reached',
+        message: 'You can attach up to 4 images per ticket.',
+      });
       return;
     }
     try {
@@ -572,6 +587,89 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               </ScrollView>
             </View>
           </TouchableOpacity>
+        </Modal>
+
+        {/* ── CUSTOM TICKET SUBMITTED MODAL DIALOG (WHITE BG, MINIMAL & PREMIUM) ── */}
+        <Modal
+          visible={ticketSuccessModal}
+          transparent
+          animationType="fade"
+          statusBarTranslucent={true}
+          onRequestClose={() => setTicketSuccessModal(false)}
+        >
+          <View style={styles.customDialogOverlay}>
+            <View style={styles.customDialogCard}>
+              {/* Minimal Emerald Check Badge */}
+              <View style={styles.dialogSuccessBadge}>
+                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="20 6 9 17 4 12" />
+                </Svg>
+              </View>
+
+              <Text style={styles.dialogTitle}>Ticket Submitted</Text>
+
+              <Text style={styles.dialogSubtitleMinimal}>
+                Ticket <Text style={styles.dialogHighlightId}>{successTicketData?.id}</Text>
+              </Text>
+
+              <Text style={styles.dialogNotifyLine}>
+                Updates will be sent to <Text style={styles.dialogHighlightEmail}>{successTicketData?.email}</Text>
+              </Text>
+
+              <View style={styles.dialogActionsRow}>
+                <TouchableOpacity
+                  style={styles.dialogSecondaryBtn}
+                  activeOpacity={0.7}
+                  onPress={() => setTicketSuccessModal(false)}
+                >
+                  <Text style={styles.dialogSecondaryBtnText}>Done</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.dialogPrimaryBtn}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setTicketSuccessModal(false);
+                    setCurrentView('ticket-detail');
+                  }}
+                >
+                  <Text style={styles.dialogPrimaryBtnText}>View Ticket</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* ── GENERAL CUSTOM ALERT MODAL (FOR CALLBACK & LIMIT WARNINGS) ── */}
+        <Modal
+          visible={customAlertModal.visible}
+          transparent
+          animationType="fade"
+          statusBarTranslucent={true}
+          onRequestClose={() => setCustomAlertModal((prev) => ({ ...prev, visible: false }))}
+        >
+          <View style={styles.customDialogOverlay}>
+            <View style={styles.customDialogCard}>
+              <View style={styles.dialogInfoBadge}>
+                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Circle cx="12" cy="12" r="10" />
+                  <Line x1="12" y1="16" x2="12" y2="12" />
+                  <Line x1="12" y1="8" x2="12.01" y2="8" />
+                </Svg>
+              </View>
+
+              <Text style={styles.dialogTitle}>{customAlertModal.title}</Text>
+              <Text style={styles.dialogMessageSecondary}>{customAlertModal.message}</Text>
+
+              <TouchableOpacity
+                style={styles.dialogOkBtn}
+                activeOpacity={0.85}
+                onPress={() => setCustomAlertModal((prev) => ({ ...prev, visible: false }))}
+              >
+                <Text style={styles.dialogOkBtnText}>OK</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </Modal>
       </View>
     );
@@ -1556,5 +1654,142 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#475569',
     letterSpacing: 0.5,
+  },
+
+  /* ── Custom Dialog Modal Styles (White Minimal Luxury) ── */
+  customDialogOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  customDialogCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#ffffff',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    padding: 26,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.12,
+    shadowRadius: 32,
+    elevation: 12,
+  },
+  dialogSuccessBadge: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1.5,
+    borderColor: '#bbf7d0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  dialogInfoBadge: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1.5,
+    borderColor: '#ddd6fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  dialogTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.4,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  dialogSubtitleMinimal: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748b',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  dialogHighlightId: {
+    fontWeight: '800',
+    color: '#7c3aed',
+  },
+  dialogNotifyLine: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#64748b',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  dialogHighlightEmail: {
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  dialogActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+  },
+  dialogSecondaryBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogSecondaryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  dialogPrimaryBtn: {
+    flex: 1.4,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  dialogPrimaryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  dialogMessageSecondary: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#475569',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  dialogOkBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dialogOkBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
   },
 });

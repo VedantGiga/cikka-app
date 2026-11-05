@@ -309,6 +309,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                     selectTextOnFocus
                     caretHidden={true}
                     cursorColor="transparent"
+                    underlineColorAndroid="transparent"
                   />
                 ))}
               </View>

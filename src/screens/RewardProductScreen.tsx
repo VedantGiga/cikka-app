@@ -14,6 +14,7 @@ import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -47,6 +48,7 @@ const DEFAULT_ITEM = {
 };
 
 export default function RewardProductScreen({ onNavigate, onBack, data }: RewardProductScreenProps) {
+  const insets = useSafeAreaInsets();
   const { addToCart } = useRewardCart();
   let item = DEFAULT_ITEM;
 
@@ -257,8 +259,8 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </View>
       </View>
 
-      {/* ── FIXED / STICKY BOTTOM ACTION BAR (Exact to Reference Image) ── */}
-      <View style={styles.bottomBar}>
+      {/* ── FIXED / STICKY BOTTOM ACTION BAR (RESPONSIVE TO ANDROID NAV BAR) ── */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 18) }]}>
         <View style={styles.bottomLeftRow}>
           <View style={styles.greenGlowDot} />
           <Text style={styles.zeroCashText}>₹0 CASH</Text>
@@ -321,16 +323,16 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
 
-  /* Hero Media (Slightly Bigger ~48% Height with Edge-to-Edge Cover Framing) */
+  /* Hero Media (Slightly Bigger ~48% Height + 50px with Edge-to-Edge Cover Framing) */
   heroSection: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48,
+    height: SCREEN_HEIGHT * 0.48 + 50,
     position: 'relative',
     backgroundColor: '#ECECEC',
   },
   heroImageWrap: {
     width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT * 0.48,
+    height: SCREEN_HEIGHT * 0.48 + 50,
   },
   heroImage: {
     width: '100%',
@@ -542,7 +544,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: Platform.OS === 'ios' ? 88 : 78,
     backgroundColor: '#0B0714',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
@@ -550,6 +551,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 22,
+    paddingTop: 14,
     paddingBottom: Platform.OS === 'ios' ? 24 : 12,
   },
   bottomLeftRow: {

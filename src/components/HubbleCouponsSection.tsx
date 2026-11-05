@@ -32,6 +32,7 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import { BlurView } from 'expo-blur';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
 
@@ -2988,14 +2989,22 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             {/* ========================================================================= */}
             {confirmModalVisible && (
               <View style={styles.nestedConfirmOverlay}>
-                <CikkaBlurBackdrop
-                  opacityAnim={fadeAnim}
-                  isClosing={isClosingConfirm}
+                <BlurView
+                  intensity={Platform.OS === 'ios' ? 28 : 22}
+                  tint="dark"
+                  experimentalBlurMethod="dimezisBlurView"
+                  style={StyleSheet.absoluteFill}
+                />
+                <View
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: 'rgba(8, 6, 14, 0.58)' },
+                  ]}
+                />
+                <TouchableOpacity
+                  style={StyleSheet.absoluteFill}
+                  activeOpacity={1}
                   onPress={closeConfirmModal}
-                  blurIntensity={12}
-                  blurRadius={5}
-                  darkness="rgba(10, 8, 20, 0.32)"
-                  inModal={true}
                 />
 
                 <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>

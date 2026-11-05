@@ -846,7 +846,7 @@ const styles = StyleSheet.create({
   /* ── HERO SECTION (Full-bleed Fill like Photo 1) ── */
   heroSection: {
     width: '100%',
-    height: 430,
+    height: 480,
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: '#050507',

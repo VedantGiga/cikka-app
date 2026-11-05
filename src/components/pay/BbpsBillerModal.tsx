@@ -336,7 +336,7 @@ export function BbpsBillerModal({
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth={2.4}>
                   <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                 </Svg>
-                <Text style={styles.bbpsBadgeText}>Direct Setu BBPS Gateway Verification</Text>
+                <Text style={styles.bbpsBadgeText}>Direct Bharat BillPay Gateway Verification</Text>
               </View>
 
               {/* Submit Button */}

@@ -882,7 +882,7 @@ export default function BbpsServiceScreen({
               {loadingBillers ? (
                 <View style={styles.loaderContainer}>
                   <ActivityIndicator size="small" color="#0F172A" />
-                  <Text style={styles.loaderText}>Discovering live Setu BBPS billers...</Text>
+                  <Text style={styles.loaderText}>Discovering the live billers...</Text>
                 </View>
               ) : billers.length === 0 ? (
                 <View style={styles.emptyContainer}>

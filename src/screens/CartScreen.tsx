@@ -17,6 +17,7 @@ import Svg, { Path, Line, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
 import { useCart, CartItem } from '@/context/CartContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -29,9 +30,10 @@ export interface CartScreenProps {
 export type CartItemType = CartItem;
 
 export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
+  const insets = useSafeAreaInsets();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
 
-  const [payWithCIPoints, setPayWithCIPoints] = useState(false);
+  const [applyCashback, setApplyCashback] = useState(false);
   const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
 
   const handleUpdateQty = (index: number, diff: number) => {
@@ -49,20 +51,21 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   // Calculations matching HTML
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.qty, 0);
   const ciPtsEarned = getCIPointsForPrice(subtotal, 1);
-  const ciPointsDiscount = payWithCIPoints ? Math.min(Math.round(subtotal * 0.2), 2500) : 0;
+  // Maximum cashback discount is ₹200 (CI points can only be used in rewards store)
+  const cashbackDiscount = applyCashback ? Math.min(200, subtotal) : 0;
   const deliveryFee = deliveryOption === 'express' ? 50 : 0;
-  const finalTotal = Math.max(0, subtotal - ciPointsDiscount + deliveryFee);
+  const finalTotal = Math.max(0, subtotal - cashbackDiscount + deliveryFee);
 
   const handleProceedToCheckout = () => {
     onNavigate?.('mall-checkout', {
       cartItems: JSON.stringify(cartItems),
       subtotal,
-      ciPointsDiscount,
+      cashbackDiscount,
       deliveryOption,
       deliveryMode: deliveryOption,
       deliveryFee,
       finalTotal,
-      payWithCIPoints,
+      applyCashback,
     });
   };
 
@@ -110,34 +113,35 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
         /* ── SCROLLABLE CART BODY ── */
         <View style={styles.contentWrap}>
           <ScrollView style={styles.mainScroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Delivery Option Cards (Placed above Shopping Items and Clear All) */}
+            {/* Delivery Option Cards (No colored borders, right-side selection indicator) */}
             <View style={styles.deliveryCardsGap}>
               {/* Standard Delivery */}
               <TouchableOpacity
-                style={[
-                  styles.delOptionBox,
-                  deliveryOption === 'standard' ? styles.delOptionActive : styles.delOptionInactive,
-                ]}
+                style={styles.delOptionCleanCard}
                 onPress={() => setDeliveryOption('standard')}
-                activeOpacity={0.85}
+                activeOpacity={0.88}
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={styles.delOptionTitle}>Standard Delivery (FREE)</Text>
                   <Text style={styles.delOptionSub}>Delivered in 4-5 business days</Text>
                 </View>
-                <Text style={styles.freeBadge}>FREE</Text>
+                <View style={styles.delOptionRightGroup}>
+                  <Text style={styles.freeBadge}>FREE</Text>
+                  <View style={[styles.delRadioCircle, deliveryOption === 'standard' && styles.delRadioCircleActive]}>
+                    {deliveryOption === 'standard' ? (
+                      <View style={styles.delRadioInnerDot} />
+                    ) : null}
+                  </View>
+                </View>
               </TouchableOpacity>
 
               {/* Express Delivery (36 Hours) */}
               <TouchableOpacity
-                style={[
-                  styles.delOptionBox,
-                  deliveryOption === 'express' ? styles.delOptionActiveExpress : styles.delOptionInactiveExpress,
-                ]}
+                style={styles.delOptionCleanCard}
                 onPress={() => setDeliveryOption('express')}
-                activeOpacity={0.85}
+                activeOpacity={0.88}
               >
-                <View style={{ gap: 4, flex: 1, paddingRight: 8 }}>
+                <View style={{ gap: 3, flex: 1, paddingRight: 10 }}>
                   <View style={styles.expressRow}>
                     <Text style={styles.expressTitle}>Express Delivery (36 Hours)</Text>
                     <View style={styles.expressBadge}>
@@ -146,7 +150,14 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                   </View>
                   <Text style={styles.expressSub}>⚡ Guaranteed delivery within 36 hours</Text>
                 </View>
-                <Text style={styles.expressPrice}>+₹50</Text>
+                <View style={styles.delOptionRightGroup}>
+                  <Text style={styles.expressPrice}>+₹50</Text>
+                  <View style={[styles.delRadioCircle, deliveryOption === 'express' && styles.delRadioCircleActive]}>
+                    {deliveryOption === 'express' ? (
+                      <View style={styles.delRadioInnerDot} />
+                    ) : null}
+                  </View>
+                </View>
               </TouchableOpacity>
             </View>
 
@@ -221,16 +232,21 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               </View>
             </LinearGradient>
 
-            {/* Pay with CI Points Toggle */}
+            {/* Cashback Discount Toggle (Max ₹200) */}
             <View style={styles.ciPointsToggleCard}>
               <View style={styles.toggleLeft}>
-                <Text style={styles.toggleTitle}>Redeem CI Points Discount</Text>
-                <Text style={styles.toggleSub}>Use balance for 20% instant credit discount</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <Text style={styles.toggleTitle}>Apply Cashback Discount</Text>
+                  <View style={styles.cashbackBadge}>
+                    <Text style={styles.cashbackBadgeText}>MAX ₹200</Text>
+                  </View>
+                </View>
+                <Text style={styles.toggleSub}>Save up to ₹200 from your available cashback balance</Text>
               </View>
               <Switch
-                value={payWithCIPoints}
-                onValueChange={setPayWithCIPoints}
-                trackColor={{ false: '#e2e8f0', true: '#7c3aed' }}
+                value={applyCashback}
+                onValueChange={setApplyCashback}
+                trackColor={{ false: '#e2e8f0', true: '#10b981' }}
                 thumbColor="#ffffff"
               />
             </View>
@@ -244,10 +260,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 <Text style={styles.breakdownValue}>₹{subtotal.toLocaleString('en-IN')}</Text>
               </View>
 
-              {payWithCIPoints && (
+              {applyCashback && (
                 <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownLabel, { color: '#7e22ce' }]}>CI Points Discount</Text>
-                  <Text style={[styles.breakdownValue, { color: '#7e22ce' }]}>-₹{ciPointsDiscount.toLocaleString('en-IN')}</Text>
+                  <Text style={[styles.breakdownLabel, { color: '#059669' }]}>Cashback Discount</Text>
+                  <Text style={[styles.breakdownValue, { color: '#059669' }]}>-₹{cashbackDiscount.toLocaleString('en-IN')}</Text>
                 </View>
               )}
 
@@ -267,8 +283,13 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
             <View style={{ height: 20 }} />
           </ScrollView>
 
-          {/* ── FIXED BOTTOM ACTION BAR ── */}
-          <View style={styles.bottomBar}>
+          {/* ── FIXED BOTTOM ACTION BAR (RESPONSIVE TO ANDROID NAV BAR) ── */}
+          <View
+            style={[
+              styles.bottomBar,
+              { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 34 : 18) },
+            ]}
+          >
             <View style={styles.bottomBarLeft}>
               <Text style={styles.bottomTotalLabel}>TOTAL PAYABLE</Text>
               <Text style={styles.bottomTotalValue}>₹{finalTotal.toLocaleString('en-IN')}</Text>
@@ -449,6 +470,61 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
     marginBottom: 6,
+  },
+  delOptionCleanCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  delOptionRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  delRadioCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.8,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+  },
+  delRadioCircleActive: {
+    borderColor: '#7c3aed',
+    backgroundColor: '#7c3aed',
+  },
+  delRadioInnerDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#ffffff',
+  },
+  cashbackBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  cashbackBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#059669',
+    letterSpacing: 0.5,
   },
   delOptionBox: {
     flexDirection: 'row',

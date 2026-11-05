@@ -24,6 +24,13 @@ import { getBbpsTransactions, getBbpsReceipt } from '@/api/cikkaPay';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+export const maskTxId = (id?: string) => {
+  if (!id) return 'CK-•••••••';
+  const clean = id.trim();
+  const last3 = clean.slice(-3);
+  return `CK-••••${last3}`;
+};
+
 export const getBankOrBillerLogo = (name?: string) => {
   if (!name) return null;
   const n = name.toLowerCase();
@@ -531,7 +538,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom + 16, 28) }]}>
+            <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 44 : 16) + 16 }]}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
                 {getBankOrBillerLogo(selectedTx.name) ? (
@@ -556,7 +563,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <View style={styles.receiptDetailsBox}>
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Transaction ID</Text>
-                  <Text style={styles.detailValue}>{selectedTx.referenceId}</Text>
+                  <Text style={styles.detailValue}>{maskTxId(selectedTx.referenceId)}</Text>
                 </View>
                 <View style={styles.detailDivider} />
                 <View style={styles.detailRow}>
@@ -624,16 +631,13 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Image
                   source={require('../../assets/images/cikka-logo.png')}
-                  style={{ width: 28, height: 28, borderRadius: 6 }}
+                  style={{ width: 34, height: 34 }}
                   resizeMode="contain"
                 />
-                <View>
-                  <Text style={styles.shareCanvasBrand}>CIKKA PAY</Text>
-                  <Text style={styles.shareCanvasSubBrand}>Official Payment Receipt</Text>
-                </View>
+                <Text style={styles.shareCanvasBrand}>CIKKA PAY</Text>
               </View>
-              <View style={styles.shareCanvasNpciBadge}>
-                <Text style={styles.shareCanvasNpciText}>BBPS Verified</Text>
+              <View style={styles.shareCanvasReceiptBadge}>
+                <Text style={styles.shareCanvasReceiptText}>Official Payment Receipt</Text>
               </View>
             </View>
 
@@ -645,11 +649,11 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 {getBankOrBillerLogo(selectedTx.name) ? (
                   <Image
                     source={getBankOrBillerLogo(selectedTx.name)}
-                    style={{ width: 34, height: 34 }}
+                    style={{ width: 44, height: 44 }}
                     resizeMode="contain"
                   />
                 ) : (
-                  renderIcon(selectedTx.iconType, 26)
+                  renderIcon(selectedTx.iconType, 30)
                 )}
               </View>
               <View style={{ flex: 1 }}>
@@ -683,7 +687,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             <View style={styles.shareCanvasTable}>
               <View style={styles.shareTableRow}>
                 <Text style={styles.shareTableLabel}>Transaction ID</Text>
-                <Text style={styles.shareTableValue}>{selectedTx.referenceId || 'N/A'}</Text>
+                <Text style={styles.shareTableValue}>{maskTxId(selectedTx.referenceId)}</Text>
               </View>
               <View style={styles.shareTableDivider} />
               <View style={styles.shareTableRow}>
@@ -927,15 +931,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   receiptIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 60,
+    height: 60,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1.2,
-    borderColor: '#e2e8f0',
   },
   receiptTitle: {
     fontSize: 16,
@@ -1052,26 +1052,21 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   shareCanvasBrand: {
-    fontSize: 14,
+    fontSize: 17,
     fontWeight: '900',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
     color: '#09090b',
   },
-  shareCanvasSubBrand: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  shareCanvasNpciBadge: {
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+  shareCanvasReceiptBadge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 8,
   },
-  shareCanvasNpciText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#059669',
+  shareCanvasReceiptText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#334155',
   },
   shareCanvasDivider: {
     height: 1,
@@ -1085,12 +1080,8 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   shareCanvasLogoBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

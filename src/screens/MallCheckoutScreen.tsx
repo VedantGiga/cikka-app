@@ -28,6 +28,7 @@ import { useCart } from '@/context/CartContext';
 import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAddress } from '@/context/AddressContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -366,6 +367,7 @@ export interface CardItem {
 }
 
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
+  const insets = useSafeAreaInsets();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -579,11 +581,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const originalCredit = exchangeContext ? Number(exchangeContext.originalOrderPrice || 0) : 0;
   const exchangeDifference = exchangeContext ? rawSubtotal - originalCredit : 0;
   const ciPointsDiscount = data?.ciPointsDiscount || 0;
+  const cashbackDiscount = data?.cashbackDiscount || (ciPointsDiscount > 0 ? ciPointsDiscount : 0);
   const deliveryFee = deliveryOption === 'express' ? 50 : 0;
 
   // Final amount to pay by card
   const payableBase = exchangeContext ? Math.max(0, exchangeDifference) : rawSubtotal;
-  const finalTotal = Math.max(0, payableBase - ciPointsDiscount + deliveryFee);
+  const finalTotal = Math.max(0, payableBase - (cashbackDiscount || ciPointsDiscount) + deliveryFee);
   const refundDue = exchangeContext && exchangeDifference < 0 ? Math.abs(exchangeDifference) : 0;
   const subtotal = rawSubtotal;
 
@@ -724,31 +727,39 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Smooth native-driven keyboard avoidance for bottom sheets (instant & zero fluctuation)
   useEffect(() => {
+    let hideTimer: any = null;
     const onKeyboardShow = (e: any) => {
-      const kh = e?.endCoordinates?.height || 0;
+      clearTimeout(hideTimer);
+      const kh = e?.endCoordinates?.height || 280;
       if (kh <= 0) return;
       const bottomInset = Platform.OS === 'ios' ? 24 : 10;
-      // On Android, soft input resize is handled natively by the OS window.
-      // Applying negative translateY creates a double-shift pushing the modal offscreen.
-      const targetShift = Platform.OS === 'ios' ? -Math.max(0, kh - bottomInset) : 0;
+      const targetShift = -Math.max(0, kh - bottomInset);
 
       keyboardShiftAnim.stopAnimation();
-      Animated.timing(keyboardShiftAnim, {
-        toValue: targetShift,
-        duration: Platform.OS === 'ios' ? (e.duration || 250) : 120,
-        useNativeDriver: true,
-        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.quad),
-      }).start();
+      if (Platform.OS === 'android') {
+        // Instantly move upwards with zero lag on Android
+        keyboardShiftAnim.setValue(targetShift);
+      } else {
+        Animated.timing(keyboardShiftAnim, {
+          toValue: targetShift,
+          duration: e?.duration || 250,
+          useNativeDriver: true,
+          easing: Easing.bezier(0.33, 1, 0.68, 1),
+        }).start();
+      }
     };
 
     const onKeyboardHide = (e: any) => {
-      keyboardShiftAnim.stopAnimation();
-      Animated.timing(keyboardShiftAnim, {
-        toValue: 0,
-        duration: Platform.OS === 'ios' ? (e.duration || 250) : 100,
-        useNativeDriver: true,
-        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.quad),
-      }).start();
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        keyboardShiftAnim.stopAnimation();
+        Animated.timing(keyboardShiftAnim, {
+          toValue: 0,
+          duration: Platform.OS === 'ios' ? (e?.duration || 250) : 100,
+          useNativeDriver: true,
+          easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.quad),
+        }).start();
+      }, 70);
     };
 
     const showSubWill = Keyboard.addListener('keyboardWillShow', onKeyboardShow);
@@ -757,6 +768,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const hideSubDid = Keyboard.addListener('keyboardDidHide', onKeyboardHide);
 
     return () => {
+      clearTimeout(hideTimer);
       showSubWill.remove();
       showSubDid.remove();
       hideSubWill.remove();
@@ -966,7 +978,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       mass: 0.85,
       stiffness: 200,
       useNativeDriver: true,
-    }).start();
+    }).start(() => {
+      otpInputs.current[0]?.focus();
+    });
+    setTimeout(() => {
+      otpInputs.current[0]?.focus();
+    }, 200);
   };
 
   const resetSlider = () => {
@@ -1209,13 +1226,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   // ── 4. Click "Authorize & Submit Bank OTP" -> Verify OTP & Complete Fulfillment ──
-  const handleVerifyBankOtp = async () => {
+  const handleVerifyBankOtp = async (otpOverride?: string) => {
     if (!transactionSession) {
       setErrorMsg('Payment session expired. Please return and try again.');
       return;
     }
 
-    const enteredOtp = otp.join('').trim();
+    const enteredOtp = (typeof otpOverride === 'string' ? otpOverride : otp.join('')).trim();
     if (enteredOtp.length < 4) {
       setErrorMsg('Please enter the complete 6-digit bank security OTP.');
       return;
@@ -1310,11 +1327,37 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   const handleOtpChange = (text: string, index: number) => {
+    const cleaned = text.replace(/[^0-9]/g, '');
+    if (cleaned.length > 1) {
+      const chars = cleaned.slice(0, 6).split('');
+      const nextArr = [...otp];
+      for (let i = 0; i < 6; i++) {
+        if (chars[i]) nextArr[i] = chars[i];
+      }
+      setOtp(nextArr);
+      if (nextArr.every((d) => d && d.trim() !== '')) {
+        Keyboard.dismiss();
+        setTimeout(() => {
+          handleVerifyBankOtp(nextArr.join(''));
+        }, 120);
+      } else {
+        const nextIdx = Math.min(chars.length, 5);
+        otpInputs.current[nextIdx]?.focus();
+      }
+      return;
+    }
+
     const next = [...otp];
-    next[index] = text;
+    next[index] = cleaned;
     setOtp(next);
-    if (text && index < 5) {
+    if (cleaned && index < 5) {
       otpInputs.current[index + 1]?.focus();
+    }
+    if (cleaned && next.every((d) => d && d.trim() !== '')) {
+      Keyboard.dismiss();
+      setTimeout(() => {
+        handleVerifyBankOtp(next.join(''));
+      }, 120);
     }
   };
 
@@ -1579,8 +1622,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         </View>
       </ScrollView>
 
-      {/* ── FIXED BOTTOM ACTION BAR WITH SLIDE TO PAY (Brex Reference) ── */}
-      <View style={styles.bottomBar}>
+      {/* ── FIXED BOTTOM ACTION BAR WITH SLIDE TO PAY (RESPONSIVE TO ANDROID NAV BAR) ── */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         {errorMsg ? (
           <Text style={styles.errorText}>{errorMsg}</Text>
         ) : null}
@@ -2051,8 +2094,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               styles.otpModalSheet,
               {
                 transform: [
-                  { translateY: otpSheetAnim },
-                  { translateY: keyboardShiftAnim },
+                  { translateY: Animated.add(otpSheetAnim, keyboardShiftAnim) },
                 ],
               },
             ]}
@@ -2122,6 +2164,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                     }
                   }}
                   selectTextOnFocus
+                  underlineColorAndroid="transparent"
+                  autoFocus={idx === 0}
                 />
               ))}
             </View>
@@ -2148,7 +2192,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {/* Authorize Button */}
             <TouchableOpacity
               style={[styles.authorizeBtn, paying && styles.placeOrderBtnDisabled]}
-              onPress={handleVerifyBankOtp}
+              onPress={() => handleVerifyBankOtp()}
               disabled={paying}
               activeOpacity={0.88}
             >

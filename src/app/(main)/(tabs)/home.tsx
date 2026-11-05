@@ -26,7 +26,7 @@ function HomeRoute({
       case 'profile':
         setGlobalLastActiveTab('profile');
         if (onSelectTab) onSelectTab('profile');
-        else router.push('/(main)/(tabs)/profile');
+        router.push({ pathname: '/(main)/(tabs)/profile', params: data } as any);
         break;
       case 'wallet':
         router.push('/(main)/wallet');

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { useRewardCart } from '@/context/RewardCartContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -33,6 +34,7 @@ const DEFAULT_ITEM = {
 
 export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCartScreenProps) {
   const { cartItem, removeFromCart } = useRewardCart();
+  const insets = useSafeAreaInsets();
   const [removed, setRemoved] = useState(false);
 
   let item = cartItem || DEFAULT_ITEM;
@@ -94,7 +96,7 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 110, 130) }]}
         showsVerticalScrollIndicator={false}
       >
         {/* ── CART ITEM CARD (Exact to Image 3) ── */}
@@ -142,7 +144,7 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
       </ScrollView>
 
       {/* ── FIXED BOTTOM STICKY BAR: TOTAL C-CART COST & Redeem → (Exact to Image 3) ── */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         <View style={styles.bottomTotalCol}>
           <Text style={styles.totalLabel}>TOTAL C-CART COST</Text>
           <Text style={styles.totalPts}>{removed ? '0 Pts' : item.pts}</Text>
@@ -317,7 +319,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: Platform.OS === 'ios' ? 102 : 88,
     backgroundColor: '#0A0713',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
@@ -325,6 +326,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 22,
+    paddingTop: 14,
     paddingBottom: Platform.OS === 'ios' ? 32 : 18,
   },
   bottomTotalCol: {

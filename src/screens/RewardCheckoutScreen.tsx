@@ -19,6 +19,7 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import { RazorpayModal } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '@/api/client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -56,6 +57,7 @@ export interface RewardCheckoutScreenProps {
 }
 
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
+  const insets = useSafeAreaInsets();
   const [redeeming, setRedeeming] = useState(false);
   const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -124,13 +126,17 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       (e) => {
         const h = e.endCoordinates.height;
         setCurrentKeyboardHeight(h);
-        const shiftAmount = Platform.OS === 'ios' ? -Math.min(h * 0.45, 180) : -Math.min(h * 0.4, 150);
-        Animated.timing(keyboardShiftAnim, {
-          toValue: shiftAmount,
-          duration: Platform.OS === 'ios' ? (e.duration || 250) : 200,
-          useNativeDriver: true,
-          easing: Easing.out(Easing.quad),
-        }).start();
+        const shiftAmount = -Math.max(0, h - (Platform.OS === 'ios' ? 24 : 16));
+        if (Platform.OS === 'android') {
+          keyboardShiftAnim.setValue(shiftAmount);
+        } else {
+          Animated.timing(keyboardShiftAnim, {
+            toValue: shiftAmount,
+            duration: e?.duration || 250,
+            useNativeDriver: true,
+            easing: Easing.out(Easing.quad),
+          }).start();
+        }
       }
     );
 
@@ -443,7 +449,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       mass: 0.85,
       stiffness: 200,
       useNativeDriver: true,
-    }).start();
+    }).start(() => {
+      otpInputs.current[0]?.focus();
+    });
+    setTimeout(() => {
+      otpInputs.current[0]?.focus();
+    }, 200);
   };
 
   const closeOtpModal = () => {
@@ -534,9 +545,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   };
 
-  const handleVerifyBankOtp = async () => {
+  const handleVerifyBankOtp = async (otpOverride?: string) => {
     if (!transactionSession) return;
-    const enteredOtp = otp.join('').trim();
+    const enteredOtp = (typeof otpOverride === 'string' ? otpOverride : otp.join('')).trim();
     if (enteredOtp.length < 4) {
       setErrorMsg('Please enter the complete 6-digit bank security OTP.');
       return;
@@ -883,8 +894,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         ) : null}
       </ScrollView>
 
-      {/* STICKY BOTTOM ACTION BUTTON */}
-      <View style={styles.bottomBar}>
+      {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         <TouchableOpacity
           style={[styles.confirmBtnWrap, !hasSufficientPoints && styles.confirmBtnDisabled]}
           onPress={handleStartRedemption}
@@ -1172,7 +1183,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         <Animated.View
           style={[
             styles.otpModalContainer,
-            { transform: [{ translateY: otpSheetAnim }] },
+            {
+              transform: [
+                { translateY: Animated.add(otpSheetAnim, keyboardShiftAnim) },
+              ],
+            },
           ]}
         >
           <View style={styles.otpHeader}>
@@ -1210,13 +1225,39 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 ref={(el) => { otpInputs.current[i] = el; }}
                 style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
                 value={digit}
+                underlineColorAndroid="transparent"
                 onChangeText={(val) => {
                   const cleaned = val.replace(/[^0-9]/g, '');
+                  if (cleaned.length > 1) {
+                    const chars = cleaned.slice(0, 6).split('');
+                    const nextArr = [...otp];
+                    for (let k = 0; k < 6; k++) {
+                      if (chars[k]) nextArr[k] = chars[k];
+                    }
+                    setOtp(nextArr);
+                    if (nextArr.every((d) => d && d.trim() !== '')) {
+                      Keyboard.dismiss();
+                      setTimeout(() => {
+                        handleVerifyBankOtp(nextArr.join(''));
+                      }, 120);
+                    } else {
+                      const nextIdx = Math.min(chars.length, 5);
+                      otpInputs.current[nextIdx]?.focus();
+                    }
+                    return;
+                  }
+
                   const newOtp = [...otp];
                   newOtp[i] = cleaned ? cleaned[cleaned.length - 1] : '';
                   setOtp(newOtp);
                   if (cleaned && i < 5) {
                     otpInputs.current[i + 1]?.focus();
+                  }
+                  if (cleaned && newOtp.every((d) => d && d.trim() !== '')) {
+                    Keyboard.dismiss();
+                    setTimeout(() => {
+                      handleVerifyBankOtp(newOtp.join(''));
+                    }, 120);
                   }
                 }}
                 onKeyPress={({ nativeEvent }) => {
@@ -1227,6 +1268,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 keyboardType="number-pad"
                 maxLength={1}
                 selectTextOnFocus
+                autoFocus={i === 0}
               />
             ))}
           </View>
@@ -1244,7 +1286,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           {/* Verify & Authorize Button */}
           <TouchableOpacity
             style={styles.verifyOtpBtn}
-            onPress={handleVerifyBankOtp}
+            onPress={() => handleVerifyBankOtp()}
             disabled={redeeming}
             activeOpacity={0.88}
           >

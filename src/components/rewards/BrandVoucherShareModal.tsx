@@ -15,6 +15,8 @@ import {
   Easing,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import ViewShot, { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import Svg, {
   Path,
   Line,
@@ -80,6 +82,8 @@ export default function BrandVoucherShareModal({
   const [activeTab, setActiveTab] = useState<'link' | 'qr'>('link');
   const [copied, setCopied] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [sharingPass, setSharingPass] = useState(false);
+  const voucherCanvasRef = useRef<any>(null);
 
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -155,70 +159,158 @@ export default function BrandVoucherShareModal({
     : `cikka.club/gift-cards/${encodeURIComponent(brandName.toLowerCase().replace(/\s+/g, '-'))}`;
   const fullUrl = `https://${shareUrl}`;
 
-  const shareTitle = `${brandName} Gift Card • Cikka Reward Store`;
-  const shareText = voucher?.cardNumber
-    ? `🎁 Here is your ${brandName} Gift Card worth ${amountStr}!\n💳 Card No: ${voucherCode}\n🔑 PIN: ${voucherPin || 'N/A'}\n⏳ Validity: ${voucher.validity || '1 Year'}\n\n🔗 Redeem or claim here: ${fullUrl}`
-    : `🎁 Get up to 10% off on ${brandName} Gift Cards with instant reward points on Cikka!\n\n🔗 Check it out: ${fullUrl}`;
+  const companionText = `Redeem the ${brandName} coupon with Cikka\n\nCoupon Code: ${voucherCode || 'CKV-REWARD'}\nPIN: ${voucherPin || 'N/A'}`;
+  const shareTitle = `Redeem the ${brandName} coupon with Cikka`;
 
   const copyLink = async () => {
     try {
       Vibration.vibrate(20);
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(fullUrl);
+        await navigator.clipboard.writeText(companionText);
       }
     } catch (_) {}
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const shareToWhatsApp = async () => {
-    const encoded = encodeURIComponent(shareText);
-    const waUrl = `whatsapp://send?text=${encoded}`;
+  const captureVoucherPass = async (): Promise<string | null> => {
+    if (!voucherCanvasRef.current) return null;
     try {
-      const supported = await Linking.canOpenURL(waUrl);
-      if (supported) {
-        await Linking.openURL(waUrl);
-      } else {
-        await Linking.openURL(`https://wa.me/?text=${encoded}`);
+      await new Promise((r) => setTimeout(r, 120));
+      const uri = await captureRef(voucherCanvasRef, {
+        format: 'png',
+        quality: 1.0,
+        result: 'tmpfile',
+      });
+      return uri;
+    } catch (e) {
+      console.warn('[BrandVoucherShare] Failed to capture voucher pass:', e);
+      return null;
+    }
+  };
+
+  const shareToWhatsApp = async () => {
+    setSharingPass(true);
+    try {
+      const uri = await captureVoucherPass();
+
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(companionText);
+        }
+      } catch (_) {}
+
+      if (Platform.OS === 'ios' && uri) {
+        await Share.share({
+          message: companionText,
+          url: uri,
+          title: shareTitle,
+        });
+        return;
       }
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
+      await Share.share({ message: companionText, title: shareTitle });
     } catch (_) {
-      await Share.share({ message: shareText, title: shareTitle });
+      await Share.share({ message: companionText, title: shareTitle });
+    } finally {
+      setSharingPass(false);
     }
   };
 
   const shareToInstagram = async () => {
-    await copyLink();
+    setSharingPass(true);
     try {
+      const uri = await captureVoucherPass();
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(companionText);
+        }
+      } catch (_) {}
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
+        return;
+      }
+
       const igUrl = 'instagram://app';
       const supported = await Linking.canOpenURL(igUrl);
       if (supported) {
         await Linking.openURL(igUrl);
       }
     } catch (_) {}
+    finally {
+      setSharingPass(false);
+    }
   };
 
   const shareToX = async () => {
-    const encoded = encodeURIComponent(shareText);
-    const xUrl = `twitter://post?message=${encoded}`;
+    setSharingPass(true);
     try {
-      const supported = await Linking.canOpenURL(xUrl);
-      if (supported) {
-        await Linking.openURL(xUrl);
-      } else {
-        await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
+      const uri = await captureVoucherPass();
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(companionText);
+        }
+      } catch (_) {}
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
+        return;
       }
+
+      await Share.share({ message: companionText, title: shareTitle });
     } catch (_) {
-      await Share.share({ message: shareText, title: shareTitle });
+      await Share.share({ message: companionText, title: shareTitle });
+    } finally {
+      setSharingPass(false);
     }
   };
 
   const shareMore = async () => {
+    setSharingPass(true);
     try {
+      const uri = await captureVoucherPass();
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(companionText);
+        }
+      } catch (_) {}
+
+      if (Platform.OS === 'ios' && uri) {
+        await Share.share({
+          title: shareTitle,
+          message: companionText,
+          url: uri,
+        });
+        return;
+      }
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
       await Share.share({
         title: shareTitle,
-        message: shareText,
+        message: companionText,
       });
     } catch (_) {}
+    finally {
+      setSharingPass(false);
+    }
   };
 
   const renderCardContent = () => (
@@ -274,25 +366,22 @@ export default function BrandVoucherShareModal({
         </TouchableOpacity>
       </View>
 
-      {/* Brand Voucher Preview Card with Brand Logo */}
+      {/* Minimal Brand Voucher Identity (NO BOX AROUND LOGO, ONLY LOGO FLOATS) */}
       <View style={styles.productCard}>
-        <View style={styles.brandLogoWrap}>
+        <View style={styles.cleanLogoOnlyWrap}>
           {logoUri && !imageFailed ? (
             <Image
               source={{ uri: logoUri }}
-              style={styles.brandLogoImg}
+              style={styles.cleanFloatingLogo}
               resizeMode="contain"
               onError={() => setImageFailed(true)}
             />
           ) : (
-            <LinearGradient
-              colors={['#7C3AED', '#3B1D82']}
-              style={styles.brandLogoFallback}
-            >
-              <Text style={styles.brandLogoInitial}>
+            <View style={styles.cleanInitialDot}>
+              <Text style={styles.cleanInitialText}>
                 {brandName.charAt(0).toUpperCase()}
               </Text>
-            </LinearGradient>
+            </View>
           )}
         </View>
 
@@ -306,12 +395,12 @@ export default function BrandVoucherShareModal({
             </View>
           </View>
           <Text style={styles.productWorthText} numberOfLines={1}>
-            {amountStr} Gift Card
+            {voucher?.amount ? `${amountStr} Gift Voucher` : 'Privilege Gift Voucher'}
           </Text>
           {voucher?.cardNumber ? (
             <View style={styles.cardMaskRow}>
               <Text style={styles.cardMaskText}>
-                No: •••• {voucher.cardNumber.slice(-4)}
+                Code: •••• {voucher.cardNumber.slice(-4)}
               </Text>
               {voucher.cardPin ? (
                 <Text style={styles.pinMaskText}>• PIN: ••••</Text>
@@ -460,8 +549,110 @@ export default function BrandVoucherShareModal({
     </Animated.View>
   );
 
+    const renderVoucherPassCanvas = () => (
+    <View style={styles.offscreenVoucherCapture} pointerEvents="none" collapsable={false}>
+      <ViewShot
+        ref={voucherCanvasRef}
+        options={{ format: 'png', quality: 1.0 }}
+        style={styles.voucherShotCanvas}
+      >
+        {/* Ambient Obsidian Metallic Gradient */}
+        <LinearGradient
+          colors={['#18181b', '#09090b', '#000000']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={['rgba(139, 92, 246, 0.18)', 'rgba(0, 0, 0, 0)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.8, y: 0.8 }}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* Dual Brand Header: Company Brand Logo + Authentic Cikka Logo */}
+        <View style={styles.voucherShotHeader}>
+          {/* Company Logo */}
+          <View style={styles.voucherBrandLogoBox}>
+            {logoUri && !imageFailed ? (
+              <Image
+                source={{ uri: logoUri }}
+                style={styles.voucherBrandLogoImg}
+                resizeMode="contain"
+              />
+            ) : (
+              <Text style={styles.voucherBrandLogoInitial}>
+                {brandName.slice(0, 2).toUpperCase()}
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.voucherDualCrossWrap}>
+            <Text style={styles.voucherDualCross}>✕</Text>
+          </View>
+
+          {/* Authentic Cikka Logo */}
+          <View style={styles.voucherCikkaLogoBox}>
+            <Image
+              source={require('../../../assets/images/cikka-logo.png')}
+              style={styles.voucherCikkaLogoImg}
+              resizeMode="contain"
+            />
+            <Text style={styles.voucherCikkaLogoText}>CIKKA</Text>
+          </View>
+        </View>
+
+        {/* Minimal Divider */}
+        <View style={styles.voucherShotDivider} />
+
+        {/* Voucher Title & Brand Name */}
+        <View style={styles.voucherShotTitleSection}>
+          <Text style={styles.voucherShotTag}>EXCLUSIVE PRIVILEGE VOUCHER</Text>
+          <Text style={styles.voucherShotBrandName} numberOfLines={1}>
+            {brandName}
+          </Text>
+          {voucher?.amount ? (
+            <View style={styles.voucherAmountBadge}>
+              <Text style={styles.voucherAmountBadgeText}>{amountStr}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Details Box: Coupon Code and PIN (Minimal, Clean, Premium) */}
+        <View style={styles.voucherShotDetailsBox}>
+          <View style={styles.voucherShotDetailRow}>
+            <Text style={styles.voucherShotDetailLabel}>COUPON CODE</Text>
+            <Text style={styles.voucherShotDetailValue}>
+              {voucherCode || 'CKV-REWARD'}
+            </Text>
+          </View>
+          <View style={styles.voucherShotDetailLine} />
+          <View style={styles.voucherShotDetailRow}>
+            <Text style={styles.voucherShotDetailLabel}>PIN</Text>
+            <Text style={styles.voucherShotDetailValue}>
+              {voucherPin || 'N/A'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Footer: Official Authenticity Tag */}
+        <View style={styles.voucherShotFooter}>
+          <View style={styles.voucherShotFooterDot} />
+          <Text style={styles.voucherShotFooterText}>
+            Official Cikka Reward Voucher • Verified
+          </Text>
+        </View>
+      </ViewShot>
+    </View>
+  );
+
   if (isDirectContent) {
-    return renderCardContent();
+    return (
+      <View style={{ width: '100%', alignItems: 'center' }}>
+        {renderCardContent()}
+        {renderVoucherPassCanvas()}
+      </View>
+    );
   }
 
   return (
@@ -509,6 +700,7 @@ export default function BrandVoucherShareModal({
 
         {renderCardContent()}
       </View>
+      {renderVoucherPassCanvas()}
     </Modal>
   );
 }
@@ -525,11 +717,11 @@ const styles = StyleSheet.create({
   shareCard: {
     width: '100%',
     maxWidth: 350,
-    backgroundColor: '#13111F',
+    backgroundColor: '#0d0c15',
     borderRadius: 26,
-    padding: 18,
+    padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.5,
@@ -606,19 +798,43 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   tabBtnTextActive: {
-    color: '#FFFFFF',
+    color: '#09090b',
   },
 
   /* Product Compact Card */
   productCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: '#1A172B',
+    gap: 14,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.2)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  cleanLogoOnlyWrap: {
+    width: 52,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  cleanFloatingLogo: {
+    width: 48,
+    height: 48,
+  },
+  cleanInitialDot: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#7c3aed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cleanInitialText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
   },
   brandLogoWrap: {
     width: 52,
@@ -843,9 +1059,171 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   qrCopyFullBtnText: {
-    fontSize: 13.5,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: 0.1,
+  },
+  offscreenVoucherCapture: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    zIndex: -999,
+    opacity: 0.01,
+  },
+  voucherShotCanvas: {
+    width: 340,
+    backgroundColor: '#09090b',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    overflow: 'hidden',
+  },
+  voucherShotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    paddingBottom: 16,
+  },
+  voucherBrandLogoBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  voucherBrandLogoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  voucherBrandLogoInitial: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  voucherDualCrossWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voucherDualCross: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.4)',
+  },
+  voucherCikkaLogoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  voucherCikkaLogoImg: {
+    width: 26,
+    height: 26,
+  },
+  voucherCikkaLogoText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 1.2,
+  },
+  voucherShotDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    marginVertical: 12,
+  },
+  voucherShotTitleSection: {
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  voucherShotTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    color: '#a78bfa',
+    marginBottom: 4,
+  },
+  voucherShotBrandName: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  voucherAmountBadge: {
+    marginTop: 8,
+    backgroundColor: 'rgba(167, 139, 250, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.35)',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  voucherAmountBadgeText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#c4b5fd',
+  },
+  voucherShotDetailsBox: {
+    backgroundColor: 'rgba(24, 24, 27, 0.85)',
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  voucherShotDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  voucherShotDetailLabel: {
+    fontSize: 11,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#94a3b8',
+    letterSpacing: 0.5,
+  },
+  voucherShotDetailValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.8,
+  },
+  voucherShotDetailLine: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    marginVertical: 8,
+  },
+  voucherShotFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 18,
+  },
+  voucherShotFooterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
+  },
+  voucherShotFooterText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#71717a',
     letterSpacing: 0.2,
   },
 });

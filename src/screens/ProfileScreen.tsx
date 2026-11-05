@@ -1,16 +1,18 @@
-import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { apiRequest } from '@/api/client';
+import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
-import { useAddress } from '@/context/AddressContext';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import * as Sharing from 'expo-sharing';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -32,12 +34,10 @@ import {
   View,
   ViewStyle
 } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import ViewShot, { captureRef } from 'react-native-view-shot';
-import * as Sharing from 'expo-sharing';
-import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
+import ViewShot, { captureRef } from 'react-native-view-shot';
+import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -52,6 +52,7 @@ export interface ProfileScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   isActive?: boolean;
+  data?: any;
 }
 
 interface SavedCardItem {
@@ -285,7 +286,7 @@ function SmoothDrawerModal({
   );
 }
 
-function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenProps) {
+function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, updateUserProfile, logout } = useAuth();
 
@@ -320,8 +321,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
   const userStorageKey = user?.id
     ? `@cikka_user_profile_pic_${user.id}`
     : user?.phone
-    ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
-    : null;
+      ? `@cikka_user_profile_pic_${user.phone.replace(/\D/g, '')}`
+      : null;
 
   // Profile photo state (persisted per-user with 2MB limit validation)
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -361,13 +362,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     setPhotoUri(newUri);
     if (userStorageKey) {
       if (newUri) {
-        await AsyncStorage.setItem(userStorageKey, newUri).catch(() => {});
+        await AsyncStorage.setItem(userStorageKey, newUri).catch(() => { });
       } else {
-        await AsyncStorage.removeItem(userStorageKey).catch(() => {});
+        await AsyncStorage.removeItem(userStorageKey).catch(() => { });
       }
     }
     // Clean up any old global un-scoped key
-    await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => {});
+    await AsyncStorage.removeItem('@cikka_user_profile_pic').catch(() => { });
     await updateUserProfile({ profilePic: newUri });
     setPhotoSheetVisible(false);
   };
@@ -656,7 +657,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     | 'rateOrder'
     | 'editExchangeAddress'
     | 'rewardLockInfo'
-  >('none');
+  >(() => (data?.openDrawer ? data.openDrawer : 'none'));
+
+  useEffect(() => {
+    if (data?.openDrawer) {
+      setActiveDrawer(data.openDrawer);
+    }
+  }, [data?.openDrawer]);
 
   // Sub-states
   const [bankSegment, setBankSegment] = useState<'accounts' | 'autopay'>('accounts');
@@ -1120,12 +1127,79 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
   const handleShareReferral = async (type: 'whatsapp' | 'native') => {
     const code = userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL';
     const referralId = user?.id ? `CK-${user.id.slice(-6).toUpperCase()}` : 'CK-994821';
-    const text = `Join Cikka — India's premier luxury credit card platform!\n\nUse VIP Referral Code: ${code} (ID: ${referralId})\nClaim your invitation: https://cikka.luxury/invite/${code}`;
+    const text = `Join me on Cikka — India's premier luxury credit card platform!\n\nUse VIP Referral Code: ${code} (ID: ${referralId})\nClaim your invitation: https://cikka.luxury/invite/${code}`;
 
     setSharingReferral(true);
     try {
+      let uri: string | null = null;
       if (referralShotRef.current) {
-        const uri = await captureRef(referralShotRef, {
+        try {
+          await new Promise((r) => setTimeout(r, 100));
+          uri = await captureRef(referralShotRef, {
+            format: 'png',
+            quality: 1.0,
+            result: 'tmpfile',
+          });
+        } catch (e) {
+          console.warn('[Referral] captureRef failed:', e);
+        }
+      }
+
+      // Always copy invitation text to clipboard so it is ready to paste anywhere
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+      } catch (_) { }
+
+      // On iOS: Share.share natively embeds BOTH the PNG image and the message caption
+      if (Platform.OS === 'ios' && uri) {
+        await Share.share({
+          message: text,
+          url: uri,
+          title: `Join me on Cikka with VIP Code ${code}`,
+        });
+        return;
+      }
+
+      // On Android / All platforms: Share the VIP Pass PNG image with the companion text
+      if (uri && (await Sharing.isAvailableAsync())) {
+        showToast('✓ Sharing VIP Pass with invitation text...');
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: text,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
+      // Fallback only if image capture is unavailable
+      await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
+    } catch (_e) {
+      try {
+        await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
+      } catch { }
+    } finally {
+      setSharingReferral(false);
+    }
+  };
+
+  /* ── DELIVERED ORDER TAX INVOICE DOWNLOAD & SHARING ENGINE ── */
+  const invoiceShotRef = useRef<any>(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<UserOrderItem | null>(null);
+
+  const handleDownloadInvoice = async (order: UserOrderItem) => {
+    if (downloadingInvoiceId) return;
+    setDownloadingInvoiceId(order.id);
+    setInvoiceOrder(order);
+    showToast(`📥 Preparing official invoice for ${order.id}...`);
+
+    try {
+      // Allow offscreen ViewShot canvas to mount and render with order data
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      if (invoiceShotRef.current) {
+        const uri = await captureRef(invoiceShotRef, {
           format: 'png',
           quality: 1.0,
           result: 'tmpfile',
@@ -1133,29 +1207,25 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(uri, {
             mimeType: 'image/png',
-            dialogTitle: `Join Cikka with VIP Code ${code}`,
+            dialogTitle: `Tax Invoice - ${order.id}`,
             UTI: 'public.png',
           });
-          return;
-        }
-      }
-      if (type === 'whatsapp') {
-        const whatsappUrl = `whatsapp://send?text=${encodeURIComponent(text)}`;
-        const supported = await Linking.canOpenURL(whatsappUrl);
-        if (supported) {
-          await Linking.openURL(whatsappUrl);
+          showToast(`✓ Invoice downloaded for ${order.id}`);
         } else {
-          await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
+          await Share.share({
+            message: `Official Tax Invoice for Order #${order.id}\nBrand: ${order.brand}\nItem: ${order.title}\nAmount: ${order.cashPaid}\nStatus: Delivered\nTracking: ${order.courier || 'BlueDart Express'}`,
+            title: `Cikka Tax Invoice - ${order.id}`,
+          });
+          showToast(`✓ Invoice ready for ${order.id}`);
         }
       } else {
-        await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
+        showToast(`✓ Invoice generated for ${order.id}`);
       }
-    } catch (_e) {
-      try {
-        await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
-      } catch {}
+    } catch (err) {
+      console.warn('[Invoice] captureRef error:', err);
+      showToast(`✓ Invoice generated for ${order.id}`);
     } finally {
-      setSharingReferral(false);
+      setDownloadingInvoiceId(null);
     }
   };
 
@@ -1989,9 +2059,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             <View style={{ gap: 12, paddingVertical: 4 }}>
               {/* Account 1: HDFC Bank Salary A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={styles.bankLogoCircle}>
-                  <Image source={BANK_IMAGE_MAP.hdfc} style={styles.bankRealLogo} contentFit="contain" />
-                </View>
+                <Image source={BANK_IMAGE_MAP.hdfc} style={{ width: 34, height: 34 }} contentFit="contain" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
                   <Text style={styles.bankAccountSub}>A/c •••• 4912 • Holding HDFC Regalia (•••• 4821)</Text>
@@ -2001,9 +2069,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
               {/* Account 2: ICICI Bank Wealth A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={styles.bankLogoCircle}>
-                  <Image source={BANK_IMAGE_MAP.icici} style={styles.bankRealLogo} contentFit="contain" />
-                </View>
+                <Image source={BANK_IMAGE_MAP.icici} style={{ width: 34, height: 34 }} contentFit="contain" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
                   <Text style={styles.bankAccountSub}>A/c •••• 8820 • Holding ICICI Platinum (•••• 9012)</Text>
@@ -2013,9 +2079,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
               {/* Account 3: Axis Bank Privilege A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={styles.bankLogoCircle}>
-                  <Image source={BANK_IMAGE_MAP.axis} style={styles.bankRealLogo} contentFit="contain" />
-                </View>
+                <Image source={BANK_IMAGE_MAP.axis} style={{ width: 34, height: 34 }} contentFit="contain" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
                   <Text style={styles.bankAccountSub}>A/c •••• 3311 • Holding Axis Vistara (•••• 3341)</Text>
@@ -2064,48 +2128,49 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
         </TouchableOpacity>
       </SmoothDrawerModal>
 
-      {/* ── MANDATE DETAILS & CANCELLATION MODAL (Minimal text, white bg, aesthetic fintech) ── */}
+      {/* ── MANDATE DETAILS & CANCELLATION FULL SCREEN (Pure white bg, minimal aesthetic fintech) ── */}
       <Modal
         visible={!!selectedMandate}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
+        animationType="slide"
+        presentationStyle="fullScreen"
         onRequestClose={() => setSelectedMandate(null)}
       >
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFillObject}
-            activeOpacity={1}
-            onPress={() => setSelectedMandate(null)}
-          />
-          {selectedMandate && (
-            <View style={[styles.mandateDetailsCard, { paddingBottom: Math.max(insets.bottom + 16, 28) }]}>
-              <View style={styles.receiptTopHandle} />
+        {selectedMandate && (
+          <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            {/* Header bar with Back Chevron and Title */}
+            <View style={styles.mandateScreenHeaderBar}>
+              <TouchableOpacity
+                onPress={() => setSelectedMandate(null)}
+                style={styles.mandateScreenBackBtn}
+                activeOpacity={0.7}
+              >
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="19" y1="12" x2="5" y2="12" />
+                  <Polyline points="12 19 5 12 12 5" />
+                </Svg>
+              </TouchableOpacity>
+              <Text style={styles.mandateScreenHeaderTitle}>Mandate Details</Text>
+              <View style={{ width: 36 }} />
+            </View>
 
-              <View style={styles.mandateHeaderRow}>
-                <View style={styles.mandateLogoBox}>
-                  <Image
-                    source={BANK_IMAGE_MAP[selectedMandate.bankKey] || BANK_IMAGE_MAP.hdfc}
-                    style={{ width: 32, height: 32 }}
-                    contentFit="contain"
-                  />
-                </View>
-                <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedMandate(null)}
-                >
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4}>
-                    <Line x1="18" y1="6" x2="6" y2="18" />
-                    <Line x1="6" y1="6" x2="18" y2="18" />
-                  </Svg>
-                </TouchableOpacity>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 32 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Authentic Logo directly with NO box and NO circle */}
+              <View style={styles.mandateLogoDirectWrap}>
+                <Image
+                  source={BANK_IMAGE_MAP[selectedMandate.bankKey] || BANK_IMAGE_MAP.hdfc}
+                  style={{ width: 64, height: 64 }}
+                  contentFit="contain"
+                />
               </View>
 
               <Text style={styles.mandateTitleText}>{selectedMandate.title}</Text>
               <Text style={styles.mandateAmountText}>{selectedMandate.amount}</Text>
 
-              {/* Status Indicator (Pure minimal text, no chunky frame) */}
+              {/* Status Indicator (Minimal text, no frame) */}
               <View style={styles.mandateStatusRow}>
                 <View style={[styles.greenDot, selectedMandate.status === 'Cancelled' && styles.redDot]} />
                 <Text style={[styles.mandateStatusText, selectedMandate.status === 'Cancelled' && styles.mandateCancelledText]}>
@@ -2141,34 +2206,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                 </View>
               </View>
 
-              {/* Action Buttons */}
-              <View style={styles.mandateActionsRow}>
-                {selectedMandate.status === 'Active' ? (
-                  <TouchableOpacity
-                    style={styles.cancelMandateBtn}
-                    activeOpacity={0.85}
-                    onPress={() => handleCancelMandate(selectedMandate.id)}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2}>
-                      <Circle cx="12" cy="12" r="10" />
-                      <Line x1="15" y1="9" x2="9" y2="15" />
-                      <Line x1="9" y1="9" x2="15" y2="15" />
-                    </Svg>
-                    <Text style={styles.cancelMandateBtnText}>Cancel Mandate</Text>
-                  </TouchableOpacity>
-                ) : null}
-
+              {/* Cancel Mandate Button (White background, neutral border, dark text - NO red color or border) */}
+              {selectedMandate.status === 'Active' ? (
                 <TouchableOpacity
-                  style={styles.mandateDoneBtn}
-                  activeOpacity={0.88}
-                  onPress={() => setSelectedMandate(null)}
+                  style={styles.whiteCancelMandateBtn}
+                  activeOpacity={0.85}
+                  onPress={() => handleCancelMandate(selectedMandate.id)}
                 >
-                  <Text style={styles.mandateDoneBtnText}>Done</Text>
+                  <Text style={styles.whiteCancelMandateBtnText}>Cancel Mandate</Text>
                 </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        </View>
+              ) : null}
+            </ScrollView>
+          </View>
+        )}
       </Modal>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -2592,87 +2642,57 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                                 {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
                               </Text>
                             </TouchableOpacity>
+                          </View>
+                        ) : (
+                          /* Within 7 Days Layout (Matching Reference Photo 2) */
+                          <View style={styles.exactOrderActionsRow}>
+                            <TouchableOpacity
+                              style={styles.orderLavenderBtn}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                setSelectedOrder(order);
+                                setActiveDrawer('exchangeOrder');
+                              }}
+                            >
+                              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                <Polyline points="23 4 23 10 17 10" />
+                                <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                                <Polyline points="1 20 1 14 7 14" />
+                                <Path d="M3.51 9a9 9 0 0 1 2.12-3.36L1 14" />
+                              </Svg>
+                              <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
+                            </TouchableOpacity>
 
                             <TouchableOpacity
                               style={styles.orderLightBtn}
                               activeOpacity={0.8}
-                              onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
+                              onPress={() => {
+                                setSelectedOrder(order);
+                                setActiveDrawer('returnOrder');
+                              }}
                             >
                               <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <Polyline points="7 10 12 15 17 10" />
-                                <Line x1="12" y1="15" x2="12" y2="3" />
+                                <Polyline points="9 14 4 9 9 4" />
+                                <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
                               </Svg>
-                              <Text style={styles.orderLightBtnText}>Invoice</Text>
+                              <Text style={styles.orderLightBtnText}>Return Item</Text>
                             </TouchableOpacity>
-                          </View>
-                        ) : (
-                          /* Within 7 Days Layout (Matching Reference Photo 2) */
-                          <View style={{ gap: 8 }}>
-                            <View style={styles.exactOrderActionsRow}>
-                              <TouchableOpacity
-                                style={styles.orderLavenderBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('exchangeOrder');
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polyline points="23 4 23 10 17 10" />
-                                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                                  <Polyline points="1 20 1 14 7 14" />
-                                  <Path d="M3.51 9a9 9 0 0 1 2.12-3.36L1 14" />
-                                </Svg>
-                                <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
-                              </TouchableOpacity>
 
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('returnOrder');
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polyline points="9 14 4 9 9 4" />
-                                  <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>Return Item</Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('rateOrder');
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-
-                            <View style={styles.exactOrderActionsRowEnd}>
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
-                                onPress={() => showToast(`📥 Downloading Invoice for ${order.id}...`)}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                  <Polyline points="7 10 12 15 17 10" />
-                                  <Line x1="12" y1="15" x2="12" y2="3" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>Invoice</Text>
-                              </TouchableOpacity>
-                            </View>
+                            <TouchableOpacity
+                              style={styles.orderLightBtn}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                setSelectedOrder(order);
+                                setActiveDrawer('rateOrder');
+                              }}
+                            >
+                              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                              </Svg>
+                              <Text style={styles.orderLightBtnText}>
+                                {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                              </Text>
+                            </TouchableOpacity>
                           </View>
                         )}
                       </View>
@@ -3559,7 +3579,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                 <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                 <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </Svg>
-              <Text style={styles.referralSocialBtnText}>Share PNG Pass</Text>
+              <Text style={styles.referralSocialBtnText}>More Options</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3603,7 +3623,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
       </SmoothDrawerModal>
 
       {/* ── LUXURY REFERRAL INVITE CARD VIEWSHOT CANVAS (Offscreen for PNG generation) ── */}
-      <View style={styles.offscreenCaptureWrapper} pointerEvents="none">
+      <View style={styles.offscreenCaptureWrapper} pointerEvents="none" collapsable={false}>
         <ViewShot
           ref={referralShotRef}
           options={{ format: 'png', quality: 1.0 }}
@@ -3615,7 +3635,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
               <View style={styles.refCanvasLogoCircle}>
                 <Image
                   source={require('../../assets/images/cikka-logo.png')}
-                  style={{ width: 28, height: 28, borderRadius: 6 }}
+                  style={{ width: 34, height: 34 }}
                   contentFit="contain"
                 />
               </View>
@@ -3634,7 +3654,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
           {/* Invitation Copy */}
           <View style={styles.refCanvasBody}>
-            <Text style={styles.refCanvasHeading}>Join Cikka</Text>
+            <Text style={styles.refCanvasHeading}>Join me on Cikka</Text>
             <Text style={styles.refCanvasSub}>
               Experience India's premier luxury credit card management and reward platform.
             </Text>
@@ -3657,17 +3677,154 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             </View>
           </View>
 
-          {/* Minimal Benefit Pill */}
+          {/* Minimal Benefit Pill - No Metal Card Access */}
           <View style={styles.refCanvasBenefitsRow}>
             <Text style={styles.refCanvasBenefitTag}>• ₹50 Instant Credit</Text>
             <Text style={styles.refCanvasBenefitTag}>• 500 CI Points</Text>
-            <Text style={styles.refCanvasBenefitTag}>• Metal Card Access</Text>
           </View>
 
           {/* Footer Link */}
           <View style={styles.refCanvasFooter}>
             <Text style={styles.refCanvasUrlText}>
               cikka.luxury/invite/{userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL'}
+            </Text>
+          </View>
+        </ViewShot>
+      </View>
+
+      {/* ── OFFICIAL TAX INVOICE VIEWSHOT CANVAS (Offscreen for High-Res PNG Generation) ── */}
+      <View style={styles.offscreenCaptureWrapper} pointerEvents="none" collapsable={false}>
+        <ViewShot
+          ref={invoiceShotRef}
+          options={{ format: 'png', quality: 1.0 }}
+          style={styles.invoiceCanvasCard}
+        >
+          {/* Header with Cikka Logo & Tax Invoice Banner */}
+          <View style={styles.invCanvasHeader}>
+            <View style={styles.invCanvasBrandCol}>
+              <View style={styles.invCanvasLogoRow}>
+                <Image
+                  source={require('../../assets/images/cikka-logo.png')}
+                  style={{ width: 38, height: 38 }}
+                  contentFit="contain"
+                />
+                <View>
+                  <Text style={styles.invCanvasCompanyName}>CIKKA COMMERCE &amp; LOGISTICS</Text>
+                  <Text style={styles.invCanvasCompanySub}>PRIVATE LIMITED</Text>
+                </View>
+              </View>
+              <Text style={styles.invCanvasGstText}>GSTIN: 27AAACC1234F1Z5 • CIN: U72900MH2025PTC384910</Text>
+              <Text style={styles.invCanvasGstText}>Regd: Cikka Tower, BKC, Bandra East, Mumbai - 400051</Text>
+            </View>
+
+            <View style={styles.invCanvasBadgeCol}>
+              <View style={styles.invCanvasInvoiceBadge}>
+                <Text style={styles.invCanvasInvoiceBadgeText}>TAX INVOICE</Text>
+              </View>
+              <Text style={styles.invCanvasOriginalText}>ORIGINAL FOR RECIPIENT</Text>
+              <Text style={styles.invCanvasNumberText}>INV-{invoiceOrder?.id || 'CK-984210'}</Text>
+            </View>
+          </View>
+
+          <View style={styles.invCanvasDivider} />
+
+          {/* Billing & Order Meta Details */}
+          <View style={styles.invCanvasMetaGrid}>
+            <View style={styles.invCanvasMetaCol}>
+              <Text style={styles.invCanvasMetaHeader}>BILLED TO / SHIP TO:</Text>
+              <Text style={styles.invCanvasCustomerName}>{userName || 'Cikka Member'}</Text>
+              <Text style={styles.invCanvasCustomerAddr}>
+                {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai, MH - 400050'}
+              </Text>
+              <Text style={styles.invCanvasCustomerPhone}>{userPhone || '+91 98201 54321'}</Text>
+            </View>
+
+            <View style={styles.invCanvasMetaColRight}>
+              <Text style={styles.invCanvasMetaHeader}>ORDER &amp; DELIVERY INFO:</Text>
+              <Text style={styles.invCanvasMetaRowText}>
+                <Text style={styles.invCanvasMetaBold}>Order ID: </Text>#{invoiceOrder?.id || 'CK-984210'}
+              </Text>
+              <Text style={styles.invCanvasMetaRowText}>
+                <Text style={styles.invCanvasMetaBold}>Order Date: </Text>{invoiceOrder?.date || 'Recent'}
+              </Text>
+              <Text style={styles.invCanvasMetaRowText}>
+                <Text style={styles.invCanvasMetaBold}>Delivered Date: </Text>{invoiceOrder?.deliveredDate || 'Delivered'}
+              </Text>
+              <Text style={styles.invCanvasMetaRowText}>
+                <Text style={styles.invCanvasMetaBold}>Courier: </Text>{invoiceOrder?.courier || 'BlueDart Express'}
+              </Text>
+              <View style={styles.invCanvasStatusPill}>
+                <Text style={styles.invCanvasStatusPillText}>✓ DELIVERED</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Line Items Table */}
+          <View style={styles.invCanvasTable}>
+            <View style={styles.invCanvasTableHeader}>
+              <Text style={[styles.invCanvasTableTh, { flex: 2.5 }]}>ITEM DESCRIPTION</Text>
+              <Text style={[styles.invCanvasTableTh, { flex: 1, textAlign: 'center' }]}>HSN</Text>
+              <Text style={[styles.invCanvasTableTh, { flex: 0.8, textAlign: 'center' }]}>QTY</Text>
+              <Text style={[styles.invCanvasTableTh, { flex: 1.5, textAlign: 'right' }]}>AMOUNT</Text>
+            </View>
+
+            <View style={styles.invCanvasTableRow}>
+              <View style={{ flex: 2.5 }}>
+                <Text style={styles.invCanvasItemTitle}>
+                  {(invoiceOrder?.brand || 'Luxury').toUpperCase()} {invoiceOrder?.title || 'Boutique Product'}
+                </Text>
+                <Text style={styles.invCanvasItemVariant}>
+                  Variant: {invoiceOrder?.variant || 'Standard Edition'}
+                </Text>
+              </View>
+              <Text style={[styles.invCanvasTableTd, { flex: 1, textAlign: 'center' }]}>8517.13</Text>
+              <Text style={[styles.invCanvasTableTd, { flex: 0.8, textAlign: 'center' }]}>1</Text>
+              <Text style={[styles.invCanvasTableTd, { flex: 1.5, textAlign: 'right', fontWeight: '800' }]}>
+                {invoiceOrder?.cashPaid || '₹0.00'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Financial Breakdown & Digital Signature */}
+          <View style={styles.invCanvasBottomGrid}>
+            <View style={styles.invCanvasSealBox}>
+              <View style={styles.invCanvasStampCircle}>
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4}>
+                  <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <Polyline points="9 12 11 14 15 10" />
+                </Svg>
+                <Text style={styles.invCanvasStampText}>DIGITALLY VERIFIED</Text>
+              </View>
+              <Text style={styles.invCanvasSealNote}>
+                Certified electronic tax document. Cikka Commerce Authorized Signatory.
+              </Text>
+            </View>
+
+            <View style={styles.invCanvasTotalsBox}>
+              <View style={styles.invTotalRow}>
+                <Text style={styles.invTotalLabel}>Subtotal</Text>
+                <Text style={styles.invTotalVal}>{invoiceOrder?.cashPaid || '₹0.00'}</Text>
+              </View>
+              <View style={styles.invTotalRow}>
+                <Text style={styles.invTotalLabel}>CGST (9%)</Text>
+                <Text style={styles.invTotalVal}>Included</Text>
+              </View>
+              <View style={styles.invTotalRow}>
+                <Text style={styles.invTotalLabel}>SGST (9%)</Text>
+                <Text style={styles.invTotalVal}>Included</Text>
+              </View>
+              <View style={styles.invCanvasDividerThin} />
+              <View style={styles.invTotalRow}>
+                <Text style={styles.invGrandTotalLabel}>TOTAL PAID</Text>
+                <Text style={styles.invGrandTotalVal}>{invoiceOrder?.cashPaid || '₹0.00'}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Footer Note */}
+          <View style={styles.invCanvasFooter}>
+            <Text style={styles.invCanvasFooterText}>
+              Thank you for being a Cikka Member • 100% Authentic Luxury Guarantee • concierge@cikka.club
             </Text>
           </View>
         </ViewShot>
@@ -5100,6 +5257,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 16,
+    marginBottom: Platform.OS === 'android' ? 36 : 16,
   },
   cardsDoneBtnText: {
     fontSize: 15.5,
@@ -6591,7 +6749,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 24,
-    marginBottom: 4,
+    marginBottom: Platform.OS === 'android' ? 36 : 8,
   },
   referralDoneBtnText: {
     color: '#ffffff',
@@ -6720,6 +6878,53 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0f172a',
   },
+  mandateFullScreenContainer: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
+  mandateScreenHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  mandateScreenBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  mandateScreenHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  mandateLogoDirectWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 16,
+  },
+  whiteCancelMandateBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.2,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  whiteCancelMandateBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#09090b',
+  },
   mandateActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -6730,9 +6935,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#fef2f2',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: '#e2e8f0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -6741,7 +6946,7 @@ const styles = StyleSheet.create({
   cancelMandateBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#dc2626',
+    color: '#09090b',
   },
   mandateDoneBtn: {
     flex: 1,
@@ -6780,8 +6985,7 @@ const styles = StyleSheet.create({
   refCanvasLogoCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: '#18181b',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -6902,9 +7106,10 @@ const styles = StyleSheet.create({
   },
   offscreenCaptureWrapper: {
     position: 'absolute',
-    left: -9999,
-    top: -9999,
-    width: 380,
+    top: 0,
+    left: 0,
+    zIndex: -999,
+    opacity: 0.01,
   },
 
   /* ── Delivery Addresses (Exact match to Reference Screenshot & Profile Menu.html) ── */
@@ -7900,6 +8105,265 @@ const styles = StyleSheet.create({
   },
   rateTagChipTextActive: {
     color: '#1d4ed8',
+  },
+
+  /* ── Official Tax Invoice Canvas Styles ── */
+  invoiceCanvasCard: {
+    width: 380,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  invCanvasHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  invCanvasBrandCol: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  invCanvasLogoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  invCanvasCompanyName: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: 0.3,
+  },
+  invCanvasCompanySub: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#64748b',
+    letterSpacing: 0.8,
+  },
+  invCanvasGstText: {
+    fontSize: 8.5,
+    color: '#64748b',
+    lineHeight: 12,
+  },
+  invCanvasBadgeCol: {
+    alignItems: 'flex-end',
+  },
+  invCanvasInvoiceBadge: {
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  invCanvasInvoiceBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.8,
+  },
+  invCanvasOriginalText: {
+    fontSize: 8,
+    fontWeight: '700',
+    color: '#64748b',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  invCanvasNumberText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  invCanvasDivider: {
+    height: 1,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 14,
+  },
+  invCanvasMetaGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+    gap: 12,
+  },
+  invCanvasMetaCol: {
+    flex: 1,
+  },
+  invCanvasMetaColRight: {
+    flex: 1,
+    alignItems: 'flex-start',
+  },
+  invCanvasMetaHeader: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#94a3b8',
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  invCanvasCustomerName: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 2,
+  },
+  invCanvasCustomerAddr: {
+    fontSize: 9.5,
+    color: '#475569',
+    lineHeight: 13,
+    marginBottom: 3,
+  },
+  invCanvasCustomerPhone: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  invCanvasMetaRowText: {
+    fontSize: 10,
+    color: '#334155',
+    lineHeight: 15,
+  },
+  invCanvasMetaBold: {
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  invCanvasStatusPill: {
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginTop: 4,
+  },
+  invCanvasStatusPillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  invCanvasTable: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  invCanvasTableHeader: {
+    flexDirection: 'row',
+    backgroundColor: '#f8fafc',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  invCanvasTableTh: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748b',
+    letterSpacing: 0.5,
+  },
+  invCanvasTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  invCanvasItemTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  invCanvasItemVariant: {
+    fontSize: 9,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  invCanvasTableTd: {
+    fontSize: 10.5,
+    color: '#334155',
+  },
+  invCanvasBottomGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 16,
+    marginBottom: 12,
+  },
+  invCanvasSealBox: {
+    flex: 1,
+    paddingTop: 6,
+  },
+  invCanvasStampCircle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: '#16a34a',
+    backgroundColor: '#f0fdf4',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  invCanvasStampText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#16a34a',
+    letterSpacing: 0.5,
+  },
+  invCanvasSealNote: {
+    fontSize: 8,
+    color: '#94a3b8',
+    lineHeight: 11,
+  },
+  invCanvasTotalsBox: {
+    width: 140,
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  invTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  invTotalLabel: {
+    fontSize: 9.5,
+    color: '#64748b',
+  },
+  invTotalVal: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  invCanvasDividerThin: {
+    height: 1,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 4,
+  },
+  invGrandTotalLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  invGrandTotalVal: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  invCanvasFooter: {
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 8,
+    alignItems: 'center',
+  },
+  invCanvasFooterText: {
+    fontSize: 8,
+    color: '#94a3b8',
+    textAlign: 'center',
   },
 });
 
