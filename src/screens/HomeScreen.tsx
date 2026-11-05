@@ -4,6 +4,7 @@ import {
   AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
 import { BankItem, BankPickerModal, CIKKA_BANKS, BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import { useAuth } from '@/context/AuthContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
@@ -73,7 +74,7 @@ export default function HomeScreen({
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.40), 320), 348);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.31), 255), 275);
   const { user } = useAuth();
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
@@ -159,6 +160,7 @@ export default function HomeScreen({
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
+  const [savedCardsDrawerVisible, setSavedCardsDrawerVisible] = useState(false);
   const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
   const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
 
@@ -745,7 +747,7 @@ export default function HomeScreen({
                     ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
                   </Text>
                 </View>
-                <TouchableOpacity onPress={openAddCard} activeOpacity={0.75}>
+                <TouchableOpacity onPress={() => setSavedCardsDrawerVisible(true)} activeOpacity={0.75}>
                   <Text style={styles.linkedCardsLink}>Linked Cards</Text>
                 </TouchableOpacity>
               </View>
@@ -790,7 +792,7 @@ export default function HomeScreen({
               <TouchableOpacity
                 style={styles.cardsBtn}
                 activeOpacity={0.85}
-                onPress={openAddCard}
+                onPress={() => setSavedCardsDrawerVisible(true)}
               >
                 <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="2" y="7" width="18" height="13" rx="2.5" />
@@ -1286,6 +1288,16 @@ export default function HomeScreen({
       />
 
       {/* Bank Picker Modal */}
+            {/* Saved Cards Drawer Modal (Matches Profile > Cards with minimal blur backdrop) */}
+      <SavedCardsDrawerModal
+        visible={savedCardsDrawerVisible}
+        onClose={() => setSavedCardsDrawerVisible(false)}
+        onAddCard={() => {
+          setSavedCardsDrawerVisible(false);
+          openAddCard();
+        }}
+      />
+
       <BankPickerModal
         visible={showBankPicker}
         selectedBankId={selectedBank.id}
@@ -1306,7 +1318,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#09090B',
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 14,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1691,7 +1703,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 8,
+    paddingTop: 14,
     marginBottom: 0,
   },
   greetingWrap: {
@@ -1774,10 +1786,10 @@ const styles = StyleSheet.create({
   duesCardWrap: {
     width: '100%',
     paddingTop: 0,
-    marginTop: 2,
+    marginTop: 0,
   },
   duesInfoBlock: {
-    transform: [{ translateY: -20 }],
+    marginBottom: 8,
   },
   duesLine1: {
     flexDirection: 'row',

@@ -470,6 +470,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
   const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const [cardSheetKeyboardHeight, setCardSheetKeyboardHeight] = useState(0);
   const [newCardBank, setNewCardBank] = useState('HDFC Bank');
   const [newCardHolder, setNewCardHolder] = useState(panName);
   const [cardNumber, setCardNumber] = useState('');
@@ -709,6 +710,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       if (kh <= 0) return;
       const bottomInset = Platform.OS === 'ios' ? 24 : 10;
       const targetShift = -Math.max(0, kh - bottomInset);
+      setCardSheetKeyboardHeight(kh);
 
       keyboardShiftAnim.stopAnimation();
       Animated.timing(keyboardShiftAnim, {
@@ -720,6 +722,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     const onKeyboardHide = (e: any) => {
+      setCardSheetKeyboardHeight(0);
       keyboardShiftAnim.stopAnimation();
       Animated.timing(keyboardShiftAnim, {
         toValue: 0,
@@ -1853,8 +1856,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
 
           <ScrollView
-            style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 12 }}
+            style={{ maxHeight: cardSheetKeyboardHeight > 0
+                ? Math.max(200, maxModalContentHeight - cardSheetKeyboardHeight)
+                : maxModalContentHeight }}
+            contentContainerStyle={{ paddingBottom: cardSheetKeyboardHeight > 0 ? 16 : 12 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
