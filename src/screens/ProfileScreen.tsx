@@ -34,6 +34,9 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ViewShot, { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
@@ -168,6 +171,7 @@ function SmoothDrawerModal({
   children: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
 }) {
+  const insets = useSafeAreaInsets();
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
@@ -269,6 +273,7 @@ function SmoothDrawerModal({
         <Animated.View
           style={[
             styles.bottomSheetContainer,
+            { paddingBottom: Math.max(insets.bottom + 16, 28) },
             containerStyle,
             { transform: [{ translateY: combinedTranslateY }] },
           ]}
@@ -450,30 +455,22 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     await saveUserPhoto(null);
   };
 
-  // Saved Cards State (Synchronized with global CardContext)
+  // Saved Cards State (Synchronized with global CardContext - only cards added by user, zero hardcoded cards)
   const { cards, removeCard } = useCards();
-  const [userCards, setUserCards] = useState<SavedCardItem[]>([
-    { id: '1', name: 'HDFC BANK', last: '4821', limit: '1,50,000', used: '28,450', balance: '₹28,450.00', dueText: 'Due in 4 days', color: '#093a74', network: 'mastercard', cardholder: 'SUJAL P' },
-    { id: '2', name: 'ICICI BANK', last: '9012', limit: '2,00,000', used: '14,200', balance: '₹14,200.00', dueText: 'Due in 12 days', color: '#7c2d12', network: 'visa', cardholder: 'SUJAL P' },
-    { id: '3', name: 'AXIS BANK', last: '3341', limit: '3,00,000', used: '8,900', balance: '₹8,900.00', dueText: 'Due in 18 days', color: '#861f41', network: 'rupay', cardholder: 'SUJAL P' },
-  ]);
-
 
   const displayCards: SavedCardItem[] =
-    cards && cards.length > 0
-      ? cards.map((c) => ({
-        id: c.id,
-        name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
-        last: c.last4 || '4821',
-        limit: c.limit || '1,50,000',
-        used: c.used || '28,450',
-        balance: c.balance || c.dueAmount || '₹28,450.00',
-        dueText: c.dueText || 'Due in 4 days',
-        color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
-        network: (c.network as any) || 'mastercard',
-        cardholder: c.cardholder || 'SUJAL P',
-      }))
-      : userCards;
+    (cards || []).map((c) => ({
+      id: c.id,
+      name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
+      last: c.last4 || '••••',
+      limit: c.limit || '1,50,000',
+      used: c.used || '0',
+      balance: c.balance || c.dueAmount || '₹0.00',
+      dueText: c.dueText || 'Due in 4 days',
+      color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
+      network: (c.network as any) || 'mastercard',
+      cardholder: c.cardholder || (user?.name ? user.name.toUpperCase() : 'CIKKA MEMBER'),
+    }));
 
   // Delivery Addresses State
   const {
@@ -924,7 +921,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
   const handleRemoveSavedCard = (id: string) => {
     removeCard(id);
-    setUserCards((prev) => prev.filter((c) => c.id !== id));
     showToast('✓ Card removed from saved cards');
   };
 
@@ -1036,6 +1032,86 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
     showToast(`✓ Pickup address set to: ${next.startsWith('Home') ? 'Home' : 'Office'}`);
   };
 
+  // Mandates State & Cancellation Flow
+  interface ProfileMandateItem {
+    id: string;
+    title: string;
+    sub: string;
+    amount: string;
+    date: string;
+    status: 'Active' | 'Cancelled';
+    umn: string;
+    frequency: string;
+    bankKey: string;
+    debitAccount: string;
+  }
+
+  const [mandates, setMandates] = useState<ProfileMandateItem[]>([
+    {
+      id: 'man-1',
+      title: 'HDFC Regalia Statement Auto-Debit',
+      sub: 'Debits from HDFC Salary A/c (•••• 4912)',
+      amount: '₹45,230.50',
+      date: '19 Sep 2026',
+      status: 'Active',
+      umn: 'UMN-884920194821',
+      frequency: 'Monthly on bill generation',
+      bankKey: 'hdfc',
+      debitAccount: 'HDFC Salary A/c (•••• 4912)',
+    },
+    {
+      id: 'man-2',
+      title: 'Tata Power Electricity Mandate',
+      sub: 'Debits from ICICI Wealth A/c (•••• 8820)',
+      amount: '₹3,420.00',
+      date: '10 Oct 2026',
+      status: 'Active',
+      umn: 'UMN-552019283711',
+      frequency: 'Monthly',
+      bankKey: 'icici',
+      debitAccount: 'ICICI Wealth A/c (•••• 8820)',
+    },
+    {
+      id: 'man-3',
+      title: 'Airtel Fiber Broadband',
+      sub: 'Debits from HDFC Salary A/c (•••• 4920)',
+      amount: '₹1,179.00',
+      date: '02 Oct 2026',
+      status: 'Active',
+      umn: 'UMN-441029384729',
+      frequency: 'Monthly',
+      bankKey: 'hdfc',
+      debitAccount: 'HDFC Salary A/c (•••• 4920)',
+    },
+  ]);
+  const [selectedMandate, setSelectedMandate] = useState<ProfileMandateItem | null>(null);
+
+  const handleCancelMandate = (mandateId: string) => {
+    Alert.alert(
+      'Cancel AutoPay Mandate',
+      'Are you sure you want to cancel this AutoPay mandate? Future automatic debits will be paused.',
+      [
+        { text: 'Keep Active', style: 'cancel' },
+        {
+          text: 'Confirm Cancellation',
+          style: 'destructive',
+          onPress: () => {
+            setMandates((prev) =>
+              prev.map((m) => (m.id === mandateId ? { ...m, status: 'Cancelled' as const } : m))
+            );
+            if (selectedMandate && selectedMandate.id === mandateId) {
+              setSelectedMandate((prev) => (prev ? { ...prev, status: 'Cancelled' as const } : null));
+            }
+            showToast('✓ AutoPay mandate successfully cancelled');
+          },
+        },
+      ]
+    );
+  };
+
+  const referralShotRef = useRef<any>(null);
+  const [sharingReferral, setSharingReferral] = useState(false);
+
   const handleCopyReferralCode = () => {
     const code = userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL';
     showToast(`📋 VIP Referral code ${code} copied to clipboard!`);
@@ -1043,23 +1119,43 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
   const handleShareReferral = async (type: 'whatsapp' | 'native') => {
     const code = userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL';
-    const text = `Join Cikka — India's premier luxury credit card platform!\n\n🎁 VIP Welcome Bonus with code: ${code}\n• Get ₹50 Instant Cashback credited on first bill payment\n• Get 500 CI Points to redeem luxury products & vouchers\n\nClaim your VIP reward: https://cikka.luxury/invite/${code}`;
-    if (type === 'whatsapp') {
-      const whatsappUrl = `whatsapp://send?text=${encodeURIComponent(text)}`;
-      try {
+    const referralId = user?.id ? `CK-${user.id.slice(-6).toUpperCase()}` : 'CK-994821';
+    const text = `Join Cikka — India's premier luxury credit card platform!\n\nUse VIP Referral Code: ${code} (ID: ${referralId})\nClaim your invitation: https://cikka.luxury/invite/${code}`;
+
+    setSharingReferral(true);
+    try {
+      if (referralShotRef.current) {
+        const uri = await captureRef(referralShotRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'image/png',
+            dialogTitle: `Join Cikka with VIP Code ${code}`,
+            UTI: 'public.png',
+          });
+          return;
+        }
+      }
+      if (type === 'whatsapp') {
+        const whatsappUrl = `whatsapp://send?text=${encodeURIComponent(text)}`;
         const supported = await Linking.canOpenURL(whatsappUrl);
         if (supported) {
           await Linking.openURL(whatsappUrl);
         } else {
           await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
         }
-      } catch {
+      } else {
         await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
       }
-    } else {
+    } catch (_e) {
       try {
         await Share.share({ message: text, title: 'Join Cikka - VIP Invitation' });
-      } catch (e) { }
+      } catch {}
+    } finally {
+      setSharingReferral(false);
     }
   };
 
@@ -1191,7 +1287,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
               <Text style={styles.menuTitle}>Cards</Text>
             </View>
             <View style={styles.menuRight}>
-              <Text style={styles.menuSubText}>{userCards.length} Linked</Text>
+              <Text style={styles.menuSubText}>{displayCards.length} Linked</Text>
               <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Polyline points="9 18 15 12 9 6" />
               </Svg>
@@ -1893,13 +1989,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             <View style={{ gap: 12, paddingVertical: 4 }}>
               {/* Account 1: HDFC Bank Salary A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={[styles.bankAccountIconBox, { backgroundColor: '#004c8f' }]}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                    <Rect x="2" y="2" width="20" height="20" rx="4" fill="#004c8f" />
-                    <Rect x="9.5" y="4" width="5" height="16" fill="#ffffff" />
-                    <Rect x="4" y="9.5" width="16" height="5" fill="#ffffff" />
-                    <Rect x="9.5" y="9.5" width="5" height="5" fill="#ed1c24" />
-                  </Svg>
+                <View style={styles.bankLogoCircle}>
+                  <Image source={BANK_IMAGE_MAP.hdfc} style={styles.bankRealLogo} contentFit="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
@@ -1910,12 +2001,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
               {/* Account 2: ICICI Bank Wealth A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={[styles.bankAccountIconBox, { backgroundColor: '#ea580c' }]}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                    <Circle cx="12" cy="7" r="2.2" fill="#ffffff" />
-                    <Path d="M9 11h3.5v7H9m3.5 0h3" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-                    <Path d="M7 14c0 3 2.5 5 5 5s5-2 5-5" stroke="rgba(255,255,255,0.4)" strokeWidth={1.8} strokeLinecap="round" />
-                  </Svg>
+                <View style={styles.bankLogoCircle}>
+                  <Image source={BANK_IMAGE_MAP.icici} style={styles.bankRealLogo} contentFit="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
@@ -1926,11 +2013,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
 
               {/* Account 3: Axis Bank Privilege A/c */}
               <View style={styles.bankAccountRow}>
-                <View style={[styles.bankAccountIconBox, { backgroundColor: '#861f41' }]}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                    <Path d="M12 4L4 19h5.5l2.5-5 2.5 5H20L12 4z" fill="#ffffff" />
-                    <Path d="M12 11l-2 4h4l-2-4z" fill="#861f41" />
-                  </Svg>
+                <View style={styles.bankLogoCircle}>
+                  <Image source={BANK_IMAGE_MAP.axis} style={styles.bankRealLogo} contentFit="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
@@ -1941,59 +2025,31 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             </View>
           ) : (
             <View style={{ gap: 12, paddingVertical: 4 }}>
-              {/* AutoPay 1 */}
-              <View style={styles.autoPayCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.autoPayTitle}>HDFC Regalia Statement Auto-Debit</Text>
-                    <Text style={styles.autoPaySub}>Debits from HDFC Salary A/c (•••• 4912)</Text>
+              {mandates.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.autoPayCard}
+                  activeOpacity={0.82}
+                  onPress={() => setSelectedMandate(item)}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.autoPayTitle}>{item.title}</Text>
+                      <Text style={styles.autoPaySub}>{item.sub}</Text>
+                    </View>
+                    <Text style={styles.autoPayAmount}>{item.amount}</Text>
                   </View>
-                  <Text style={styles.autoPayAmount}>₹45,230.50</Text>
-                </View>
-                <View style={styles.autoPayFooter}>
-                  <Text style={styles.autoPayDate}>Scheduled: 19 Sep 2026</Text>
-                  <View style={styles.activePill}>
-                    <View style={styles.greenDot} />
-                    <Text style={styles.activePillText}>Active</Text>
+                  <View style={styles.autoPayFooter}>
+                    <Text style={styles.autoPayDate}>Scheduled: {item.date}</Text>
+                    <View style={[styles.activePill, item.status === 'Cancelled' && styles.cancelledPill]}>
+                      <View style={[styles.greenDot, item.status === 'Cancelled' && styles.redDot]} />
+                      <Text style={[styles.activePillText, item.status === 'Cancelled' && styles.cancelledPillText]}>
+                        {item.status}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              </View>
-
-              {/* AutoPay 2 */}
-              <View style={styles.autoPayCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.autoPayTitle}>Tata Power Electricity Mandate</Text>
-                    <Text style={styles.autoPaySub}>Debits from ICICI Wealth A/c (•••• 8820)</Text>
-                  </View>
-                  <Text style={styles.autoPayAmount}>₹3,420.00</Text>
-                </View>
-                <View style={styles.autoPayFooter}>
-                  <Text style={styles.autoPayDate}>Scheduled: 10 Oct 2026</Text>
-                  <View style={styles.activePill}>
-                    <View style={styles.greenDot} />
-                    <Text style={styles.activePillText}>Active</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* AutoPay 3 */}
-              <View style={styles.autoPayCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.autoPayTitle}>Airtel Fiber Broadband</Text>
-                    <Text style={styles.autoPaySub}>Debits from HDFC Salary A/c (•••• 4920)</Text>
-                  </View>
-                  <Text style={styles.autoPayAmount}>₹1,179.00</Text>
-                </View>
-                <View style={styles.autoPayFooter}>
-                  <Text style={styles.autoPayDate}>Scheduled: 02 Oct 2026</Text>
-                  <View style={styles.activePill}>
-                    <View style={styles.greenDot} />
-                    <Text style={styles.activePillText}>Active</Text>
-                  </View>
-                </View>
-              </View>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
         </ScrollView>
@@ -2007,6 +2063,113 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
           <Text style={styles.cardsDoneBtnText}>Done</Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
+
+      {/* ── MANDATE DETAILS & CANCELLATION MODAL (Minimal text, white bg, aesthetic fintech) ── */}
+      <Modal
+        visible={!!selectedMandate}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setSelectedMandate(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFillObject}
+            activeOpacity={1}
+            onPress={() => setSelectedMandate(null)}
+          />
+          {selectedMandate && (
+            <View style={[styles.mandateDetailsCard, { paddingBottom: Math.max(insets.bottom + 16, 28) }]}>
+              <View style={styles.receiptTopHandle} />
+
+              <View style={styles.mandateHeaderRow}>
+                <View style={styles.mandateLogoBox}>
+                  <Image
+                    source={BANK_IMAGE_MAP[selectedMandate.bankKey] || BANK_IMAGE_MAP.hdfc}
+                    style={{ width: 32, height: 32 }}
+                    contentFit="contain"
+                  />
+                </View>
+                <TouchableOpacity
+                  style={styles.modalCloseBtn}
+                  activeOpacity={0.7}
+                  onPress={() => setSelectedMandate(null)}
+                >
+                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4}>
+                    <Line x1="18" y1="6" x2="6" y2="18" />
+                    <Line x1="6" y1="6" x2="18" y2="18" />
+                  </Svg>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.mandateTitleText}>{selectedMandate.title}</Text>
+              <Text style={styles.mandateAmountText}>{selectedMandate.amount}</Text>
+
+              {/* Status Indicator (Pure minimal text, no chunky frame) */}
+              <View style={styles.mandateStatusRow}>
+                <View style={[styles.greenDot, selectedMandate.status === 'Cancelled' && styles.redDot]} />
+                <Text style={[styles.mandateStatusText, selectedMandate.status === 'Cancelled' && styles.mandateCancelledText]}>
+                  {selectedMandate.status === 'Active' ? 'Active AutoPay Mandate' : 'Mandate Cancelled'}
+                </Text>
+              </View>
+
+              {/* Minimal Clean Details Box */}
+              <View style={styles.mandateInfoBox}>
+                <View style={styles.mandateInfoRow}>
+                  <Text style={styles.mandateInfoLabel}>Unique Mandate Number</Text>
+                  <Text style={styles.mandateInfoValue}>{selectedMandate.umn}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.mandateInfoRow}>
+                  <Text style={styles.mandateInfoLabel}>Debit Account</Text>
+                  <Text style={styles.mandateInfoValue}>{selectedMandate.debitAccount}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.mandateInfoRow}>
+                  <Text style={styles.mandateInfoLabel}>Debit Frequency</Text>
+                  <Text style={styles.mandateInfoValue}>{selectedMandate.frequency}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.mandateInfoRow}>
+                  <Text style={styles.mandateInfoLabel}>Next Debit Date</Text>
+                  <Text style={styles.mandateInfoValue}>{selectedMandate.date}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.mandateInfoRow}>
+                  <Text style={styles.mandateInfoLabel}>Authentication</Text>
+                  <Text style={styles.mandateInfoValue}>NPCI e-NACH (RBI Regulated)</Text>
+                </View>
+              </View>
+
+              {/* Action Buttons */}
+              <View style={styles.mandateActionsRow}>
+                {selectedMandate.status === 'Active' ? (
+                  <TouchableOpacity
+                    style={styles.cancelMandateBtn}
+                    activeOpacity={0.85}
+                    onPress={() => handleCancelMandate(selectedMandate.id)}
+                  >
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2}>
+                      <Circle cx="12" cy="12" r="10" />
+                      <Line x1="15" y1="9" x2="9" y2="15" />
+                      <Line x1="9" y1="9" x2="15" y2="15" />
+                    </Svg>
+                    <Text style={styles.cancelMandateBtnText}>Cancel Mandate</Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                <TouchableOpacity
+                  style={styles.mandateDoneBtn}
+                  activeOpacity={0.88}
+                  onPress={() => setSelectedMandate(null)}
+                >
+                  <Text style={styles.mandateDoneBtnText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {/* ── EMAIL STATEMENT DIALOG ── */}
@@ -3374,6 +3537,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             <TouchableOpacity
               style={styles.referralSocialBtn}
               activeOpacity={0.8}
+              disabled={sharingReferral}
               onPress={() => handleShareReferral('whatsapp')}
             >
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="#25D366">
@@ -3385,6 +3549,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
             <TouchableOpacity
               style={styles.referralSocialBtn}
               activeOpacity={0.8}
+              disabled={sharingReferral}
               onPress={() => handleShareReferral('native')}
             >
               <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
@@ -3394,7 +3559,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
                 <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
                 <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </Svg>
-              <Text style={styles.referralSocialBtnText}>More Options</Text>
+              <Text style={styles.referralSocialBtnText}>Share PNG Pass</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3436,6 +3601,77 @@ function ProfileScreen({ onNavigate, onBack, isActive = true }: ProfileScreenPro
           <Text style={styles.referralDoneBtnText}>Done</Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
+
+      {/* ── LUXURY REFERRAL INVITE CARD VIEWSHOT CANVAS (Offscreen for PNG generation) ── */}
+      <View style={styles.offscreenCaptureWrapper} pointerEvents="none">
+        <ViewShot
+          ref={referralShotRef}
+          options={{ format: 'png', quality: 1.0 }}
+          style={styles.referralCanvasCard}
+        >
+          {/* Header: Cikka Brand */}
+          <View style={styles.refCanvasHeader}>
+            <View style={styles.refCanvasBrandGroup}>
+              <View style={styles.refCanvasLogoCircle}>
+                <Image
+                  source={require('../../assets/images/cikka-logo.png')}
+                  style={{ width: 28, height: 28, borderRadius: 6 }}
+                  contentFit="contain"
+                />
+              </View>
+              <View>
+                <Text style={styles.refCanvasBrandText}>CIKKA</Text>
+                <Text style={styles.refCanvasBrandTag}>VIP INVITATION PASS</Text>
+              </View>
+            </View>
+            <View style={styles.refCanvasAccessPill}>
+              <Text style={styles.refCanvasAccessText}>EXCLUSIVE</Text>
+            </View>
+          </View>
+
+          {/* Luxury Metallic Accent Divider */}
+          <View style={styles.refCanvasDivider} />
+
+          {/* Invitation Copy */}
+          <View style={styles.refCanvasBody}>
+            <Text style={styles.refCanvasHeading}>Join Cikka</Text>
+            <Text style={styles.refCanvasSub}>
+              Experience India's premier luxury credit card management and reward platform.
+            </Text>
+          </View>
+
+          {/* Minimal Pass Ticket with Code & Referral ID */}
+          <View style={styles.refCanvasTicket}>
+            <View style={styles.refCanvasTicketLeft}>
+              <Text style={styles.refCanvasTicketLabel}>VIP CODE</Text>
+              <Text style={styles.refCanvasCodeText}>
+                {userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL'}
+              </Text>
+            </View>
+            <View style={styles.refCanvasTicketDivider} />
+            <View style={styles.refCanvasTicketRight}>
+              <Text style={styles.refCanvasTicketLabel}>REFERRAL ID</Text>
+              <Text style={styles.refCanvasIdText}>
+                {user?.id ? `CK-${user.id.slice(-6).toUpperCase()}` : 'CK-994821'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Minimal Benefit Pill */}
+          <View style={styles.refCanvasBenefitsRow}>
+            <Text style={styles.refCanvasBenefitTag}>• ₹50 Instant Credit</Text>
+            <Text style={styles.refCanvasBenefitTag}>• 500 CI Points</Text>
+            <Text style={styles.refCanvasBenefitTag}>• Metal Card Access</Text>
+          </View>
+
+          {/* Footer Link */}
+          <View style={styles.refCanvasFooter}>
+            <Text style={styles.refCanvasUrlText}>
+              cikka.luxury/invite/{userName ? `CIKKA-${userName.split(' ')[0].toUpperCase()}` : 'CIKKA-SUJAL'}
+            </Text>
+          </View>
+        </ViewShot>
+      </View>
 
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {/* ── DELIVERY ADDRESSES MODAL DRAWER (Exact match to Reference Screenshot & Profile Menu.html) ── */}
@@ -6361,6 +6597,314 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 15,
     fontWeight: '800',
+  },
+
+  /* ── Official Authentic Bank Real Logos in Bank Accounts ── */
+  bankLogoCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+  },
+  bankRealLogo: {
+    width: 28,
+    height: 28,
+  },
+  cancelledPill: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fee2e2',
+  },
+  cancelledPillText: {
+    color: '#ef4444',
+  },
+  redDot: {
+    backgroundColor: '#ef4444',
+  },
+  receiptTopHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  detailDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 4,
+  },
+
+  /* ── Minimal Mandate Details Modal ── */
+  mandateDetailsCard: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    alignItems: 'center',
+  },
+  mandateHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 8,
+  },
+  mandateLogoBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mandateTitleText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  mandateAmountText: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#09090b',
+    marginTop: 4,
+    letterSpacing: -0.5,
+  },
+  mandateStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  mandateStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  mandateCancelledText: {
+    color: '#ef4444',
+  },
+  mandateInfoBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 20,
+  },
+  mandateInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  mandateInfoLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  mandateInfoValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  mandateActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  cancelMandateBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  cancelMandateBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
+  mandateDoneBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mandateDoneBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+
+  /* ── Minimal Luxury Referral Invite Card Canvas (Off-screen) ── */
+  referralCanvasCard: {
+    width: 380,
+    backgroundColor: '#09090b',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#27272a',
+  },
+  refCanvasHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  refCanvasBrandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  refCanvasLogoCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#18181b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refCanvasBrandText: {
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: '#ffffff',
+  },
+  refCanvasBrandTag: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    color: '#a1a1aa',
+  },
+  refCanvasAccessPill: {
+    backgroundColor: '#27272a',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  refCanvasAccessText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: '#fbbf24',
+  },
+  refCanvasDivider: {
+    height: 1,
+    backgroundColor: '#27272a',
+    marginBottom: 20,
+  },
+  refCanvasBody: {
+    alignItems: 'center',
+    marginBottom: 22,
+  },
+  refCanvasHeading: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.6,
+  },
+  refCanvasSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#a1a1aa',
+    textAlign: 'center',
+    marginTop: 6,
+    paddingHorizontal: 10,
+    lineHeight: 18,
+  },
+  refCanvasTicket: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#18181b',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#3f3f46',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 18,
+  },
+  refCanvasTicketLeft: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  refCanvasTicketLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 1,
+    color: '#71717a',
+    marginBottom: 2,
+  },
+  refCanvasCodeText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: 1,
+  },
+  refCanvasTicketDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#3f3f46',
+  },
+  refCanvasTicketRight: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  refCanvasIdText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#e4e4e7',
+    letterSpacing: 0.5,
+  },
+  refCanvasBenefitsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    marginBottom: 18,
+  },
+  refCanvasBenefitTag: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#d4d4d8',
+  },
+  refCanvasFooter: {
+    alignItems: 'center',
+  },
+  refCanvasUrlText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#71717a',
+    letterSpacing: 0.3,
+  },
+  offscreenCaptureWrapper: {
+    position: 'absolute',
+    left: -9999,
+    top: -9999,
+    width: 380,
   },
 
   /* ── Delivery Addresses (Exact match to Reference Screenshot & Profile Menu.html) ── */

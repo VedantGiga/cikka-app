@@ -12,12 +12,43 @@ import {
   Dimensions,
   Modal,
   Share,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import Svg, { Path, Rect, Line, Polyline, Polygon, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ViewShot, { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { getBbpsTransactions, getBbpsReceipt } from '@/api/cikkaPay';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+export const getBankOrBillerLogo = (name?: string) => {
+  if (!name) return null;
+  const n = name.toLowerCase();
+  if (n.includes('hdfc')) return BANK_IMAGE_MAP.hdfc;
+  if (n.includes('icici')) return BANK_IMAGE_MAP.icici;
+  if (n.includes('axis')) return BANK_IMAGE_MAP.axis;
+  if (n.includes('sbi') || n.includes('state bank')) return BANK_IMAGE_MAP.sbi;
+  if (n.includes('kotak')) return BANK_IMAGE_MAP.kotak;
+  if (n.includes('idfc')) return BANK_IMAGE_MAP.idfc;
+  if (n.includes('rbl')) return BANK_IMAGE_MAP.rbl;
+  if (n.includes('indusind')) return BANK_IMAGE_MAP.indusind;
+  if (n.includes('yes bank') || n.includes('yes')) return BANK_IMAGE_MAP.yes;
+  if (n.includes('federal')) return BANK_IMAGE_MAP.federal;
+  if (n.includes('baroda') || n.includes('bob')) return BANK_IMAGE_MAP.bob;
+  if (n.includes('canara')) return BANK_IMAGE_MAP.canara;
+  if (n.includes('union')) return BANK_IMAGE_MAP.union;
+  if (n.includes('pnb') || n.includes('punjab')) return BANK_IMAGE_MAP.pnb;
+  if (n.includes('boi') || n.includes('bank of india')) return BANK_IMAGE_MAP.boi;
+  if (n.includes('amex') || n.includes('american express')) return BANK_IMAGE_MAP.amex;
+  if (n.includes('hsbc')) return BANK_IMAGE_MAP.hsbc;
+  if (n.includes('scb') || n.includes('standard chartered')) return BANK_IMAGE_MAP.scb;
+  if (n.includes('au small') || n.includes('au bank') || n.includes('au ')) return BANK_IMAGE_MAP.au;
+  if (n.includes('sib') || n.includes('south indian')) return BANK_IMAGE_MAP.sib;
+  return null;
+};
 
 export interface PaymentTransaction {
   id: string;
@@ -254,6 +285,9 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     }
   };
 
+  const [sharingReceipt, setSharingReceipt] = useState(false);
+  const receiptShotRef = useRef<any>(null);
+
   const handleOpenReceipt = async (tx: PaymentTransaction) => {
     setSelectedTx(tx);
     try {
@@ -275,12 +309,38 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   };
 
   const handleShareReceipt = async (tx: PaymentTransaction) => {
+    if (sharingReceipt) return;
+    setSharingReceipt(true);
     try {
+      if (receiptShotRef.current) {
+        const uri = await captureRef(receiptShotRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'image/png',
+            dialogTitle: `${tx.amount} of ${tx.name} bill has been paid`,
+            UTI: 'public.png',
+          });
+          return;
+        }
+      }
       await Share.share({
-        message: `Cikka Payment Receipt #${tx.referenceId}\nBilled to: ${tx.name}\nAmount: ${tx.amount}\nStatus: ${tx.status}\nDate: ${tx.dateStr}`,
+        message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}\nCategory: ${tx.category}\nPayment Method: ${tx.paymentMethod}\nStatus: ${tx.status}`,
         title: `Cikka Receipt - ${tx.name}`,
       });
-    } catch (_) {}
+    } catch (_err) {
+      try {
+        await Share.share({
+          message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}`,
+          title: `Cikka Receipt - ${tx.name}`,
+        });
+      } catch (_) {}
+    } finally {
+      setSharingReceipt(false);
+    }
   };
 
   const renderIcon = (type: PaymentTransaction['iconType'], size: number = 20) => {
@@ -422,7 +482,15 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               >
                 <View style={styles.txRowLeft}>
                   <View style={styles.txIconBox}>
-                    {renderIcon(tx.iconType, 20)}
+                    {getBankOrBillerLogo(tx.name) ? (
+                      <Image
+                        source={getBankOrBillerLogo(tx.name)}
+                        style={{ width: 26, height: 26 }}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      renderIcon(tx.iconType, 20)
+                    )}
                   </View>
                   <View style={styles.txInfoWrap}>
                     <Text style={styles.txNameText} numberOfLines={1}>
@@ -463,10 +531,18 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={styles.receiptCard}>
+            <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom + 16, 28) }]}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
-                {renderIcon(selectedTx.iconType, 26)}
+                {getBankOrBillerLogo(selectedTx.name) ? (
+                  <Image
+                    source={getBankOrBillerLogo(selectedTx.name)}
+                    style={{ width: 34, height: 34 }}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  renderIcon(selectedTx.iconType, 26)
+                )}
               </View>
 
               <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
@@ -503,16 +579,23 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 <TouchableOpacity
                   style={styles.shareReceiptBtn}
                   activeOpacity={0.8}
+                  disabled={sharingReceipt}
                   onPress={() => handleShareReceipt(selectedTx)}
                 >
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2}>
-                    <Circle cx="18" cy="5" r="3" />
-                    <Circle cx="6" cy="12" r="3" />
-                    <Circle cx="18" cy="19" r="3" />
-                    <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                    <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                  </Svg>
-                  <Text style={styles.shareReceiptBtnText}>Share Receipt</Text>
+                  {sharingReceipt ? (
+                    <ActivityIndicator size="small" color="#09090b" />
+                  ) : (
+                    <>
+                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2}>
+                        <Circle cx="18" cy="5" r="3" />
+                        <Circle cx="6" cy="12" r="3" />
+                        <Circle cx="18" cy="19" r="3" />
+                        <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                        <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                      </Svg>
+                      <Text style={styles.shareReceiptBtnText}>Share Receipt</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -527,6 +610,107 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
           )}
         </View>
       </Modal>
+
+      {/* ── HIGH RES OFF-SCREEN VIEWSHOT RECEIPT CANVAS FOR PNG/JPEG SHARING ── */}
+      {selectedTx && (
+        <View style={styles.offscreenCaptureWrapper} pointerEvents="none">
+          <ViewShot
+            ref={receiptShotRef}
+            options={{ format: 'png', quality: 1.0 }}
+            style={styles.shareReceiptCanvas}
+          >
+            {/* Brand Header */}
+            <View style={styles.shareCanvasHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Image
+                  source={require('../../assets/images/cikka-logo.png')}
+                  style={{ width: 28, height: 28, borderRadius: 6 }}
+                  resizeMode="contain"
+                />
+                <View>
+                  <Text style={styles.shareCanvasBrand}>CIKKA PAY</Text>
+                  <Text style={styles.shareCanvasSubBrand}>Official Payment Receipt</Text>
+                </View>
+              </View>
+              <View style={styles.shareCanvasNpciBadge}>
+                <Text style={styles.shareCanvasNpciText}>BBPS Verified</Text>
+              </View>
+            </View>
+
+            <View style={styles.shareCanvasDivider} />
+
+            {/* Biller / Bank Details */}
+            <View style={styles.shareCanvasBillerRow}>
+              <View style={styles.shareCanvasLogoBox}>
+                {getBankOrBillerLogo(selectedTx.name) ? (
+                  <Image
+                    source={getBankOrBillerLogo(selectedTx.name)}
+                    style={{ width: 34, height: 34 }}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  renderIcon(selectedTx.iconType, 26)
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.shareCanvasBillerTitle} numberOfLines={2}>
+                  {selectedTx.name}
+                </Text>
+                <Text style={styles.shareCanvasDateText}>{selectedTx.dateStr}</Text>
+              </View>
+            </View>
+
+            {/* Amount */}
+            <View style={styles.shareCanvasAmountBox}>
+              <Text style={styles.shareCanvasAmountLabel}>TOTAL AMOUNT PAID</Text>
+              <Text style={styles.shareCanvasAmountValue}>{selectedTx.amount}</Text>
+            </View>
+
+            {/* Exact User Requirement: "X amount of Y bill has been paid" */}
+            <View style={styles.shareCanvasSummaryPill}>
+              <Text style={styles.shareCanvasSummaryText}>
+                {selectedTx.amount} of {selectedTx.name} bill has been paid
+              </Text>
+            </View>
+
+            {/* Status (Green text & dot, no frame) */}
+            <View style={styles.shareCanvasStatusRow}>
+              <View style={styles.greenDot} />
+              <Text style={styles.shareCanvasStatusText}>Payment Completed &amp; Settled</Text>
+            </View>
+
+            {/* Details Table */}
+            <View style={styles.shareCanvasTable}>
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Transaction ID</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.referenceId || 'N/A'}</Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Date &amp; Time</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.dateStr}</Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Category</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.category}</Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Payment Method</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.paymentMethod || 'UPI Instant Pay'}</Text>
+              </View>
+            </View>
+
+            {/* Footer */}
+            <View style={styles.shareCanvasFooter}>
+              <Text style={styles.shareCanvasFooterText}>
+                Secured by Cikka Pay • NPCI Bharat BillPay Certified
+              </Text>
+            </View>
+          </ViewShot>
+        </View>
+      )}
     </View>
   );
 }
@@ -770,15 +954,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 16,
-    marginTop: 10,
-    marginBottom: 20,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    marginTop: 8,
+    marginBottom: 18,
   },
   receiptBadgeSuccessText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: '#059669',
   },
@@ -820,7 +1003,7 @@ const styles = StyleSheet.create({
   },
   shareReceiptBtn: {
     flex: 1,
-    height: 46,
+    height: 48,
     borderRadius: 14,
     backgroundColor: '#f1f5f9',
     flexDirection: 'row',
@@ -835,7 +1018,7 @@ const styles = StyleSheet.create({
   },
   closeReceiptBtn: {
     flex: 1,
-    height: 46,
+    height: 48,
     borderRadius: 14,
     backgroundColor: '#09090b',
     alignItems: 'center',
@@ -845,5 +1028,165 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#ffffff',
+  },
+
+  /* ── Off-screen Capture Canvas for PNG Receipt Sharing ── */
+  offscreenCaptureWrapper: {
+    position: 'absolute',
+    left: -9999,
+    top: -9999,
+    width: 380,
+  },
+  shareReceiptCanvas: {
+    width: 380,
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  shareCanvasHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  shareCanvasBrand: {
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#09090b',
+  },
+  shareCanvasSubBrand: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  shareCanvasNpciBadge: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  shareCanvasNpciText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  shareCanvasDivider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginBottom: 16,
+  },
+  shareCanvasBillerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 18,
+  },
+  shareCanvasLogoBox: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareCanvasBillerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  shareCanvasDateText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  shareCanvasAmountBox: {
+    backgroundColor: '#09090b',
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  shareCanvasAmountLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: 'rgba(255, 255, 255, 0.65)',
+    marginBottom: 2,
+  },
+  shareCanvasAmountValue: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.5,
+  },
+  shareCanvasSummaryPill: {
+    backgroundColor: '#f1f5f9',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  shareCanvasSummaryText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  shareCanvasStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 16,
+  },
+  shareCanvasStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  shareCanvasTable: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 14,
+  },
+  shareTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 5,
+  },
+  shareTableDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 3,
+  },
+  shareTableLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  shareTableValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  shareCanvasFooter: {
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  shareCanvasFooterText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#94a3b8',
   },
 });

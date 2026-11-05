@@ -1458,7 +1458,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     backgroundColor: 'rgba(139, 92, 246, 0.08)',
-    borderWidth: 1.5,
+    borderWidth: 0,
     borderColor: 'rgba(139, 92, 246, 0.25)',
     borderStyle: 'dashed',
     marginTop: 12,
@@ -1574,7 +1574,7 @@ const styles = StyleSheet.create({
   },
   addrItemActive: {
     borderWidth: 2,
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     backgroundColor: 'rgba(139, 92, 246, 0.15)',
   },
   addrItemInactive: {
@@ -1603,13 +1603,13 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 1.5,
+    borderWidth: 0,
     borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioCircleActive: {
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     backgroundColor: '#8B5CF6',
   },
   radioDot: {
@@ -1668,7 +1668,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 5,
-    borderWidth: 1.5,
+    borderWidth: 0,
     borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1676,7 +1676,7 @@ const styles = StyleSheet.create({
   },
   checkboxActive: {
     backgroundColor: '#8B5CF6',
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
   },
   checkmark: {
     color: '#fff',
@@ -1744,7 +1744,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#110D1B',
   },
   deliveryOptionActive: {
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     backgroundColor: 'rgba(139, 92, 246, 0.12)',
   },
   deliveryOptionInactive: {
@@ -1755,7 +1755,7 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1873,7 +1873,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   cardItemActive: {
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     backgroundColor: 'rgba(139, 92, 246, 0.1)',
   },
   cardItemIconWrap: {
@@ -1904,7 +1904,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardRadioOuterActive: {
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
   },
 
   /* ── 3DS Bank OTP Modal ── */
@@ -1991,8 +1991,8 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     backgroundColor: '#160E28',
     textAlign: 'center',
     fontSize: 20,
@@ -2000,7 +2000,7 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   otpBoxFilled: {
-    borderColor: '#8B5CF6',
+    borderColor: 'transparent',
     backgroundColor: 'rgba(139, 92, 246, 0.12)',
   },
   resendRow: {

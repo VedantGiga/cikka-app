@@ -26,12 +26,16 @@ import {
   TextInput,
   TouchableOpacity,
   Vibration,
-  View
+  View,
+  Modal,
+  Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { useCards } from '@/context/CardContext';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -156,6 +160,10 @@ export default function HomeScreen({
       clearInterval(interval);
     };
   }, [isActive, hasUnread]);
+
+  // Cards State (Dynamically synchronized with CardContext)
+  const { cards, removeCard } = useCards();
+  const [savedCardsModalVisible, setSavedCardsModalVisible] = useState(false);
 
   // AutoPay Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -745,7 +753,7 @@ export default function HomeScreen({
                     ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
                   </Text>
                 </View>
-                <TouchableOpacity onPress={openAddCard} activeOpacity={0.75}>
+                <TouchableOpacity onPress={() => setSavedCardsModalVisible(true)} activeOpacity={0.75}>
                   <Text style={styles.linkedCardsLink}>Linked Cards</Text>
                 </TouchableOpacity>
               </View>
@@ -790,7 +798,7 @@ export default function HomeScreen({
               <TouchableOpacity
                 style={styles.cardsBtn}
                 activeOpacity={0.85}
-                onPress={openAddCard}
+                onPress={() => setSavedCardsModalVisible(true)}
               >
                 <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round">
                   <Rect x="2" y="7" width="18" height="13" rx="2.5" />
@@ -1292,6 +1300,197 @@ export default function HomeScreen({
         onClose={() => setShowBankPicker(false)}
         onSelectBank={(b) => setSelectedBank(b)}
       />
+
+      {/* ── SAVED CARDS MODAL DRAWER ON HOME SCREEN (Exact match to Profile > Cards with minimal blur) ── */}
+      <Modal
+        visible={savedCardsModalVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setSavedCardsModalVisible(false)}
+      >
+        <View style={styles.savedCardsModalOverlay}>
+          {/* Stationary Minimal Blurred Effect */}
+          <CikkaBlurBackdrop
+            blurIntensity={Platform.OS === 'ios' ? 24 : 16}
+            darkness="rgba(0, 0, 0, 0.45)"
+            onPress={() => setSavedCardsModalVisible(false)}
+          />
+
+          <View style={[styles.savedCardsDrawerSheet, { paddingBottom: Math.max(insets.bottom + 16, 28) }]}>
+            {/* Header: Saved Cards (count) on left, +Add pill button on right */}
+            <View style={styles.savedCardsDrawerHeader}>
+              <Text style={styles.savedCardsHeaderTitle}>
+                Saved Cards ({cards?.length || 0})
+              </Text>
+              <TouchableOpacity
+                style={styles.addCardCapsuleBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setSavedCardsModalVisible(false);
+                  openAddCard();
+                }}
+              >
+                <Text style={styles.addCardCapsuleBtnText}>+Add</Text>
+              </TouchableOpacity>
+            </View>
+
+            {(!cards || cards.length === 0) ? (
+              <View style={styles.emptyCardsBox}>
+                <Text style={styles.emptyCardsTitle}>No Cards Saved</Text>
+                <Text style={styles.emptyCardsSub}>
+                  Link your credit cards to track dues, schedule AutoPay, and earn rewards.
+                </Text>
+                <TouchableOpacity
+                  style={styles.emptyAddCardBtn}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setSavedCardsModalVisible(false);
+                    openAddCard();
+                  }}
+                >
+                  <Text style={styles.emptyAddCardBtnText}>+ Add Credit Card</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                decelerationRate="fast"
+                snapToInterval={296}
+                snapToAlignment="start"
+                disableIntervalMomentum={true}
+                style={styles.cardsScrollView}
+                contentContainerStyle={styles.cardsCarouselContent}
+              >
+                {cards.map((c, i) => (
+                  <View
+                    key={c.id}
+                    style={[
+                      styles.metalCreditCard,
+                      {
+                        backgroundColor:
+                          i === 0
+                            ? '#07152b'
+                            : i === 1
+                              ? '#2b0b08'
+                              : '#280816',
+                      },
+                    ]}
+                  >
+                    {/* Rich Bank Gradient */}
+                    <LinearGradient
+                      colors={
+                        i === 0
+                          ? ['#07152b', '#004c8f', '#031b38']
+                          : i === 1
+                            ? ['#2b0b08', '#a32a19', '#40100c']
+                            : ['#280816', '#861f41', '#3b091e']
+                      }
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+
+                    {/* Ambient Metallic Gloss Overlay */}
+                    <LinearGradient
+                      colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0.02)', 'rgba(0,0,0,0.25)']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+
+                    {/* Top Row: Bank Name & Brand Network Badge */}
+                    <View style={styles.cardTopRow}>
+                      <View>
+                        <Text style={styles.cardBankTitle}>{(c.bankName || c.name || 'CREDIT CARD').toUpperCase()}</Text>
+                        <Text style={styles.cardVerifiedTag}>LINKED &amp; VERIFIED</Text>
+                      </View>
+                      <View style={styles.mastercardLogoWrap}>
+                        <View style={[styles.mcCircle, { backgroundColor: '#eb001b' }]} />
+                        <View style={[styles.mcCircle, { backgroundColor: '#f79e1b', marginLeft: -8 }]} />
+                      </View>
+                    </View>
+
+                    {/* Middle Section: Gold EMV Chip, Contactless Wave & Masked Digits */}
+                    <View style={styles.cardMiddleRow}>
+                      <View style={styles.chipContactlessRow}>
+                        <View style={styles.emvChipBox}>
+                          <LinearGradient
+                            colors={['#fde68a', '#f59e0b', '#b45309']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                          />
+                          <View style={styles.chipGridLineH} />
+                          <View style={styles.chipGridLineV} />
+                          <View style={styles.chipCenterCircle} />
+                        </View>
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>
+                          <Path d="M8.5 14.5A4.5 4.5 0 0 0 12 16a4.5 4.5 0 0 0 3.5-1.5" />
+                          <Path d="M6 12a8.5 8.5 0 0 1 12 0" />
+                          <Path d="M3.5 9.5a12.5 12.5 0 0 1 17 0" />
+                        </Svg>
+                      </View>
+                      <Text style={styles.cardMaskedDigits}>•••• •••• •••• {c.last4 || '••••'}</Text>
+                    </View>
+
+                    {/* Bottom Section: Cardholder, Outstanding & Remove Card Button */}
+                    <View style={styles.cardBottomRow}>
+                      <View style={styles.cardMetaRow}>
+                        <View>
+                          <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                          <Text style={styles.cardMetaValue}>{c.cardholder || user?.name?.toUpperCase() || 'CIKKA MEMBER'}</Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={styles.cardMetaLabel}>OUTSTANDING</Text>
+                          <Text style={styles.cardOutstandingValue}>{c.balance || c.dueAmount || '₹0.00'}</Text>
+                        </View>
+                      </View>
+
+                      <TouchableOpacity
+                        style={styles.cardRemoveBtn}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          Alert.alert(
+                            'Remove Saved Card',
+                            `Are you sure you want to remove ${(c.bankName || 'this card')} from your linked cards?`,
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Remove',
+                                style: 'destructive',
+                                onPress: () => {
+                                  removeCard(c.id);
+                                },
+                              },
+                            ]
+                          );
+                        }}
+                      >
+                        <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="3 6 5 6 21 6" />
+                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </Svg>
+                        <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+
+            {/* Bottom Sticky Done Button */}
+            <TouchableOpacity
+              style={styles.cardsDoneBtn}
+              activeOpacity={0.88}
+              onPress={() => setSavedCardsModalVisible(false)}
+            >
+              <Text style={styles.cardsDoneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -2146,5 +2345,216 @@ const styles = StyleSheet.create({
     color: '#64748b',
     marginTop: 2,
     lineHeight: 16,
+  },
+
+  /* ── Saved Cards Modal Drawer (Pixel-Perfect from Profile > Cards) ── */
+  savedCardsModalOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    justifyContent: 'flex-end',
+  },
+  savedCardsDrawerSheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    borderTopWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  savedCardsDrawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 10,
+    marginBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  savedCardsHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+  },
+  addCardCapsuleBtn: {
+    backgroundColor: '#09090b',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+  },
+  addCardCapsuleBtnText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  emptyCardsBox: {
+    alignItems: 'center',
+    paddingVertical: 36,
+    paddingHorizontal: 20,
+  },
+  emptyCardsTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 6,
+  },
+  emptyCardsSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  emptyAddCardBtn: {
+    backgroundColor: '#09090b',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  emptyAddCardBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  cardsScrollView: {
+    marginHorizontal: -20,
+    marginVertical: 12,
+  },
+  cardsCarouselContent: {
+    paddingHorizontal: 20,
+    gap: 14,
+  },
+  metalCreditCard: {
+    width: 290,
+    height: 180,
+    borderRadius: 20,
+    padding: 16,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardBankTitle: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: 0.5,
+  },
+  cardVerifiedTag: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.65)',
+    letterSpacing: 0.8,
+    marginTop: 1,
+  },
+  mastercardLogoWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  mcCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  cardMiddleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  chipContactlessRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  emvChipBox: {
+    width: 32,
+    height: 24,
+    borderRadius: 5,
+    overflow: 'hidden',
+    position: 'relative',
+    borderWidth: 0.8,
+    borderColor: 'rgba(0,0,0,0.2)',
+  },
+  chipGridLineH: {
+    position: 'absolute',
+    top: 11,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  chipGridLineV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 15,
+    width: 1,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  cardMaskedDigits: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 1,
+  },
+  cardBottomRow: {
+    gap: 8,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardOutstandingValue: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#34d399',
+    marginTop: 1,
+  },
+  cardRemoveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 0.8,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  cardRemoveBtnText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  cardsDoneBtn: {
+    height: 48,
+    backgroundColor: '#09090b',
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  cardsDoneBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

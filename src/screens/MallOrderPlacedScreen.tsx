@@ -622,10 +622,10 @@ const styles = StyleSheet.create({
   otpInputRow: { flexDirection: 'row', gap: 10, marginVertical: 24 },
   otpBox: {
     width: 44, height: 52, borderRadius: 14, backgroundColor: '#1A1528',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 0, borderColor: 'transparent',
     textAlign: 'center', fontSize: 20, fontWeight: '800', color: '#fff',
   },
-  otpBoxFilled: { borderColor: '#7C3AED', backgroundColor: '#231838' },
+  otpBoxFilled: { borderColor: 'transparent', backgroundColor: '#281a42' },
   verifyBtn: {
     width: '100%', height: 52, borderRadius: 16,
     backgroundColor: '#7C3AED', alignItems: 'center', justifyContent: 'center',

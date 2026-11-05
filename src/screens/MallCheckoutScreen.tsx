@@ -728,7 +728,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       const kh = e?.endCoordinates?.height || 0;
       if (kh <= 0) return;
       const bottomInset = Platform.OS === 'ios' ? 24 : 10;
-      const targetShift = -Math.max(0, kh - bottomInset);
+      // On Android, soft input resize is handled natively by the OS window.
+      // Applying negative translateY creates a double-shift pushing the modal offscreen.
+      const targetShift = Platform.OS === 'ios' ? -Math.max(0, kh - bottomInset) : 0;
 
       keyboardShiftAnim.stopAnimation();
       Animated.timing(keyboardShiftAnim, {
@@ -2347,8 +2349,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   delOptionActive: {
-    borderWidth: 2,
-    borderColor: '#7c3aed',
+    borderWidth: 0,
+    borderColor: 'transparent',
     backgroundColor: 'rgba(245, 243, 255, 0.75)',
   },
   delOptionInactive: {
@@ -2357,8 +2359,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
   delOptionActiveExpress: {
-    borderWidth: 2,
-    borderColor: '#7c3aed',
+    borderWidth: 0,
+    borderColor: 'transparent',
     backgroundColor: '#faf5ff',
   },
   delOptionInactiveExpress: {
@@ -2532,7 +2534,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   bankChipActive: {
-    borderColor: '#7c3aed',
+    borderColor: 'transparent',
     backgroundColor: 'rgba(245, 243, 255, 0.8)',
   },
   bankChipText: {
@@ -2554,7 +2556,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioCircleActive: {
-    borderColor: '#7c3aed',
+    borderColor: 'transparent',
     backgroundColor: '#7c3aed',
   },
   radioDot: {
@@ -2774,9 +2776,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 52,
     borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#7c3aed',
-    backgroundColor: 'rgba(245, 243, 255, 0.7)',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: '#f1f5f9',
     textAlign: 'center',
     fontSize: 20,
     fontFamily: 'Inter_900Black',
@@ -2923,7 +2925,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   checkboxActive: {
-    borderColor: '#7c3aed',
+    borderColor: 'transparent',
     backgroundColor: '#7c3aed',
   },
   checkmark: {
@@ -2958,9 +2960,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   addressItemBoxActive: {
-    borderWidth: 2,
-    borderColor: '#7c3aed',
-    backgroundColor: 'rgba(245, 243, 255, 0.7)',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: '#f1f5f9',
   },
   addressItemBoxInactive: {
     borderWidth: 1,
