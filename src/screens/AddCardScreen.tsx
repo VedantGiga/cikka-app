@@ -13,6 +13,7 @@ import {
   Easing,
   Vibration,
   PanResponder,
+  Keyboard,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,33 +58,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const dragAnim = useRef(new Animated.Value(0)).current;
   const isExpandedRef = useRef(false);
 
-  // PanResponder for sheet drag expansion & card resizing as per Screens.html
+  // PanResponder disabled to keep screen locked and unscrollable
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 5,
-      onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dy < 0) {
-          // Dragging up -> expand
-          const progress = Math.min(Math.abs(gestureState.dy) / 120, 1);
-          dragAnim.setValue(isExpandedRef.current ? 1 : progress);
-        } else {
-          // Dragging down -> contract
-          const progress = 1 - Math.min(gestureState.dy / 120, 1);
-          dragAnim.setValue(isExpandedRef.current ? progress : 0);
-        }
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dy < -40) {
-          isExpandedRef.current = true;
-          Animated.spring(dragAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 9 }).start();
-        } else if (gestureState.dy > 40) {
-          isExpandedRef.current = false;
-          Animated.spring(dragAnim, { toValue: 0, useNativeDriver: true, tension: 70, friction: 9 }).start();
-        } else {
-          Animated.spring(dragAnim, { toValue: isExpandedRef.current ? 1 : 0, useNativeDriver: true }).start();
-        }
-      },
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: () => false,
+      onPanResponderMove: () => {},
+      onPanResponderRelease: () => {},
     })
   ).current;
 
@@ -132,9 +113,61 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     ).start();
   }, []);
 
+  const scrollViewRef = useRef<ScrollView>(null);
+  const expiryRef = useRef<TextInput>(null);
+  const cvvRef = useRef<TextInput>(null);
+  const cardholderRef = useRef<TextInput>(null);
+  const focusedOffsetRef = useRef<number>(0);
+
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const keyboardAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const onKeyboardShow = (e: any) => {
+      const height = e?.endCoordinates?.height || 300;
+      setKeyboardHeight(height);
+      Animated.timing(keyboardAnim, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    };
+
+    const onKeyboardHide = () => {
+      setKeyboardHeight(0);
+      focusedOffsetRef.current = 0;
+      Animated.timing(keyboardAnim, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+    };
+
+    const subShow1 = Keyboard.addListener('keyboardWillShow', onKeyboardShow);
+    const subShow2 = Keyboard.addListener('keyboardDidShow', onKeyboardShow);
+    const subHide1 = Keyboard.addListener('keyboardWillHide', onKeyboardHide);
+    const subHide2 = Keyboard.addListener('keyboardDidHide', onKeyboardHide);
+
+    return () => {
+      subShow1.remove();
+      subShow2.remove();
+      subHide1.remove();
+      subHide2.remove();
+    };
+  }, []);
+
+  const handleInputFocus = (_offsetY: number) => {
+    // Screen is static and unscrollable
+  };
+
   const handleLast4Change = (val: string) => {
     const cleaned = val.replace(/\D/g, '').slice(0, 4);
     setLast4(cleaned);
+    if (cleaned.length === 4) {
+      expiryRef.current?.focus();
+    }
   };
 
   const handleExpiryChange = (val: string) => {
@@ -143,6 +176,19 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
     }
     setExpiry(cleaned);
+    if (cleaned.length === 5) {
+      cvvRef.current?.focus();
+    }
+  };
+
+  const handleCvvChange = (val: string) => {
+    const cleaned = val.replace(/\D/g, '').slice(0, 4);
+    setCvv(cleaned);
+    if (cleaned.length >= 3 && selectedBank.network !== 'AMEX') {
+      cardholderRef.current?.focus();
+    } else if (cleaned.length === 4) {
+      cardholderRef.current?.focus();
+    }
   };
 
   const handleSubmit = async () => {
@@ -209,17 +255,40 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     outputRange: [32, 0],
   });
 
+  // Dynamic keyboard responsive transforms (smoothly shifts upward when keypad appears)
+  const cardKeyboardScale = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.78],
+  });
+  const cardKeyboardShiftY = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -32],
+  });
+  const sheetKeyboardShiftY = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -20],
+  });
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        ref={scrollViewRef}
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
         showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingBottom: insets.bottom > 0 ? insets.bottom : 20,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
-        bounces={true}
       >
         {/* ── 1. UPPER OBSIDIAN STAGE WITH AMBIENT VIOLET GLOW ── */}
         <Animated.View
@@ -290,7 +359,17 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           </View>
 
           {/* ── 2. REAL-LIFE ID-1 RECTANGLE CREDIT CARD (1.586 : 1 RATIO) ── */}
-          <View style={styles.cardWrapper}>
+          <Animated.View
+            style={[
+              styles.cardWrapper,
+              {
+                transform: [
+                  { scale: cardKeyboardScale },
+                  { translateY: cardKeyboardShiftY },
+                ],
+              },
+            ]}
+          >
             <Animated.View
               style={[
                 styles.liveCard,
@@ -404,7 +483,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                 </View>
               </View>
             </Animated.View>
-          </View>
+          </Animated.View>
         </Animated.View>
 
         {/* ── 3. LOWER 50px CURVED WHITE CANVAS SHEET ── */}
@@ -412,7 +491,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           style={[
             styles.whiteSheet,
             {
-              transform: [{ translateY: sheetTranslateY }],
+              transform: [{ translateY: Animated.add(sheetTranslateY, sheetKeyboardShiftY) }],
             },
           ]}
         >
@@ -467,6 +546,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   maxLength={4}
                   placeholder="4820"
                   placeholderTextColor="#94a3b8"
+                  returnKeyType="next"
+                  onSubmitEditing={() => expiryRef.current?.focus()}
+                  onFocus={() => handleInputFocus(240)}
                 />
               </View>
             </View>
@@ -476,6 +558,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               <View style={[styles.inputGroup, { flex: 1 }]}>
                 <Text style={styles.fieldLabel}>EXPIRY DATE</Text>
                 <TextInput
+                  ref={expiryRef}
                   style={styles.standardInput}
                   value={expiry}
                   onChangeText={handleExpiryChange}
@@ -483,20 +566,27 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   maxLength={5}
                   placeholder="MM/YY"
                   placeholderTextColor="#94a3b8"
+                  returnKeyType="next"
+                  onSubmitEditing={() => cvvRef.current?.focus()}
+                  onFocus={() => handleInputFocus(310)}
                 />
               </View>
 
               <View style={[styles.inputGroup, { flex: 1 }]}>
                 <Text style={styles.fieldLabel}>CVV</Text>
                 <TextInput
+                  ref={cvvRef}
                   style={[styles.standardInput, styles.cvvInput]}
                   value={cvv}
-                  onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
+                  onChangeText={handleCvvChange}
                   keyboardType="number-pad"
                   maxLength={4}
                   secureTextEntry
                   placeholder="•••"
                   placeholderTextColor="#94a3b8"
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardholderRef.current?.focus()}
+                  onFocus={() => handleInputFocus(310)}
                 />
               </View>
             </View>
@@ -505,12 +595,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             <View style={styles.inputGroup}>
               <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
               <TextInput
+                ref={cardholderRef}
                 style={styles.standardInput}
                 value={cardholder}
                 onChangeText={(v) => setCardholder(v.toUpperCase())}
                 placeholder="NAME ON CARD"
                 placeholderTextColor="#94a3b8"
                 autoCapitalize="characters"
+                returnKeyType="done"
+                onSubmitEditing={handleSubmit}
+                onFocus={() => handleInputFocus(400)}
               />
             </View>
 
@@ -557,6 +651,11 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
     backgroundColor: '#09090B',
+    overflow: 'hidden',
+    ...(Platform.OS === 'web' && {
+      overscrollBehavior: 'none',
+      overscrollBehaviorY: 'none',
+    } as any),
   },
   scrollContent: {
     flexGrow: 1,
@@ -824,13 +923,12 @@ const styles = StyleSheet.create({
   whiteSheet: {
     width: '100%',
     flex: 1,
-    minHeight: SCREEN_HEIGHT * 0.65,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 50,
     borderTopRightRadius: 50,
     paddingHorizontal: 22,
     paddingTop: 24,
-    paddingBottom: 48,
+    paddingBottom: 36,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
     shadowOpacity: 0.12,

@@ -10,7 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback, useContext } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -162,18 +162,28 @@ const CLOSED_TICKETS_DATA: ClosedTicketItem[] = [
   { id: 12, title: "Issue with Terms & Conditions", sub: "Attachments: Transaction ID: 01K...", date: "29 Jun", type: "card", brand: "MakeMyTrip", txId: "01KWVGNR6RXKN19YKVR3Q5TZ77", orderId: "01KWVGNRBQ273JK4PG48TZXQ77", amount: 3000, dateFull: "29 Jun 11:45 AM" },
 ];
 
+const ProfileToastContext = React.createContext<{
+  toastMsg: string | null;
+}>({
+  toastMsg: null,
+});
+
 function SmoothDrawerModal({
   visible,
   onClose,
   children,
   containerStyle,
+  toastMsg: propToastMsg,
 }: {
   visible: boolean;
   onClose: () => void;
   children: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
+  toastMsg?: string | null;
 }) {
   const insets = useSafeAreaInsets();
+  const context = useContext(ProfileToastContext);
+  const toastMsg = propToastMsg !== undefined ? propToastMsg : context?.toastMsg;
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
@@ -282,6 +292,19 @@ function SmoothDrawerModal({
         >
           {children}
         </Animated.View>
+
+        {/* Modal Toast Banner (Rendered crisp & unblurred above the blur backdrop and sheet) */}
+        {toastMsg && (
+          <View
+            style={[
+              styles.modalToastBanner,
+              { top: insets.top > 0 ? insets.top + 18 : (Platform.OS === 'android' ? 44 : 50) },
+            ]}
+            pointerEvents="none"
+          >
+            <Text style={styles.toastText}>{toastMsg}</Text>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -1231,38 +1254,39 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          transform: [{ translateX: slideAnim }],
-        },
-      ]}
-    >
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+    <ProfileToastContext.Provider value={{ toastMsg }}>
+      <Animated.View
+        style={[
+          styles.container,
+          {
+            transform: [{ translateX: slideAnim }],
+          },
+        ]}
+      >
+        <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-      {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
-      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
-        <Text style={styles.brandLogo}>Cikka</Text>
-        <TouchableOpacity
-          onPress={handleDismiss}
-          style={styles.closeCircleBtn}
-          activeOpacity={0.7}
-          accessibilityLabel="Close Profile"
-        >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Line x1="18" y1="6" x2="6" y2="18" />
-            <Line x1="6" y1="6" x2="18" y2="18" />
-          </Svg>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── Toast Feedback Notification ── */}
-      {toastMsg && (
-        <View style={styles.toastBanner}>
-          <Text style={styles.toastText}>{toastMsg}</Text>
+        {/* ── Fixed Top Navigation Bar (Clean White Theme) ── */}
+        <View style={[styles.topBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
+          <Text style={styles.brandLogo}>Cikka</Text>
+          <TouchableOpacity
+            onPress={handleDismiss}
+            style={styles.closeCircleBtn}
+            activeOpacity={0.7}
+            accessibilityLabel="Close Profile"
+          >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </TouchableOpacity>
         </View>
-      )}
+
+        {/* ── Toast Feedback Notification (Root level when no modal drawer is active) ── */}
+        {toastMsg && activeDrawer === 'none' && !photoSheetVisible && !cardToRemove && (
+          <View style={styles.toastBanner}>
+            <Text style={styles.toastText}>{toastMsg}</Text>
+          </View>
+        )}
 
       <ScrollView
         contentContainerStyle={[
@@ -3842,11 +3866,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <View style={styles.addressSheetHeader}>
           <Text style={styles.addressSheetTitle}>Saved Delivery Addresses ({savedAddresses.length})</Text>
           <TouchableOpacity
-            style={styles.addAddressPillBtn}
-            activeOpacity={0.8}
-            onPress={openAddAddressModal}
+            style={styles.addressCloseBtn}
+            activeOpacity={0.75}
+            onPress={() => setActiveDrawer('none')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text style={styles.addAddressPillText}>+Add</Text>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
           </TouchableOpacity>
         </View>
 
@@ -3871,13 +3899,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               <Text style={styles.emptyAddressSub}>
                 Add your shipping destination for Cikka Mall boutique purchases and welcome metal card courier dispatches.
               </Text>
-              <TouchableOpacity
-                style={[styles.primaryCtaBtn, { marginTop: 14, paddingHorizontal: 20 }]}
-                activeOpacity={0.88}
-                onPress={openAddAddressModal}
-              >
-                <Text style={styles.primaryCtaBtnText}>+ Add Address</Text>
-              </TouchableOpacity>
             </View>
           ) : (
             <View style={{ gap: 12 }}>
@@ -3990,9 +4011,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <TouchableOpacity
           style={[styles.primaryCtaBtn, { marginTop: 14 }]}
           activeOpacity={0.88}
-          onPress={() => setActiveDrawer('none')}
+          onPress={openAddAddressModal}
         >
-          <Text style={styles.primaryCtaBtnText}>Done</Text>
+          <Text style={styles.primaryCtaBtnText}>+ Add Address</Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
 
@@ -4009,11 +4030,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             {editingAddressId ? 'Edit Delivery Address' : 'Add New Delivery Address'}
           </Text>
           <TouchableOpacity
-            style={styles.addAddressBackBtn}
-            activeOpacity={0.7}
+            style={styles.addressCloseBtn}
+            activeOpacity={0.75}
             onPress={() => setActiveDrawer('addresses')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Text style={styles.addAddressBackText}>Back</Text>
+            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
           </TouchableOpacity>
         </View>
 
@@ -4731,9 +4756,23 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </TouchableOpacity>
             </View>
           </View>
+
+          {/* Modal Toast Banner for Card Removal Modal */}
+          {toastMsg && (
+            <View
+              style={[
+                styles.modalToastBanner,
+                { top: insets.top > 0 ? insets.top + 18 : (Platform.OS === 'android' ? 44 : 50) },
+              ]}
+              pointerEvents="none"
+            >
+              <Text style={styles.toastText}>{toastMsg}</Text>
+            </View>
+          )}
         </View>
       </Modal>
     </Animated.View>
+  </ProfileToastContext.Provider>
   );
 }
 
@@ -4940,6 +4979,24 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 6,
+  },
+  modalToastBanner: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    backgroundColor: '#0f172a',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    zIndex: 9999,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   toastText: {
     color: '#ffffff',
@@ -7125,6 +7182,33 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
     letterSpacing: -0.3,
+  },
+  addressCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addAddressBtn: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#27272a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  addAddressBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   addAddressPillBtn: {
     backgroundColor: '#09090b',

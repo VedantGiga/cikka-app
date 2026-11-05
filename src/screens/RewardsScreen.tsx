@@ -331,14 +331,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         {tab === 'real' && (
           <View style={styles.searchWrap}>
             <View style={styles.searchIconWrap}>
-              <CikkaIcon name="Search" color="rgba(255,255,255,0.4)" size={15} />
+              <CikkaIcon name="Search" color="#94A3B8" size={18} />
             </View>
             <TextInput
               style={styles.searchInput}
               value={search}
               onChangeText={setSearch}
               placeholder="Redeem for ..."
-              placeholderTextColor="rgba(255,255,255,0.38)"
+              placeholderTextColor="#94A3B8"
             />
           </View>
         )}
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 88 },
 
-  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 10 },
+  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 0 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   headerTitle: { fontSize: 24, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
   headerRightGroup: {
@@ -483,8 +483,8 @@ const styles = StyleSheet.create({
     padding: 3.5,
     marginBottom: 10,
     height: 46,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 0,
+    borderColor: 'transparent',
   },
   tabBtn: {
     flex: 1,
@@ -718,6 +718,7 @@ const styles = StyleSheet.create({
   categoriesBar: {
     marginTop: 10,
     marginHorizontal: -20,
+    paddingBottom: 10,
   },
   categoriesScroll: {
     paddingHorizontal: 20,
@@ -823,22 +824,42 @@ const styles = StyleSheet.create({
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 14,
-    height: 42,
+    backgroundColor: '#15131E',
+    borderRadius: 16,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    paddingHorizontal: 16,
+    height: 44,
     marginTop: 0,
+    ...(Platform.OS === 'web'
+      ? ({
+          outline: 'none',
+          outlineStyle: 'none',
+          boxShadow: 'none',
+        } as any)
+      : {}),
   },
   searchIconWrap: {
-    marginRight: 8,
+    marginRight: 10,
+    justifyContent: 'center',
   },
   searchInput: {
     flex: 1,
     color: '#FFF',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '500',
+    paddingVertical: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
+    ...(Platform.OS === 'web'
+      ? ({
+          outline: 'none',
+          outlineStyle: 'none',
+          outlineWidth: 0,
+          boxShadow: 'none',
+        } as any)
+      : {}),
   },
 });
 

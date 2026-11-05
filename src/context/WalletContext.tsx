@@ -207,6 +207,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (_points: number, _orderId?: string, _description?: string): Promise<boolean> => {
       if (!token) return false;
       try {
+        await AsyncStorage.removeItem('@cikka_wallet_viewed');
         await fetchWallet();
         return true;
       } catch (err) {
@@ -222,6 +223,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (_amountRupees: number, _orderId?: string, _description?: string): Promise<boolean> => {
       if (!token) return false;
       try {
+        await AsyncStorage.removeItem('@cikka_wallet_viewed');
         await fetchWallet();
         return true;
       } catch (err) {

@@ -40,7 +40,8 @@ const getTabFromPath = (path: string, paramTab?: string) => {
     path.includes('cart') ||
     path.includes('orders') ||
     path.includes('wallet') ||
-    path.includes('help-support')
+    path.includes('help-support') ||
+    path.includes('help-center')
   ) {
     return null;
   }
@@ -64,7 +65,7 @@ function TabsLayoutInner() {
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
-  // Lazy mounting: mount only the initial tab at startup, retaining tabs once visited
+  // Lazy mounting: mount initial tab immediately, then warm up remaining tabs in background
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
     const initialTab =
       getTabFromPath(pathname, localParams?.tab) ??
@@ -80,14 +81,30 @@ function TabsLayoutInner() {
     };
   });
 
-  const [previousTab, setPreviousTab] = useState('home');
+  // Pre-warm remaining tab layers so tab and page switching is completely instantaneous with zero mount delay
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setMountedTabs((prev) => {
+        if (prev.home && prev.pay && prev.mall && prev.rewards && prev.profile) return prev;
+        return {
+          home: true,
+          pay: true,
+          mall: true,
+          rewards: true,
+          profile: true,
+        };
+      });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, []);
+
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
 
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
   const activeTabRef = React.useRef(activeTab);
   const addCardOpenRef = React.useRef(isAddCardOpen);
-  const previousTabRef = React.useRef(previousTab);
+  const previousTabRef = React.useRef('home');
 
   React.useEffect(() => {
     activeTabRef.current = activeTab;
@@ -96,10 +113,6 @@ function TabsLayoutInner() {
   React.useEffect(() => {
     addCardOpenRef.current = isAddCardOpen;
   }, [isAddCardOpen]);
-
-  React.useEffect(() => {
-    previousTabRef.current = previousTab;
-  }, [previousTab]);
 
   // Global reactive tab listener: automatically reacts when ANY link, button, or card is clicked
   React.useEffect(() => {
@@ -159,7 +172,6 @@ function TabsLayoutInner() {
 
     if (activeTabRef.current !== 'profile') {
       previousTabRef.current = activeTabRef.current;
-      setPreviousTab(activeTabRef.current);
     }
 
     activeTabRef.current = tabName;
@@ -209,8 +221,10 @@ function TabsLayoutInner() {
     } else if (act === 'card-art' || act === 'card art') {
       setPayInitialAction('card-art');
       handleTabPress('pay');
-    } else if (act === 'support' || act === 'help center') {
+    } else if (act === 'support') {
       router.push('/(main)/help-support' as any);
+    } else if (act === 'help center' || act === 'help-center') {
+      router.push('/(main)/help-center' as any);
     } else if (act === 'about cikka' || act === 'terms') {
       router.push('/(main)/profile' as any);
     } else if (act === 'history' || act === 'payment-history') {

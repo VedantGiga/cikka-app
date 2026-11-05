@@ -492,6 +492,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
   const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const [cardSheetKeyboardHeight, setCardSheetKeyboardHeight] = useState(0);
   const [newCardBank, setNewCardBank] = useState('HDFC Bank');
   const [newCardHolder, setNewCardHolder] = useState(panName);
   const [cardNumber, setCardNumber] = useState('');
@@ -734,6 +735,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       if (kh <= 0) return;
       const bottomInset = Platform.OS === 'ios' ? 24 : 10;
       const targetShift = -Math.max(0, kh - bottomInset);
+      setCardSheetKeyboardHeight(kh);
 
       keyboardShiftAnim.stopAnimation();
       if (Platform.OS === 'android') {
@@ -750,6 +752,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     const onKeyboardHide = (e: any) => {
+      setCardSheetKeyboardHeight(0);
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
         keyboardShiftAnim.stopAnimation();
@@ -1930,8 +1933,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
 
           <ScrollView
-            style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 12 }}
+            style={{ maxHeight: cardSheetKeyboardHeight > 0
+                ? Math.max(200, maxModalContentHeight - cardSheetKeyboardHeight)
+                : maxModalContentHeight }}
+            contentContainerStyle={{ paddingBottom: cardSheetKeyboardHeight > 0 ? 16 : 12 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
@@ -2357,9 +2362,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     backgroundColor: '#faf5ff',
-    borderWidth: 1.5,
-    borderColor: '#e9d5ff',
-    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    borderStyle: 'solid',
   },
   addAddrIconWrap: {
     width: 36,
@@ -2617,9 +2622,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderStyle: 'dashed',
+    borderStyle: 'solid',
     borderColor: '#c4b5fd',
-    backgroundColor: 'rgba(245, 243, 255, 0.5)',
+    backgroundColor: '#f5f3ff',
   },
   addCardText: {
     fontSize: 12,
@@ -3029,9 +3034,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderStyle: 'dashed',
+    borderStyle: 'solid',
     borderColor: '#c4b5fd',
-    backgroundColor: 'rgba(245, 243, 255, 0.5)',
+    backgroundColor: '#f5f3ff',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,

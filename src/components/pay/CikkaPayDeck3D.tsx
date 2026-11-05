@@ -217,15 +217,14 @@ export function CikkaPayDeck3D({
         end={{ x: 1, y: 1 }}
         style={styles.cardGradient}
       >
-        {/* Row 1: Bank Name & Due Tag Pill */}
+        {/* Row 1: Bank Name & Due Tag */}
         <View style={styles.cardHeaderRow}>
           <Text style={styles.cardNameText} numberOfLines={1}>
             {card.name.toUpperCase()}
           </Text>
-          <View style={styles.dueTagPill}>
-            <View style={styles.dueDot} />
-            <Text style={styles.dueTagText}>{card.dueText}</Text>
-          </View>
+          <Text style={styles.dueTagText}>
+            {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
+          </Text>
         </View>
 
         {/* Row 2: Total Due & Large Balance */}
@@ -488,31 +487,11 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     maxWidth: 170,
   },
-  dueTagPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(88, 28, 135, 0.6)',
-    borderWidth: 1,
-    borderColor: 'rgba(192, 132, 252, 0.4)',
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
-    gap: 5,
-  },
-  dueDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#c084fc',
-    shadowColor: '#c084fc',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 6,
-  },
   dueTagText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: '#e9d5ff',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#c084fc',
+    letterSpacing: 0.3,
   },
   cardBalanceWrap: {
     marginVertical: 2,

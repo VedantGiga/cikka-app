@@ -61,6 +61,9 @@ function HomeRoute({
       case 'support':
         router.push('/(main)/help-support');
         break;
+      case 'help-center':
+        router.push('/(main)/help-center');
+        break;
       default:
         router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
         break;

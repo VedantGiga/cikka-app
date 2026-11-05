@@ -11,6 +11,7 @@ import {
   TouchableWithoutFeedback,
   Image,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
@@ -242,6 +243,10 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   onClose,
 }) => {
   const [search, setSearch] = useState('');
+  const insets = useSafeAreaInsets();
+
+  // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
+  const bottomNavPadding = Math.max(insets.bottom + 12, Platform.OS === 'android' ? 32 : 24);
 
   const filteredBanks = CIKKA_BANKS.filter(
     (b) =>
@@ -250,7 +255,13 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
         <CikkaBlurBackdrop onPress={onClose} />
         <View style={styles.sheet}>
@@ -317,14 +328,16 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
             })}
           </ScrollView>
 
-          {/* Done CTA Button */}
-          <TouchableOpacity
-            style={styles.doneBtn}
-            onPress={onClose}
-            activeOpacity={0.88}
-          >
-            <Text style={styles.doneBtnText}>Done</Text>
-          </TouchableOpacity>
+          {/* Done CTA Button with Android Nav Bar Safe Area Padding */}
+          <View style={[styles.doneBtnWrap, { paddingBottom: bottomNavPadding }]}>
+            <TouchableOpacity
+              style={styles.doneBtn}
+              onPress={onClose}
+              activeOpacity={0.88}
+            >
+              <Text style={styles.doneBtnText}>Done</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>
@@ -342,8 +355,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
-    padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 24,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
     shadowOpacity: 0.35,
@@ -410,27 +424,18 @@ const styles = StyleSheet.create({
   bankLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
   },
   logoWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#ffffff',
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    padding: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: 'transparent',
   },
   bankLogoImg: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
   },
   bankName: {
     fontSize: 14,
@@ -452,13 +457,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  doneBtnWrap: {
+    paddingTop: 12,
+    backgroundColor: '#FFFFFF',
+  },
   doneBtn: {
-    height: 48,
+    height: 52,
     borderRadius: 16,
     backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
