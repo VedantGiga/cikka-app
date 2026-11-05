@@ -191,7 +191,7 @@ function TabsLayoutInner() {
   }, [handleTabPress, router]);
 
   const handleProfileBack = React.useCallback(() => {
-    handleTabPress(previousTabRef.current || 'home');
+    handleTabPress('home');
   }, [handleTabPress]);
 
   const handleNavTabPress = React.useCallback((idx: number) => {
@@ -232,7 +232,7 @@ function TabsLayoutInner() {
     }
   }, [handleTabPress, router]);
 
-  const isHomeVisible = activeTab === 'home' || (activeTab === 'profile' && (previousTab === 'home' || !previousTab));
+  const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
 
   return (
     <View style={styles.container}>
@@ -244,7 +244,7 @@ function TabsLayoutInner() {
             style={[
               styles.stageLayer,
               {
-                zIndex: activeTab === 'home' ? 10 : (activeTab === 'profile' && (previousTab === 'home' || !previousTab)) ? 1 : 0,
+                zIndex: activeTab === 'home' ? 10 : activeTab === 'profile' ? 1 : 0,
                 opacity: isHomeVisible ? 1 : 0,
                 display: isHomeVisible ? 'flex' : 'none',
               },

@@ -1111,7 +1111,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         return pCat.includes(catLower);
       });
 
-      if (liveMatching.length === 0) return fallback;
+      if (liveMatching.length === 0) return [];
 
       const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
         id: p.id,
@@ -1127,7 +1127,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
       const liveIds = new Set(liveAsEssentials.map((e) => e.id));
       const fallbackRemaining = fallback.filter((f) => !liveIds.has(f.id));
-      return [...liveAsEssentials, ...fallbackRemaining].slice(0, 8);
+      return liveAsEssentials.slice(0, 8);
     },
     [liveCatalogProducts]
   );
@@ -1469,7 +1469,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             {renderProductGrid(
               liveTrendingProducts && liveTrendingProducts.length >= 2
                 ? liveTrendingProducts.slice(0, 4)
-                : TRENDING_PRODUCTS
+                : liveCatalogProducts.slice(0, 4)
             )}
           </View>
         </Reanimated.View>
@@ -1488,7 +1488,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.trendyPicksScrollContent}
             >
-              {TRENDY_PICKS.map((item) => (
+              {(liveCatalogProducts.length > 4 ? liveCatalogProducts.slice(4, 12) : liveCatalogProducts).map((item) => (
                 <MemoizedTrendyPickCard
                   key={item.id}
                   item={item}

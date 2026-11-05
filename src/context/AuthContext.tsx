@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (cleanDigits === '1111111111' || cleanDigits === '11111111111' || digitsOnly.endsWith('1111111111')) &&
       (otp === '111111' || otp === '123456')
     ) {
-      const bypassUser = { id: 'dev-bypass-1', name: 'DEV BYPASS USER', phone: '+911111111111' };
+      const bypassUser = { id: '975ada92-b982-4205-8c49-4f2723fce75a', name: 'DEV BYPASS USER', phone: '+911111111111' };
       const bypassToken = 'dev-bypass-jwt-token';
       setToken(bypassToken);
       setAuthToken(bypassToken);

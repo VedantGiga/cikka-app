@@ -13,6 +13,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
+import { useRewardCart } from '@/context/RewardCartContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -46,6 +47,7 @@ const DEFAULT_ITEM = {
 };
 
 export default function RewardProductScreen({ onNavigate, onBack, data }: RewardProductScreenProps) {
+  const { addToCart } = useRewardCart();
   let item = DEFAULT_ITEM;
 
   if (data?.item) {
@@ -92,12 +94,14 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   };
 
   const handleAddToCart = () => {
+    const cartPayload = {
+      ...item,
+      selectedColor,
+      selectedSize,
+    };
+    addToCart(cartPayload);
     onNavigate?.('reward-cart', {
-      item: {
-        ...item,
-        selectedColor,
-        selectedSize,
-      },
+      item: cartPayload,
     });
   };
 

@@ -1274,6 +1274,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         productName={`Rewards Platform Fee · ${item.title}`}
         description={`Rewards Order ${deliveryOption === 'express' ? '(with 2-Day Express)' : ''} Processing Fee (18% GST Incl.)`}
         pincode={currentPincode || '400051'}
+        createOrderEndpoint="/rewards/initiate-redemption"
+        createOrderPayload={{
+          productId: (item as any)?.id ? String((item as any).id) : undefined,
+          productName: item.title,
+          productValue: productValue,
+          pointsRequired: ptsRequired,
+          is_express: deliveryOption === 'express',
+          delivery_option: deliveryOption,
+          customerName: activeAddress?.name || panName || 'Customer',
+          customerEmail: userEmail,
+          customerPhone: activeAddress?.phone || welcomePhone || '',
+        }}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
           product_name: item.title,

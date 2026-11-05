@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { useRewardCart } from '@/context/RewardCartContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -31,9 +32,10 @@ const DEFAULT_ITEM = {
 };
 
 export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCartScreenProps) {
+  const { cartItem, removeFromCart } = useRewardCart();
   const [removed, setRemoved] = useState(false);
 
-  let item = DEFAULT_ITEM;
+  let item = cartItem || DEFAULT_ITEM;
   if (data?.item) {
     try {
       const parsed = typeof data.item === 'string' ? JSON.parse(data.item) : data.item;
@@ -106,7 +108,7 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
               <View style={styles.itemHeaderRow}>
                 <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
                 <TouchableOpacity
-                  onPress={() => setRemoved(true)}
+                  onPress={() => { setRemoved(true); removeFromCart(); }}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   activeOpacity={0.7}
                 >

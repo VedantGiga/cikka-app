@@ -2,9 +2,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
 
-const CACHE_KEY = '@cikka_mall_live_products_cache';
-const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp';
+const CACHE_KEY = '@cikka_mall_live_products_cache_v2';
+const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v2';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export const isTestProductTitle = (name?: string | null): boolean => {
+  if (!name) return false;
+  const n = name.toLowerCase().trim();
+  return (
+    n.includes('variant prod') ||
+    n.includes('return prod') ||
+    n.includes('low stock') ||
+    n.includes('high stock') ||
+    n === 'product 1' ||
+    n === 'test prod' ||
+    n.includes('dummy')
+  );
+};
 
 export interface BackendProductVariant {
   id: string;
@@ -154,7 +168,7 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
 /**
  * In-memory cache holding the latest merged catalog for instant synchronous lookups.
  */
-let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
+let memoryCatalogCache: MallProduct[] = [];
 
 export const getInMemoryCatalog = (): MallProduct[] => memoryCatalogCache;
 
@@ -171,7 +185,8 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      const clean = parsed.filter((p) => !isTestProductTitle(p.title));
+      return clean.length > 0 ? clean : null;
     }
   } catch (err) {
     console.warn('[MallService] Error reading cached products:', err);
@@ -196,11 +211,11 @@ export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<v
  * Live seller products are prepended, and any duplicate IDs are filtered out.
  */
 export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
-  const liveIdSet = new Set(liveProducts.map((p) => p.id));
-  const fallbackProducts = MALL_PRODUCTS.filter((m) => !liveIdSet.has(m.id));
-  const merged = [...liveProducts, ...fallbackProducts];
-  setInMemoryCatalog(merged);
-  return merged;
+  if (Array.isArray(liveProducts) && liveProducts.length > 0) {
+    setInMemoryCatalog(liveProducts);
+    return liveProducts;
+  }
+  return [];
 };
 
 export interface FetchProductsFilter {
@@ -247,7 +262,8 @@ export const fetchActiveProductsFromApi = async (
       return [];
     }
 
-    const mapped = rawList.map(mapBackendProductToMallProduct);
+    const cleanRawList = rawList.filter((item) => !isTestProductTitle(item.name));
+    const mapped = cleanRawList.map(mapBackendProductToMallProduct);
     console.log(
       `[MallService] Loaded ${mapped.length} approved seller products:`,
       mapped.map((p) => `${p.title} (₹${p.price})`).join(', ')

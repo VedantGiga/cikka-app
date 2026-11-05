@@ -1,0 +1,1103 @@
+import { apiRequest } from '@/api/client';
+import { CikkaIcon } from '@/components/CikkaComponents';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { useAuth } from '@/context/AuthContext';
+import { Image as ExpoImage } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Clipboard,
+  Dimensions,
+  Easing,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+export interface UserVoucherItem {
+  id: string;
+  orderReference?: string;
+  productId?: string;
+  brandTitle: string;
+  brandCategory?: string;
+  brandLogo?: string;
+  cardNumber: string;
+  cardPin?: string | null;
+  denomination: number;
+  pointsBurned?: number;
+  validTill?: string | null;
+  cardType?: string;
+  status: 'ACTIVE' | 'REDEEMED' | 'EXPIRED';
+  createdAt?: string;
+  redeemedAt?: string | null;
+}
+
+export interface BrandGroup {
+  brandTitle: string;
+  brandLogo?: string | null;
+  brandCategory?: string | null;
+  voucherCount: number;
+  activeCount: number;
+  totalValue: number;
+  activeValue: number;
+  vouchers: UserVoucherItem[];
+}
+
+export interface MyCouponsScreenProps {
+  onNavigate?: (screen: string, data?: any) => void;
+  onBack?: () => void;
+  data?: any;
+}
+
+export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenProps) {
+  const { user } = useAuth();
+  const [filterTab, setFilterTab] = useState<'active' | 'used'>('active');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [vouchers, setVouchers] = useState<UserVoucherItem[]>([]);
+  const [selectedBrand, setSelectedBrand] = useState<BrandGroup | null>(null);
+  const [modalVisible, setModalVisible] = useState<boolean>(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [revealedPins, setRevealedPins] = useState<{ [id: string]: boolean }>({});
+
+  const blurDropAnim = useRef(new Animated.Value(-SCREEN_HEIGHT)).current;
+  const blurOpacityAnim = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+
+  const openBrandModal = (group: BrandGroup) => {
+    setSelectedBrand(group);
+    setModalVisible(true);
+    blurDropAnim.setValue(-SCREEN_HEIGHT);
+    blurOpacityAnim.setValue(0);
+    sheetAnim.setValue(SCREEN_HEIGHT);
+
+    Animated.parallel([
+      Animated.timing(blurDropAnim, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(blurOpacityAnim, {
+        toValue: 1,
+        duration: 260,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(sheetAnim, {
+        toValue: 0,
+        damping: 26,
+        stiffness: 220,
+        mass: 0.9,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeBrandModal = () => {
+    Animated.parallel([
+      Animated.timing(blurDropAnim, {
+        toValue: -SCREEN_HEIGHT,
+        duration: 240,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(blurOpacityAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(sheetAnim, {
+        toValue: SCREEN_HEIGHT,
+        duration: 220,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setModalVisible(false);
+      setSelectedBrand(null);
+    });
+  };
+
+  const fetchVouchers = useCallback(async () => {
+    try {
+      setLoading(true);
+      const queryParam = user?.phone ? `?phone=${encodeURIComponent(user.phone)}` : '';
+      const res = await apiRequest<{
+        success: boolean;
+        vouchers: UserVoucherItem[];
+        brandGroups?: BrandGroup[];
+      }>(`/user/vouchers${queryParam}`);
+
+      if (res && res.success && Array.isArray(res.vouchers)) {
+        setVouchers(res.vouchers);
+      }
+    } catch (err: any) {
+      console.warn('[MyCouponsScreen] Fetch notice:', err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.phone]);
+
+  useEffect(() => {
+    fetchVouchers();
+  }, [fetchVouchers]);
+
+  // Group vouchers by brand
+  const brandGroups = useMemo<BrandGroup[]>(() => {
+    const map = new Map<string, BrandGroup>();
+
+    for (const v of vouchers) {
+      const isTargetTab = filterTab === 'active' ? v.status === 'ACTIVE' : v.status !== 'ACTIVE';
+      if (!isTargetTab) continue;
+
+      const title = v.brandTitle || 'Brand Voucher';
+      if (!map.has(title)) {
+        map.set(title, {
+          brandTitle: title,
+          brandLogo: v.brandLogo,
+          brandCategory: v.brandCategory,
+          voucherCount: 0,
+          activeCount: 0,
+          totalValue: 0,
+          activeValue: 0,
+          vouchers: [],
+        });
+      }
+
+      const group = map.get(title)!;
+      group.voucherCount++;
+      group.totalValue += Number(v.denomination) || 0;
+      if (v.status === 'ACTIVE') {
+        group.activeCount++;
+        group.activeValue += Number(v.denomination) || 0;
+      }
+      group.vouchers.push(v);
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.voucherCount - a.voucherCount);
+  }, [vouchers, filterTab]);
+
+  const activeVouchersCount = useMemo(() => {
+    return vouchers.filter((v) => v.status === 'ACTIVE').length;
+  }, [vouchers]);
+
+  const activeTotalValue = useMemo(() => {
+    return vouchers
+      .filter((v) => v.status === 'ACTIVE')
+      .reduce((sum, v) => sum + (Number(v.denomination) || 0), 0);
+  }, [vouchers]);
+
+  const copyToClipboard = async (text: string, key: string) => {
+    try {
+      if (Clipboard && typeof Clipboard.setString === 'function') {
+        Clipboard.setString(text);
+      } else if (typeof navigator !== 'undefined' && (navigator as any).clipboard?.writeText) {
+        await (navigator as any).clipboard.writeText(text);
+      }
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const togglePinReveal = (id: string) => {
+    setRevealedPins((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleVoucherStatus = async (voucher: UserVoucherItem) => {
+    const nextStatus = voucher.status === 'ACTIVE' ? 'REDEEMED' : 'ACTIVE';
+    try {
+      // Optimistic update
+      setVouchers((prev) =>
+        prev.map((v) => (v.id === voucher.id ? { ...v, status: nextStatus } : v))
+      );
+
+      if (selectedBrand) {
+        setSelectedBrand((prev) =>
+          prev
+            ? {
+              ...prev,
+              vouchers: prev.vouchers.map((v) =>
+                v.id === voucher.id ? { ...v, status: nextStatus } : v
+              ),
+            }
+            : null
+        );
+      }
+
+      await apiRequest(`/user/vouchers/${voucher.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+    } catch (err: any) {
+      console.warn('[MyCouponsScreen] Status update failed:', err.message);
+      fetchVouchers();
+    }
+  };
+
+  const renderBrandGroupCard = (group: BrandGroup) => {
+    return (
+      <TouchableOpacity
+        key={group.brandTitle}
+        style={styles.gridCard}
+        activeOpacity={0.85}
+        onPress={() => openBrandModal(group)}
+      >
+        <View style={styles.gridCardTop}>
+          <View style={styles.brandLogoWrap}>
+            {group.brandLogo ? (
+              <ExpoImage
+                source={{ uri: group.brandLogo }}
+                style={styles.brandLogoImg}
+                contentFit="cover"
+                transition={120}
+              />
+            ) : (
+              <View style={styles.brandLogoFallback}>
+                <Text style={styles.brandLogoFallbackText}>
+                  {group.brandTitle.slice(0, 2).toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>
+              {group.vouchers.length} {group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.gridBrandTitle} numberOfLines={1}>
+          {group.brandTitle}
+        </Text>
+
+        <View style={styles.gridValueRow}>
+          <Text style={styles.gridValueAmount}>
+            ₹{group.totalValue.toLocaleString('en-IN')}
+          </Text>
+          <View style={styles.openPill}>
+            <Text style={styles.openPillText}>View Codes</Text>
+            <CikkaIcon name="ArrowRight" size={11} color="#A855F7" />
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient colors={['#FFFFFF', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />
+
+      {/* HEADER */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={onBack ? onBack : () => onNavigate?.('profile')}
+          activeOpacity={0.8}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        >
+          <CikkaIcon name="ArrowLeft" size={18} color="#0F172A" />
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>My Coupons</Text>
+
+        <View style={{ width: 38 }} />
+      </View>
+
+      {/* METRICS & FILTER BAR */}
+      <View style={styles.metricsBar}>
+        <View style={styles.metricsLeft}>
+          <Text style={styles.metricsLabel}>TOTAL ACTIVE VALUE</Text>
+          <Text style={styles.metricsValue}>₹{activeTotalValue.toLocaleString('en-IN')}</Text>
+        </View>
+        <View style={styles.metricsPill}>
+          <CikkaIcon name="Tag" size={13} color="#A855F7" style={{ marginRight: 5 }} />
+          <Text style={styles.metricsPillText}>{activeVouchersCount} Active</Text>
+        </View>
+      </View>
+
+      {/* FILTER TABS (Active vs Used) */}
+      <View style={styles.filterTabsRow}>
+        <TouchableOpacity
+          style={[styles.filterTab, filterTab === 'active' && styles.filterTabActive]}
+          onPress={() => setFilterTab('active')}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.filterTabText, filterTab === 'active' && styles.filterTabTextActive]}>
+            Active Coupons
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterTab, filterTab === 'used' && styles.filterTabActive]}
+          onPress={() => setFilterTab('used')}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.filterTabText, filterTab === 'used' && styles.filterTabTextActive]}>
+            Used & Expired
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* MAIN CONTENT LIST */}
+      {loading ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color="#A855F7" />
+        </View>
+      ) : brandGroups.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIconCircle}>
+            <Svg width={30} height={30} viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth={1.8}>
+              <Path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z" />
+              <Path d="M13 5v2" />
+              <Path d="M13 17v2" />
+              <Path d="M13 11v2" />
+            </Svg>
+          </View>
+          <Text style={styles.emptyTitle}>
+            {filterTab === 'active' ? 'No Active Coupons' : 'No Used Coupons'}
+          </Text>
+          <Text style={styles.emptySub}>
+            {filterTab === 'active'
+              ? 'Redeem your CI Points in the Reward Store for instant brand gift cards.'
+              : 'Coupons you mark as redeemed will appear here for reference.'}
+          </Text>
+          {filterTab === 'active' && (
+            <TouchableOpacity
+              style={styles.exploreBtn}
+              onPress={() => onNavigate?.('rewards')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.exploreBtnText}>Explore Reward Store</Text>
+              <CikkaIcon name="ArrowRight" size={14} color="#FFFFFF" style={{ marginLeft: 6 }} />
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[styles.scrollContent, styles.gridScrollContent]}
+          showsVerticalScrollIndicator={false}
+        >
+          {brandGroups.map((group) => renderBrandGroupCard(group))}
+        </ScrollView>
+      )}
+
+      {/* BRAND EXPANSION MODAL (Shows all individual vouchers for the selected brand) */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="none"
+        onRequestClose={closeBrandModal}
+        statusBarTranslucent={true}
+      >
+        {/* Soft frosted blur gently drops in from the upwards of the screen */}
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              transform: [{ translateY: blurDropAnim }],
+              opacity: blurOpacityAnim,
+            },
+          ]}
+        >
+          <CikkaBlurBackdrop
+            blurIntensity={4}
+            blurRadius={2.5}
+            darkness="rgba(15, 23, 42, 0.12)"
+            onPress={closeBrandModal}
+          />
+        </Animated.View>
+
+        <View style={styles.modalOverlay} pointerEvents="box-none">
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={closeBrandModal}
+          />
+
+          <Animated.View
+            style={[
+              styles.modalContent,
+              { transform: [{ translateY: sheetAnim }] },
+            ]}
+          >
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalLogoWrap}>
+                  {selectedBrand?.brandLogo ? (
+                    <ExpoImage
+                      source={{ uri: selectedBrand.brandLogo }}
+                      style={styles.modalLogoImg}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={styles.brandLogoFallback}>
+                      <Text style={styles.brandLogoFallbackText}>
+                        {selectedBrand?.brandTitle.slice(0, 2).toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <View>
+                  <Text style={styles.modalBrandTitle}>{selectedBrand?.brandTitle}</Text>
+                  <Text style={styles.modalSubTitle}>
+                    {selectedBrand?.vouchers.length}{' '}
+                    {selectedBrand?.vouchers.length === 1 ? 'Voucher' : 'Vouchers'} Available
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={closeBrandModal}
+                activeOpacity={0.7}
+              >
+                <CikkaIcon name="X" size={18} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Vouchers List */}
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {selectedBrand?.vouchers.map((v, idx) => {
+                const isRevealed = revealedPins[v.id];
+                const isCopied = copiedKey === `code_${v.id}`;
+                const isPinCopied = copiedKey === `pin_${v.id}`;
+
+                return (
+                  <View key={v.id || idx} style={styles.voucherCard}>
+                    {/* Voucher Top Row */}
+                    <View style={styles.voucherTopRow}>
+                      <View style={styles.voucherDenomCol}>
+                        <Text style={styles.voucherDenomLabel}>VOUCHER AMOUNT</Text>
+                        <Text style={styles.voucherDenomValue}>
+                          ₹{Number(v.denomination).toLocaleString('en-IN')}
+                        </Text>
+                      </View>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.statusToggleBtn,
+                          v.status === 'REDEEMED' && styles.statusToggleBtnRedeemed,
+                        ]}
+                        onPress={() => toggleVoucherStatus(v)}
+                        activeOpacity={0.8}
+                      >
+                        {v.status === 'REDEEMED' && (
+                          <CikkaIcon
+                            name="Check"
+                            size={12}
+                            color="#10B981"
+                            style={{ marginRight: 4 }}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.statusToggleText,
+                            v.status === 'REDEEMED' && styles.statusToggleTextRedeemed,
+                          ]}
+                        >
+                          {v.status === 'REDEEMED' ? 'Marked Used' : 'Active'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Voucher Code Box */}
+                    <View style={styles.codeContainer}>
+                      <View style={styles.codeCol}>
+                        <Text style={styles.codeLabel}>VOUCHER CODE</Text>
+                        <Text style={styles.codeValue} numberOfLines={1}>
+                          {v.cardNumber}
+                        </Text>
+                      </View>
+
+                      <TouchableOpacity
+                        style={[styles.copyBtn, isCopied && styles.copyBtnSuccess]}
+                        onPress={() => copyToClipboard(v.cardNumber, `code_${v.id}`)}
+                        activeOpacity={0.8}
+                      >
+                        <CikkaIcon
+                          name={isCopied ? 'Check' : 'Copy'}
+                          size={13}
+                          color={isCopied ? '#10B981' : '#FFFFFF'}
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text
+                          style={[styles.copyBtnText, isCopied && styles.copyBtnTextSuccess]}
+                        >
+                          {isCopied ? 'Copied' : 'Copy'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Voucher PIN (if provided) */}
+                    {v.cardPin ? (
+                      <View style={styles.pinContainer}>
+                        <View style={styles.pinCol}>
+                          <Text style={styles.codeLabel}>SECURITY PIN</Text>
+                          <Text style={styles.pinValue}>
+                            {isRevealed ? v.cardPin : '••••••'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.pinActionsRow}>
+                          <TouchableOpacity
+                            style={styles.revealBtn}
+                            onPress={() => togglePinReveal(v.id)}
+                            activeOpacity={0.7}
+                          >
+                            <CikkaIcon
+                              name={isRevealed ? 'EyeOff' : 'Eye'}
+                              size={13}
+                              color="#64748B"
+                              style={{ marginRight: 4 }}
+                            />
+                            <Text style={styles.revealBtnText}>
+                              {isRevealed ? 'Hide' : 'Reveal'}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={[styles.copyBtn, isPinCopied && styles.copyBtnSuccess]}
+                            onPress={() => copyToClipboard(v.cardPin!, `pin_${v.id}`)}
+                            activeOpacity={0.8}
+                          >
+                            <Text
+                              style={[
+                                styles.copyBtnText,
+                                isPinCopied && styles.copyBtnTextSuccess,
+                              ]}
+                            >
+                              {isPinCopied ? 'Copied' : 'Copy PIN'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {/* Voucher Expiry Footer */}
+                    <View style={styles.voucherFooter}>
+                      <CikkaIcon
+                        name="Calendar"
+                        size={12}
+                        color="#94A3B8"
+                        style={{ marginRight: 5 }}
+                      />
+                      <Text style={styles.expiryText}>
+                        {v.validTill
+                          ? `Valid till ${new Date(v.validTill).toLocaleDateString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}`
+                          : 'Valid for 12 months from issue'}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </Animated.View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+
+  header: {
+    paddingTop: Platform.OS === 'ios' ? 54 : 42,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+
+  /* METRICS BAR */
+  metricsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  metricsLeft: {
+    gap: 2,
+  },
+  metricsLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.8,
+  },
+  metricsValue: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  metricsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.2)',
+  },
+  metricsPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#7C3AED',
+  },
+
+  /* FILTER TABS */
+  filterTabsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  filterTab: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterTabActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  filterTabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  filterTabTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+
+  /* SCROLL CONTENT */
+  scroll: { flex: 1, backgroundColor: '#F8FAFC' },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+    paddingTop: 12,
+  },
+  gridScrollContent: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+
+  /* GRID VIEW CARD */
+  gridCard: {
+    width: (SCREEN_WIDTH - 50) / 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  gridCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  brandLogoWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  brandLogoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  brandLogoFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(124, 58, 237, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandLogoFallbackText: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#7C3AED',
+  },
+  badgePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+  },
+  badgePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#7C3AED',
+  },
+  gridBrandTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  gridValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  gridValueAmount: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#0F172A',
+  },
+  openPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  openPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#7C3AED',
+  },
+
+  /* EMPTY STATE */
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 36,
+    backgroundColor: '#FFFFFF',
+  },
+  emptyIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  exploreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 999,
+  },
+  exploreBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+
+  /* MODAL */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    maxHeight: '82%',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  modalHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalLogoWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  modalLogoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  modalBrandTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalSubTitle: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalScroll: {
+    paddingHorizontal: 20,
+  },
+  modalScrollContent: {
+    paddingTop: 16,
+    paddingBottom: 20,
+    gap: 14,
+  },
+
+  /* INDIVIDUAL VOUCHER CARD */
+  voucherCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  voucherTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  voucherDenomCol: {
+    gap: 2,
+  },
+  voucherDenomLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.8,
+  },
+  voucherDenomValue: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.4,
+  },
+  statusToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    backgroundColor: 'transparent',
+  },
+  statusToggleBtnRedeemed: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+  },
+  statusToggleText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#10B981',
+    letterSpacing: 0.2,
+  },
+  statusToggleTextRedeemed: {
+    color: '#059669',
+  },
+
+  /* CODE BOX */
+  codeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginBottom: 8,
+  },
+  codeCol: {
+    flex: 1,
+    marginRight: 10,
+  },
+  codeLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  codeValue: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: 0.5,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  copyBtnSuccess: {
+    backgroundColor: '#10B981',
+  },
+  copyBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  copyBtnTextSuccess: {
+    color: '#FFFFFF',
+  },
+
+  /* PIN BOX */
+  pinContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginBottom: 8,
+  },
+  pinCol: {
+    flex: 1,
+  },
+  pinValue: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: 1.5,
+  },
+  pinActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  revealBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  revealBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+
+  /* VOUCHER FOOTER */
+  voucherFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 6,
+  },
+  expiryText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+});

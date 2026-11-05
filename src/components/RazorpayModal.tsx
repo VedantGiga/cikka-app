@@ -34,6 +34,8 @@ export interface RazorpayModalProps {
   express?: boolean;
   selectedCarrier?: any;
   items?: any[];
+  createOrderEndpoint?: string;
+  createOrderPayload?: Record<string, any>;
   verifyEndpoint?: string;
   verifyPayloadExtra?: Record<string, any>;
   onClose: () => void;
@@ -53,6 +55,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   express = false,
   selectedCarrier,
   items = [],
+  createOrderEndpoint,
+  createOrderPayload,
   verifyEndpoint = '/payment/verify-payment',
   verifyPayloadExtra,
   onClose,
@@ -89,13 +93,19 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 
         let orderRes: any = null;
         try {
-          orderRes = await apiRequest('/payment/create-order', {
+          const endpoint = createOrderEndpoint || '/payment/create-order';
+          const defaultBody = {
+            amount: amountInPaise,
+            currency: 'INR',
+            receipt: `mall_rcpt_${Date.now()}`,
+          };
+          const bodyPayload = createOrderPayload
+            ? { ...defaultBody, ...createOrderPayload, amount: amountInPaise }
+            : defaultBody;
+
+          orderRes = await apiRequest(endpoint, {
             method: 'POST',
-            body: JSON.stringify({
-              amount: amountInPaise,
-              currency: 'INR',
-              receipt: `mall_rcpt_${Date.now()}`,
-            }),
+            body: JSON.stringify(bodyPayload),
           });
         } catch (apiErr: any) {
           console.warn('[RazorpayModal] Backend create-order notice:', apiErr.message);

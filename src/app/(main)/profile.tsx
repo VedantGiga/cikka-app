@@ -28,11 +28,7 @@ export default function ProfileScreenRoute() {
       }}
       onBack={() => {
         setGlobalLastActiveTab('home');
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(main)/(tabs)/home' as any);
-        }
+        router.replace('/(main)/(tabs)/home' as any);
       }}
       data={params}
     />
