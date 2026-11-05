@@ -24,6 +24,7 @@ import {
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -619,6 +620,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   isActive = true,
   onSearchOpenChange,
 }) => {
+  const insets = useSafeAreaInsets();
+  const infoBottomPadding = Math.max(
+    insets.bottom,
+    Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)
+  );
+
   const { user } = useAuth();
   const activeUserPhone = userPhone || user?.phone || '';
   const activeUserName = userName || user?.name || 'Member';
@@ -3056,7 +3063,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   inModal={true}
                 />
                 <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
-                  <View style={styles.infoSheetCard}>
+                  <View style={[styles.infoSheetCard, { paddingBottom: infoBottomPadding + 8 }]}>
                     <View style={styles.infoPillHandle} />
                     <View style={styles.infoSheetHeader}>
                       <Text style={styles.infoSheetTitle}>
@@ -3072,7 +3079,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </View>
                     <ScrollView
                       style={styles.infoListScroll}
-                      contentContainerStyle={styles.infoListContent}
+                      contentContainerStyle={[styles.infoListContent, { paddingBottom: infoBottomPadding + 16 }]}
                       showsVerticalScrollIndicator={false}
                     >
                       {(infoModalType === 'redeem'
@@ -3316,7 +3323,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   inModal={true}
                 />
                 <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
-                  <View style={styles.infoSheetCard}>
+                  <View style={[styles.infoSheetCard, { paddingBottom: infoBottomPadding + 8 }]}>
                     <View style={styles.infoPillHandle} />
                     <View style={styles.infoSheetHeader}>
                       <Text style={styles.infoSheetTitle}>
@@ -3332,7 +3339,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     </View>
                     <ScrollView
                       style={styles.infoListScroll}
-                      contentContainerStyle={styles.infoListContent}
+                      contentContainerStyle={[styles.infoListContent, { paddingBottom: infoBottomPadding + 16 }]}
                       showsVerticalScrollIndicator={false}
                     >
                       {(infoModalType === 'redeem'
@@ -3404,12 +3411,12 @@ const styles = StyleSheet.create({
   // Search Bar
   searchBarContainer: {
     paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingTop: 0,
     paddingBottom: 10,
     zIndex: 20,
   },
   searchBarContainerOpen: {
-    paddingTop: 4,
+    paddingTop: 0,
     paddingBottom: 10,
     backgroundColor: '#090810',
   },
@@ -3425,16 +3432,16 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     height: 44,
     paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     backgroundColor: '#15131E',
     overflow: 'hidden',
     position: 'relative',
   },
   searchBarActiveGlow: {
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.5)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     backgroundColor: 'rgba(22, 20, 36, 0.95)',
   },
   searchInputArea: {
@@ -3451,7 +3458,17 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '500',
     paddingVertical: 0,
-    outlineStyle: 'none' as any,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
+    ...(Platform.OS === 'web'
+      ? ({
+          outline: 'none',
+          outlineStyle: 'none',
+          outlineWidth: 0,
+          boxShadow: 'none',
+        } as any)
+      : {}),
   },
   cancelBtnWrap: {
     overflow: 'hidden',
@@ -4993,7 +5010,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+    paddingBottom: Platform.OS === 'ios' ? 36 : (Platform.OS === 'android' ? 36 : 24),
     borderTopWidth: 0,
     borderLeftWidth: 0,
     borderRightWidth: 0,

@@ -58,33 +58,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const dragAnim = useRef(new Animated.Value(0)).current;
   const isExpandedRef = useRef(false);
 
-  // PanResponder for sheet drag expansion & card resizing as per Screens.html
+  // PanResponder disabled to keep screen locked and unscrollable
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 5,
-      onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dy < 0) {
-          // Dragging up -> expand
-          const progress = Math.min(Math.abs(gestureState.dy) / 120, 1);
-          dragAnim.setValue(isExpandedRef.current ? 1 : progress);
-        } else {
-          // Dragging down -> contract
-          const progress = 1 - Math.min(gestureState.dy / 120, 1);
-          dragAnim.setValue(isExpandedRef.current ? progress : 0);
-        }
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dy < -40) {
-          isExpandedRef.current = true;
-          Animated.spring(dragAnim, { toValue: 1, useNativeDriver: true, tension: 70, friction: 9 }).start();
-        } else if (gestureState.dy > 40) {
-          isExpandedRef.current = false;
-          Animated.spring(dragAnim, { toValue: 0, useNativeDriver: true, tension: 70, friction: 9 }).start();
-        } else {
-          Animated.spring(dragAnim, { toValue: isExpandedRef.current ? 1 : 0, useNativeDriver: true }).start();
-        }
-      },
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: () => false,
+      onPanResponderMove: () => {},
+      onPanResponderRelease: () => {},
     })
   ).current;
 
@@ -152,14 +132,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
-
-      const targetY = focusedOffsetRef.current > 0 ? focusedOffsetRef.current : 240;
-      setTimeout(() => {
-        scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
-      }, 50);
-      setTimeout(() => {
-        scrollViewRef.current?.scrollTo({ y: targetY, animated: true });
-      }, 250);
     };
 
     const onKeyboardHide = () => {
@@ -186,14 +158,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     };
   }, []);
 
-  const handleInputFocus = (offsetY: number) => {
-    focusedOffsetRef.current = offsetY;
-    setTimeout(() => {
-      scrollViewRef.current?.scrollTo({ y: offsetY, animated: true });
-    }, 60);
-    setTimeout(() => {
-      scrollViewRef.current?.scrollTo({ y: offsetY, animated: true });
-    }, 280);
+  const handleInputFocus = (_offsetY: number) => {
+    // Screen is static and unscrollable
   };
 
   const handleLast4Change = (val: string) => {
@@ -310,17 +276,19 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     >
       <ScrollView
         ref={scrollViewRef}
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingBottom: keyboardHeight > 0 ? keyboardHeight + 140 : 40,
+            paddingBottom: insets.bottom > 0 ? insets.bottom : 20,
           },
         ]}
-        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        bounces={true}
       >
         {/* ── 1. UPPER OBSIDIAN STAGE WITH AMBIENT VIOLET GLOW ── */}
         <Animated.View
@@ -683,6 +651,11 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
     backgroundColor: '#09090B',
+    overflow: 'hidden',
+    ...(Platform.OS === 'web' && {
+      overscrollBehavior: 'none',
+      overscrollBehaviorY: 'none',
+    } as any),
   },
   scrollContent: {
     flexGrow: 1,
@@ -950,13 +923,12 @@ const styles = StyleSheet.create({
   whiteSheet: {
     width: '100%',
     flex: 1,
-    minHeight: SCREEN_HEIGHT * 0.65,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 50,
     borderTopRightRadius: 50,
     paddingHorizontal: 22,
     paddingTop: 24,
-    paddingBottom: 48,
+    paddingBottom: 36,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
     shadowOpacity: 0.12,

@@ -1146,18 +1146,12 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}
+          bounces={false}
+          overScrollMode="never"
           onScroll={onScrollHandler}
           scrollEventThrottle={16}
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
-          refreshControl={
-            <RefreshControl
-              refreshing={isMallRefreshing}
-              onRefresh={refreshMallCatalog}
-              tintColor="#7c3aed"
-              colors={['#7c3aed']}
-            />
-          }
         >
         {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
         {exchangeState && (
@@ -1676,6 +1670,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#ffffff',
     width: '100%',
+    ...(Platform.OS === 'web' && {
+      overscrollBehavior: 'none',
+      overscrollBehaviorY: 'none',
+    } as any),
   },
   safeAreaTop: {
     height: Platform.OS === 'ios' ? 46 : StatusBar.currentHeight || 24,
@@ -1686,6 +1684,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#ffffff',
     width: '100%',
+    ...(Platform.OS === 'web' && {
+      overscrollBehavior: 'none',
+      overscrollBehaviorY: 'none',
+    } as any),
   },
   scrollContent: {
     paddingHorizontal: 16,

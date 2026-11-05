@@ -45,7 +45,7 @@ const USER_CARDS: CardItem[] = [
     id: 'hdfc',
     name: 'HDFC Regalia',
     last4: '4821',
-    dueText: 'Due in 4 days',
+    dueText: 'in 4 days',
     balance: '₹28,450.00',
     gradient: ['#1e1b4b', '#0f172a'],
     network: 'mastercard',
@@ -54,7 +54,7 @@ const USER_CARDS: CardItem[] = [
     id: 'icici',
     name: 'ICICI Sapphiro',
     last4: '9012',
-    dueText: 'Due in 12 days',
+    dueText: 'in 12 days',
     balance: '₹14,200.00',
     gradient: ['#31103f', '#0c0814'],
     network: 'visa',
@@ -63,7 +63,7 @@ const USER_CARDS: CardItem[] = [
     id: 'axis',
     name: 'Axis Magnus',
     last4: '3341',
-    dueText: 'Due in 18 days',
+    dueText: 'in 18 days',
     balance: '₹8,900.00',
     gradient: ['#1f1b2e', '#0d111a'],
     network: 'mastercard',
@@ -395,10 +395,10 @@ export default function PayScreen({
 
             <TouchableOpacity
               style={styles.addCardBtn}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
               onPress={() => onNavigate?.('add-card')}
             >
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                 <Line x1="12" y1="5" x2="12" y2="19" />
                 <Line x1="5" y1="12" x2="19" y2="12" />
               </Svg>
@@ -1089,18 +1089,22 @@ const styles = StyleSheet.create({
     height: 38,
     paddingHorizontal: 16,
     borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: '#ffffff',
+    borderWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 6,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3,
   },
   addCardBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#000000',
   },
 
   /* ── LOWER WHITE SHEET (Curved 50px Luxury Canvas) ── */

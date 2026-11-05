@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,6 +13,7 @@ import {
   Modal,
   Pressable,
   Vibration,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { Path, Line, Circle, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,7 +27,9 @@ import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 
-const { width: SCREEN_W } = Dimensions.get('window');
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 export interface MallProductScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -39,6 +42,16 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   try {
     router = useRouter();
   } catch (_) {}
+
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const screenWidth = windowWidth > 0 ? windowWidth : (Dimensions.get('window').width || SCREEN_W || 390);
+  const screenHeight = windowHeight > 0 ? windowHeight : (Dimensions.get('window').height || SCREEN_H || 844);
+  const heroImageHeight = Math.round(screenHeight * 0.60);
+  const safeBottomPadding = Math.max(
+    insets.bottom,
+    Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)
+  ) + 8;
 
   const { isFavorite, toggleWishlist } = useWishlist();
   const { addToCart, cartCount, isInCart } = useCart();
@@ -68,6 +81,177 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     const catalog = getInMemoryCatalog();
     return catalog[0] || MALL_PRODUCTS[0];
   }, [data]);
+
+  const heroScrollRef = useRef<ScrollView>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  const productImages = useMemo(() => {
+    if (product.images && Array.isArray(product.images) && product.images.length > 1) {
+      return product.images;
+    }
+    const t = (product.title || '').toLowerCase();
+    const b = (product.brand || '').toLowerCase();
+    const cat = (product.category || '').toLowerCase();
+
+    if (t.includes('iphone') || b.includes('apple')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
+        'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80',
+        'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=800&q=80',
+      ];
+    }
+    if (t.includes('neverfull') || t.includes('canvas') || b.includes('louis vuitton')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
+        'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
+        'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
+      ];
+    }
+    if (t.includes('jordan') || b.includes('nike') || t.includes('air max')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
+        'https://images.unsplash.com/photo-1607522370275-f14206abe5d3?w=800&q=80',
+        'https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?w=800&q=80',
+      ];
+    }
+    if (t.includes('sony') || t.includes('headphone') || t.includes('wh-1000xm5') || b.includes('volta')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+        'https://images.unsplash.com/photo-1484704849700-f032a568e944?w=800&q=80',
+      ];
+    }
+    if (
+      t.includes('sauvage') ||
+      t.includes('parfum') ||
+      t.includes('perfume') ||
+      b.includes('dior') ||
+      b.includes('tom ford') ||
+      b.includes('chanel') ||
+      b.includes('creed') ||
+      b.includes('saint laurent') ||
+      b.includes('ysl') ||
+      b.includes('armani') ||
+      b.includes('jo malone') ||
+      b.includes('versace') ||
+      b.includes('maison')
+    ) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
+        'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
+        'https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800&q=80',
+      ];
+    }
+    if (t.includes('dyson') || t.includes('airwrap')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
+        'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?w=800&q=80',
+        'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=80',
+      ];
+    }
+    if (t.includes('rolex') || t.includes('watch') || t.includes('chronograph') || b.includes('prestige')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=80',
+        'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=80',
+        'https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=80',
+      ];
+    }
+    if (t.includes('samsung') || t.includes('galaxy') || t.includes('fold') || t.includes('oled tv')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=800&q=80',
+        'https://images.unsplash.com/photo-1580910051074-3eb694886505?w=800&q=80',
+        'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=800&q=80',
+      ];
+    }
+    if (t.includes('aviator') || t.includes('sunglasses') || b.includes('ray-ban')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&q=80',
+        'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=800&q=80',
+        'https://images.unsplash.com/photo-1473496169904-658ba7c44d8a?w=800&q=80',
+      ];
+    }
+    if (t.includes('ring') || t.includes('diamond') || b.includes('finejewel')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=80',
+        'https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=800&q=80',
+        'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=800&q=80',
+      ];
+    }
+    if (t.includes('jacket') || t.includes('trucker') || b.includes('levi')) {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
+        'https://images.unsplash.com/photo-1523381294911-8d3cead13475?w=800&q=80',
+        'https://images.unsplash.com/photo-1548883354-7622d03aca27?w=800&q=80',
+      ];
+    }
+    if (t.includes('puma') || t.includes('sneaker') || t.includes('running') || cat === 'shoeswear') {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+        'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800&q=80',
+        'https://images.unsplash.com/photo-1460353581641-37baddab0fa2?w=800&q=80',
+      ];
+    }
+    if (cat === 'bags') {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
+        'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
+        'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
+      ];
+    }
+    if (cat === 'cosmetic') {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
+        'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
+        'https://images.unsplash.com/photo-1571781926291-c477ebfd024b?w=800&q=80',
+      ];
+    }
+    if (cat === 'electronics') {
+      return [
+        product.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+        'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=800&q=80',
+        'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=800&q=80',
+      ];
+    }
+
+    if (product.image) {
+      return [
+        product.image,
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+      ];
+    }
+    return [];
+  }, [product]);
+
+  const handleHeroScroll = useCallback(
+    (event: any) => {
+      const offsetX = event.nativeEvent.contentOffset.x;
+      const index = Math.round(offsetX / screenWidth);
+      if (index >= 0 && index < productImages.length && index !== activeImageIndex) {
+        setActiveImageIndex(index);
+      }
+    },
+    [screenWidth, productImages.length, activeImageIndex]
+  );
+
+  const handleHeroScrollEnd = useCallback(
+    (event: any) => {
+      const offsetX = event.nativeEvent.contentOffset.x;
+      const index = Math.round(offsetX / screenWidth);
+      if (index >= 0 && index < productImages.length) {
+        setActiveImageIndex(index);
+      }
+    },
+    [screenWidth, productImages.length]
+  );
+
+  const scrollToImage = useCallback(
+    (index: number) => {
+      heroScrollRef.current?.scrollTo({ x: index * screenWidth, animated: true });
+      setActiveImageIndex(index);
+    },
+    [screenWidth]
+  );
 
   const defaultSizes = product.sizes && product.sizes.length > 0 ? product.sizes : ['XS', 'S', 'M', 'L', 'XL'];
   const [selectedSize, setSelectedSize] = useState<string>(defaultSizes[0]);
@@ -233,16 +417,46 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
       <View style={styles.contentWrap}>
         {/* ── SCROLLABLE PRODUCT BODY ── */}
-        <ScrollView style={styles.mainScroll} showsVerticalScrollIndicator={false} bounces={false}>
+        <ScrollView
+          style={styles.mainScroll}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          nestedScrollEnabled={true}
+        >
           
-          {/* 1. 🖼️ Visual Hero Carousel & Top Bar (Full-bleed Cover) */}
-          <View style={styles.heroSection}>
-            {/* Full-bleed High-Res Hero Media (Fill like Photo 1) */}
-            <Image
-              source={{ uri: product.image }}
-              style={styles.heroImage}
-              resizeMode="cover"
-            />
+          {/* 1. 🖼️ Visual Hero Carousel & Top Bar (60% Screen Height Cover) */}
+          <View style={[styles.heroSection, { height: heroImageHeight }]}>
+            {/* Horizontal Swipeable Media Carousel (Swipe Left/Right) */}
+            <ScrollView
+              ref={heroScrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              bounces={false}
+              nestedScrollEnabled={true}
+              decelerationRate="fast"
+              snapToInterval={screenWidth}
+              snapToAlignment="start"
+              disableIntervalMomentum={true}
+              onScroll={handleHeroScroll}
+              onMomentumScrollEnd={handleHeroScrollEnd}
+              scrollEventThrottle={16}
+              style={{ width: screenWidth, height: heroImageHeight }}
+              contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: heroImageHeight }}
+            >
+              {productImages.map((imgUri, index) => (
+                <View
+                  key={`hero-img-${index}`}
+                  style={{ width: screenWidth, height: heroImageHeight, overflow: 'hidden' }}
+                >
+                  <Image
+                    source={{ uri: imgUri }}
+                    style={{ width: screenWidth, height: heroImageHeight }}
+                    resizeMode="cover"
+                  />
+                </View>
+              ))}
+            </ScrollView>
 
             {/* Subtle Top Vignette for Button Legibility */}
             <LinearGradient
@@ -252,7 +466,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             />
 
             {/* Floating Glass Top Nav: Back Button (←), Share (<icon>), Wishlist Heart (♡) */}
-            <View style={styles.heroTopBar}>
+            <View style={[styles.heroTopBar, insets.top > 0 && { top: insets.top + 8 }]}>
               <TouchableOpacity
                 style={styles.floatingGlassBtn}
                 onPress={() => {
@@ -299,11 +513,19 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             </View>
 
             {/* Hero Carousel Swipe Dot Indicators (Frosted Dark Capsule) */}
-            <View style={styles.heroDotsWrap}>
-              <View style={styles.heroDotActive} />
-              <View style={styles.heroDot} />
-              <View style={styles.heroDot} />
-            </View>
+            {productImages.length > 1 && (
+              <View style={styles.heroDotsWrap}>
+                {productImages.map((_, idx) => (
+                  <TouchableOpacity
+                    key={`dot-${idx}`}
+                    onPress={() => scrollToImage(idx)}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    style={idx === activeImageIndex ? styles.heroDotActive : styles.heroDot}
+                  />
+                ))}
+              </View>
+            )}
           </View>
 
           {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
@@ -698,12 +920,12 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               </View>
             </View>
 
-            <View style={{ height: 40 }} />
+            <View style={{ height: 60 + safeBottomPadding }} />
           </View>
         </ScrollView>
 
         {/* 5. 🛒 FIXED / STABLE FLOATING BOTTOM ACTION BAR (PINNED TO SCREEN BOTTOM) */}
-        <View style={styles.bottomFixedBar}>
+        <View style={[styles.bottomFixedBar, { paddingBottom: safeBottomPadding }]}>
           {/* CI Points Earned (No Price) */}
           <View style={styles.pointsEarnedBlock}>
             <View style={styles.purplePulseDot} />
@@ -888,6 +1110,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 4,
+  },
+  heroSlideImage: {
+    width: '100%',
+    height: '100%',
   },
   heroImage: {
     width: '100%',
@@ -1553,7 +1779,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    paddingBottom: Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 20),
     backgroundColor: 'rgba(255, 255, 255, 0.98)',
     borderTopWidth: 1,
     borderTopColor: 'rgba(226, 232, 240, 0.9)',
