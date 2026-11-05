@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -12,9 +12,38 @@ import {
   Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import {
+  ChevronLeft,
+  ChevronDown,
+  ChevronRight,
+  Headphones,
+  Image as ImageIcon,
+  X,
+  Phone,
+  FileText,
+  Check,
+  Bell,
+  Landmark,
+  User,
+  Tag,
+  MessageSquare,
+  Plus,
+  Minus,
+} from 'lucide-react-native';
+
+const renderTicketIcon = (iconName: string, size: number = 20, color: string = '#0F172A') => {
+  switch (iconName) {
+    case 'Landmark':
+      return <Landmark size={size} color={color} />;
+    case 'User':
+      return <User size={size} color={color} />;
+    case 'Tag':
+      return <Tag size={size} color={color} />;
+    default:
+      return <MessageSquare size={size} color={color} />;
+  }
+};
 
 export interface HelpSupportScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -230,7 +259,7 @@ export const ISSUE_TOPICS = [
   'Other assistance needed',
 ];
 
-export default function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
+function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
   const insets = useSafeAreaInsets();
   const startView = (data?.view || data?.initialView || initialView || 'contact-desk') as
     | 'faq'
@@ -271,12 +300,10 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
     setExpandedFaqId((prev) => (prev === id ? null : id));
   };
 
-  const getWordCount = (text: string) => {
-    const trimmed = text.trim();
+  const wordCount = useMemo(() => {
+    const trimmed = detailsInput.trim();
     return trimmed ? trimmed.split(/\s+/).length : 0;
-  };
-
-  const wordCount = getWordCount(detailsInput);
+  }, [detailsInput]);
 
   const handleDetailsChange = (text: string) => {
     const words = text.trim().split(/\s+/);
@@ -340,6 +367,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
       return;
     }
     try {
+      const ImagePicker = await import('expo-image-picker');
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         setAttachedImages((prev) => [...prev, 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300'].slice(0, 4));
@@ -378,7 +406,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             onPress={handleGlobalClose}
             activeOpacity={0.7}
           >
-            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+            <ChevronLeft color="#0F172A" size={20} />
           </TouchableOpacity>
 
           <Text style={styles.deskHeaderTitle}>Support & Assistance Desk</Text>
@@ -392,7 +420,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
           {/* Priority Client Support Card */}
           <View style={styles.priorityCard}>
             <View style={styles.priorityIconSquare}>
-              <CikkaIcon name="Headphones" color="#9333EA" size={22} />
+              <Headphones color="#9333EA" size={22} />
             </View>
             <View style={styles.priorityTextWrap}>
               <Text style={styles.priorityTitle}>Priority Client Support</Text>
@@ -412,7 +440,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             <Text style={[styles.dropdownBtnText, !selectedTopic && styles.dropdownPlaceholderText]}>
               {selectedTopic || '-- Choose option --'}
             </Text>
-            <CikkaIcon name="ChevronDown" size={18} color="#94A3B8" />
+            <ChevronDown size={18} color="#94A3B8" />
           </TouchableOpacity>
 
           {/* 2. EMAIL ADDRESS FOR TICKET UPDATES */}
@@ -472,7 +500,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               activeOpacity={0.8}
               onPress={handleAttachImage}
             >
-              <CikkaIcon name="Image" size={18} color="#9333EA" />
+              <ImageIcon size={18} color="#9333EA" />
               <Text style={styles.attachBtnText}>Attach Images (Max 4)</Text>
             </TouchableOpacity>
             <Text style={styles.attachmentFormatText}>PNG, JPG, WEBP up to 10MB each</Text>
@@ -488,7 +516,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
                       onPress={() => removeAttachedImage(idx)}
                       activeOpacity={0.7}
                     >
-                      <CikkaIcon name="X" size={10} color="#FFFFFF" />
+                      <X size={10} color="#FFFFFF" />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -503,7 +531,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               activeOpacity={0.85}
               onPress={handleRequestCallback}
             >
-              <CikkaIcon name="Phone" size={18} color="#0F172A" />
+              <Phone size={18} color="#0F172A" />
               <Text style={styles.callbackBtnText}>Request Callback</Text>
             </TouchableOpacity>
 
@@ -512,67 +540,69 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               activeOpacity={0.85}
               onPress={handleSubmitTicket}
             >
-              <CikkaIcon name="FileText" size={18} color="#FFFFFF" />
+              <FileText size={18} color="#FFFFFF" />
               <Text style={styles.submitTicketBtnText}>Submit Ticket</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
 
         {/* Topic Picker Modal */}
-        <Modal
-          visible={showTopicPicker}
-          transparent
-          animationType="fade"
-          statusBarTranslucent={true}
-          onRequestClose={() => setShowTopicPicker(false)}
-        >
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPress={() => setShowTopicPicker(false)}
+        {showTopicPicker && (
+          <Modal
+            visible={showTopicPicker}
+            transparent
+            animationType="fade"
+            statusBarTranslucent={true}
+            onRequestClose={() => setShowTopicPicker(false)}
           >
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Select Issue Topic</Text>
-                <TouchableOpacity
-                  onPress={() => setShowTopicPicker(false)}
-                  style={styles.modalCloseBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <CikkaIcon name="X" size={18} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
-                {ISSUE_TOPICS.map((topic, idx) => {
-                  const isSelected = selectedTopic === topic;
-                  return (
-                    <TouchableOpacity
-                      key={idx}
-                      style={[styles.modalOptionItem, isSelected && styles.modalOptionSelected]}
-                      onPress={() => {
-                        setSelectedTopic(topic);
-                        setShowTopicPicker(false);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.modalOptionText,
-                          isSelected && styles.modalOptionTextSelected,
-                        ]}
+            <TouchableOpacity
+              style={styles.modalOverlay}
+              activeOpacity={1}
+              onPress={() => setShowTopicPicker(false)}
+            >
+              <View style={styles.modalContent}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Select Issue Topic</Text>
+                  <TouchableOpacity
+                    onPress={() => setShowTopicPicker(false)}
+                    style={styles.modalCloseBtn}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <X size={18} color="#64748B" />
+                  </TouchableOpacity>
+                </View>
+                <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
+                  {ISSUE_TOPICS.map((topic, idx) => {
+                    const isSelected = selectedTopic === topic;
+                    return (
+                      <TouchableOpacity
+                        key={idx}
+                        style={[styles.modalOptionItem, isSelected && styles.modalOptionSelected]}
+                        onPress={() => {
+                          setSelectedTopic(topic);
+                          setShowTopicPicker(false);
+                        }}
+                        activeOpacity={0.7}
                       >
-                        {topic}
-                      </Text>
-                      {isSelected && (
-                        <CikkaIcon name="Check" size={18} color="#9333EA" />
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          </TouchableOpacity>
-        </Modal>
+                        <Text
+                          style={[
+                            styles.modalOptionText,
+                            isSelected && styles.modalOptionTextSelected,
+                          ]}
+                        >
+                          {topic}
+                        </Text>
+                        {isSelected && (
+                          <Check size={18} color="#9333EA" />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            </TouchableOpacity>
+          </Modal>
+        )}
       </View>
     );
   }
@@ -590,7 +620,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             onPress={() => setCurrentView('faq')}
             activeOpacity={0.8}
           >
-            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+            <ChevronLeft color="#0F172A" size={20} />
           </TouchableOpacity>
 
           <Text style={styles.deskHeaderTitle}>Closed conversations</Text>
@@ -600,7 +630,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             onPress={handleGlobalClose}
             activeOpacity={0.8}
           >
-            <CikkaIcon name="X" color="#0F172A" size={18} />
+            <X color="#0F172A" size={18} />
           </TouchableOpacity>
         </View>
 
@@ -620,7 +650,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             >
               {/* Left Rounded Icon */}
               <View style={styles.ticketIconWrap}>
-                <CikkaIcon name={t.icon as any} size={20} color="#0F172A" />
+                {renderTicketIcon(t.icon, 20, '#0F172A')}
               </View>
 
               {/* Title & Subtitle */}
@@ -637,7 +667,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               <View style={styles.ticketRightWrap}>
                 <Text style={styles.ticketDateText}>{t.date}</Text>
                 <View style={styles.ticketCheckCircle}>
-                  <CikkaIcon name="Check" size={12} color="#64748B" />
+                  <Check size={12} color="#64748B" />
                 </View>
               </View>
             </TouchableOpacity>
@@ -660,7 +690,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             onPress={() => setCurrentView('closed-conversations')}
             activeOpacity={0.8}
           >
-            <CikkaIcon name="ChevronLeft" color="#0F172A" size={20} />
+            <ChevronLeft color="#0F172A" size={20} />
           </TouchableOpacity>
 
           <Text style={styles.deskHeaderTitle} numberOfLines={1}>
@@ -672,7 +702,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             onPress={handleGlobalClose}
             activeOpacity={0.8}
           >
-            <CikkaIcon name="X" color="#0F172A" size={18} />
+            <X color="#0F172A" size={18} />
           </TouchableOpacity>
         </View>
 
@@ -711,7 +741,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
               <Text style={styles.notifyTitle}>You will be notified here and by email</Text>
               <Text style={styles.notifyEmail}>{selectedTicket.email}</Text>
             </View>
-            <CikkaIcon name="Bell" size={24} color="#0F172A" />
+            <Bell size={24} color="#0F172A" />
           </View>
 
           {/* Metadata Rows */}
@@ -766,13 +796,13 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.circleBtn} onPress={onBack || handleGlobalClose} activeOpacity={0.8}>
-          <CikkaIcon name="ChevronLeft" color="#FFFFFF" size={20} />
+          <ChevronLeft color="#FFFFFF" size={20} />
         </TouchableOpacity>
 
         <Text style={styles.headerTitle}>Help & support</Text>
 
         <TouchableOpacity style={styles.circleBtn} onPress={handleGlobalClose} activeOpacity={0.8}>
-          <CikkaIcon name="X" color="#FFFFFF" size={18} />
+          <X color="#FFFFFF" size={18} />
         </TouchableOpacity>
       </View>
 
@@ -806,11 +836,11 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
 
                   {/* Plus / Minus Icon */}
                   <View style={styles.actionIconWrap}>
-                    <CikkaIcon
-                      name={isOpen ? 'Minus' : 'Plus'}
-                      color="#8E8A9F"
-                      size={18}
-                    />
+                    {isOpen ? (
+                      <Minus color="#8E8A9F" size={18} />
+                    ) : (
+                      <Plus color="#8E8A9F" size={18} />
+                    )}
                   </View>
                 </View>
 
@@ -836,7 +866,7 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
             activeOpacity={0.85}
             onPress={() => setCurrentView('contact-desk')}
           >
-            <CikkaIcon name="Headphones" color="#FFFFFF" size={20} />
+            <Headphones color="#FFFFFF" size={20} />
             <Text style={styles.contactSupportBtnText}>Contact support</Text>
           </TouchableOpacity>
         </View>
@@ -849,11 +879,11 @@ export default function HelpSupportScreen({ onBack, onClose, initialView, data }
         >
           <View style={styles.closedConvoLeft}>
             <View style={styles.closedConvoIconWrap}>
-              <CikkaIcon name="MessageSquare" size={18} color="#D1D5DB" />
+              <MessageSquare size={18} color="#D1D5DB" />
             </View>
             <Text style={styles.closedConvoText}>Closed conversations</Text>
           </View>
-          <CikkaIcon name="ChevronRight" size={18} color="#8E8A9F" />
+          <ChevronRight size={18} color="#8E8A9F" />
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -1558,3 +1588,5 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+
+export default React.memo(HelpSupportScreen);

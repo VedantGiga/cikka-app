@@ -123,8 +123,14 @@ export default function MainLayout() {
       <Stack.Screen 
         name="help-support" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_bottom',
-          animationDuration: isWeb ? 0 : 220,
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
+        }}
+      />
+      <Stack.Screen 
+        name="help-center" 
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />

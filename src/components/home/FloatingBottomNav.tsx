@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -232,17 +232,42 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   }, [dockWidth]);
 
   const tabWidth = measuredTrackWidth / 4;
+  const [displayTab, setDisplayTab] = useState<number>(activeTab);
   const pillTranslateX = useRef(new Animated.Value(activeTab * tabWidth)).current;
+  const iconSwitchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Spring sliding animation: Critically damped, zero bounce, ultra-smooth Apple-grade sliding
-  useEffect(() => {
+  // Smooth sliding animation: Natural speed with a clear, fluid sliding effect and instant response
+  const moveToTab = useCallback((targetIdx: number) => {
+    if (iconSwitchTimerRef.current) {
+      clearTimeout(iconSwitchTimerRef.current);
+      iconSwitchTimerRef.current = null;
+    }
+
+    // Switch icon contrast at halfway point so the white pill is arriving under the destination icon
+    iconSwitchTimerRef.current = setTimeout(() => {
+      setDisplayTab(targetIdx);
+    }, 90);
+
     Animated.spring(pillTranslateX, {
-      toValue: activeTab * tabWidth,
-      friction: 14,
-      tension: 130,
+      toValue: targetIdx * tabWidth,
+      tension: 190,
+      friction: 20,
       useNativeDriver: true,
-    }).start();
-  }, [activeTab, tabWidth]);
+    }).start(() => {
+      if (iconSwitchTimerRef.current) {
+        clearTimeout(iconSwitchTimerRef.current);
+        iconSwitchTimerRef.current = null;
+      }
+      setDisplayTab(targetIdx);
+    });
+  }, [tabWidth, pillTranslateX]);
+
+  const moveToTabRef = useRef(moveToTab);
+  moveToTabRef.current = moveToTab;
+
+  useEffect(() => {
+    moveToTab(activeTab);
+  }, [activeTab, moveToTab]);
 
   // --- Smooth Whole-Screen Blur Control (Gentle & Light) ---
   const showBlur = () => {
@@ -268,6 +293,13 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   };
 
   // --- Quick Action Menu Toggle (No Blur Effect on Plus Icon) ---
+  const closeQuickMenuInstantly = () => {
+    setQuickMenuOpen(false);
+    quickMenuScale.setValue(0.08);
+    quickMenuOpacity.setValue(0);
+    plusRotation.setValue(0);
+  };
+
   const toggleQuickMenu = (forcedState?: boolean) => {
     const nextState = forcedState !== undefined ? forcedState : !quickMenuOpen;
     
@@ -279,19 +311,19 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     Animated.parallel([
       Animated.spring(quickMenuScale, {
         toValue: nextState ? 1 : 0.08,
-        friction: 6,
-        tension: 80,
+        friction: 18,
+        tension: 280,
         useNativeDriver: true,
       }),
       Animated.timing(quickMenuOpacity, {
         toValue: nextState ? 1 : 0,
-        duration: nextState ? 240 : 180,
+        duration: nextState ? 160 : 120,
         useNativeDriver: true,
       }),
       Animated.spring(plusRotation, {
         toValue: nextState ? 1 : 0,
-        friction: 7,
-        tension: 90,
+        friction: 18,
+        tension: 280,
         useNativeDriver: true,
       }),
     ]).start();
@@ -309,20 +341,20 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     Animated.parallel([
       Animated.spring(genieScale, {
         toValue: 1,
-        friction: 6,
-        tension: 85,
+        friction: 18,
+        tension: 260,
         useNativeDriver: true,
       }),
       Animated.timing(genieOpacity, {
         toValue: 1,
-        duration: 240,
+        duration: 160,
         easing: Easing.bezier(0.16, 1, 0.3, 1),
         useNativeDriver: true,
       }),
       Animated.spring(genieTranslateY, {
         toValue: 0,
-        friction: 6,
-        tension: 85,
+        friction: 18,
+        tension: 260,
         useNativeDriver: true,
       }),
     ]).start();
@@ -439,6 +471,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     onActionSelect,
     openGenieCapsule,
     closeGenieCapsule,
+    closeQuickMenuInstantly,
     toggleQuickMenu,
     quickMenuOpen,
     genieOpen,
@@ -448,17 +481,18 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     onActionSelect,
     openGenieCapsule,
     closeGenieCapsule,
+    closeQuickMenuInstantly,
     toggleQuickMenu,
     quickMenuOpen,
     genieOpen,
   };
 
   // --- PanResponders for All 4 Navigation Tabs ---
-  // Supports:
-  // 1. Instant quick-tap to switch tab immediately
-  // 2. Intentional hold (240ms) or upward flick to reveal sublink capsule
-  // 3. Fluid upward swipe / drag directly onto sublinks (Dues, Cards, Track Order, Cart, Favourites, Products, Coupons)
-  // 4. Instant release to launch the hovered sublink immediately on all screens
+  // Ultra-responsive & instant:
+  // 1. Triggers tab transition & starts sliding pill IMMEDIATELY on touch-down (0ms delay)
+  // 2. Snappy haptic & press response
+  // 3. Intentional hold (240ms) or upward flick reveals sublink capsule
+  // 4. Fluid upward swipe / drag directly onto sublinks with instant launch on release
   const createTabPanResponder = (tabIdx: number) => {
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -480,15 +514,31 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         setHoveredGenieIdx(-1);
         pressStartTimeRef.current = Date.now();
 
+        // 1. INSTANT TOGGLE SLIDE & DISPLAY SWITCH (Zero-latency optimistic update)
+        moveToTabRef.current(tabIdx);
+
+        // 2. INSTANT PAGE SWITCH (Trigger navigation immediately on touch-down)
+        callbacksRef.current.onTabPress(tabIdx);
+
+        // 3. Crisp tactile haptic feedback
+        try { Vibration.vibrate(10); } catch (_) {}
+
+        // 4. Subtle, smooth button press feedback
         if (tabScales[tabIdx]) {
           Animated.spring(tabScales[tabIdx], {
-            toValue: 0.92,
-            friction: 8,
-            tension: 140,
+            toValue: 0.95,
+            friction: 16,
+            tension: 240,
             useNativeDriver: true,
           }).start();
         }
 
+        // 5. If quick menu is open, close it instantly
+        if (callbacksRef.current.quickMenuOpen) {
+          callbacksRef.current.closeQuickMenuInstantly();
+        }
+
+        // 6. Hold timer to reveal sublinks capsule on intentional press-and-hold (240ms)
         const items = GENIE_CONFIG[tabIdx] || [];
         if (items.length > 0) {
           tabHoldTimerRef.current = setTimeout(() => {
@@ -532,8 +582,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (tabScales[tabIdx]) {
           Animated.spring(tabScales[tabIdx], {
             toValue: 1,
-            friction: 7,
-            tension: 100,
+            friction: 16,
+            tension: 240,
             useNativeDriver: true,
           }).start();
         }
@@ -541,7 +591,6 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         const items = GENIE_CONFIG[tabIdx] || [];
 
         // Check if released on a sublink:
-        // Try currently hovered item first, or fallback to hit testing release coordinates
         let selectedIdx = hoveredGenieIdxRef.current;
         if (selectedIdx === -1 && items.length > 0 && (tabHoldTriggeredRef.current || gestureState.dy < -12 || callbacksRef.current.genieOpen)) {
           selectedIdx = hitTestGenieItem(evt.nativeEvent.pageX, evt.nativeEvent.pageY, tabIdx);
@@ -557,18 +606,16 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (selectedIdx >= 0 && selectedIdx < items.length) {
           const item = items[selectedIdx];
           try { Vibration.vibrate(20); } catch (_) {}
-          if (callbacksRef.current.quickMenuOpen) callbacksRef.current.toggleQuickMenu(false);
+          if (callbacksRef.current.quickMenuOpen) callbacksRef.current.closeQuickMenuInstantly();
           callbacksRef.current.closeGenieCapsule();
           callbacksRef.current.onTabPress(tabIdx);
           callbacksRef.current.onActionSelect(item.id);
           return;
         }
 
-        // CASE 2: Released anywhere else (simple click/tap, long-press release, or drag outside capsule)
-        // Immediately navigate to the clicked/released navigation tab without dropped gestures!
+        // CASE 2: Released anywhere else (simple tap release or drag outside capsule)
         if (callbacksRef.current.genieOpen) callbacksRef.current.closeGenieCapsule();
-        if (callbacksRef.current.quickMenuOpen) callbacksRef.current.toggleQuickMenu(false);
-        callbacksRef.current.onTabPress(tabIdx);
+        if (callbacksRef.current.quickMenuOpen) callbacksRef.current.closeQuickMenuInstantly();
       },
       onPanResponderTerminate: () => {
         if (tabHoldTimerRef.current) {
@@ -582,8 +629,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (tabScales[tabIdx]) {
           Animated.spring(tabScales[tabIdx], {
             toValue: 1,
-            friction: 7,
-            tension: 100,
+            friction: 16,
+            tension: 240,
             useNativeDriver: true,
           }).start();
         }
@@ -604,9 +651,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     didLongPressRef.current = false;
 
     Animated.spring(plusScale, {
-      toValue: 0.92,
-      friction: 7,
-      tension: 130,
+      toValue: 0.94,
+      friction: 20,
+      tension: 380,
       useNativeDriver: true,
     }).start();
 
@@ -621,8 +668,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const handlePlusPressOut = () => {
     Animated.spring(plusScale, {
       toValue: 1,
-      friction: 7,
-      tension: 100,
+      friction: 20,
+      tension: 380,
       useNativeDriver: true,
     }).start();
 
@@ -747,10 +794,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
           onPress={() => {
             try { Vibration.vibrate(10); } catch (_) {}
+            closeQuickMenuInstantly();
             onActionSelect('Support');
-            setTimeout(() => {
-              toggleQuickMenu(false);
-            }, 60);
           }}
         >
           <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -771,10 +816,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
           onPress={() => {
             try { Vibration.vibrate(10); } catch (_) {}
+            closeQuickMenuInstantly();
             onActionSelect('Help Center');
-            setTimeout(() => {
-              toggleQuickMenu(false);
-            }, 60);
           }}
         >
           <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -810,7 +853,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 }
               }}
             >
-              {/* Smooth Sliding Active Indicator Pill — Slate Glass Highlight */}
+              {/* Smooth Sliding Active Indicator Pill — Solid White Highlight */}
               <Animated.View
                 style={[
                   styles.activePill,
@@ -828,7 +871,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 {...tabPanResponders[0].panHandlers}
               >
                 <View style={styles.tabBtn}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 0 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={displayTab === 0 ? '#343142' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                     <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
                     <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
                     <Path d="M19 8V4.5h-2.5v2.4" />
@@ -842,10 +885,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 {...tabPanResponders[1].panHandlers}
               >
                 <View style={styles.tabBtn}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 1 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={displayTab === 1 ? '#343142' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                     <Rect x="2" y="5" width="20" height="14" rx="3" />
                     <Line x1="2" y1="10" x2="22" y2="10" />
-                    <Circle cx="6.5" cy="14.5" r="1.5" fill={activeTab === 1 ? '#ffffff' : '#a19fb0'} />
+                    <Circle cx="6.5" cy="14.5" r="1.5" fill={displayTab === 1 ? '#343142' : '#a19fb0'} />
                     <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
                     <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
                   </Svg>
@@ -858,10 +901,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 {...tabPanResponders[2].panHandlers}
               >
                 <View style={styles.tabBtn}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 2 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={displayTab === 2 ? '#343142' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                     <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                     <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                    <Circle cx="12" cy="14" r="1.5" fill={activeTab === 2 ? '#ffffff' : '#a19fb0'} />
+                    <Circle cx="12" cy="14" r="1.5" fill={displayTab === 2 ? '#343142' : '#a19fb0'} />
                   </Svg>
                 </View>
               </Animated.View>
@@ -872,7 +915,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 {...tabPanResponders[3].panHandlers}
               >
                 <View style={styles.tabBtn}>
-                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={activeTab === 3 ? '#ffffff' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={displayTab === 3 ? '#343142' : '#a19fb0'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                     <Rect x="3" y="8" width="18" height="4" rx="1" />
                     <Path d="M12 8v13" />
                     <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
@@ -930,8 +973,6 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     backgroundColor: '#343142',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
@@ -949,17 +990,20 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
   },
-  /* Active Indicator Pill — Slate Glass Highlight from #nav-active-pill */
+  /* Active Indicator Pill — Solid White Highlight */
   activePill: {
     position: 'absolute',
     top: 5,
     bottom: 5,
     left: 0,
     borderRadius: 29,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
+    backgroundColor: '#ffffff',
     zIndex: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3,
   },
   tabBtnWrap: {
     flex: 1,
@@ -979,8 +1023,6 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     backgroundColor: '#343142',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -996,8 +1038,6 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     backgroundColor: '#343142',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -1034,8 +1074,6 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     backgroundColor: '#343142',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1074,11 +1112,9 @@ const styles = StyleSheet.create({
   },
   genieItemHovered: {
     backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
     borderRadius: 24,
     transform: [{ scale: 1.08 }],
-    shadowColor: '#ffffff',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
