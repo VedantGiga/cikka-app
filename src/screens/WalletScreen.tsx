@@ -954,19 +954,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 </Text>
               </View>
 
-              {/* Server Validation Error Banner */}
+              {/* Server Validation Error (Text Only, No Frame) */}
               {withdrawError ? (
-                <View
-                  style={{
-                    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                    borderWidth: 1,
-                    borderColor: 'rgba(239, 68, 68, 0.4)',
-                    borderRadius: 14,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    marginBottom: 14,
-                  }}
-                >
+                <View style={{ marginBottom: 14, paddingHorizontal: 4 }}>
                   <Text style={{ color: '#F87171', fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
                     {withdrawError}
                   </Text>
@@ -1365,7 +1355,7 @@ const styles = StyleSheet.create({
   cautionProductImgWrap: {
     width: 52,
     height: 52,
-    borderRadius: 26,
+    borderRadius: 14,
     backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1375,6 +1365,7 @@ const styles = StyleSheet.create({
   cautionProductImg: {
     width: 52,
     height: 52,
+    borderRadius: 14,
   },
   cautionProductInfo: {
     flex: 1,

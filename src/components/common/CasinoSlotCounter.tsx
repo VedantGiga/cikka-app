@@ -1,17 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  Text,
-  View,
   Animated,
   Easing,
-  Vibration,
-  Platform,
   StyleProp,
+  StyleSheet,
+  Text,
   TextStyle,
-  ViewStyle,
+  Vibration,
+  View,
+  ViewStyle
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const DIGIT_CYCLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const REEL_STRIP = [
@@ -107,7 +105,7 @@ function SingleReel({
         if (enableHaptics) {
           try {
             Vibration.vibrate(colIndex === totalDigits - 1 ? 25 : 8);
-          } catch (_) {}
+          } catch (_) { }
         }
         onReelComplete?.(colIndex);
       });
@@ -253,16 +251,19 @@ export default function CasinoSlotCounter({
       ) : null}
 
       {/* Characters (Reels + Separators) */}
-      <View style={styles.charsRow}>
+      {/* Key on charsRow includes formattedStr to force full remount when digit count changes,
+          preventing old-reels / new-reels collision that causes the mixed font glitch on mobile */}
+      <View key={`row-${formattedStr.length}`} style={styles.charsRow}>
         {chars.map((ch, idx) => {
-          const posFromRight = chars.length - 1 - idx;
           if (/\d/.test(ch)) {
             const digitNum = parseInt(ch, 10);
             const colIdx = digitCounter;
             digitCounter += 1;
             return (
               <SingleReel
-                key={`pos-${posFromRight}`}
+                // Key includes both total chars length AND position so React fully remounts
+                // whenever the number of digits changes (e.g. 99 → 100 or 999 → 1,000)
+                key={`reel-${formattedStr.length}-${idx}`}
                 digit={digitNum}
                 colIndex={colIdx}
                 totalDigits={totalDigits}
@@ -283,7 +284,7 @@ export default function CasinoSlotCounter({
           // Separator (comma or dot)
           return (
             <View
-              key={`sep-${posFromRight}`}
+              key={`sep-${formattedStr.length}-${idx}`}
               style={[
                 styles.separatorCell,
                 { height: digitHeight, width: Math.round(fontSize * 0.28) },

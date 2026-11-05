@@ -90,12 +90,11 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const onScrollEndHandler = useCallback(() => {
     if (isForceHiddenRef.current) return;
     clearSteadyTimer();
-    // Schedule single restore timer when scrolling has completely settled
-    steadyTimer.current = setTimeout(() => {
-      if (!isForceHiddenRef.current) {
-        setNavVisibleDeduplicated(true);
-      }
-    }, 250);
+    // Only restore nav if user is at/near the top.
+    // When scrolled down and holding/stopped, keep nav strictly hidden.
+    if (lastScrollY.current <= 15) {
+      setNavVisibleDeduplicated(true);
+    }
   }, [clearSteadyTimer, setNavVisibleDeduplicated]);
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
