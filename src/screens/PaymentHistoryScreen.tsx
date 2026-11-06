@@ -20,7 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
-import { getBbpsTransactions, getBbpsReceipt } from '@/api/cikkaPay';
+import { BillpayHistoryItem, BillpayStatus, getBillpayHistory, getBillpayPayment } from '@/api/billpay';
+import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -63,14 +64,78 @@ export interface PaymentTransaction {
   dateStr: string;
   category: string;
   amount: string;
-  status: 'Successful' | 'Pending' | 'Failed';
+  status: 'Successful' | 'Pending' | 'Failed' | 'Refunded';
   iconType: 'card' | 'electricity' | 'mobile' | 'gas' | 'broadband';
   iconBg: string;
   iconColor: string;
   paymentMethod?: string;
   referenceId?: string;
   monthGroup: string;
+  /** Set for BBPS bill payments made on Setu's screens (GET /bbps/history) */
+  billpay?: BillpayHistoryItem;
 }
+
+/** "601.00" → "₹601.00", "123456.5" → "₹1,23,456.50" (Indian digit grouping) */
+export const formatInr = (value?: string | number | null): string => {
+  const num = typeof value === 'number' ? value : parseFloat(value ?? '');
+  if (!Number.isFinite(num)) return '₹—';
+  const [intPart, decPart] = Math.abs(num).toFixed(2).split('.');
+  const last3 = intPart.slice(-3);
+  const rest = intPart.slice(0, -3);
+  const grouped = rest ? `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${last3}` : last3;
+  return `${num < 0 ? '-' : ''}₹${grouped}.${decPart}`;
+};
+
+const BILLPAY_STATUS_LABEL: Record<BillpayStatus, PaymentTransaction['status']> = {
+  SUCCESS: 'Successful',
+  PENDING: 'Pending',
+  FAILED: 'Failed',
+  REFUNDED: 'Refunded',
+};
+
+const STATUS_STYLE: Record<PaymentTransaction['status'], { color: string; receiptText: string }> = {
+  Successful: { color: '#16a34a', receiptText: 'Payment Completed & Settled' },
+  Pending: { color: '#d97706', receiptText: 'Payment Pending' },
+  Failed: { color: '#dc2626', receiptText: 'Payment Failed' },
+  Refunded: { color: '#2563eb', receiptText: 'Payment Refunded' },
+};
+
+const formatDateTime = (iso?: string | null): string => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}`;
+};
+
+const billpayIcon = (category: string): Pick<PaymentTransaction, 'iconType' | 'iconBg' | 'iconColor'> => {
+  const cat = category.toLowerCase();
+  if (cat.includes('card')) return { iconType: 'card', iconBg: '#f3e8ff', iconColor: '#7c3aed' };
+  if (cat.includes('mob') || cat.includes('recharge')) return { iconType: 'mobile', iconBg: '#e0f2fe', iconColor: '#0284c7' };
+  if (cat.includes('gas') || cat.includes('cylinder') || cat.includes('lpg')) return { iconType: 'gas', iconBg: '#ecfdf5', iconColor: '#059669' };
+  if (cat.includes('broadband')) return { iconType: 'broadband', iconBg: '#eff6ff', iconColor: '#2563eb' };
+  return { iconType: 'electricity', iconBg: '#fef3c7', iconColor: '#d97706' };
+};
+
+const toPaymentTransaction = (item: BillpayHistoryItem): PaymentTransaction => {
+  const when = item.paidOn || item.createdAt;
+  const d = new Date(when);
+  const category = item.category || 'Bill Payment';
+  return {
+    id: item.id,
+    name: item.billerName || category,
+    dateStr: formatDateTime(when),
+    category,
+    amount: formatInr(item.amountPaid ?? item.billAmount),
+    status: BILLPAY_STATUS_LABEL[item.status] || 'Pending',
+    ...billpayIcon(category),
+    paymentMethod: 'UPI · Bharat BillPay',
+    referenceId: item.bbpsTxnId || item.refId || item.id,
+    monthGroup: Number.isNaN(d.getTime())
+      ? 'RECENT'
+      : d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
+    billpay: item,
+  };
+};
 
 const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] }[] = [
   {
@@ -227,63 +292,17 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const loadTransactions = async () => {
     try {
       setIsLoading(true);
-      const res = await getBbpsTransactions();
-      if (res?.transactions && res.transactions.length > 0) {
+      const history = await getBillpayHistory();
+      if (history.length > 0) {
         const groupsMap = new Map<string, PaymentTransaction[]>();
-
-        for (const t of res.transactions) {
-          const d = new Date(t.createdAt);
-          const monthKey = d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
-          const dateStr = `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}`;
-
-          let iconType: PaymentTransaction['iconType'] = 'electricity';
-          let iconBg = '#fef3c7';
-          let iconColor = '#d97706';
-          const cat = (t.category || '').toLowerCase();
-          if (cat.includes('card')) {
-            iconType = 'card';
-            iconBg = '#f3e8ff';
-            iconColor = '#7c3aed';
-          } else if (cat.includes('mob') || cat.includes('recharge')) {
-            iconType = 'mobile';
-            iconBg = '#e0f2fe';
-            iconColor = '#0284c7';
-          } else if (cat.includes('gas') || cat.includes('cylinder')) {
-            iconType = 'gas';
-            iconBg = '#ecfdf5';
-            iconColor = '#059669';
-          } else if (cat.includes('broadband')) {
-            iconType = 'broadband';
-            iconBg = '#eff6ff';
-            iconColor = '#2563eb';
+        for (const item of history) {
+          const tx = toPaymentTransaction(item);
+          if (!groupsMap.has(tx.monthGroup)) {
+            groupsMap.set(tx.monthGroup, []);
           }
-
-          const item: PaymentTransaction = {
-            id: t.internalTxnId || t.id,
-            name: t.billerName,
-            dateStr,
-            category: t.category,
-            amount: `₹${t.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            status: t.status === 'SUCCESS' ? 'Successful' : t.status === 'PENDING' ? 'Pending' : 'Failed',
-            iconType,
-            iconBg,
-            iconColor,
-            paymentMethod: t.paymentInstrument ? `BBPS (${t.paymentInstrument})` : 'BBPS Instant Pay',
-            referenceId: t.bbpsRefNo || t.receiptNumber || t.internalTxnId,
-            monthGroup: monthKey,
-          };
-
-          if (!groupsMap.has(monthKey)) {
-            groupsMap.set(monthKey, []);
-          }
-          groupsMap.get(monthKey)!.push(item);
+          groupsMap.get(tx.monthGroup)!.push(tx);
         }
-
-        const newGroups = Array.from(groupsMap.entries()).map(([month, transactions]) => ({
-          month,
-          transactions,
-        }));
-        setHistoryData(newGroups);
+        setHistoryData(Array.from(groupsMap.entries()).map(([month, transactions]) => ({ month, transactions })));
       }
     } catch (_err) {
       // Graceful fallback to cached data
@@ -292,27 +311,32 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     }
   };
 
+  // Refresh after the Setu BillPay webview closes (a payment or complaint may have happened)
+  useEffect(() => subscribeBillpayClosed(() => {
+    loadTransactions();
+  }), []);
+
   const [sharingReceipt, setSharingReceipt] = useState(false);
   const receiptShotRef = useRef<any>(null);
 
   const handleOpenReceipt = async (tx: PaymentTransaction) => {
     setSelectedTx(tx);
+    if (!tx.billpay) return;
     try {
-      const receipt = await getBbpsReceipt(tx.id);
-      if (receipt) {
-        setSelectedTx((prev) =>
-          prev
-            ? {
-                ...prev,
-                name: receipt.billerName || prev.name,
-                amount: `₹${receipt.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                referenceId: receipt.bbpsRefNo || receipt.receiptNumber || prev.referenceId,
-                dateStr: receipt.receiptDate || prev.dateStr,
-              }
-            : null
-        );
+      const payment = await getBillpayPayment(tx.billpay.id);
+      if (payment) {
+        const fresh = toPaymentTransaction(payment);
+        setSelectedTx((prev) => (prev && prev.id === fresh.id ? fresh : prev));
       }
     } catch (_e) {}
+  };
+
+  const openSetu = (redirectTo: 'transactions' | 'disputes') => {
+    setSelectedTx(null);
+    onNavigate?.('bill-pay', {
+      redirectTo,
+      title: redirectTo === 'disputes' ? 'Complaints' : 'Bill payments',
+    });
   };
 
   const handleShareReceipt = async (tx: PaymentTransaction) => {
@@ -512,8 +536,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 <View style={styles.txRowRight}>
                   <Text style={styles.txAmountText}>{tx.amount}</Text>
                   <View style={styles.successBadgeRow}>
-                    <View style={styles.greenDot} />
-                    <Text style={styles.txSuccessBadge}>Successful</Text>
+                    <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[tx.status].color }]} />
+                    <Text style={[styles.txSuccessBadge, { color: STATUS_STYLE[tx.status].color }]}>{tx.status}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -556,31 +580,83 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
 
               <View style={styles.receiptBadgeSuccess}>
-                <View style={styles.greenDot} />
-                <Text style={styles.receiptBadgeSuccessText}>Payment Completed &amp; Settled</Text>
+                <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
+                <Text style={[styles.receiptBadgeSuccessText, { color: STATUS_STYLE[selectedTx.status].color }]}>
+                  {STATUS_STYLE[selectedTx.status].receiptText}
+                </Text>
               </View>
 
-              <View style={styles.receiptDetailsBox}>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Transaction ID</Text>
-                  <Text style={styles.detailValue}>{maskTxId(selectedTx.referenceId)}</Text>
+              {selectedTx.billpay ? (
+                <View style={styles.receiptDetailsBox}>
+                  {[
+                    ['BBPS Txn ID', selectedTx.billpay.bbpsTxnId],
+                    ['Ref ID', selectedTx.billpay.refId],
+                    ['Paid on', selectedTx.billpay.paidOn ? formatDateTime(selectedTx.billpay.paidOn) : null],
+                    ['Category', selectedTx.category],
+                    ['Bill amount', selectedTx.billpay.billAmount ? formatInr(selectedTx.billpay.billAmount) : null],
+                    ['Error', selectedTx.billpay.errorMessage],
+                    [
+                      'Complaint',
+                      selectedTx.billpay.disputeStatus
+                        ? `${selectedTx.billpay.disputeStatus}${selectedTx.billpay.disputeRefId ? ` · ${selectedTx.billpay.disputeRefId}` : ''}`
+                        : null,
+                    ],
+                  ]
+                    .filter((row): row is [string, string] => !!row[1])
+                    .map(([label, value], idx) => (
+                      <React.Fragment key={label}>
+                        {idx > 0 && <View style={styles.detailDivider} />}
+                        <View style={styles.detailRow}>
+                          <Text style={styles.detailLabel}>{label}</Text>
+                          <Text style={[styles.detailValue, styles.detailValueWrap]} selectable>
+                            {value}
+                          </Text>
+                        </View>
+                      </React.Fragment>
+                    ))}
                 </View>
-                <View style={styles.detailDivider} />
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Date &amp; Time</Text>
-                  <Text style={styles.detailValue}>{selectedTx.dateStr}</Text>
+              ) : (
+                <View style={styles.receiptDetailsBox}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Transaction ID</Text>
+                    <Text style={styles.detailValue}>{maskTxId(selectedTx.referenceId)}</Text>
+                  </View>
+                  <View style={styles.detailDivider} />
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Date &amp; Time</Text>
+                    <Text style={styles.detailValue}>{selectedTx.dateStr}</Text>
+                  </View>
+                  <View style={styles.detailDivider} />
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Category</Text>
+                    <Text style={styles.detailValue}>{selectedTx.category}</Text>
+                  </View>
+                  <View style={styles.detailDivider} />
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Payment Method</Text>
+                    <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
+                  </View>
                 </View>
-                <View style={styles.detailDivider} />
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Category</Text>
-                  <Text style={styles.detailValue}>{selectedTx.category}</Text>
+              )}
+
+              {selectedTx.billpay && (
+                <View style={[styles.modalActionsRow, styles.billpayActionsRow]}>
+                  <TouchableOpacity
+                    style={styles.shareReceiptBtn}
+                    activeOpacity={0.8}
+                    onPress={() => openSetu('transactions')}
+                  >
+                    <Text style={styles.shareReceiptBtnText}>View on Setu</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.shareReceiptBtn}
+                    activeOpacity={0.8}
+                    onPress={() => openSetu('disputes')}
+                  >
+                    <Text style={styles.shareReceiptBtnText}>Raise / track complaint</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.detailDivider} />
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Payment Method</Text>
-                  <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
-                </View>
-              </View>
+              )}
 
               <View style={styles.modalActionsRow}>
                 <TouchableOpacity
@@ -673,14 +749,18 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             {/* Exact User Requirement: "X amount of Y bill has been paid" */}
             <View style={styles.shareCanvasSummaryPill}>
               <Text style={styles.shareCanvasSummaryText}>
-                {selectedTx.amount} of {selectedTx.name} bill has been paid
+                {selectedTx.status === 'Successful'
+                  ? `${selectedTx.amount} of ${selectedTx.name} bill has been paid`
+                  : `${selectedTx.amount} ${selectedTx.name} bill payment: ${selectedTx.status}`}
               </Text>
             </View>
 
             {/* Status (Green text & dot, no frame) */}
             <View style={styles.shareCanvasStatusRow}>
-              <View style={styles.greenDot} />
-              <Text style={styles.shareCanvasStatusText}>Payment Completed &amp; Settled</Text>
+              <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
+              <Text style={[styles.shareCanvasStatusText, { color: STATUS_STYLE[selectedTx.status].color }]}>
+                {STATUS_STYLE[selectedTx.status].receiptText}
+              </Text>
             </View>
 
             {/* Details Table */}
@@ -1000,6 +1080,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     width: '100%',
+  },
+  billpayActionsRow: {
+    marginBottom: 12,
+  },
+  detailValueWrap: {
+    flexShrink: 1,
+    textAlign: 'right',
+    marginLeft: 12,
   },
   shareReceiptBtn: {
     flex: 1,
