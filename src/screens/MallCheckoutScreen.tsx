@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Dimensions,
@@ -20,7 +21,15 @@ import {
   View
 } from 'react-native';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
-import { apiRequest } from '@/api/client';
+import { apiRequest, isApiError } from '@/api/client';
+import { RazorpayModal, PrecreatedRazorpayOrder } from '@/components/RazorpayModal';
+import {
+  compactSnapshot,
+  describePaymentError,
+  MallOrderSnapshot,
+  PAYMENT_CONFIRMING_MESSAGE,
+  verifyPaymentWithRetry,
+} from '@/services/razorpayCheckout';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
@@ -366,11 +375,39 @@ export interface CardItem {
   expiryYear?: string;
 }
 
+/** Friendly message for a failed exchange/return request (401, 403, 409 from /returns/*). */
+const describeReturnError = (err: unknown): string => {
+  if (isApiError(err)) {
+    if (err.status === 401) return 'Please sign in to exchange or return this order.';
+    if (err.status === 403) return 'This order belongs to another account, so it cannot be exchanged here.';
+    if (err.status === 409) return err.message || 'A return or exchange already exists for this order.';
+    if (err.status === 404) return 'We could not find the original order for this exchange.';
+    return err.message || 'Could not process the exchange. Please try again.';
+  }
+  return (err as any)?.message || 'Could not process the exchange. Please try again.';
+};
+
+/** Friendly message for a failed /cards/* request. */
+const describeCardError = (err: unknown, fallback: string): string => {
+  if (isApiError(err)) {
+    if (err.status === 401) return 'Please sign in to save and use cards.';
+    if (err.status === 403) return 'This card belongs to another account.';
+    return err.message || fallback;
+  }
+  return (err as any)?.message || fallback;
+};
+
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // Non-error status line, e.g. "Confirming your payment…" while the backend places the order
+  const [infoMsg, setInfoMsg] = useState('');
+
+  // Razorpay Checkout for saved-card payments (production: card OTP happens inside Checkout)
+  const [checkoutOrder, setCheckoutOrder] = useState<PrecreatedRazorpayOrder | null>(null);
+  const [checkoutCardLabel, setCheckoutCardLabel] = useState('');
 
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
@@ -688,20 +725,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         if (isMounted && res.success && res.cards && res.cards.length > 0) {
           const mapped: CardItem[] = res.cards.map((c: any) => ({
             id: c.id,
-            razorpayTokenId: c.razorpayTokenId,
+            razorpayTokenId: c.tokenId || c.razorpayTokenId,
             name: `${c.bankName} Credit Card`,
             bankName: c.bankName,
             last: c.last4 || '4242',
             cardNetwork: c.cardNetwork || 'VISA',
             dueText: 'Securely Saved Card',
-            cardHolderName: c.cardHolderName,
+            cardHolderName: c.cardholderName || c.cardHolderName,
             expiryMonth: c.expiryMonth,
             expiryYear: c.expiryYear,
           }));
           setCardsList(mapped);
         }
       } catch (err: any) {
-        console.warn(`[Cards Fetch Notice] ${err.message}`);
+        // 401 when signed out: /cards/* now requires sign-in, so just keep the local list.
+        console.warn(`[Cards Fetch Notice] ${describeCardError(err, err?.message || 'Could not load cards')}`);
       } finally {
         if (isMounted) setLoadingCards(false);
       }
@@ -1024,6 +1062,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   // Save Card & Tokenize via Backend TokenHQ API
+  // Only card metadata is sent (bank, network, last 4, expiry): never the full card number or CVV.
+  // The card itself is entered and authenticated inside Razorpay Checkout at payment time.
   const handleSaveCard = async () => {
     if (cardNumber.length < 4) {
       closeCardSheet();
@@ -1035,28 +1075,40 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const expParts = expiry.split('/');
     const expMonth = expParts[0] || '12';
     const expYear = expParts[1] ? (expParts[1].length === 2 ? `20${expParts[1]}` : expParts[1]) : '2028';
+    const cardNetwork = /^3[47]/.test(cleanCard)
+      ? 'AMEX'
+      : /^4/.test(cleanCard)
+      ? 'VISA'
+      : /^(5[1-5]|2[2-7])/.test(cleanCard)
+      ? 'MASTERCARD'
+      : /^(60|65|8[12])/.test(cleanCard)
+      ? 'RUPAY'
+      : 'VISA';
+    const bankName = newCardBank || 'HDFC Bank';
 
     try {
       const res = await apiRequest<{
         success: boolean;
         card?: any;
+        error?: string;
       }>('/cards/save', {
         method: 'POST',
         body: JSON.stringify({
-          bankName: newCardBank || 'HDFC Bank',
-          cardNumber: cleanCard,
+          bankName,
+          cardNetwork,
+          cardType: 'credit',
+          last4,
+          cardholderName: newCardHolder || panName || 'Cardholder',
           expiryMonth: expMonth,
           expiryYear: expYear,
-          cardHolderName: newCardHolder || panName || 'Cardholder',
-          cardNetwork: cleanCard.startsWith('4') ? 'VISA' : 'MASTERCARD',
-          saveCard: saveCardConsent,
+          isDefault: cardsList.length === 0,
         }),
       });
 
       if (res.success && res.card) {
         const newCard: CardItem = {
           id: res.card.id,
-          razorpayTokenId: res.card.razorpayTokenId,
+          razorpayTokenId: res.card.tokenId || res.card.razorpayTokenId,
           name: `${res.card.bankName} Credit Card`,
           bankName: res.card.bankName,
           last: res.card.last4,
@@ -1065,6 +1117,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         };
         setCardsList((prev) => [newCard, ...prev]);
         setSelectedCardIdx(0);
+        setErrorMsg('');
         addCardToContext?.({
           name: res.card.bankName,
           bankName: res.card.bankName,
@@ -1074,37 +1127,110 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           dueText: 'Due in 30 days',
         }).catch?.(() => {});
       } else {
-        const fallbackCard: CardItem = {
-          id: `crd_tok_${Date.now()}`,
-          name: `${newCardBank || 'HDFC Bank'} Credit Card`,
-          bankName: newCardBank || 'HDFC Bank',
-          last: last4,
-          cardNetwork: 'VISA',
-          dueText: 'Secure Card',
-        };
-        setCardsList((prev) => [fallbackCard, ...prev]);
-        setSelectedCardIdx(0);
+        setErrorMsg(res.error || 'Could not save this card. Please try again.');
       }
     } catch (err: any) {
       console.warn(`[Card Save Notice] ${err.message}`);
-      const fallbackCard: CardItem = {
-        id: `crd_tok_${Date.now()}`,
-        name: `${newCardBank || 'HDFC Bank'} Credit Card`,
-        bankName: newCardBank || 'HDFC Bank',
-        last: last4,
-        cardNetwork: 'VISA',
-        dueText: 'Secure Card',
-      };
-      setCardsList((prev) => [fallbackCard, ...prev]);
-      setSelectedCardIdx(0);
+      setErrorMsg(describeCardError(err, 'Could not save this card. Please try again.'));
     }
 
     closeCardSheet();
   };
 
-  // ── 3. Click "Pay with Added Card" -> Call Backend S2S Card Payment ──
+  // Cart line items sent to the backend (snapshot for webhook fulfilment + verify fallback)
+  const buildItemsPayload = () =>
+    itemsList.length > 0
+      ? itemsList
+      : [
+          {
+            id: 'PRD-CURATED-1',
+            name: data?.product?.name || data?.name || 'Cikka Mall Curated Luxury Item',
+            price: finalTotal,
+            qty: 1,
+            originPincode: '122008',
+          },
+        ];
+
+  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express';
+
+  // Cart + shipping snapshot (backend MALL_SNAPSHOT_FIELDS) recorded with the Razorpay order
+  const buildMallSnapshot = (): MallOrderSnapshot =>
+    compactSnapshot({
+      items: buildItemsPayload(),
+      customer_name: activeAddress?.name || panName || 'Customer',
+      customer_email: userEmail,
+      customer_phone: activeAddress?.phone || welcomePhone || '',
+      delivery_address: activeAddress?.fullAddr || '',
+      pincode: currentPincode || '',
+      city: activeAddress?.city || '',
+      delivery_option: deliveryOption,
+      is_express: deliveryOption === 'express',
+      carrier_name: carrierLabel,
+    });
+
+  /** Submit the exchange for the original order. Returns an error message, or null on success. */
+  const submitExchange = async (reason: string): Promise<string | null> => {
+    const originalOrderId = exchangeContext?.originalOrderId;
+    const originalOrderNumber = exchangeContext?.originalOrderNumber;
+    if (!originalOrderId && !originalOrderNumber) {
+      return 'We could not find the original order for this exchange.';
+    }
+    const selectedItem = itemsList[0] || {};
+    try {
+      await apiRequest('/returns/exchange', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(originalOrderId ? { orderId: originalOrderId } : { orderNumber: originalOrderNumber }),
+          newProductId: selectedItem.id || 'PRD-CURATED-1',
+          reason,
+        }),
+      });
+      return null;
+    } catch (err) {
+      console.warn('[Exchange API Warning]:', err);
+      return describeReturnError(err);
+    }
+  };
+
+  /** A confirmed Mall payment: clear the cart, file the exchange if any, and show the order. */
+  const completeMallOrder = async (
+    res: any,
+    fallback: { payment_id: string; order_id: string },
+    paymentMethod: string
+  ) => {
+    clearCartHelper().catch(() => {});
+    try { clearCartContext(); } catch (e) {}
+
+    if (exchangeContext) {
+      const exchangeError = await submitExchange('Customer initiated upgrade exchange via Cikka Mall');
+      if (exchangeError) {
+        Alert.alert(
+          'Exchange not filed',
+          `Your payment went through and your new order is placed, but the exchange for your original order could not be filed: ${exchangeError} Please contact support.`
+        );
+      }
+    }
+
+    refreshWallet().catch(() => {});
+
+    const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
+    onNavigate?.('mall-order-placed', {
+      step: 'order-placed',
+      total: `₹${finalTotal.toLocaleString('en-IN')}`,
+      paymentId: res?.payment_id || fallback.payment_id,
+      orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
+      carrier: carrierLabel,
+      paymentMethod,
+      ciPointsEarned: res?.ci_points_earned,
+      cashbackEarned: res?.cashback_earned,
+      orderProcessing: Boolean(res?.processing),
+    });
+  };
+
+  // ── 3. Click "Pay with Added Card" -> Call Backend Card Payment ──
   const handleInitiateCardPayment = async () => {
     setErrorMsg('');
+    setInfoMsg('');
 
     if (!activeAddress || !activeAddress.fullAddr) {
       setErrorMsg('Please add or select a delivery address to proceed.');
@@ -1118,34 +1244,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     // If this is an exchange order with zero payable balance (even swap or refund), execute directly
     if (finalTotal === 0 && exchangeContext) {
       setPaying(true);
-      try {
-        const selectedItem = itemsList[0] || {};
-        await apiRequest('/returns/exchange', {
-          method: 'POST',
-          body: JSON.stringify({
-            orderId: exchangeContext.originalOrderId,
-            newProductId: selectedItem.id || 'PRD-CURATED-1',
-            reason: 'Customer initiated exchange replacement via Cikka Mall',
-          }),
-        });
-
-        clearCartHelper().catch(() => {});
-        try { clearCartContext(); } catch (e) {}
-        onNavigate?.('mall-order-placed', {
-          step: 'order-placed',
-          total: refundDue > 0 ? `Instant Refund: ₹${refundDue.toLocaleString('en-IN')}` : '₹0 (Even Exchange)',
-          paymentId: 'EXCHANGE_AUTO_PROCESSED',
-          orderId: exchangeContext.originalOrderId || `#EX-${Math.floor(100000 + Math.random() * 900000)}`,
-          carrier: 'Shipway Automated Reverse + Forward Dispatch',
-          paymentMethod: 'Exchange Credit Applied',
-        });
-        return;
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Failed to process exchange replacement.');
+      const exchangeError = await submitExchange('Customer initiated exchange replacement via Cikka Mall');
+      if (exchangeError) {
+        setErrorMsg(exchangeError);
         setPaying(false);
         resetSlider();
         return;
       }
+
+      clearCartHelper().catch(() => {});
+      try { clearCartContext(); } catch (e) {}
+      onNavigate?.('mall-order-placed', {
+        step: 'order-placed',
+        total: refundDue > 0 ? `Instant Refund: ₹${refundDue.toLocaleString('en-IN')}` : '₹0 (Even Exchange)',
+        paymentId: 'EXCHANGE_AUTO_PROCESSED',
+        orderId: exchangeContext.originalOrderId || exchangeContext.originalOrderNumber,
+        carrier: 'Shipway Automated Reverse + Forward Dispatch',
+        paymentMethod: 'Exchange Credit Applied',
+      });
+      return;
     }
 
     setPaying(true);
@@ -1159,30 +1276,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     try {
-      const itemsPayload =
-        itemsList.length > 0
-          ? itemsList
-          : [
-              {
-                id: 'PRD-CURATED-1',
-                name: data?.product?.name || data?.name || 'Cikka Mall Curated Luxury Item',
-                price: finalTotal,
-                qty: 1,
-                originPincode: '122008',
-              },
-            ];
-
-      // POST /api/payment/pay-with-card initiates tokenized payment & issues Bank 3DS challenge
+      // POST /api/payment/pay-with-card creates the Razorpay order (with the cart snapshot).
+      // Production answers requires_checkout: the card OTP happens inside Razorpay Checkout.
+      // Stub/dev mode answers requires_otp with a simulated 3DS session.
+      // `amount` is in rupees; amount_in_paise is sent too so the backend never has to round.
       const res = await apiRequest<{
         success: boolean;
         requires_otp: boolean;
+        requires_checkout?: boolean;
         order_id: string;
-        payment_id: string;
+        payment_id: string | null;
+        key_id?: string;
+        currency?: string;
         bank_name: string;
         card_network: string;
         card_last4: string;
         phone_last4: string;
         amount: number;
+        amount_in_paise?: number;
         message?: string;
       }>('/payment/pay-with-card', {
         method: 'POST',
@@ -1190,25 +1301,29 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           card_id: selectedCard.id,
           token_id: selectedCard.razorpayTokenId,
           amount: finalTotal,
-          customer_name: activeAddress.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress.phone || welcomePhone || '',
-          delivery_address: activeAddress.fullAddr,
-          pincode: currentPincode,
-          city: activeAddress.city || '',
-          items: itemsPayload,
-          delivery_option: deliveryOption,
-          is_express: deliveryOption === 'express',
+          amount_in_paise: Math.round(finalTotal * 100),
+          ...buildMallSnapshot(),
         }),
       });
 
-      if (res.success && res.requires_otp) {
+      const bankName = res.bank_name || selectedCard.bankName || 'HDFC Bank';
+      const cardLast4 = res.card_last4 || selectedCard.last || '';
+
+      if (res.success && res.requires_checkout && res.order_id && res.key_id) {
+        setCheckoutCardLabel(`${bankName} Credit Card${cardLast4 ? ` (•••• ${cardLast4})` : ''}`);
+        setCheckoutOrder({
+          order_id: res.order_id,
+          key_id: res.key_id,
+          amount: res.amount_in_paise ?? Math.round((res.amount || finalTotal) * 100),
+          currency: res.currency || 'INR',
+        });
+      } else if (res.success && res.requires_otp && res.payment_id) {
         setTransactionSession({
           order_id: res.order_id,
           payment_id: res.payment_id,
-          bank_name: res.bank_name || selectedCard.bankName || 'HDFC Bank',
+          bank_name: bankName,
           card_network: res.card_network || selectedCard.cardNetwork || 'VISA',
-          card_last4: res.card_last4 || selectedCard.last || '4821',
+          card_last4: cardLast4 || '4821',
           phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : '9812'),
           amount: res.amount || finalTotal,
         });
@@ -1221,14 +1336,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       }
     } catch (err: any) {
       console.error('[Card Payment Initiation Error]:', err.message);
-      setErrorMsg(err.message || 'Payment initiation failed. Please check network connection.');
+      setErrorMsg(describePaymentError(err, 'Payment initiation failed. Please check network connection.'));
       resetSlider();
     } finally {
       setPaying(false);
     }
   };
 
-  // ── 4. Click "Authorize & Submit Bank OTP" -> Verify OTP & Complete Fulfillment ──
+  // Razorpay Checkout result for a saved-card payment (already verified by RazorpayModal)
+  const handleCheckoutSuccess = (result: { payment_id: string; order_id: string; message: string; rawResponse?: any }) => {
+    const label = checkoutCardLabel || 'Card via Razorpay';
+    setCheckoutOrder(null);
+    setInfoMsg('');
+    completeMallOrder(result.rawResponse, { payment_id: result.payment_id, order_id: result.order_id }, label);
+  };
+
+  const handleCheckoutFailure = (message: string) => {
+    setCheckoutOrder(null);
+    setInfoMsg('');
+    resetSlider();
+    if (message && !message.toLowerCase().includes('cancelled')) {
+      setErrorMsg(message);
+    }
+  };
+
+  // ── 4. Stub/dev only: "Authorize & Submit Bank OTP" -> Verify & Complete Fulfillment ──
   const handleVerifyBankOtp = async (otpOverride?: string) => {
     if (!transactionSession) {
       setErrorMsg('Payment session expired. Please return and try again.');
@@ -1242,88 +1374,45 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     setErrorMsg('');
+    setInfoMsg('');
     setPaying(true);
 
     try {
-      const itemsPayload =
-        itemsList.length > 0
-          ? itemsList
-          : [
-              {
-                id: 'PRD-CURATED-1',
-                name: data?.product?.name || data?.name || 'Cikka Mall Curated Luxury Item',
-                price: finalTotal,
-                qty: 1,
-                originPincode: '122008',
-              },
-            ];
-
-      // POST /api/payment/verify-card-otp verifies OTP, writes Orders, Route T+7 transfer & Shipway push
-      const res = await apiRequest<{
+      // POST /api/payment/verify-card-otp confirms the payment, writes Orders, Route T+7 transfer & Shipway push.
+      // 202 {processing: true} is retried; duplicate: true means the order already exists (success).
+      const res = await verifyPaymentWithRetry<{
         success: boolean;
         verified: boolean;
         payment_id: string;
         order_id: string;
         processed_orders?: any[];
         message?: string;
-      }>('/payment/verify-card-otp', {
-        method: 'POST',
-        body: JSON.stringify({
+      }>(
+        '/payment/verify-card-otp',
+        {
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
-          customer_name: activeAddress?.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress?.phone || welcomePhone || '',
-          delivery_address: activeAddress?.fullAddr || '',
-          pincode: currentPincode || '',
-          city: activeAddress?.city || '',
-          amount: finalTotal,
-          items: itemsPayload,
-          delivery_option: deliveryOption,
-          is_express: deliveryOption === 'express',
-        }),
-      });
+          ...buildMallSnapshot(),
+        },
+        { onProcessing: () => setInfoMsg(PAYMENT_CONFIRMING_MESSAGE) }
+      );
 
       if (res.success && res.verified) {
         closeOtpModal();
-        clearCartHelper().catch(() => {});
-        try { clearCartContext(); } catch (e) {}
-
-        if (exchangeContext) {
-          const selectedItem = itemsList[0] || {};
-          try {
-            await apiRequest('/returns/exchange', {
-              method: 'POST',
-              body: JSON.stringify({
-                orderId: exchangeContext.originalOrderId,
-                newProductId: selectedItem.id || 'PRD-CURATED-1',
-                reason: 'Customer initiated upgrade exchange via Cikka Mall',
-              }),
-            });
-          } catch (exErr) {
-            console.warn('[Exchange API Warning]:', exErr);
-          }
-        }
-
-        refreshWallet().catch(() => {});
-
-        onNavigate?.('mall-order-placed', {
-          step: 'order-placed',
-          total: `₹${finalTotal.toLocaleString('en-IN')}`,
-          paymentId: res.payment_id,
-          orderId: res.order_id || `#CK-${Math.floor(100000 + Math.random() * 900000)}`,
-          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express',
-          paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
-          ciPointsEarned: (res as any).ci_points_earned,
-          cashbackEarned: (res as any).cashback_earned,
-        });
+        setInfoMsg('');
+        await completeMallOrder(
+          res,
+          { payment_id: transactionSession.payment_id, order_id: transactionSession.order_id },
+          `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`
+        );
       } else {
         setErrorMsg('Bank 3DS OTP verification failed. Please check the code and retry.');
       }
     } catch (err: any) {
       console.error('[OTP Verification Error]:', err.message);
-      setErrorMsg(err.message || 'OTP authentication failed. Please verify with your issuing bank.');
+      setInfoMsg('');
+      setErrorMsg(describePaymentError(err, 'OTP authentication failed. Please verify with your issuing bank.'));
     } finally {
       setPaying(false);
     }
@@ -1629,6 +1718,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         {errorMsg ? (
           <Text style={styles.errorText}>{errorMsg}</Text>
+        ) : null}
+        {infoMsg && !errorMsg ? (
+          <Text style={[styles.errorText, { color: '#A78BFA' }]}>{infoMsg}</Text>
         ) : null}
 
         {/* Total Summary Row & Card Pill */}
@@ -2193,6 +2285,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {errorMsg ? (
               <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
             ) : null}
+            {infoMsg && !errorMsg ? (
+              <Text style={[styles.errorText, { marginVertical: 6, color: '#A78BFA' }]}>{infoMsg}</Text>
+            ) : null}
 
             {/* Authorize Button */}
             <TouchableOpacity
@@ -2230,6 +2325,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         </Animated.View>
         </View>
       </Modal>
+
+      {/* Razorpay Checkout for saved-card payments: the card OTP/3DS happens inside Checkout */}
+      <RazorpayModal
+        visible={!!checkoutOrder}
+        order={checkoutOrder}
+        amount={finalTotal}
+        productName="Cikka Mall"
+        description={`Order Payment${deliveryOption === 'express' ? ' (Express Delivery)' : ''}`}
+        userName={activeAddress?.name || panName || ''}
+        userEmail={userEmail}
+        userPhone={activeAddress?.phone || welcomePhone || ''}
+        pincode={currentPincode}
+        city={activeAddress?.city || ''}
+        deliveryAddress={activeAddress?.fullAddr || ''}
+        deliveryOption={deliveryOption}
+        carrierName={carrierLabel}
+        items={buildItemsPayload()}
+        verifyEndpoint="/payment/verify-payment"
+        onClose={() => {
+          setCheckoutOrder(null);
+          resetSlider();
+        }}
+        onSuccess={handleCheckoutSuccess}
+        onFailure={handleCheckoutFailure}
+      />
     </View>
   );
 }
