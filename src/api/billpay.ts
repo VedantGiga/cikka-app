@@ -1,0 +1,130 @@
+import { apiRequest, isApiError } from './client';
+
+/**
+ * BBPS bill pay via Setu's pre-built screens (backend spec 002).
+ * Cikka never handles bill money: Setu's screens do biller selection, bill fetch,
+ * UPI payment, receipt and complaints. We only create the one-time link and read history.
+ */
+
+export type BillpayRedirectTo = 'transactions' | 'disputes';
+
+export type BillpayStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
+
+/** Error codes POST /bbps/session can answer with. */
+export type BillpaySessionErrorCode =
+  | 'PHONE_NOT_VERIFIED'
+  | 'INVALID_PHONE'
+  | 'USER_NOT_FOUND'
+  | 'SETU_UNAVAILABLE'
+  | 'UNAUTHORIZED'
+  | 'UNKNOWN';
+
+export interface CreateBillpaySessionOptions {
+  /** Setu category name, pre-filters the biller list (see constants/billpayCategories.ts) */
+  categoryName?: string;
+  billerId?: string;
+  /** Deep-link into Setu's transactions or complaints screen */
+  redirectTo?: BillpayRedirectTo;
+}
+
+export interface BillpaySession {
+  /** Single-use Setu link: request a fresh one every time the screen opens */
+  link: string;
+  sessionId: string;
+}
+
+/** Mirrors BillpayHistoryItem in cikka-backend src/services/billpayHistory.service.ts */
+export interface BillpayHistoryItem {
+  id: string;
+  setuOrderId: string | null;
+  bbpsTxnId: string | null;
+  refId: string | null;
+  billerId: string | null;
+  billerName: string | null;
+  category: string | null;
+  mobileNumber: string | null;
+  /** Money as a string with 2 decimals, e.g. "601.00" */
+  billAmount: string | null;
+  amountPaid: string | null;
+  status: BillpayStatus;
+  /** ISO-8601 */
+  paidOn: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  disputeRefId: string | null;
+  disputeStatus: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class BillpaySessionError extends Error {
+  code: BillpaySessionErrorCode;
+  status?: number;
+
+  constructor(message: string, code: BillpaySessionErrorCode, status?: number) {
+    super(message);
+    this.name = 'BillpaySessionError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const KNOWN_SESSION_CODES: BillpaySessionErrorCode[] = [
+  'PHONE_NOT_VERIFIED',
+  'INVALID_PHONE',
+  'USER_NOT_FOUND',
+  'SETU_UNAVAILABLE',
+];
+
+const toSessionError = (err: unknown): BillpaySessionError => {
+  if (isApiError(err)) {
+    const code = KNOWN_SESSION_CODES.find((c) => c === err.code);
+    if (code) return new BillpaySessionError(err.message, code, err.status);
+    if (err.status === 401) return new BillpaySessionError(err.message, 'UNAUTHORIZED', 401);
+    return new BillpaySessionError(err.message, 'UNKNOWN', err.status);
+  }
+  const message = err instanceof Error ? err.message : 'Could not open bill payments.';
+  return new BillpaySessionError(message, 'UNKNOWN');
+};
+
+/** POST /bbps/session — returns a one-time Setu BillPay link for the logged-in user. */
+export async function createBillpaySession(opts: CreateBillpaySessionOptions = {}): Promise<BillpaySession> {
+  const body: CreateBillpaySessionOptions = {};
+  if (opts.categoryName) body.categoryName = opts.categoryName;
+  if (opts.billerId) body.billerId = opts.billerId;
+  if (opts.redirectTo) body.redirectTo = opts.redirectTo;
+
+  let response: { success: boolean; link?: string; sessionId?: string; error?: string; code?: string };
+  try {
+    response = await apiRequest('/bbps/session', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw toSessionError(err);
+  }
+
+  if (!response?.success || !response.link) {
+    throw new BillpaySessionError(response?.error || 'Could not open bill payments.', 'UNKNOWN');
+  }
+  return { link: response.link, sessionId: response.sessionId || '' };
+}
+
+/** GET /bbps/history — the caller's last 50 bill payments, newest first. */
+export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {
+  const response = await apiRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
+  return response?.history || [];
+}
+
+/** GET /bbps/history/:id — one of the caller's bill payments, or null if not found. */
+export async function getBillpayPayment(id: string): Promise<BillpayHistoryItem | null> {
+  try {
+    const response = await apiRequest<{ success: boolean; payment: BillpayHistoryItem }>(
+      `/bbps/history/${encodeURIComponent(id)}`
+    );
+    return response?.payment || null;
+  } catch (err) {
+    if (isApiError(err) && err.status === 404) return null;
+    throw err;
+  }
+}
