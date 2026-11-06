@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -10,6 +10,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
+import {
+  compactSnapshot,
+  describePaymentError,
+  PAYMENT_CONFIRMING_MESSAGE,
+  verifyPaymentWithRetry,
+} from '../services/razorpayCheckout';
 import { CikkaIcon } from './CikkaComponents';
 
 const getNativeWebView = () => {
@@ -22,6 +28,15 @@ const getNativeWebView = () => {
   }
 };
 
+/** A Razorpay order that already exists (e.g. created by /payment/pay-with-card). */
+export interface PrecreatedRazorpayOrder {
+  order_id: string;
+  key_id: string;
+  /** In paise, as returned by the backend. */
+  amount: number;
+  currency?: string;
+}
+
 export interface RazorpayModalProps {
   visible: boolean;
   amount: number; // in Rupees (e.g. 32989)
@@ -31,9 +46,15 @@ export interface RazorpayModalProps {
   userName?: string;
   userEmail?: string;
   pincode?: string;
+  city?: string;
+  deliveryAddress?: string;
+  deliveryOption?: 'standard' | 'express';
   express?: boolean;
   selectedCarrier?: any;
+  carrierName?: string;
   items?: any[];
+  /** Skip create-order and open Checkout for this order instead. */
+  order?: PrecreatedRazorpayOrder | null;
   createOrderEndpoint?: string;
   createOrderPayload?: Record<string, any>;
   verifyEndpoint?: string;
@@ -43,27 +64,42 @@ export interface RazorpayModalProps {
   onFailure: (errorMessage: string) => void;
 }
 
-export const RazorpayModal: React.FC<RazorpayModalProps> = ({
-  visible,
-  amount,
-  productName = 'Cikka Mall Purchase',
-  description = 'Order Payment',
-  userPhone = '9876543210',
-  userName = 'Cikka User',
-  userEmail = 'user@cikka.club',
-  pincode = '400001',
-  express = false,
-  selectedCarrier,
-  items = [],
-  createOrderEndpoint,
-  createOrderPayload,
-  verifyEndpoint = '/payment/verify-payment',
-  verifyPayloadExtra,
-  onClose,
-  onSuccess,
-  onFailure,
-}) => {
+interface CheckoutResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
+  const {
+    visible,
+    amount,
+    productName = 'Cikka Mall Purchase',
+    description = 'Order Payment',
+    userPhone = '',
+    userName = '',
+    userEmail = '',
+    pincode,
+    city,
+    deliveryAddress,
+    deliveryOption,
+    express = false,
+    selectedCarrier,
+    carrierName,
+    items = [],
+    order,
+    createOrderEndpoint,
+    createOrderPayload,
+    verifyEndpoint = '/payment/verify-payment',
+    verifyPayloadExtra,
+    onClose,
+    onSuccess,
+    onFailure,
+  } = props;
+
   const [loading, setLoading] = useState(true);
+  const [verifying, setVerifying] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [orderData, setOrderData] = useState<{
     order_id: string;
     amount: number;
@@ -72,11 +108,73 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   } | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
 
+  const isExpress = express || deliveryOption === 'express';
+  // Cart + shipping snapshot, so the backend can fulfil a Mall order from the payment webhook.
+  const mallSnapshot = compactSnapshot({
+    items,
+    customer_name: userName,
+    customer_email: userEmail,
+    customer_phone: userPhone,
+    delivery_address: deliveryAddress,
+    pincode,
+    city,
+    delivery_option: deliveryOption || (isExpress ? 'express' : 'standard'),
+    is_express: isExpress,
+    carrier_name: carrierName || selectedCarrier?.courier_name,
+  });
+
+  /** Verify the Checkout result with the backend and report success/failure exactly once. */
+  const finishPayment = async (response: CheckoutResponse) => {
+    setVerifying(true);
+    setLoading(true);
+    setStatusText(PAYMENT_CONFIRMING_MESSAGE);
+    try {
+      const verifyRes = await verifyPaymentWithRetry(
+        verifyEndpoint || '/payment/verify-payment',
+        {
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+          ...mallSnapshot,
+          express: isExpress,
+          carrier_id: selectedCarrier?.carrier_id,
+          ...(verifyPayloadExtra || {}),
+        },
+        { onProcessing: () => setStatusText(PAYMENT_CONFIRMING_MESSAGE) }
+      );
+
+      if (verifyRes && (verifyRes.success || verifyRes.verified)) {
+        onSuccess({
+          payment_id: response.razorpay_payment_id,
+          order_id: verifyRes.order_id || response.razorpay_order_id,
+          message: verifyRes.processing
+            ? 'Payment received. Your order is being placed and will appear in your orders shortly.'
+            : verifyRes.message || 'Payment verified successfully via Razorpay Gateway',
+          rawResponse: verifyRes,
+        });
+      } else {
+        onFailure(verifyRes?.error || 'Signature verification failed');
+      }
+    } catch (err: any) {
+      onFailure(describePaymentError(err, 'Payment verification failed'));
+    } finally {
+      setVerifying(false);
+      setLoading(false);
+      setStatusText(null);
+    }
+  };
+
+  // The web launcher captures this once; keep it pointing at the latest props.
+  const finishPaymentRef = useRef(finishPayment);
+  finishPaymentRef.current = finishPayment;
+
   useEffect(() => {
     if (!visible) {
       setOrderData(null);
       setLoading(true);
       setErrorText(null);
+      setStatusText(null);
+      setVerifying(false);
       return;
     }
 
@@ -86,71 +184,83 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
         setLoading(true);
         setErrorText(null);
 
-        const amountInPaise = Math.round(amount * 100);
-        if (amountInPaise < 100) {
-          throw new Error('Minimum order amount must be at least ₹1.00');
-        }
+        let effective: { order_id: string; amount: number; currency: string; key_id: string };
 
-        let orderRes: any = null;
-        try {
+        if (order) {
+          if (!order.order_id || !order.key_id) {
+            throw new Error('Payment could not be started. Please try again.');
+          }
+          effective = {
+            order_id: order.order_id,
+            key_id: order.key_id,
+            amount: Number(order.amount),
+            currency: order.currency || 'INR',
+          };
+        } else {
+          const amountInPaise = Math.round(amount * 100);
+          if (amountInPaise < 100) {
+            throw new Error('Minimum order amount must be at least ₹1.00');
+          }
+
           const endpoint = createOrderEndpoint || '/payment/create-order';
           const defaultBody = {
             amount: amountInPaise,
             currency: 'INR',
             receipt: `mall_rcpt_${Date.now()}`,
+            // Mall create-order records the cart so the webhook can fulfil it if the app dies.
+            ...(createOrderEndpoint ? {} : mallSnapshot),
           };
           const bodyPayload = createOrderPayload
             ? { ...defaultBody, ...createOrderPayload, amount: amountInPaise }
             : defaultBody;
 
-          orderRes = await apiRequest(endpoint, {
-            method: 'POST',
-            body: JSON.stringify(bodyPayload),
-          });
-        } catch (apiErr: any) {
-          console.warn('[RazorpayModal] Backend create-order notice:', apiErr.message);
+          let orderRes: any;
+          try {
+            orderRes = await apiRequest(endpoint, {
+              method: 'POST',
+              body: JSON.stringify(bodyPayload),
+            });
+          } catch (apiErr: any) {
+            throw new Error(describePaymentError(apiErr, 'Could not start the payment. Please try again.'));
+          }
+
+          const keyId = orderRes?.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
+          if (!orderRes?.order_id || !keyId) {
+            throw new Error(orderRes?.error || 'Could not start the payment. Please try again.');
+          }
+          effective = {
+            order_id: orderRes.order_id,
+            key_id: keyId,
+            amount: Number(orderRes.amount) || amountInPaise,
+            currency: orderRes.currency || 'INR',
+          };
         }
 
-        const effectiveOrderId = orderRes?.order_id || `order_CK_${Date.now()}`;
-        const effectiveKeyId = orderRes?.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_51MockKey12345';
-        const effectiveAmount = orderRes?.amount || amountInPaise;
-        const effectiveCurrency = orderRes?.currency || 'INR';
+        if (!isMounted) return;
+        setOrderData(effective);
+        setLoading(false);
 
-        if (isMounted) {
-          setOrderData({
-            order_id: effectiveOrderId,
-            amount: effectiveAmount,
-            currency: effectiveCurrency,
-            key_id: effectiveKeyId,
+        // Web browser direct Razorpay Standard Checkout launch
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          launchWebRazorpay({
+            key_id: effective.key_id,
+            order_id: effective.order_id,
+            amount: effective.amount,
+            currency: effective.currency,
+            productName,
+            description,
+            userPhone,
+            userName,
+            userEmail,
+            onPaid: (response) => finishPaymentRef.current(response),
+            onFailure,
+            onClose,
           });
-          setLoading(false);
-
-          // Web browser direct Razorpay Standard Checkout launch
-          if (Platform.OS === 'web' && typeof window !== 'undefined') {
-            launchWebRazorpay({
-              key_id: effectiveKeyId,
-              order_id: effectiveOrderId,
-              amount: effectiveAmount,
-              currency: effectiveCurrency,
-              productName,
-              description,
-              userPhone,
-              userName,
-              userEmail,
-              pincode,
-              express,
-              selectedCarrier,
-              items,
-              onSuccess,
-              onFailure,
-              onClose,
-            });
-          }
         }
       } catch (err: any) {
         if (isMounted) {
           setLoading(false);
-          const msg = err.message || 'Failed to start payment';
+          const msg = err?.message || 'Failed to start payment';
           setErrorText(msg);
           onFailure(msg);
         }
@@ -162,12 +272,31 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [visible, amount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, amount, order?.order_id]);
 
   if (!visible) return null;
-  if (Platform.OS === 'web') return null; // Web handles overlay directly
 
-  // Official Real Razorpay Standard Checkout HTML (checkout.js) for Mobile WebView
+  const NativeWebViewComponent = getNativeWebView();
+
+  // Web opens Checkout as an overlay; only show our modal while the payment is being confirmed.
+  if (Platform.OS === 'web' && !verifying) return null;
+
+  // Official Razorpay Standard Checkout (checkout.js) for the mobile WebView.
+  // Options are serialised as JSON (and `<` escaped) so names/emails cannot break the script.
+  const checkoutOptionsJson = orderData
+    ? JSON.stringify({
+        key: orderData.key_id,
+        amount: Number(orderData.amount),
+        currency: orderData.currency,
+        name: productName,
+        description,
+        order_id: orderData.order_id,
+        prefill: { contact: userPhone, name: userName, email: userEmail },
+        theme: { color: '#7C3AED' },
+      }).replace(/</g, '\\u003c')
+    : '';
+
   const realRazorpayHtml = orderData
     ? `
     <!DOCTYPE html>
@@ -204,7 +333,6 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
       <body>
         <div id="loader-box">
           <div class="spinner"></div>
-          <div class="spinner"></div>
         </div>
 
         <script>
@@ -215,38 +343,27 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
           }
 
           function openRazorpayModal() {
-            const options = {
-              key: "${orderData.key_id}",
-              amount: ${Number(orderData.amount)},
-              currency: "${orderData.currency}",
-              name: "${productName.replace(/"/g, '\\"')}",
-              description: "${description.replace(/"/g, '\\"')}",
-              order_id: "${orderData.order_id}",
-              prefill: {
-                contact: "${userPhone}",
-                name: "${userName}",
-                email: "${userEmail}"
-              },
-              theme: {
-                color: "#7C3AED"
-              },
-              handler: function(response) {
-                postMsg({
-                  event: 'PAYMENT_SUCCESS',
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature
-                });
-              },
-              modal: {
-                ondismiss: function() {
-                  postMsg({ event: 'PAYMENT_CANCELLED' });
-                }
+            var options = ${checkoutOptionsJson};
+            options.handler = function(response) {
+              postMsg({
+                event: 'PAYMENT_SUCCESS',
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              });
+            };
+            options.modal = {
+              ondismiss: function() {
+                postMsg({ event: 'PAYMENT_CANCELLED' });
               }
             };
 
             try {
-              const rzp = new Razorpay(options);
+              if (typeof Razorpay === 'undefined') {
+                postMsg({ event: 'PAYMENT_FAILED', error: 'Could not load Razorpay Checkout. Please check your connection.' });
+                return;
+              }
+              var rzp = new Razorpay(options);
               rzp.on('payment.failed', function(res) {
                 postMsg({ event: 'PAYMENT_FAILED', error: res.error ? res.error.description : 'Payment processing failed' });
               });
@@ -266,77 +383,48 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     : '';
 
   const handleMessage = async (rawMessage: string) => {
+    let data: any;
     try {
-      const data = JSON.parse(rawMessage);
+      data = JSON.parse(rawMessage);
+    } catch {
+      return;
+    }
 
-      if (data.event === 'PAYMENT_SUCCESS') {
-        setLoading(true);
-        // Verify signature on backend
-        const targetEndpoint = verifyEndpoint || '/payment/verify-payment';
-        const verifyRes = await apiRequest(targetEndpoint, {
-          method: 'POST',
-          body: JSON.stringify({
-            razorpay_order_id: data.razorpay_order_id,
-            razorpay_payment_id: data.razorpay_payment_id,
-            razorpay_signature: data.razorpay_signature,
-            customer_name: userName,
-            customer_email: userEmail,
-            customer_phone: userPhone,
-            pincode: pincode,
-            express: express,
-            carrier_id: selectedCarrier?.carrier_id,
-            carrier_name: selectedCarrier?.courier_name,
-            amount: amount * 100,
-            items: items,
-            ...(verifyPayloadExtra || {}),
-          }),
-        });
-
-        setLoading(false);
-        if (verifyRes && (verifyRes.success || verifyRes.verified)) {
-          onSuccess({
-            payment_id: data.razorpay_payment_id,
-            order_id: verifyRes.order_id || data.razorpay_order_id,
-            message: verifyRes.message || 'Payment verified successfully via Razorpay Gateway',
-            rawResponse: verifyRes,
-          });
-        } else {
-          onFailure(verifyRes?.error || 'Signature verification failed');
-        }
-      } else if (data.event === 'PAYMENT_CANCELLED') {
-        onClose();
-      } else if (data.event === 'PAYMENT_FAILED') {
-        onFailure(data.error || 'Payment failed');
-        onClose();
-      }
-    } catch (err: any) {
-      onFailure(err.message || 'Error processing payment response');
+    if (data.event === 'PAYMENT_SUCCESS') {
+      await finishPayment(data as CheckoutResponse);
+    } else if (data.event === 'PAYMENT_CANCELLED') {
+      onClose();
+    } else if (data.event === 'PAYMENT_FAILED') {
+      onFailure(data.error || 'Payment failed');
       onClose();
     }
   };
 
-  const NativeWebViewComponent = getNativeWebView();
+  const webViewMissing = Platform.OS !== 'web' && !NativeWebViewComponent;
+  const shownError =
+    errorText || (webViewMissing && !loading ? 'Secure payment screen is unavailable on this device.' : null);
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent={false}
-      onRequestClose={onClose}
+      onRequestClose={verifying ? () => {} : onClose}
     >
       <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
-        {/* Loading Spinner */}
-        {loading && (
+        {/* Loading Spinner (also shown while confirming the payment with the backend) */}
+        {(loading || verifying) && (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#7C3AED" />
+            {statusText ? <Text style={styles.loadingText}>{statusText}</Text> : null}
           </View>
         )}
 
         {/* Error Display */}
-        {errorText && !loading && (
+        {shownError && !loading && !verifying && (
           <View style={styles.errorContainer}>
             <CikkaIcon name="AlertCircle" color="#F87171" size={32} />
-            <Text style={styles.errorText}>{errorText}</Text>
+            <Text style={styles.errorText}>{shownError}</Text>
             <TouchableOpacity onPress={onClose} style={styles.retryBtn}>
               <Text style={styles.retryBtnText}>Close</Text>
             </TouchableOpacity>
@@ -344,7 +432,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
         )}
 
         {/* Official Native WebView Container for Razorpay checkout.js */}
-        {!loading && orderData && NativeWebViewComponent && (
+        {!loading && !verifying && orderData && NativeWebViewComponent && (
           <NativeWebViewComponent
             originWhitelist={['*']}
             source={{ html: realRazorpayHtml }}
@@ -365,7 +453,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   );
 };
 
-// Web Browser Direct Launcher helper
+// Web Browser Direct Launcher helper: opens Checkout and hands the result back to the modal,
+// which verifies it with the same endpoint and payload as on native.
 
 function launchWebRazorpay(opts: {
   key_id: string;
@@ -377,11 +466,7 @@ function launchWebRazorpay(opts: {
   userPhone: string;
   userName: string;
   userEmail: string;
-  pincode?: string;
-  express?: boolean;
-  selectedCarrier?: any;
-  items?: any[];
-  onSuccess: (res: any) => void;
+  onPaid: (response: CheckoutResponse) => void;
   onFailure: (err: string) => void;
   onClose: () => void;
 }) {
@@ -421,40 +506,12 @@ function launchWebRazorpay(opts: {
       theme: {
         color: '#7C3AED',
       },
-      handler: async function (response: any) {
-        try {
-          const targetEndpoint = (opts as any).verifyEndpoint || '/payment/verify-payment';
-          const verifyRes = await apiRequest(targetEndpoint, {
-            method: 'POST',
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              customer_name: opts.userName,
-              customer_email: opts.userEmail,
-              customer_phone: opts.userPhone,
-              pincode: opts.pincode || '400001',
-              express: opts.express,
-              carrier_id: opts.selectedCarrier?.carrier_id,
-              carrier_name: opts.selectedCarrier?.courier_name,
-              amount: opts.amount,
-              items: opts.items || [],
-              ...((opts as any).verifyPayloadExtra || {}),
-            }),
-          });
-          if (verifyRes && (verifyRes.success || verifyRes.verified)) {
-            opts.onSuccess({
-              payment_id: response.razorpay_payment_id,
-              order_id: verifyRes.order_id || response.razorpay_order_id,
-              message: verifyRes.message || 'Payment verified successfully',
-              rawResponse: verifyRes,
-            });
-          } else {
-            opts.onFailure(verifyRes?.error || 'Signature verification failed');
-          }
-        } catch (err: any) {
-          opts.onFailure(err.message || 'Payment verification failed');
-        }
+      handler: function (response: any) {
+        opts.onPaid({
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+        });
       },
       modal: {
         ondismiss: function () {
