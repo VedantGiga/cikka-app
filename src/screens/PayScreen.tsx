@@ -36,7 +36,6 @@ import {
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
 import PaymentHistoryScreen from './PaymentHistoryScreen';
-import { BbpsBillerModal } from '@/components/pay/BbpsBillerModal';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -249,10 +248,6 @@ export default function PayScreen({
 
   const currentCard = cards[currentCardIdx];
 
-  // Setu BBPS Biller & Bill Pay State
-  const [bbpsModalVisible, setBbpsModalVisible] = useState(false);
-  const [selectedBbpsCategory, setSelectedBbpsCategory] = useState<string | null>(null);
-
   const handlePayBill = () => {
     onNavigate?.('payment-options', {
       amount: currentCard.balance,
@@ -280,29 +275,6 @@ export default function PayScreen({
   const handleServicePress = (serviceName: string) => {
     const route = SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
     onNavigate?.(route, { category: serviceName, title: serviceName });
-  };
-
-  const handleBbpsProceedToPayment = (billData: {
-    platformBillId: string;
-    billerId: string;
-    billerName: string;
-    amount: number;
-    customerParams: Record<string, string>;
-    dueDate?: string | null;
-    customerName?: string | null;
-  }) => {
-    onNavigate?.('payment-options', {
-      amount: `₹${billData.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      platformBillId: billData.platformBillId,
-      billerId: billData.billerId,
-      billerName: billData.billerName,
-      cardName: billData.billerName,
-      dueText: billData.dueDate ? `Due on ${billData.dueDate}` : 'Due on verification',
-      customerParams: billData.customerParams,
-      customerName: billData.customerName,
-      service: selectedBbpsCategory,
-      from: 'pay',
-    });
   };
 
   return (

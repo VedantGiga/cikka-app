@@ -4,6 +4,27 @@ import { Platform } from 'react-native';
 let activeBaseUrl: string | null = null;
 let userToken: string | null = null;
 
+/**
+ * Error thrown by apiRequest when the backend answered with an HTTP error.
+ * `code` is the backend's machine-readable error code (e.g. 'PHONE_NOT_VERIFIED') when it sent one.
+ */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  body?: any;
+
+  constructor(message: string, status: number, code?: string, body?: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+export const isApiError = (err: unknown): err is ApiError =>
+  err instanceof ApiError || (!!err && typeof err === 'object' && (err as any).name === 'ApiError');
+
 export const setAuthToken = (token: string | null) => {
   userToken = token;
 };
@@ -140,6 +161,8 @@ export const apiRequest = async <T = any>(path: string, options: RequestInit = {
 
   const candidates = getCandidateBaseUrls();
   let lastError: any = null;
+  // Last coded backend error seen on a 404/5xx (those still fall through to the next candidate URL)
+  let lastHttpError: ApiError | null = null;
 
   for (const baseUrl of candidates) {
     try {
@@ -170,18 +193,37 @@ export const apiRequest = async <T = any>(path: string, options: RequestInit = {
       if (!response.ok) {
         // If 5xx or 404, try next candidate baseUrl
         if ([500, 502, 503, 504, 404].includes(response.status)) {
+          // Keep a Cikka backend error body (e.g. 502 SETU_UNAVAILABLE, 404 not found) so it is not
+          // lost as "unable to connect" when no other candidate URL answers.
+          const retryData = await response.json().catch(() => null);
+          if (retryData && (typeof retryData.code === 'string' || retryData.success === false)) {
+            lastHttpError = new ApiError(
+              retryData.error || retryData.message || `HTTP error! status: ${response.status}`,
+              response.status,
+              typeof retryData.code === 'string' ? retryData.code : undefined,
+              retryData
+            );
+          }
           continue;
         }
         const errorData = await response.json().catch(() => ({}));
         const errMessage = errorData.error || errorData.message || `HTTP error! status: ${response.status}`;
         activeBaseUrl = baseUrl;
-        throw new Error(errMessage);
+        throw new ApiError(
+          errMessage,
+          response.status,
+          typeof errorData.code === 'string' ? errorData.code : undefined,
+          errorData
+        );
       }
 
       const data = await response.json();
       activeBaseUrl = baseUrl;
       return data;
     } catch (err: any) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
       lastError = err;
       if (
         err.message &&
@@ -196,6 +238,10 @@ export const apiRequest = async <T = any>(path: string, options: RequestInit = {
         throw err;
       }
     }
+  }
+
+  if (lastHttpError) {
+    throw lastHttpError;
   }
 
   const isDev = __DEV__;

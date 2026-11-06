@@ -29,7 +29,6 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
-import { payBbpsBill } from '@/api/cikkaPay';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -195,26 +194,6 @@ export default function PaymentOptionsScreen({
     setTimestamp(`${dateStr}, ${timeStr}`);
     const fallbackTxn = 'CKK-BBPS-' + Date.now();
     setPartnerTxnId(fallbackTxn);
-
-    // Call real Setu BBPS payment fulfilment if platformBillId is present
-    const cleanAmt = amountInput.replace(/,/g, '');
-    const currentNum = parseFloat(cleanAmt) || 28450;
-
-    if (data?.platformBillId) {
-      payBbpsBill({
-        platformBillId: data.platformBillId,
-        amount: currentNum,
-        paymentMode: isDebitCardExpanded ? 'DEBIT_CARD' : selectedBank ? 'NET_BANKING' : 'UPI',
-        billerId: data.billerId,
-        customerParams: data.customerParams,
-      }).then((res) => {
-        if (res?.internalTxnId || res?.bbpsRefNo) {
-          setPartnerTxnId(res.internalTxnId || res.bbpsRefNo || fallbackTxn);
-        }
-      }).catch((e) => {
-        console.warn('[PaymentOptionsScreen] BBPS payment warning:', e.message);
-      });
-    }
 
     setIsSweepingUp(false);
     setProcTitle(`Redirecting to ${methodName}...`);
