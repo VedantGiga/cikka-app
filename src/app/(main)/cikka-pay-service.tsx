@@ -1,32 +1,12 @@
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import BbpsServiceScreen from '../../screens/BbpsServiceScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { useLocalSearchParams } from 'expo-router';
+import BillpayWebviewRoute from '@/components/pay/BillpayWebviewRoute';
 
+const one = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+// Fallback for Pay tab services without their own route: opens Setu's BillPay screens.
 export default function CikkaPayServiceRoute() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ category?: string; title?: string }>();
-  const category = (params.category as string) || 'Electricity';
-  const title = (params.title as string) || category;
-
-  return (
-    <BbpsServiceScreen
-      category={category}
-      title={title}
-      onNavigate={(screen: string, data?: any) => {
-        if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
-          setGlobalLastActiveTab(screen);
-          router.replace(`/(main)/(tabs)/${screen}` as any);
-        } else {
-          router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
-        }
-      }}
-      onBack={() => {
-        setGlobalLastActiveTab('pay');
-        router.back();
-      }}
-      data={params}
-    />
-  );
+  const category = one(params.category);
+  return <BillpayWebviewRoute category={category} title={one(params.title) || category} />;
 }
-
