@@ -20,7 +20,8 @@ import { RazorpayModal } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiRequest } from '@/api/client';
+import { apiRequest, isApiError } from '@/api/client';
+import { describePaymentError, PAYMENT_CONFIRMING_MESSAGE, verifyPaymentWithRetry } from '@/services/razorpayCheckout';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
@@ -61,6 +62,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [redeeming, setRedeeming] = useState(false);
   const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // Non-error status line, e.g. "Confirming your payment…" while the redemption is being placed
+  const [infoMsg, setInfoMsg] = useState('');
 
   // ── CI POINTS BALANCE & VALIDATION ──
   const [userCiPoints, setUserCiPoints] = useState<number>(100000);
@@ -264,7 +267,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         if (isMounted && res.success && res.cards && res.cards.length > 0) {
           const mapped: CardItem[] = res.cards.map((c: any) => ({
             id: c.id,
-            razorpayTokenId: c.razorpayTokenId,
+            razorpayTokenId: c.tokenId || c.razorpayTokenId,
             name: `${c.bankName} Credit Card`,
             bankName: c.bankName,
             last: c.last4 || '4242',
@@ -486,11 +489,16 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     if (selectedCard) {
       setRedeeming(true);
       try {
+        // Production answers requires_otp: false / requires_checkout: true (no order yet): the fee is
+        // paid in Razorpay Checkout via RazorpayModal (initiate-redemption → confirm-redemption),
+        // where the backend fixes the fee (₹11.79 / ₹61.79) and what is redeemed at initiate time.
+        // Stub/dev mode answers requires_otp: true with a simulated 3DS session.
         const res = await apiRequest<{
           success: boolean;
           requires_otp?: boolean;
-          order_id: string;
-          payment_id: string;
+          requires_checkout?: boolean;
+          order_id?: string;
+          payment_id?: string;
           bank_name?: string;
           card_network?: string;
           card_last4?: string;
@@ -515,7 +523,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           }),
         });
 
-        if (res.success && res.requires_otp) {
+        if (res.success && res.requires_otp && res.order_id && res.payment_id) {
           setTransactionSession({
             order_id: res.order_id,
             payment_id: res.payment_id,
@@ -532,7 +540,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           setRazorpayModalVisible(true);
         }
       } catch (err: any) {
-        if (err.message && err.message.toLowerCase().includes('points')) {
+        if (isApiError(err) && err.status === 401) {
+          setErrorMsg('Please sign in to redeem CI Points.');
+        } else if (err.message && err.message.toLowerCase().includes('points')) {
           setErrorMsg("Points doesn't match the required CI points");
         } else {
           setRazorpayModalVisible(true);
@@ -555,17 +565,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setRedeeming(true);
     setErrorMsg('');
     try {
-      const res = await apiRequest<{
+      // 202 {processing: true} is retried; duplicate: true means the redemption already exists.
+      const res = await verifyPaymentWithRetry<{
         success: boolean;
         verified: boolean;
-        order_id: string;
-        redemption_id: string;
-        payment_id: string;
+        order_id?: string;
+        redemption_id?: string;
+        customer_payment_id?: string;
         courier?: string;
         message?: string;
-      }>('/rewards/verify-card-otp', {
-        method: 'POST',
-        body: JSON.stringify({
+      }>(
+        '/rewards/verify-card-otp',
+        {
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
@@ -582,16 +593,19 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
           is_express: deliveryOption === 'express',
           delivery_option: deliveryOption,
-        }),
-      });
+        },
+        { onProcessing: () => setInfoMsg(PAYMENT_CONFIRMING_MESSAGE) }
+      );
 
       if (res.success && res.verified) {
+        setInfoMsg('');
         closeOtpModal();
+        refreshWallet();
         onNavigate?.('reward-order-placed', {
           step: 'order-placed',
-          orderId: res.order_id || 'CK-696976',
+          orderId: res.order_id || transactionSession.order_id,
           redemptionId: res.redemption_id,
-          paymentId: res.payment_id,
+          paymentId: res.customer_payment_id || transactionSession.payment_id,
           carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Delhivery 3PL Express'),
           address: activeAddress?.fullAddr,
           total: `₹${grandTotalPayable.toFixed(2)} (${deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
@@ -602,8 +616,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         setErrorMsg('Bank 3DS OTP verification failed. Please try again.');
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'OTP authentication failed.');
+      setErrorMsg(describePaymentError(err, 'OTP authentication failed.'));
     } finally {
+      setInfoMsg('');
       setRedeeming(false);
     }
   };
@@ -620,16 +635,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
-    const finalRedemptionId = rwData.redemption_id || `RDM-${Math.floor(100000 + Math.random() * 900000)}`;
+    // While the backend is still placing it (202 processing), there is no redemption id yet.
+    const finalRedemptionId = rwData.redemption_id;
+    const feePaid = Number(rwData.customer_fee_paid) || grandTotalPayable;
 
     onNavigate?.('reward-order-placed', {
       step: 'order-placed',
-      orderId: finalOrderId || 'CK-696976',
+      orderId: finalOrderId,
       redemptionId: finalRedemptionId,
       paymentId: result.payment_id,
       carrier: rwData.courier || 'Delhivery 3PL Express',
       address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : 'Flat 402, Prestige Towers, BKC'),
-      total: `₹${platformFeeTotal} (Platform Fee) · ₹${productValue} Product FREE via CI Points`,
+      total: `₹${feePaid.toFixed(2)} (${feePaid > platformFeeTotal ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ₹${productValue} Product FREE via CI Points`,
       paymentMethod: 'Cikka Corporate Funding · Razorpay Route (T+7)',
       item: typeof item === 'object' ? JSON.stringify(item) : item,
     });
@@ -1282,6 +1299,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               </Text>
             </TouchableOpacity>
           </View>
+
+          {infoMsg || errorMsg ? (
+            <Text style={[styles.errorText, { marginVertical: 6, textAlign: 'center' }, infoMsg && !errorMsg ? { color: '#A78BFA' } : null]}>
+              {infoMsg && !errorMsg ? infoMsg : errorMsg}
+            </Text>
+          ) : null}
 
           {/* Verify & Authorize Button */}
           <TouchableOpacity
