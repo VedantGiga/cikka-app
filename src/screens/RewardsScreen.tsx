@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { HubbleAppService } from '@/services/hubbleService';
+import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
 import React, { useState, useCallback, useMemo } from 'react';
 import {
@@ -37,84 +38,6 @@ const normalizeRewardTab = (rawTab?: any): RewardTab => {
 };
 
 const CATEGORIES = ['Fashion', 'Cosmetic', 'Bags', 'Footwear'];
-
-const REWARD_STORE_PRODUCTS = [
-  {
-    id: 1,
-    cat: 'ROLEX',
-    title: 'Oyster Perpetual Datejust 36',
-    shortTitle: 'Oyster Perpetual D...',
-    pts: '95,12,195 Pts',
-    ptsNum: 9512195,
-    rating: 5,
-    desc: 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85',
-    images: [
-      'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=85',
-      'https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=85',
-      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=85',
-    ],
-    colors: [
-      { name: 'Midnight Black', hex: '#000000' },
-      { name: 'Vintage Indigo', hex: '#3B3670' },
-      { name: 'Amethyst Purple', hex: '#7C3AED' },
-    ],
-  },
-  {
-    id: 2,
-    cat: 'PRESTIGE TIMEPI...',
-    title: 'Prestige Chronograph Watch',
-    shortTitle: 'Prestige Chronogr...',
-    pts: '22,56,098 Pts',
-    ptsNum: 2256098,
-    rating: 5,
-    desc: 'Swiss engineered precision chronograph featuring minimalist white ceramic strap and matte sapphire dial.',
-    image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=85',
-    images: [
-      'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=85',
-    ],
-    colors: [
-      { name: 'Arctic White', hex: '#FFFFFF' },
-      { name: 'Obsidian Black', hex: '#18181B' },
-    ],
-  },
-  {
-    id: 3,
-    cat: 'TIFFANY & CO.',
-    title: 'Diamond Halo Solitaire Ring',
-    shortTitle: 'Diamond Halo Solitaire...',
-    pts: '17,68,293 Pts',
-    ptsNum: 1768293,
-    rating: 5,
-    desc: 'Exquisite 1.5 carat round brilliant diamond with a halo of pavé diamonds set in platinum.',
-    image: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=85',
-    images: [
-      'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=85',
-    ],
-    colors: [
-      { name: 'Platinum Silver', hex: '#CBD5E1' },
-      { name: 'Rose Gold', hex: '#F43F5E' },
-    ],
-  },
-  {
-    id: 4,
-    cat: "LEVI'S VINTAGE",
-    title: 'Vintage Distressed Denim Shorts',
-    shortTitle: 'Vintage Denim Shorts',
-    pts: '1,58,415 Pts',
-    ptsNum: 158415,
-    rating: 5,
-    desc: 'Authentic 100% premium cotton vintage washed denim with tailored finish and signature copper hardware.',
-    image: 'https://images.unsplash.com/photo-1582552938357-32b906df40cb?w=800&q=85',
-    images: [
-      'https://images.unsplash.com/photo-1582552938357-32b906df40cb?w=800&q=85',
-    ],
-    colors: [
-      { name: 'Classic Indigo', hex: '#3B3670' },
-      { name: 'Stone Washed', hex: '#94A3B8' },
-    ],
-  },
-];
 
 export interface RewardsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -207,13 +130,15 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             ? p.colors.map((c) => ({ name: c, hex: '#18181B' }))
             : [{ name: 'Default', hex: '#000000' }],
         sizes: p.sizes || ['Standard'],
+        // Backend variant ids, so the redemption can name the chosen size / colour
+        variants: p.variants,
         isRealProduct: true,
       };
     });
 
-    const liveIds = new Set(liveRewards.map((p) => String(p.id)));
-    const fallbackUnique = REWARD_STORE_PRODUCTS.filter((p) => !liveIds.has(String(p.id)));
-    return [...liveRewards, ...fallbackUnique];
+    // Only live database products can be redeemed (initiate-redemption needs a DB productId).
+    // The old static demo items (ids 1–4) are no longer listed: the server answers 404 for them.
+    return liveRewards.filter((p) => isDbProductId(p.id));
   }, [mallProducts]);
 
   const filteredProducts = useMemo(() => {
@@ -381,6 +306,13 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             scrollEventThrottle={16}
             onScrollEndDrag={onScrollEndHandler}
             onMomentumScrollEnd={onScrollEndHandler}
+            ListEmptyComponent={
+              <View style={{ paddingVertical: 48, alignItems: 'center', paddingHorizontal: 24 }}>
+                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center' }}>
+                  {refreshing ? 'Loading rewards…' : 'No rewards available right now. Pull down to refresh.'}
+                </Text>
+              </View>
+            }
           />
         </View>
       ) : (
