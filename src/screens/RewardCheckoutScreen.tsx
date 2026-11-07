@@ -16,12 +16,18 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { RazorpayModal } from '@/components/RazorpayModal';
+import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, isApiError } from '@/api/client';
-import { describePaymentError, PAYMENT_CONFIRMING_MESSAGE, verifyPaymentWithRetry } from '@/services/razorpayCheckout';
+import {
+  describePaymentError,
+  PAYMENT_CONFIRMING_MESSAGE,
+  RazorpayOrderInfo,
+  verifyPaymentWithRetry,
+} from '@/services/razorpayCheckout';
+import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
@@ -60,14 +66,23 @@ export interface RewardCheckoutScreenProps {
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
   const [redeeming, setRedeeming] = useState(false);
-  const [razorpayModalVisible, setRazorpayModalVisible] = useState(false);
+  // Razorpay order for the redemption fee (created by POST /rewards/initiate-redemption)
+  const [checkoutOrder, setCheckoutOrder] = useState<RazorpayOrderInfo | null>(null);
+  const [checkoutCardLabel, setCheckoutCardLabel] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   // Non-error status line, e.g. "Confirming your payment…" while the redemption is being placed
   const [infoMsg, setInfoMsg] = useState('');
 
   // ── CI POINTS BALANCE & VALIDATION ──
-  const [userCiPoints, setUserCiPoints] = useState<number>(100000);
+  // Ledger balance of the signed-in user (GET /rewards/balance); null until known
+  const [userCiPoints, setUserCiPoints] = useState<number | null>(null);
   const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
+  const [balanceError, setBalanceError] = useState('');
+  // Server pricing of this reward after a 409 PRICE_CHANGED (points = round(product price))
+  const [serverPoints, setServerPoints] = useState<number | null>(null);
+  const [serverValue, setServerValue] = useState<number | null>(null);
+  // The reward is gone (404 UNKNOWN_PRODUCT / PRODUCT_UNAVAILABLE)
+  const [productUnavailable, setProductUnavailable] = useState(false);
 
   // ── DELIVERY SPEED (Standard FREE vs Express 2-Day ₹50) ──
   const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
@@ -235,28 +250,31 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     };
   }, [welcomePhone, panName]);
 
-  // ── Fetch User CI Points Balance ──
-  useEffect(() => {
-    let isMounted = true;
-    const fetchBalance = async () => {
-      try {
-        setLoadingPoints(true);
-        const query = welcomePhone ? `?phone=${encodeURIComponent(welcomePhone)}` : '';
-        const res = await apiRequest<{ success: boolean; ci_points?: number }>(`/rewards/balance${query}`);
-        if (isMounted && res.success && res.ci_points !== undefined) {
-          setUserCiPoints(res.ci_points);
-        }
-      } catch (err: any) {
-        console.warn(`[Rewards Balance Fetch Notice] ${err.message}`);
-      } finally {
-        if (isMounted) setLoadingPoints(false);
+  // ── Fetch the signed-in user's CI Points (GET /rewards/balance, user token; no phone) ──
+  const fetchBalance = React.useCallback(async () => {
+    try {
+      setLoadingPoints(true);
+      const res = await apiRequest<{ success: boolean; ci_points?: number; source?: string }>('/rewards/balance');
+      if (res.success && typeof res.ci_points === 'number') {
+        setUserCiPoints(res.ci_points);
+        setBalanceError('');
       }
-    };
+    } catch (err: any) {
+      setUserCiPoints(null);
+      setBalanceError(
+        isApiError(err) && err.status === 401
+          ? 'Please sign in to redeem CI Points.'
+          : 'Could not load your CI Points balance. Please try again.'
+      );
+      console.warn(`[Rewards Balance Fetch Notice] ${err.message}`);
+    } finally {
+      setLoadingPoints(false);
+    }
+  }, []);
+
+  useEffect(() => {
     fetchBalance();
-    return () => {
-      isMounted = false;
-    };
-  }, [welcomePhone]);
+  }, [fetchBalance, user?.id]);
 
   // ── Fetch Tokenized Saved Cards ──
   useEffect(() => {
@@ -265,15 +283,17 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       try {
         const res = await apiRequest<{ success: boolean; cards?: any[] }>('/cards/saved');
         if (isMounted && res.success && res.cards && res.cards.length > 0) {
-          const mapped: CardItem[] = res.cards.map((c: any) => ({
-            id: c.id,
-            razorpayTokenId: c.tokenId || c.razorpayTokenId,
-            name: `${c.bankName} Credit Card`,
-            bankName: c.bankName,
-            last: c.last4 || '4242',
-            cardNetwork: c.cardNetwork || 'VISA',
-            dueText: 'Tokenized Secure Card',
-          }));
+          const mapped: CardItem[] = res.cards
+            .filter((c: any) => c && c.id && (!c.status || String(c.status).toUpperCase() === 'ACTIVE'))
+            .map((c: any) => ({
+              id: c.id,
+              razorpayTokenId: c.tokenId || c.razorpayTokenId,
+              name: `${c.bankName || 'Card'}`,
+              bankName: c.bankName || 'Card',
+              last: c.last4 || '',
+              cardNetwork: (c.cardNetwork || '').toUpperCase(),
+              dueText: 'Saved with Razorpay',
+            }));
           setCardsList(mapped);
         }
       } catch (err: any) {
@@ -408,12 +428,24 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   }
 
-  const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 1000;
-  const ptsRequired = rawPtsNum;
-  const productValue = Number(data?.mrpValue) || Number(item.ptsNum) || 1000;
-  const hasSufficientPoints = userCiPoints >= ptsRequired;
+  // Only rewards backed by an ACTIVE database product can be redeemed (no demo catalogue ids).
+  const rewardProductId = isDbProductId((item as any)?.id) ? String((item as any).id) : null;
+  const rewardVariantId = resolveVariantId(
+    { variants: (item as any)?.variants },
+    (item as any)?.selectedSize,
+    (item as any)?.selectedColor
+  );
+  const rewardAvailable = !!rewardProductId && !productUnavailable;
 
-  const platformFeeTotal = 11.79; // ₹9.99 Base + ₹1.80 GST (18%)
+  // Display values; the server prices the reward (points = round(price), 1 CI Point = ₹1).
+  const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
+  const ptsRequired = serverPoints ?? rawPtsNum;
+  const productValue = serverValue ?? (Number(data?.mrpValue) || Number(item.ptsNum) || 0);
+  const hasSufficientPoints = userCiPoints === null ? true : userCiPoints >= ptsRequired;
+
+  // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);
+  // the amount charged is the Razorpay order the backend creates.
+  const platformFeeTotal = 11.79;
   const expressDeliveryFee = deliveryOption === 'express' ? 50.00 : 0.00;
   const grandTotalPayable = Number((platformFeeTotal + expressDeliveryFee).toFixed(2));
 
@@ -472,10 +504,101 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     });
   };
 
+  /** Shipping + reward fields shared by pay-with-card and initiate-redemption. */
+  const buildRedemptionBody = () => ({
+    productId: rewardProductId,
+    ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+    // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
+    pointsRequired: ptsRequired,
+    is_express: deliveryOption === 'express',
+    delivery_option: deliveryOption,
+    customer_name: activeAddress?.name || panName || 'Customer',
+    customer_phone: activeAddress?.phone || welcomePhone || '',
+    customer_email: userEmail,
+    delivery_address: activeAddress?.fullAddr || '',
+    pincode: currentPincode || '',
+    city: activeAddress?.city || '',
+  });
+
+  /** Redemption errors (409 price moved, 400 INSUFFICIENT_POINTS, 404 product gone, 401). */
+  const handleRedemptionError = (err: unknown) => {
+    if (isApiError(err)) {
+      if (err.status === 409 && err.code === 'PRICE_CHANGED') {
+        const pts = Number(err.body?.required_ci_points);
+        const value = Number(err.body?.product_value);
+        if (Number.isFinite(pts) && pts > 0) setServerPoints(pts);
+        if (Number.isFinite(value) && value > 0) setServerValue(value);
+        setErrorMsg(
+          Number.isFinite(pts) && pts > 0
+            ? `This reward now needs ${pts.toLocaleString('en-IN')} CI Points. Please review and confirm again.`
+            : 'The price of this reward has changed. Please review and confirm again.'
+        );
+        return;
+      }
+      if (err.code === 'INSUFFICIENT_POINTS') {
+        if (typeof err.body?.current_ci_points === 'number') setUserCiPoints(err.body.current_ci_points);
+        if (typeof err.body?.required_ci_points === 'number') setServerPoints(err.body.required_ci_points);
+        setErrorMsg(describePaymentError(err));
+        return;
+      }
+      if (err.status === 404 || err.code === 'UNKNOWN_PRODUCT' || err.code === 'PRODUCT_UNAVAILABLE') {
+        setProductUnavailable(true);
+        setErrorMsg('This reward is no longer available. Please choose another one.');
+        return;
+      }
+      if (err.status === 401) {
+        setErrorMsg('Please sign in to redeem CI Points.');
+        return;
+      }
+    }
+    setErrorMsg(describePaymentError(err, 'Could not start the redemption. Please try again.'));
+  };
+
+  /** POST /rewards/initiate-redemption → Razorpay order for the fee, opened in Checkout. */
+  const openFeeCheckout = async (cardLabel: string) => {
+    const res = await apiRequest<{
+      success: boolean;
+      order_id: string;
+      amount: number;
+      amount_in_rupees?: number;
+      currency?: string;
+      key_id?: string;
+      customer_id?: string | null;
+      points_required?: number;
+      product_value?: number;
+    }>('/rewards/initiate-redemption', {
+      method: 'POST',
+      body: JSON.stringify(buildRedemptionBody()),
+    });
+    const keyId = res?.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
+    if (!res?.success || !res.order_id || !keyId) {
+      throw new Error('Could not start the payment. Please try again.');
+    }
+    if (typeof res.points_required === 'number') setServerPoints(res.points_required);
+    if (typeof res.product_value === 'number') setServerValue(res.product_value);
+    setCheckoutCardLabel(cardLabel);
+    setCheckoutOrder({
+      order_id: res.order_id,
+      key_id: keyId,
+      amount: Number(res.amount),
+      currency: res.currency || 'INR',
+      customer_id: res.customer_id || null,
+    });
+  };
+
   const handleStartRedemption = async () => {
     setErrorMsg('');
+    if (!rewardAvailable) {
+      setErrorMsg('This reward is not available to redeem right now.');
+      return;
+    }
+    if (userCiPoints === null) {
+      setErrorMsg(balanceError || 'Checking your CI Points balance…');
+      if (!loadingPoints) fetchBalance();
+      return;
+    }
     if (!hasSufficientPoints) {
-      setErrorMsg("Points doesn't match the required CI points");
+      setErrorMsg(`You need ${(ptsRequired - userCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
       return;
     }
     if (!activeAddress || !activeAddress.fullAddr) {
@@ -486,13 +609,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
 
     const selectedCard = cardsList[selectedCardIdx] || cardsList[0];
-    if (selectedCard) {
-      setRedeeming(true);
-      try {
-        // Production answers requires_otp: false / requires_checkout: true (no order yet): the fee is
-        // paid in Razorpay Checkout via RazorpayModal (initiate-redemption → confirm-redemption),
-        // where the backend fixes the fee (₹11.79 / ₹61.79) and what is redeemed at initiate time.
-        // Stub/dev mode answers requires_otp: true with a simulated 3DS session.
+    setRedeeming(true);
+    try {
+      if (selectedCard) {
+        // Saved card: the server re-prices the reward and checks the card is the caller's.
+        // Production answers requires_checkout (no order yet): the fee is then paid in Razorpay
+        // Checkout via initiate-redemption → confirm-redemption. Stub mode answers requires_otp.
         const res = await apiRequest<{
           success: boolean;
           requires_otp?: boolean;
@@ -504,54 +626,40 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           card_last4?: string;
           phone_last4?: string;
           amount?: number;
+          points_required?: number;
         }>('/rewards/pay-with-card', {
           method: 'POST',
           body: JSON.stringify({
+            ...buildRedemptionBody(),
             card_id: selectedCard.id,
             token_id: selectedCard.razorpayTokenId,
-            product_name: item.title,
-            product_value: productValue,
-            points_required: ptsRequired,
-            is_express: deliveryOption === 'express',
-            delivery_option: deliveryOption,
-            customer_name: activeAddress?.name || panName || 'Customer',
-            customer_phone: activeAddress?.phone || welcomePhone || '',
-            customer_email: userEmail,
-            delivery_address: activeAddress?.fullAddr || '',
-            pincode: currentPincode || '',
-            city: activeAddress?.city || '',
           }),
         });
+        if (typeof res.points_required === 'number') setServerPoints(res.points_required);
 
         if (res.success && res.requires_otp && res.order_id && res.payment_id) {
           setTransactionSession({
             order_id: res.order_id,
             payment_id: res.payment_id,
-            bank_name: res.bank_name || selectedCard.bankName || 'HDFC Bank',
-            card_network: res.card_network || selectedCard.cardNetwork || 'VISA',
-            card_last4: res.card_last4 || selectedCard.last || '4821',
-            phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : '9812'),
+            bank_name: res.bank_name || selectedCard.bankName || 'Card',
+            card_network: res.card_network || selectedCard.cardNetwork || '',
+            card_last4: res.card_last4 || selectedCard.last || '',
+            phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : ''),
             amount: res.amount || grandTotalPayable,
           });
           setOtp(['4', '8', '2', '9', '1', '0']);
           setResendTimer(24);
           openOtpModal();
-        } else {
-          setRazorpayModalVisible(true);
+          return;
         }
-      } catch (err: any) {
-        if (isApiError(err) && err.status === 401) {
-          setErrorMsg('Please sign in to redeem CI Points.');
-        } else if (err.message && err.message.toLowerCase().includes('points')) {
-          setErrorMsg("Points doesn't match the required CI points");
-        } else {
-          setRazorpayModalVisible(true);
-        }
-      } finally {
-        setRedeeming(false);
+        await openFeeCheckout(`${selectedCard.bankName}${selectedCard.last ? ` (•••• ${selectedCard.last})` : ''}`);
+        return;
       }
-    } else {
-      setRazorpayModalVisible(true);
+      await openFeeCheckout('Razorpay Checkout');
+    } catch (err: any) {
+      handleRedemptionError(err);
+    } finally {
+      setRedeeming(false);
     }
   };
 
@@ -623,13 +731,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   };
 
-  const handlePaymentSuccess = (result: {
-    payment_id: string;
-    order_id: string;
-    message: string;
-    rawResponse?: any;
-  }) => {
-    setRazorpayModalVisible(false);
+  const handlePaymentSuccess = (result: RazorpayCheckoutResult) => {
+    setCheckoutOrder(null);
     setRedeeming(false);
     refreshWallet();
 
@@ -637,7 +740,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     const finalOrderId = rwData.order_id || result.order_id;
     // While the backend is still placing it (202 processing), there is no redemption id yet.
     const finalRedemptionId = rwData.redemption_id;
-    const feePaid = Number(rwData.customer_fee_paid) || grandTotalPayable;
+    const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
 
     onNavigate?.('reward-order-placed', {
       step: 'order-placed',
@@ -645,19 +748,24 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       redemptionId: finalRedemptionId,
       paymentId: result.payment_id,
       carrier: rwData.courier || 'Delhivery 3PL Express',
-      address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : 'Flat 402, Prestige Towers, BKC'),
+      address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : ''),
       total: `₹${feePaid.toFixed(2)} (${feePaid > platformFeeTotal ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ₹${productValue} Product FREE via CI Points`,
-      paymentMethod: 'Cikka Corporate Funding · Razorpay Route (T+7)',
+      paymentMethod: checkoutCardLabel ? `${checkoutCardLabel} · Razorpay` : 'Razorpay Checkout',
       item: typeof item === 'object' ? JSON.stringify(item) : item,
     });
   };
 
-  const handlePaymentFailure = (errorMessage: string) => {
-    setRazorpayModalVisible(false);
+  const handlePaymentFailure = (errorMessage: string, error?: unknown) => {
+    setCheckoutOrder(null);
     setRedeeming(false);
-    if (errorMessage && !errorMessage.includes('cancelled')) {
+    if (error && isApiError(error) && !error.body?.refunded) {
+      handleRedemptionError(error);
+      return;
+    }
+    if (errorMessage && !errorMessage.toLowerCase().includes('cancelled')) {
       setErrorMsg(errorMessage);
     }
+    fetchBalance();
   };
 
   return (
@@ -703,12 +811,38 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </View>
         </View>
 
-        {/* INSUFFICIENT POINTS ALERT BANNER */}
-        {!hasSufficientPoints && (
+        {/* REWARD NOT AVAILABLE (demo item or product withdrawn) */}
+        {!rewardAvailable && (
           <View style={styles.errorAlertBanner}>
             <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.errorAlertTitle}>Points doesn't match the required CI points</Text>
+              <Text style={styles.errorAlertTitle}>Not available to redeem</Text>
+              <Text style={styles.errorAlertSub}>
+                {productUnavailable
+                  ? 'This reward is no longer available. Please choose another one from the Reward Store.'
+                  : 'This item is a preview and cannot be redeemed. Please choose a product from the Reward Store.'}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* BALANCE COULD NOT BE LOADED (e.g. signed out) */}
+        {balanceError && userCiPoints === null ? (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>CI Points balance unavailable</Text>
+              <Text style={styles.errorAlertSub}>{balanceError}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* INSUFFICIENT POINTS ALERT BANNER */}
+        {userCiPoints !== null && !hasSufficientPoints && (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>Not enough CI Points</Text>
               <Text style={styles.errorAlertSub}>
                 Your balance: {userCiPoints.toLocaleString('en-IN')} pts • Required: {ptsRequired.toLocaleString('en-IN')} pts (Shortfall: {(ptsRequired - userCiPoints).toLocaleString('en-IN')} pts)
               </Text>
@@ -914,23 +1048,23 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         <TouchableOpacity
-          style={[styles.confirmBtnWrap, !hasSufficientPoints && styles.confirmBtnDisabled]}
+          style={[styles.confirmBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.confirmBtnDisabled]}
           onPress={handleStartRedemption}
-          disabled={redeeming || !hasSufficientPoints}
+          disabled={redeeming || !hasSufficientPoints || !rewardAvailable}
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={!hasSufficientPoints ? ['#475569', '#334155'] : ['#7C3AED', '#4F46E5']}
+            colors={!hasSufficientPoints || !rewardAvailable ? ['#475569', '#334155'] : ['#7C3AED', '#4F46E5']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.confirmBtnGradient}
           >
             {redeeming ? (
               <ActivityIndicator color="#fff" size="small" />
-            ) : !hasSufficientPoints ? (
+            ) : !rewardAvailable || !hasSufficientPoints ? (
               <>
                 <Text style={styles.confirmBtnTextDisabled}>
-                  Points doesn't match the required CI points
+                  {!rewardAvailable ? 'Not available to redeem' : 'Not enough CI Points'}
                 </Text>
                 <CikkaIcon name="AlertCircle" color="#94A3B8" size={18} />
               </>
@@ -1211,7 +1345,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             <View style={styles.otpBankBadge}>
               <CikkaIcon name="ShieldCheck" size={16} color="#10B981" />
               <Text style={styles.otpBankTitle}>
-                {transactionSession?.bank_name || 'HDFC Bank'} 3D Secure
+                {transactionSession?.bank_name || 'Bank'} 3D Secure
               </Text>
             </View>
             <TouchableOpacity onPress={closeOtpModal} style={styles.closeBtn}>
@@ -1220,13 +1354,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </View>
 
           <Text style={styles.otpSubtitle}>
-            Enter 6-digit authentication code sent to linked mobile ending with •••• {transactionSession?.phone_last4 || '9812'}
+            Enter 6-digit authentication code sent to linked mobile ending with •••• {transactionSession?.phone_last4 || ''}
           </Text>
 
           <View style={styles.otpAmountPill}>
             <View>
               <Text style={styles.otpPayableNote}>Redemption Processing Amount</Text>
-              <Text style={styles.otpAmountText}>₹{grandTotalPayable.toFixed(2)}</Text>
+              <Text style={styles.otpAmountText}>₹{Number(transactionSession?.amount ?? grandTotalPayable).toFixed(2)}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={styles.otpPointsBurnText}>CI Points Burned</Text>
@@ -1332,42 +1466,28 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         </Animated.View>
       </Modal>
 
-      {/* RAZORPAY PAYMENT MODAL FOR PLATFORM FEE (FALLBACK) */}
+      {/* Razorpay Checkout for the platform fee (native SDK, WebView fallback, or web) */}
       <RazorpayModal
-        visible={razorpayModalVisible}
-        amount={grandTotalPayable}
+        visible={!!checkoutOrder}
+        order={checkoutOrder}
         productName={`Rewards Platform Fee · ${item.title}`}
         description={`Rewards Order ${deliveryOption === 'express' ? '(with 2-Day Express)' : ''} Processing Fee (18% GST Incl.)`}
-        pincode={currentPincode || '400051'}
-        createOrderEndpoint="/rewards/initiate-redemption"
-        createOrderPayload={{
-          productId: (item as any)?.id ? String((item as any).id) : undefined,
-          productName: item.title,
-          productValue: productValue,
-          pointsRequired: ptsRequired,
-          is_express: deliveryOption === 'express',
-          delivery_option: deliveryOption,
-          customerName: activeAddress?.name || panName || 'Customer',
-          customerEmail: userEmail,
-          customerPhone: activeAddress?.phone || welcomePhone || '',
-        }}
+        userName={panName}
+        userEmail={userEmail}
+        userPhone={activeAddress?.phone || welcomePhone || ''}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
-          product_name: item.title,
-          product_value: productValue,
-          points_burned: ptsRequired,
-          is_express: deliveryOption === 'express',
-          delivery_option: deliveryOption,
           customer_name: activeAddress?.name || panName || 'Customer',
           customer_email: userEmail,
           customer_phone: activeAddress?.phone || welcomePhone || '',
           delivery_address: activeAddress?.fullAddr || '',
           pincode: currentPincode || '',
           city: activeAddress?.city || '',
-          pickup_pincode: '122008',
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
+          is_express: deliveryOption === 'express',
+          delivery_option: deliveryOption,
         }}
-        onClose={() => setRazorpayModalVisible(false)}
+        onClose={() => setCheckoutOrder(null)}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}
       />
