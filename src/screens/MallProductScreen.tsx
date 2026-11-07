@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
+  Alert,
   StyleSheet,
   Text,
   View,
@@ -19,6 +20,7 @@ import Svg, { Path, Line, Circle, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
 import { apiRequest } from '@/api/client';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -356,6 +358,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const handleAddToCart = () => {
     if (exchangeContext) {
+      if (!isDbProductId(product.id)) {
+        Alert.alert('Not available yet', 'This item is a preview and cannot be used for an exchange.');
+        return;
+      }
       const checkoutPayload = {
         product: JSON.stringify(product),
         items: JSON.stringify([
@@ -383,7 +389,11 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       }
       return;
     }
-    addToCart(product, 1, selectedSize);
+    if (!isDbProductId(product.id)) {
+      Alert.alert('Not available yet', 'This item is a preview and cannot be bought yet.');
+      return;
+    }
+    addToCart(product, 1, selectedSize, selectedColor || undefined);
     setJustAdded(true);
   };
 
@@ -943,11 +953,12 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               onPress={handleAddToCart}
             >
               <Text style={styles.exchangeConfirmCTAText}>
+                {/* Estimate only: the exact amount comes from the server at checkout */}
                 {exchangeDiff > 0
-                  ? `Confirm • Pay Extra ₹${exchangeDiff.toLocaleString('en-IN')}`
+                  ? `Continue • ~₹${exchangeDiff.toLocaleString('en-IN')} extra (est.)`
                   : exchangeDiff < 0
-                  ? `Confirm • Refund ₹${Math.abs(exchangeDiff).toLocaleString('en-IN')}`
-                  : 'Confirm • Even Swap (₹0)'}
+                  ? `Continue • ~₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} refund (est.)`
+                  : 'Continue • Even Swap (est.)'}
               </Text>
               <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
                 <Path d="M5 12h14M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />

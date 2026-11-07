@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
 
-const CACHE_KEY = '@cikka_mall_live_products_cache_v2';
-const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v2';
+const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
+const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v3';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export const isTestProductTitle = (name?: string | null): boolean => {
@@ -162,6 +162,11 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     colors: colorVariants.length > 0 ? colorVariants : undefined,
     sizes: sizeVariants.length > 0 ? sizeVariants : undefined,
     sale: Boolean(mrp && mrp > price),
+    variants: Array.isArray(raw.variants)
+      ? raw.variants
+          .filter((v) => v && v.id && v.value)
+          .map((v) => ({ id: String(v.id), typeName: v.typeName || '', value: v.value }))
+      : undefined,
   };
 };
 
