@@ -12,6 +12,7 @@ import {
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isDbProductId } from '@/services/mallPricing';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -21,21 +22,23 @@ export interface RewardCartScreenProps {
   data?: any;
 }
 
+// Placeholder shape only; an empty C-Cart shows the empty state (no demo product).
 const DEFAULT_ITEM = {
-  id: 1,
-  cat: 'ROLEX',
-  brand: 'ROLEX',
-  title: 'Oyster Perpetual Datejust 36',
-  pts: '95,12,195 Pts',
-  ptsNum: 9512195,
+  id: '',
+  cat: '',
+  brand: '',
+  title: '',
+  pts: '',
+  ptsNum: 0,
   cash: '₹0 CASH',
-  image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=85',
+  image: '',
 };
 
 export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCartScreenProps) {
   const { cartItem, removeFromCart } = useRewardCart();
   const insets = useSafeAreaInsets();
   const [removed, setRemoved] = useState(false);
+  const hasItem = !!cartItem || !!data?.item;
 
   let item = cartItem || DEFAULT_ITEM;
   if (data?.item) {
@@ -54,8 +57,11 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
     } catch (_e) {}
   }
 
+  // Only rewards backed by a database product can be redeemed.
+  const canRedeem = hasItem && !removed && isDbProductId((item as any)?.id);
+
   const handleRedeem = () => {
-    if (removed) return;
+    if (!canRedeem) return;
     onNavigate?.('reward-checkout', {
       item: typeof item === 'object' ? JSON.stringify(item) : item,
     });
@@ -100,7 +106,7 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
         showsVerticalScrollIndicator={false}
       >
         {/* ── CART ITEM CARD (Exact to Image 3) ── */}
-        {!removed ? (
+        {!removed && hasItem ? (
           <View style={styles.itemCard}>
             <View style={styles.thumbnailWrap}>
               <Image source={{ uri: item.image }} style={styles.thumbnailImg} resizeMode="cover" />
@@ -147,14 +153,17 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
         <View style={styles.bottomTotalCol}>
           <Text style={styles.totalLabel}>TOTAL C-CART COST</Text>
-          <Text style={styles.totalPts}>{removed ? '0 Pts' : item.pts}</Text>
+          <Text style={styles.totalPts}>{removed || !hasItem ? '0 Pts' : item.pts}</Text>
+          {hasItem && !removed && !canRedeem ? (
+            <Text style={styles.totalLabel}>This item is a preview and cannot be redeemed</Text>
+          ) : null}
         </View>
 
         <TouchableOpacity
-          style={[styles.redeemBtn, removed && styles.redeemBtnDisabled]}
+          style={[styles.redeemBtn, !canRedeem && styles.redeemBtnDisabled]}
           activeOpacity={0.88}
           onPress={handleRedeem}
-          disabled={removed}
+          disabled={!canRedeem}
         >
           <Text style={styles.redeemBtnText}>Redeem</Text>
           <CikkaIcon name="ArrowRight" size={16} color="#09090B" style={{ marginLeft: 6 }} />

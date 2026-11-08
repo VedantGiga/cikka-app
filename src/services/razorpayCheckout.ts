@@ -1,13 +1,12 @@
 import { apiRequest, isApiError } from '../api/client';
 
 /**
- * Cart + shipping snapshot sent with POST /payment/create-order (and /payment/pay-with-card).
- * The backend stores it with the Razorpay order so it can fulfil the purchase from the
- * `payment.captured` webhook even if the app is closed before verify-payment is called.
- * Field names match the backend's MALL_SNAPSHOT_FIELDS.
+ * Shipping details sent with POST /payment/create-order and /payment/pay-with-card.
+ * The backend prices the cart itself (items + quote) and stores these with the Razorpay order
+ * so it can fulfil the purchase from the `payment.captured` webhook even if the app is closed
+ * before verify-payment is called. Field names match the backend's shipping fields.
  */
 export interface MallOrderSnapshot {
-  items?: any[];
   customer_name?: string;
   customer_email?: string;
   customer_phone?: string;
@@ -19,28 +18,93 @@ export interface MallOrderSnapshot {
   carrier_name?: string;
 }
 
-export interface RazorpayPaymentParams {
-  /** Amount in INR (Rupees), e.g., 2999 for ₹2,999 */
+/**
+ * A Razorpay order created by the backend (create-order, pay-with-card, initiate-redemption).
+ * `amount` is in paise, exactly as the backend returned it.
+ */
+export interface RazorpayOrderInfo {
+  order_id: string;
+  key_id: string;
   amount: number;
-  productName?: string;
-  description?: string;
-  userPhone?: string;
-  userName?: string;
-  userEmail?: string;
-  /** Cart and shipping details for webhook fulfilment of Mall purchases. */
-  snapshot?: MallOrderSnapshot;
+  currency?: string;
+  /** Razorpay customer of the signed-in buyer: Checkout shows and saves their cards. */
+  customer_id?: string | null;
+  /** Saved card token chosen in the app (pay-with-card). */
+  token_id?: string | null;
 }
 
-export interface RazorpayPaymentSuccessResult {
-  success: boolean;
-  verified: boolean;
-  payment_id: string;
-  order_id: string;
-  /** True when the payment is confirmed but the backend is still placing the order. */
-  processing?: boolean;
-  /** Raw verify-payment response (processed_orders, cashback_earned, ...). */
-  response?: any;
+/** What Checkout shows: merchant line, description and the buyer's prefilled details. */
+export interface CheckoutDisplay {
+  name?: string;
+  description?: string;
+  userName?: string;
+  userEmail?: string;
+  userPhone?: string;
+  /** Open on the card tab (saved-card payments). */
+  preferCard?: boolean;
 }
+
+export interface CheckoutSuccessResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+/**
+ * Razorpay Checkout options, shared by the native SDK, the WebView and the browser.
+ * With `customer_id` and `save: 1` Checkout lists the buyer's saved cards and offers to save a
+ * new one (Razorpay tokenises it; the app never sees card numbers).
+ */
+export const buildCheckoutOptions = (order: RazorpayOrderInfo, display: CheckoutDisplay = {}): Record<string, any> => {
+  const options: Record<string, any> = {
+    key: order.key_id,
+    amount: Number(order.amount),
+    currency: order.currency || 'INR',
+    name: display.name || 'Cikka',
+    description: display.description || 'Order Payment',
+    order_id: order.order_id,
+    prefill: {
+      contact: display.userPhone || '',
+      name: display.userName || '',
+      email: display.userEmail || '',
+      ...(display.preferCard ? { method: 'card' } : {}),
+    },
+    theme: { color: '#7C3AED' },
+  };
+  if (order.customer_id) {
+    options.customer_id = order.customer_id;
+    options.save = 1;
+    options.remember_customer = true;
+  }
+  return options;
+};
+
+/** Native SDK error: `{ code, description }`; description is sometimes a JSON string. */
+const nativeErrorDescription = (err: any): string => {
+  const raw = err?.description ?? err?.message ?? '';
+  if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed?.error?.description || parsed?.description || raw;
+    } catch {
+      return raw;
+    }
+  }
+  return typeof raw === 'string' ? raw : '';
+};
+
+/**
+ * True when the buyer closed native Checkout. Android reports code 0 (PAYMENT_CANCELED),
+ * iOS code 2; both say "cancelled" in the description.
+ */
+export const isNativeCheckoutCancel = (err: any): boolean => {
+  const code = Number(err?.code);
+  const desc = nativeErrorDescription(err).toLowerCase();
+  return code === 0 || code === 2 || desc.includes('cancel');
+};
+
+export const nativeCheckoutErrorMessage = (err: any): string =>
+  nativeErrorDescription(err) || 'Payment could not be completed. Please try again.';
 
 /** Message shown while the backend is still placing an order for a confirmed payment (HTTP 202). */
 export const PAYMENT_CONFIRMING_MESSAGE = 'Confirming your payment…';
@@ -57,13 +121,35 @@ export const compactSnapshot = (snapshot?: MallOrderSnapshot): MallOrderSnapshot
   return out as MallOrderSnapshot;
 };
 
+/** ₹ amount for messages, from paise. */
+const rupeesFromPaise = (paise: unknown): string | null => {
+  const n = Number(paise);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return `₹${(n / 100).toLocaleString('en-IN', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+};
+
 /**
- * Turn a payment API error into a message for the buyer. Covers the verify-payment,
- * verify-card-otp, pay-with-card and rewards responses (400 with `code`, 401, 402, 403).
+ * Verify answered 409 `{ refunded: true, refund_id }`: the payment was taken but the order could
+ * not be placed in full (out of stock, product withdrawn, exchange no longer allowed…), so the
+ * whole payment was refunded.
+ */
+export const isRefundedPaymentError = (err: unknown): boolean =>
+  isApiError(err) && err.status === 409 && err.body?.refunded === true;
+
+export const refundedPaymentMessage = (err: unknown): string => {
+  const body = isApiError(err) ? err.body : null;
+  const amount = rupeesFromPaise(body?.amount_refunded_paise);
+  return `We couldn't complete your order, your payment${amount ? ` of ${amount}` : ''} has been refunded.`;
+};
+
+/**
+ * Turn a payment API error into a message for the buyer. Covers the create-order, pay-with-card,
+ * verify-payment, verify-card-otp and rewards responses (400/404/409 with `code`, 401, 402, 403).
  */
 export const describePaymentError = (err: unknown, fallback = 'Payment could not be completed. Please try again.'): string => {
   if (isApiError(err)) {
     const code = err.code;
+    if (isRefundedPaymentError(err)) return refundedPaymentMessage(err);
     if (err.status === 401) return 'Please sign in to continue with your payment.';
     if (err.status === 403 || code === 'WRONG_USER') return 'This payment belongs to another account. Please sign in with the account you paid from.';
     if (err.status === 402 || code === 'PAYMENT_NOT_CAPTURED') {
@@ -78,6 +164,22 @@ export const describePaymentError = (err: unknown, fallback = 'Payment could not
         return 'This payment does not match this checkout. Please start the payment again.';
       case 'PAYMENT_NOT_FOUND':
         return 'We could not find this payment with Razorpay. Please try again.';
+      case 'CARD_NOT_FOUND':
+        return 'That saved card is no longer on your account. Please choose another card.';
+      case 'PRICE_CHANGED':
+        return 'The price has changed. Please review the new total and confirm again.';
+      case 'NO_PAYMENT_REQUIRED':
+        return 'There is nothing to pay for this order.';
+      case 'AMOUNT_TOO_SMALL':
+        return 'The minimum payable amount is ₹1.';
+      case 'INSUFFICIENT_POINTS': {
+        const shortfall = Number(err.body?.shortfall);
+        return Number.isFinite(shortfall) && shortfall > 0
+          ? `You need ${shortfall.toLocaleString('en-IN')} more CI Points to redeem this reward.`
+          : "You don't have enough CI Points to redeem this reward.";
+      }
+      case 'UNKNOWN_PRODUCT':
+        return 'This item is no longer available.';
       default:
         break;
     }
@@ -134,130 +236,4 @@ export const verifyPaymentWithRetry = async <T = any>(
     'We could not confirm your payment yet. If money was debited, your order will still be placed — please check your orders in a few minutes before paying again.' +
       (lastNetworkError instanceof Error && lastNetworkError.message ? ` (${lastNetworkError.message})` : '')
   );
-};
-
-const loadRazorpayScript = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if (typeof document === 'undefined' || !document.body) {
-      resolve(false);
-      return;
-    }
-    if (typeof window !== 'undefined' && (window as any).Razorpay) {
-      resolve(true);
-      return;
-    }
-
-    try {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    } catch {
-      resolve(false);
-    }
-  });
-};
-
-/**
- * Initiates Razorpay Standard Checkout in a browser (Expo web).
- *
- * On iOS/Android there is no `document`, so Checkout cannot be opened from a plain function:
- * render `<RazorpayModal>` instead, which hosts checkout.js in a WebView. This function throws
- * rather than pretending the buyer paid.
- */
-export const processRazorpayPayment = async (
-  params: RazorpayPaymentParams
-): Promise<RazorpayPaymentSuccessResult> => {
-  const amountInPaise = Math.round(params.amount * 100);
-
-  if (amountInPaise < 100) {
-    throw new Error('Minimum order amount must be at least ₹1.00');
-  }
-
-  if (typeof document === 'undefined') {
-    throw new Error('Razorpay Checkout is not available here. Please use the in-app payment screen to pay.');
-  }
-
-  const isScriptLoaded = await loadRazorpayScript();
-  if (!isScriptLoaded || typeof window === 'undefined' || !(window as any).Razorpay) {
-    throw new Error('Could not load Razorpay Checkout. Please check your connection and try again.');
-  }
-
-  // 1. Create Razorpay order on Cikka Backend, with the cart/shipping snapshot for webhook fulfilment
-  const orderResult = await apiRequest('/payment/create-order', {
-    method: 'POST',
-    body: JSON.stringify({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: `mall_rcpt_${Date.now()}`,
-      ...compactSnapshot(params.snapshot),
-    }),
-  });
-
-  if (!orderResult || !orderResult.success || !orderResult.order_id) {
-    throw new Error(orderResult?.error || 'Failed to generate Razorpay payment order');
-  }
-
-  const keyId = orderResult.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
-  if (!keyId) {
-    throw new Error('Payment gateway is not configured. Please try again later.');
-  }
-
-  // 2. Open Web Standard Checkout
-  return new Promise((resolve, reject) => {
-    const options = {
-      key: keyId,
-      amount: orderResult.amount,
-      currency: orderResult.currency || 'INR',
-      name: params.productName || 'Cikka Mall',
-      description: params.description || 'Shopping Order Payment',
-      order_id: orderResult.order_id,
-      prefill: {
-        contact: params.userPhone || '',
-        name: params.userName || '',
-        email: params.userEmail || '',
-      },
-      theme: {
-        color: '#7C3AED',
-      },
-      handler: async function (response: any) {
-        try {
-          // 3. Verify signature + capture on backend (retries while the order is being placed)
-          const verifyRes = await verifyPaymentWithRetry('/payment/verify-payment', {
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-            ...compactSnapshot(params.snapshot),
-          });
-
-          if (verifyRes && verifyRes.success && verifyRes.verified) {
-            resolve({
-              success: true,
-              verified: true,
-              processing: Boolean(verifyRes.processing),
-              payment_id: response.razorpay_payment_id,
-              order_id: response.razorpay_order_id,
-              response: verifyRes,
-            });
-          } else {
-            reject(new Error(verifyRes?.error || 'Payment signature verification failed'));
-          }
-        } catch (err: any) {
-          reject(new Error(describePaymentError(err, 'Verification endpoint error')));
-        }
-      },
-      modal: {
-        ondismiss: function () {
-          reject(new Error('Payment cancelled by user'));
-        },
-      },
-    };
-
-    const rzp = new (window as any).Razorpay(options);
-    rzp.on('payment.failed', function (res: any) {
-      reject(new Error(res.error?.description || 'Payment processing failed'));
-    });
-    rzp.open();
-  });
 };
