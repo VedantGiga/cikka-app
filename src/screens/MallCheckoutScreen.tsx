@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Dimensions,
@@ -20,12 +21,31 @@ import {
   View
 } from 'react-native';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
-import { apiRequest } from '@/api/client';
+import { apiRequest, isApiError } from '@/api/client';
+import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
+import {
+  compactSnapshot,
+  describePaymentError,
+  MallOrderSnapshot,
+  PAYMENT_CONFIRMING_MESSAGE,
+  RazorpayOrderInfo,
+  verifyPaymentWithRetry,
+} from '@/services/razorpayCheckout';
+import {
+  buildQuoteItems,
+  describeQuoteError,
+  formatRupees,
+  MallQuote,
+  NOT_PURCHASABLE_MESSAGE,
+  QuoteRequest,
+  quoteFromError,
+  resolveVariantId,
+} from '@/services/mallPricing';
+import { useMallQuote } from '@/hooks/useMallQuote';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { useCart } from '@/context/CartContext';
-import { useCards, AppCardItem } from '@/context/CardContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -354,7 +374,9 @@ export interface AddressItem {
 }
 
 export interface CardItem {
+  /** Our saved-card id (UserSavedCard) */
   id: string;
+  /** Razorpay token id (token_*) */
   razorpayTokenId?: string;
   name: string;
   bankName: string;
@@ -366,11 +388,46 @@ export interface CardItem {
   expiryYear?: string;
 }
 
+/** Friendly message for a failed exchange/return request (401, 403, 409 from /returns/*). */
+const describeReturnError = (err: unknown): string => {
+  if (isApiError(err)) {
+    if (err.status === 401) return 'Please sign in to exchange or return this order.';
+    if (err.status === 403) return 'This order belongs to another account, so it cannot be exchanged here.';
+    if (err.status === 409) return err.message || 'A return or exchange already exists for this order.';
+    if (err.status === 404) return 'We could not find the original order for this exchange.';
+    if (err.status === 402 || err.code === 'PAYMENT_REQUIRED') {
+      return 'This exchange needs a payment for the price difference. Please review the amount due and pay to continue.';
+    }
+    return err.message || 'Could not process the exchange. Please try again.';
+  }
+  return (err as any)?.message || 'Could not process the exchange. Please try again.';
+};
+
+/** Friendly message for a failed /cards/* request. */
+const describeCardError = (err: unknown, fallback: string): string => {
+  if (isApiError(err)) {
+    if (err.status === 401) return 'Please sign in to save and use cards.';
+    if (err.status === 403) return 'This card belongs to another account.';
+    return err.message || fallback;
+  }
+  return (err as any)?.message || fallback;
+};
+
 export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
   const [paying, setPaying] = useState(false);
   const [loadingCards, setLoadingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // Non-error status line, e.g. "Confirming your payment…" while the backend places the order
+  const [infoMsg, setInfoMsg] = useState('');
+
+  // Razorpay Checkout (native SDK / WebView / web) for the order the backend created
+  const [checkoutOrder, setCheckoutOrder] = useState<RazorpayOrderInfo | null>(null);
+  const [checkoutCardLabel, setCheckoutCardLabel] = useState('');
+  // Total of the Razorpay order being paid (rupees, from the server quote)
+  const [checkoutTotal, setCheckoutTotal] = useState<number | null>(null);
+  // Set after 409 PRICE_CHANGED: the buyer must confirm the new total before paying again
+  const [priceChangedTotal, setPriceChangedTotal] = useState<number | null>(null);
 
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
@@ -401,8 +458,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     data?.deliveryOption === 'express' || data?.deliveryMode === 'express' ? 'express' : 'standard'
   );
 
-  // Dynamic user cards synced from Cikka Pay CardContext
-  const { addCard: addCardToContext } = useCards();
   const { clearCart: clearCartContext } = useCart();
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
@@ -452,53 +507,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   useEffect(() => {
     if (panName) {
       setAddrFormName((prev) => (!prev || prev.toLowerCase().includes('sujal') ? panName : prev));
-      setNewCardHolder((prev) => (!prev || prev.toLowerCase().includes('sujal') ? panName : prev));
     }
     if (welcomePhone) {
       setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
     }
   }, [panName, welcomePhone]);
 
-  // ── TOKENIZED CREDIT CARDS STATE ──
-  const [cardsList, setCardsList] = useState<CardItem[]>([
-    {
-      id: 'crd_hdfc_token_01',
-      name: 'HDFC Bank Regalia',
-      bankName: 'HDFC Bank',
-      last: '4821',
-      cardNetwork: 'VISA',
-      dueText: 'Due in 4 days',
-    },
-    {
-      id: 'crd_icici_token_02',
-      name: 'ICICI Bank Sapphiro',
-      bankName: 'ICICI Bank',
-      last: '9012',
-      cardNetwork: 'MASTERCARD',
-      dueText: 'Due in 12 days',
-    },
-    {
-      id: 'crd_axis_token_03',
-      name: 'Axis Bank Magnus',
-      bankName: 'Axis Bank',
-      last: '3341',
-      cardNetwork: 'VISA',
-      dueText: 'Due in 18 days',
-    },
-  ]);
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
+  // ── SAVED CARDS (Razorpay customer tokens from GET /cards/saved) ──
+  // Cards are saved inside Razorpay Checkout ("save card" with our customer_id); the app never
+  // handles card numbers. -1 = pay with a new card, UPI or netbanking in Checkout.
+  const [cardsList, setCardsList] = useState<CardItem[]>([]);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(-1);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [cardsNotice, setCardsNotice] = useState('');
 
-  // Add Card Sheet State
+  // "How saved cards work" sheet (replaces the old card-number form)
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
   const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
-  const [cardSheetKeyboardHeight, setCardSheetKeyboardHeight] = useState(0);
-  const [newCardBank, setNewCardBank] = useState('HDFC Bank');
-  const [newCardHolder, setNewCardHolder] = useState(panName);
-  const [cardNumber, setCardNumber] = useState('');
-  const [expiry, setExpiry] = useState('');
-  const [cvv, setCvv] = useState('');
-  const [saveCardConsent, setSaveCardConsent] = useState(true);
 
   // Delivery address input refs
   const addrPhoneRef = useRef<TextInput>(null);
@@ -508,60 +534,70 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const addrPincodeRef = useRef<TextInput>(null);
   const addrCityRef = useRef<TextInput>(null);
 
-  // Add card input refs
-  const cardHolderRef = useRef<TextInput>(null);
-  const cardNumberRef = useRef<TextInput>(null);
-  const cardExpiryRef = useRef<TextInput>(null);
-  const cardCvvRef = useRef<TextInput>(null);
-
-  // Extract items list
+  // Cart lines with the backend product id (and variant id) the server prices.
+  // Prices on these lines are only used for thumbnails/labels; amounts come from the quote.
   const itemsList = React.useMemo(() => {
-    if (!data) return [];
-    if (Array.isArray(data.items)) return data.items;
-    if (typeof data.items === 'string') {
-      try {
-        const parsed = JSON.parse(data.items);
-        if (Array.isArray(parsed)) return parsed;
-      } catch {}
-    }
-    if (Array.isArray(data.cartItems)) {
-      return data.cartItems.map((ci: any) => ({
-        id: ci.product?.id || ci.productId || ci.id,
-        productId: ci.product?.id || ci.productId || ci.id,
-        sellerId: ci.product?.sellerId || ci.sellerId,
-        name: ci.product?.title || ci.product?.name || ci.name,
-        price: ci.product?.price || ci.price,
-        qty: ci.qty || 1,
-        image: ci.product?.image || ci.image,
-      }));
-    }
-    if (typeof data.cartItems === 'string') {
-      try {
-        const parsed = JSON.parse(data.cartItems);
-        if (Array.isArray(parsed)) {
-          return parsed.map((ci: any) => ({
-            id: ci.product?.id || ci.productId || ci.id,
-            productId: ci.product?.id || ci.productId || ci.id,
-            sellerId: ci.product?.sellerId || ci.sellerId,
-            name: ci.product?.title || ci.product?.name || ci.name,
-            price: ci.product?.price || ci.price,
-            qty: ci.qty || 1,
-            image: ci.product?.image || ci.image,
-          }));
+    const parse = (raw: any): any[] => {
+      if (Array.isArray(raw)) return raw;
+      if (typeof raw === 'string') {
+        try {
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
         }
-      } catch {}
+      }
+      return [];
+    };
+    const parseObj = (raw: any): any => {
+      if (raw && typeof raw === 'object') return raw;
+      if (typeof raw === 'string') {
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    };
+    if (!data) return [];
+
+    // CartScreen: CartContext items { product, qty, size, color, variantId }
+    const cartItems = parse(data.cartItems);
+    if (cartItems.length > 0) {
+      return cartItems.map((ci: any) => {
+        const product = ci.product || {};
+        return {
+          id: product.id || ci.productId,
+          productId: product.id || ci.productId,
+          variantId: ci.variantId || resolveVariantId(product, ci.size, ci.color),
+          name: product.title || product.name || ci.name,
+          qty: ci.qty || 1,
+          image: product.image || ci.image,
+        };
+      });
     }
-    if (data.product) {
-      return [{
-        id: data.product.id,
-        productId: data.product.id,
-        sellerId: data.product.sellerId,
-        name: data.product.title || data.product.name,
-        price: data.product.price,
-        qty: 1,
-      }];
+
+    // Product screen (exchange): items [{ id, name, qty, selectedSize, selectedColor }] + product
+    const product = parseObj(data.product);
+    const items = parse(data.items);
+    if (items.length > 0) {
+      return items.map((it: any) => {
+        const productId = it.productId || it.id;
+        const source = product && product.id === productId ? product : it.product || null;
+        return {
+          id: productId,
+          productId,
+          variantId: it.variantId || resolveVariantId(source, it.selectedSize || it.size, it.selectedColor || it.color),
+          name: it.name || it.title || source?.title,
+          qty: it.qty || 1,
+          image: it.image || source?.image,
+        };
+      });
     }
-    if (data.name) return [data];
+    if (product?.id) {
+      return [{ id: product.id, productId: product.id, name: product.title || product.name, qty: 1, image: product.image }];
+    }
     return [];
   }, [data]);
 
@@ -577,19 +613,110 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   }, [data?.exchangeContext]);
 
-  // Pricing calculations
-  const rawSubtotal = data?.subtotal || data?.grandTotal || 24999;
-  const originalCredit = exchangeContext ? Number(exchangeContext.originalOrderPrice || 0) : 0;
-  const exchangeDifference = exchangeContext ? rawSubtotal - originalCredit : 0;
-  const ciPointsDiscount = data?.ciPointsDiscount || 0;
-  const cashbackDiscount = data?.cashbackDiscount || (ciPointsDiscount > 0 ? ciPointsDiscount : 0);
-  const deliveryFee = deliveryOption === 'express' ? 50 : 0;
+  const exchangeRef = React.useMemo(() => {
+    if (!exchangeContext) return null;
+    if (exchangeContext.originalOrderNumber) return { orderNumber: String(exchangeContext.originalOrderNumber) };
+    if (exchangeContext.originalOrderId) return { orderId: String(exchangeContext.originalOrderId) };
+    return null;
+  }, [exchangeContext]);
 
-  // Final amount to pay by card
-  const payableBase = exchangeContext ? Math.max(0, exchangeDifference) : rawSubtotal;
-  const finalTotal = Math.max(0, payableBase - (cashbackDiscount || ciPointsDiscount) + deliveryFee);
-  const refundDue = exchangeContext && exchangeDifference < 0 ? Math.abs(exchangeDifference) : 0;
-  const subtotal = rawSubtotal;
+  // Cashback is chosen on the cart screen (router params arrive as strings)
+  const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true');
+
+  // ── SERVER PRICING (POST /mall/quote) ──
+  const { items: quoteItems, blocked: blockedItems } = React.useMemo(() => buildQuoteItems(itemsList), [itemsList]);
+  const quoteRequest = React.useMemo<QuoteRequest | null>(() => {
+    if (blockedItems.length > 0 || quoteItems.length === 0) return null;
+    if (exchangeContext && !exchangeRef) return null;
+    return {
+      items: quoteItems,
+      deliveryOption,
+      useCashback,
+      ...(exchangeRef ? { exchange: exchangeRef } : {}),
+    };
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, exchangeContext, exchangeRef]);
+
+  const initialQuote = React.useMemo<MallQuote | null>(() => {
+    try {
+      const q = typeof data?.quote === 'string' ? JSON.parse(data.quote) : data?.quote;
+      return q && typeof q.total_paise === 'number' ? q : null;
+    } catch {
+      return null;
+    }
+  }, [data?.quote]);
+
+  const {
+    quote,
+    loading: quoteLoading,
+    stale: quoteStale,
+    error: quoteError,
+    refresh: refreshQuote,
+    acceptQuote,
+  } = useMallQuote(quoteRequest, { initialQuote });
+
+  // ── EXCHANGE ELIGIBILITY (GET /returns/exchange/eligibility) before any payment ──
+  const [eligibility, setEligibility] = useState<{
+    eligible: boolean;
+    reasons: { code: string; message: string }[];
+    credit: number;
+    new_price: number;
+    amount_due: number;
+    refund_due: number;
+    requires_payment: boolean;
+  } | null>(null);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState('');
+
+  const exchangeNewItem = quoteItems[0];
+  const checkExchangeEligibility = React.useCallback(async () => {
+    if (!exchangeRef || !exchangeNewItem) return null;
+    setEligibilityLoading(true);
+    setEligibilityError('');
+    try {
+      const params = new URLSearchParams();
+      if (exchangeRef.orderNumber) params.set('orderNumber', exchangeRef.orderNumber);
+      if (exchangeRef.orderId) params.set('orderId', exchangeRef.orderId);
+      params.set('newProductId', exchangeNewItem.productId);
+      if (exchangeNewItem.variantId) params.set('newVariantId', exchangeNewItem.variantId);
+      const res = await apiRequest<any>(`/returns/exchange/eligibility?${params.toString()}`);
+      const next = {
+        eligible: Boolean(res?.eligible),
+        reasons: Array.isArray(res?.reasons) ? res.reasons : [],
+        credit: Number(res?.credit) || 0,
+        new_price: Number(res?.new_price) || 0,
+        amount_due: Number(res?.amount_due) || 0,
+        refund_due: Number(res?.refund_due) || 0,
+        requires_payment: Boolean(res?.requires_payment),
+      };
+      setEligibility(next);
+      return next;
+    } catch (err) {
+      setEligibility(null);
+      setEligibilityError(describeReturnError(err));
+      return null;
+    } finally {
+      setEligibilityLoading(false);
+    }
+    // Primitive deps: router params may be a new object on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exchangeRef, exchangeNewItem?.productId, exchangeNewItem?.variantId]);
+
+  useEffect(() => {
+    if (exchangeContext) checkExchangeEligibility();
+  }, [exchangeContext, checkExchangeEligibility]);
+
+  const exchangeBlocked = !!exchangeContext && (!exchangeRef || !!eligibilityError || (eligibility !== null && !eligibility.eligible));
+
+  // What the buyer pays: exactly the server's total (never computed here)
+  const finalTotal = quote ? quote.total : 0;
+  const refundDue = exchangeContext ? (eligibility?.refund_due ?? quote?.exchange?.refund_due ?? 0) : 0;
+  const quoteReady = !!quote && !quoteStale && blockedItems.length === 0;
+  const pricingMessage =
+    blockedItems.length > 0
+      ? NOT_PURCHASABLE_MESSAGE
+      : exchangeContext && !exchangeRef
+      ? 'We could not find the original order for this exchange.'
+      : quoteError || '';
 
   // Active selected address (genuine user address or null if none saved)
   const activeAddress: AddressItem | null =
@@ -674,44 +801,72 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
   }, [welcomePhone, panName]);
 
-  // ── 2. Fetch Tokenized Cards from Backend (RBI CoF compliant) ──
-  useEffect(() => {
-    let isMounted = true;
-    const fetchSavedCards = async () => {
-      try {
-        setLoadingCards(true);
-        const res = await apiRequest<{
-          success: boolean;
-          cards?: any[];
-        }>('/cards/saved');
-
-        if (isMounted && res.success && res.cards && res.cards.length > 0) {
-          const mapped: CardItem[] = res.cards.map((c: any) => ({
-            id: c.id,
-            razorpayTokenId: c.razorpayTokenId,
-            name: `${c.bankName} Credit Card`,
-            bankName: c.bankName,
-            last: c.last4 || '4242',
-            cardNetwork: c.cardNetwork || 'VISA',
-            dueText: 'Securely Saved Card',
-            cardHolderName: c.cardHolderName,
-            expiryMonth: c.expiryMonth,
-            expiryYear: c.expiryYear,
-          }));
-          setCardsList(mapped);
-        }
-      } catch (err: any) {
-        console.warn(`[Cards Fetch Notice] ${err.message}`);
-      } finally {
-        if (isMounted) setLoadingCards(false);
-      }
-    };
-
-    fetchSavedCards();
-    return () => {
-      isMounted = false;
-    };
+  // ── 2. Saved cards = the signed-in buyer's Razorpay customer tokens (GET /cards/saved) ──
+  const fetchSavedCards = React.useCallback(async () => {
+    try {
+      setLoadingCards(true);
+      const res = await apiRequest<{
+        success: boolean;
+        customer_id?: string | null;
+        cards?: any[];
+      }>('/cards/saved');
+      setCustomerId(res?.customer_id || null);
+      const mapped: CardItem[] = (res?.cards || [])
+        .filter((c: any) => c && c.id && (!c.status || String(c.status).toUpperCase() === 'ACTIVE'))
+        .map((c: any) => ({
+          id: c.id,
+          razorpayTokenId: c.tokenId || c.razorpayTokenId,
+          name: `${c.bankName || 'Card'}`,
+          bankName: c.bankName || 'Card',
+          last: c.last4 || '',
+          cardNetwork: (c.cardNetwork || '').toUpperCase(),
+          dueText: `${c.cardType ? `${String(c.cardType).charAt(0).toUpperCase()}${String(c.cardType).slice(1)} card` : 'Card'} saved with Razorpay`,
+          cardHolderName: c.cardholderName,
+          expiryMonth: c.expiryMonth,
+          expiryYear: c.expiryYear,
+        }));
+      setCardsList(mapped);
+      setSelectedCardIdx((prev) => (prev >= 0 && prev < mapped.length ? prev : mapped.length > 0 ? 0 : -1));
+      setCardsNotice('');
+    } catch (err: any) {
+      // 401 when signed out: /cards/* requires sign-in. Paying with a new card still works.
+      setCardsList([]);
+      setSelectedCardIdx(-1);
+      setCardsNotice(isApiError(err) && err.status === 401 ? 'Sign in to see your saved cards.' : '');
+      console.warn(`[Cards Fetch Notice] ${describeCardError(err, err?.message || 'Could not load cards')}`);
+    } finally {
+      setLoadingCards(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchSavedCards();
+  }, [fetchSavedCards]);
+
+  /** Remove a saved card: DELETE /cards/:id deletes the token at Razorpay. */
+  const handleDeleteCard = (card: CardItem) => {
+    Alert.alert(
+      'Remove saved card?',
+      `${card.bankName}${card.last ? ` •••• ${card.last}` : ''} will be removed from your account.`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiRequest(`/cards/${encodeURIComponent(card.id)}`, { method: 'DELETE' });
+              setCardsList((prev) => prev.filter((c) => c.id !== card.id));
+              setSelectedCardIdx(-1);
+              fetchSavedCards();
+            } catch (err) {
+              Alert.alert('Could not remove card', describeCardError(err, 'Please try again.'));
+            }
+          },
+        },
+      ]
+    );
+  };
 
   // OTP Countdown timer
   useEffect(() => {
@@ -735,7 +890,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       if (kh <= 0) return;
       const bottomInset = Platform.OS === 'ios' ? 24 : 10;
       const targetShift = -Math.max(0, kh - bottomInset);
-      setCardSheetKeyboardHeight(kh);
 
       keyboardShiftAnim.stopAnimation();
       if (Platform.OS === 'android') {
@@ -752,7 +906,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     const onKeyboardHide = (e: any) => {
-      setCardSheetKeyboardHeight(0);
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
         keyboardShiftAnim.stopAnimation();
@@ -1023,88 +1176,124 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  // Save Card & Tokenize via Backend TokenHQ API
-  const handleSaveCard = async () => {
-    if (cardNumber.length < 4) {
-      closeCardSheet();
-      return;
+  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express';
+
+  // Shipping details recorded with the Razorpay order (the backend prices the cart itself)
+  const buildMallSnapshot = (): MallOrderSnapshot =>
+    compactSnapshot({
+      customer_name: activeAddress?.name || panName || 'Customer',
+      customer_email: userEmail,
+      customer_phone: activeAddress?.phone || welcomePhone || '',
+      delivery_address: activeAddress?.fullAddr || '',
+      pincode: currentPincode || '',
+      city: activeAddress?.city || '',
+      delivery_option: deliveryOption,
+      is_express: deliveryOption === 'express',
+      carrier_name: carrierLabel,
+    });
+
+  /** create-order / pay-with-card body: the quote request + quote_id + exact server total. */
+  const buildCheckoutBody = (q: MallQuote) => ({
+    ...(quoteRequest || {}),
+    quote_id: q.quote_id,
+    amount_in_paise: q.total_paise,
+    currency: 'INR',
+    receipt: `mall_rcpt_${Date.now()}`,
+    ...buildMallSnapshot(),
+  });
+
+  /**
+   * File an exchange that needs no payment (POST /returns/exchange). Returns an error message,
+   * or null on success (including `already_processed`).
+   */
+  const submitExchange = async (reason: string): Promise<string | null> => {
+    if (!exchangeRef) {
+      return 'We could not find the original order for this exchange.';
     }
-
-    const cleanCard = cardNumber.replace(/\s+/g, '');
-    const last4 = cleanCard.slice(-4);
-    const expParts = expiry.split('/');
-    const expMonth = expParts[0] || '12';
-    const expYear = expParts[1] ? (expParts[1].length === 2 ? `20${expParts[1]}` : expParts[1]) : '2028';
-
+    const selectedItem = quoteItems[0];
+    if (!selectedItem) return NOT_PURCHASABLE_MESSAGE;
     try {
-      const res = await apiRequest<{
-        success: boolean;
-        card?: any;
-      }>('/cards/save', {
+      await apiRequest('/returns/exchange', {
         method: 'POST',
         body: JSON.stringify({
-          bankName: newCardBank || 'HDFC Bank',
-          cardNumber: cleanCard,
-          expiryMonth: expMonth,
-          expiryYear: expYear,
-          cardHolderName: newCardHolder || panName || 'Cardholder',
-          cardNetwork: cleanCard.startsWith('4') ? 'VISA' : 'MASTERCARD',
-          saveCard: saveCardConsent,
+          ...exchangeRef,
+          newProductId: selectedItem.productId,
+          ...(selectedItem.variantId ? { newVariantId: selectedItem.variantId } : {}),
+          reason,
         }),
       });
-
-      if (res.success && res.card) {
-        const newCard: CardItem = {
-          id: res.card.id,
-          razorpayTokenId: res.card.razorpayTokenId,
-          name: `${res.card.bankName} Credit Card`,
-          bankName: res.card.bankName,
-          last: res.card.last4,
-          cardNetwork: res.card.cardNetwork,
-          dueText: 'Secure Credit Card',
-        };
-        setCardsList((prev) => [newCard, ...prev]);
-        setSelectedCardIdx(0);
-        addCardToContext?.({
-          name: res.card.bankName,
-          bankName: res.card.bankName,
-          last4: res.card.last4,
-          expiry: `${expMonth}/${expYear}`,
-          cardholder: newCardHolder || panName || 'Cardholder',
-          dueText: 'Due in 30 days',
-        }).catch?.(() => {});
-      } else {
-        const fallbackCard: CardItem = {
-          id: `crd_tok_${Date.now()}`,
-          name: `${newCardBank || 'HDFC Bank'} Credit Card`,
-          bankName: newCardBank || 'HDFC Bank',
-          last: last4,
-          cardNetwork: 'VISA',
-          dueText: 'Secure Card',
-        };
-        setCardsList((prev) => [fallbackCard, ...prev]);
-        setSelectedCardIdx(0);
+      return null;
+    } catch (err) {
+      console.warn('[Exchange API Warning]:', err);
+      if (isApiError(err) && (err.status === 402 || err.code === 'PAYMENT_REQUIRED')) {
+        // The difference must be paid through checkout: refresh what is due.
+        checkExchangeEligibility();
+        refreshQuote();
       }
-    } catch (err: any) {
-      console.warn(`[Card Save Notice] ${err.message}`);
-      const fallbackCard: CardItem = {
-        id: `crd_tok_${Date.now()}`,
-        name: `${newCardBank || 'HDFC Bank'} Credit Card`,
-        bankName: newCardBank || 'HDFC Bank',
-        last: last4,
-        cardNetwork: 'VISA',
-        dueText: 'Secure Card',
-      };
-      setCardsList((prev) => [fallbackCard, ...prev]);
-      setSelectedCardIdx(0);
+      return describeReturnError(err);
     }
-
-    closeCardSheet();
   };
 
-  // ── 3. Click "Pay with Added Card" -> Call Backend S2S Card Payment ──
+  /** A confirmed Mall payment: clear the cart and show the order. */
+  const completeMallOrder = async (
+    res: any,
+    fallback: { payment_id: string; order_id: string },
+    paymentMethod: string,
+    paidTotal: number
+  ) => {
+    if (!exchangeContext) {
+      clearCartHelper().catch(() => {});
+      try { clearCartContext(); } catch {}
+    }
+    // A paid exchange is filed by the backend during fulfilment (no /returns/exchange call).
+
+    refreshWallet().catch(() => {});
+
+    const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
+    onNavigate?.('mall-order-placed', {
+      step: 'order-placed',
+      total: formatRupees(paidTotal),
+      paymentId: res?.payment_id || fallback.payment_id,
+      orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
+      carrier: carrierLabel,
+      paymentMethod,
+      ciPointsEarned: res?.ci_points_earned,
+      cashbackEarned: res?.cashback_earned,
+      orderProcessing: Boolean(res?.processing),
+    });
+  };
+
+  /** Pricing errors from create-order / pay-with-card. Returns true when handled. */
+  const handlePricingError = (err: unknown): boolean => {
+    if (!isApiError(err)) return false;
+    const fresh = quoteFromError(err);
+    if (err.code === 'PRICE_CHANGED' && fresh) {
+      acceptQuote(fresh);
+      setPriceChangedTotal(fresh.total);
+      setErrorMsg('');
+      return true;
+    }
+    if (err.code === 'NO_PAYMENT_REQUIRED') {
+      if (fresh) acceptQuote(fresh);
+      setErrorMsg(
+        exchangeContext
+          ? 'Nothing to pay for this exchange. Slide again to confirm it.'
+          : 'There is nothing to pay for this order. Turn off the cashback discount in your bag to place it.'
+      );
+      return true;
+    }
+    if (err.code && err.status !== 401 && err.status !== 403 && err.code !== 'CARD_NOT_FOUND') {
+      setErrorMsg(describeQuoteError(err));
+      refreshQuote();
+      return true;
+    }
+    return false;
+  };
+
+  // ── 3. Slide to pay: price on the server, then pay exactly that in Razorpay Checkout ──
   const handleInitiateCardPayment = async () => {
     setErrorMsg('');
+    setInfoMsg('');
 
     if (!activeAddress || !activeAddress.fullAddr) {
       setErrorMsg('Please add or select a delivery address to proceed.');
@@ -1115,120 +1304,203 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       return;
     }
 
-    // If this is an exchange order with zero payable balance (even swap or refund), execute directly
-    if (finalTotal === 0 && exchangeContext) {
-      setPaying(true);
-      try {
-        const selectedItem = itemsList[0] || {};
-        await apiRequest('/returns/exchange', {
-          method: 'POST',
-          body: JSON.stringify({
-            orderId: exchangeContext.originalOrderId,
-            newProductId: selectedItem.id || 'PRD-CURATED-1',
-            reason: 'Customer initiated exchange replacement via Cikka Mall',
-          }),
-        });
+    if (blockedItems.length > 0) {
+      setErrorMsg(NOT_PURCHASABLE_MESSAGE);
+      resetSlider();
+      return;
+    }
 
-        clearCartHelper().catch(() => {});
-        try { clearCartContext(); } catch (e) {}
-        onNavigate?.('mall-order-placed', {
-          step: 'order-placed',
-          total: refundDue > 0 ? `Instant Refund: ₹${refundDue.toLocaleString('en-IN')}` : '₹0 (Even Exchange)',
-          paymentId: 'EXCHANGE_AUTO_PROCESSED',
-          orderId: exchangeContext.originalOrderId || `#EX-${Math.floor(100000 + Math.random() * 900000)}`,
-          carrier: 'Shipway Automated Reverse + Forward Dispatch',
-          paymentMethod: 'Exchange Credit Applied',
-        });
+    if (exchangeContext) {
+      if (exchangeBlocked) {
+        setErrorMsg(
+          eligibilityError ||
+            (eligibility && eligibility.reasons.length > 0
+              ? eligibility.reasons.map((r) => r.message).join(' ')
+              : 'This order cannot be exchanged.')
+        );
+        resetSlider();
         return;
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Failed to process exchange replacement.');
-        setPaying(false);
+      }
+      if (!eligibility) {
+        setErrorMsg('Checking whether this order can be exchanged…');
+        checkExchangeEligibility();
         resetSlider();
         return;
       }
     }
 
-    setPaying(true);
-
-    const selectedCard = cardsList[selectedCardIdx] || cardsList[0];
-    if (!selectedCard) {
-      setErrorMsg('Please select a credit card to proceed.');
-      setPaying(false);
+    if (!quote || !quoteReady) {
+      setErrorMsg(quoteError || 'Updating the price… please wait a moment and slide again.');
+      if (!quoteLoading) refreshQuote();
       resetSlider();
       return;
     }
 
-    try {
-      const itemsPayload =
-        itemsList.length > 0
-          ? itemsList
-          : [
-              {
-                id: 'PRD-CURATED-1',
-                name: data?.product?.name || data?.name || 'Cikka Mall Curated Luxury Item',
-                price: finalTotal,
-                qty: 1,
-                originPincode: '122008',
-              },
-            ];
+    // The buyer saw "Price updated": sliding again is their confirmation of the new total.
+    setPriceChangedTotal(null);
 
-      // POST /api/payment/pay-with-card initiates tokenized payment & issues Bank 3DS challenge
+    // Exchange with nothing to pay (even swap or refund due): file it directly
+    if (exchangeContext && !quote.requires_payment) {
+      setPaying(true);
+      const exchangeError = await submitExchange('Customer initiated exchange replacement via Cikka Mall');
+      if (exchangeError) {
+        setErrorMsg(exchangeError);
+        setPaying(false);
+        resetSlider();
+        return;
+      }
+
+      onNavigate?.('mall-order-placed', {
+        step: 'order-placed',
+        total: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
+        paymentId: 'EXCHANGE_AUTO_PROCESSED',
+        orderId: exchangeRef?.orderNumber || exchangeRef?.orderId,
+        carrier: 'Shipway Automated Reverse + Forward Dispatch',
+        paymentMethod: 'Exchange Credit Applied',
+      });
+      setPaying(false);
+      return;
+    }
+
+    if (!quote.requires_payment) {
+      setErrorMsg('There is nothing to pay for this order. Turn off the cashback discount in your bag to place it.');
+      resetSlider();
+      return;
+    }
+
+    setPaying(true);
+    const selectedSavedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : undefined;
+
+    try {
+      if (!selectedSavedCard) {
+        // New card / UPI / netbanking: POST /payment/create-order for the quoted total.
+        const res = await apiRequest<{
+          success: boolean;
+          order_id: string;
+          key_id?: string;
+          amount: number;
+          amount_in_paise?: number;
+          currency?: string;
+          customer_id?: string | null;
+          quote?: MallQuote;
+        }>('/payment/create-order', {
+          method: 'POST',
+          body: JSON.stringify(buildCheckoutBody(quote)),
+        });
+        const keyId = res?.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
+        if (!res?.success || !res.order_id || !keyId) {
+          throw new Error('Could not start the payment. Please try again.');
+        }
+        if (res.quote) acceptQuote(res.quote);
+        setCheckoutCardLabel('Razorpay Checkout');
+        setCheckoutTotal(res.quote?.total ?? quote.total);
+        setCheckoutOrder({
+          order_id: res.order_id,
+          key_id: keyId,
+          amount: res.amount_in_paise ?? res.amount,
+          currency: res.currency || 'INR',
+          customer_id: res.customer_id || customerId,
+        });
+        return;
+      }
+
+      // Saved card: POST /payment/pay-with-card (same pricing) with the caller's own card.
+      // Production answers requires_checkout: the card OTP happens inside Razorpay Checkout.
+      // Stub/dev mode answers requires_otp with a simulated 3DS session.
       const res = await apiRequest<{
         success: boolean;
         requires_otp: boolean;
+        requires_checkout?: boolean;
         order_id: string;
-        payment_id: string;
+        payment_id: string | null;
+        key_id?: string;
+        currency?: string;
+        customer_id?: string | null;
+        token_id?: string | null;
         bank_name: string;
         card_network: string;
         card_last4: string;
         phone_last4: string;
         amount: number;
+        amount_in_paise?: number;
+        quote?: MallQuote;
         message?: string;
       }>('/payment/pay-with-card', {
         method: 'POST',
         body: JSON.stringify({
-          card_id: selectedCard.id,
-          token_id: selectedCard.razorpayTokenId,
-          amount: finalTotal,
-          customer_name: activeAddress.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress.phone || welcomePhone || '',
-          delivery_address: activeAddress.fullAddr,
-          pincode: currentPincode,
-          city: activeAddress.city || '',
-          items: itemsPayload,
-          delivery_option: deliveryOption,
-          is_express: deliveryOption === 'express',
+          ...buildCheckoutBody(quote),
+          card_id: selectedSavedCard.id,
+          token_id: selectedSavedCard.razorpayTokenId,
         }),
       });
 
-      if (res.success && res.requires_otp) {
+      if (res.quote) acceptQuote(res.quote);
+      const paidTotal = res.quote?.total ?? quote.total;
+      const bankName = res.bank_name || selectedSavedCard.bankName || 'Card';
+      const cardLast4 = res.card_last4 || selectedSavedCard.last || '';
+
+      if (res.success && res.requires_checkout && res.order_id && res.key_id) {
+        setCheckoutCardLabel(`${bankName}${cardLast4 ? ` (•••• ${cardLast4})` : ''}`);
+        setCheckoutTotal(paidTotal);
+        setCheckoutOrder({
+          order_id: res.order_id,
+          key_id: res.key_id,
+          amount: res.amount_in_paise ?? Math.round(paidTotal * 100),
+          currency: res.currency || 'INR',
+          customer_id: res.customer_id || customerId,
+          token_id: res.token_id || selectedSavedCard.razorpayTokenId,
+        });
+      } else if (res.success && res.requires_otp && res.payment_id) {
+        setCheckoutTotal(paidTotal);
         setTransactionSession({
           order_id: res.order_id,
           payment_id: res.payment_id,
-          bank_name: res.bank_name || selectedCard.bankName || 'HDFC Bank',
-          card_network: res.card_network || selectedCard.cardNetwork || 'VISA',
-          card_last4: res.card_last4 || selectedCard.last || '4821',
-          phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : '9812'),
-          amount: res.amount || finalTotal,
+          bank_name: bankName,
+          card_network: res.card_network || selectedSavedCard.cardNetwork || '',
+          card_last4: cardLast4,
+          phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : ''),
+          amount: paidTotal,
         });
         setOtp(['4', '8', '2', '9', '1', '0']);
         setResendTimer(24);
         openOtpModal();
       } else {
-        setErrorMsg('Unable to initiate card authentication. Please retry.');
+        setErrorMsg('Unable to start the card payment. Please retry.');
         resetSlider();
       }
     } catch (err: any) {
-      console.error('[Card Payment Initiation Error]:', err.message);
-      setErrorMsg(err.message || 'Payment initiation failed. Please check network connection.');
+      console.warn('[Payment Initiation Error]:', err?.message);
+      if (!handlePricingError(err)) {
+        if (isApiError(err) && err.code === 'CARD_NOT_FOUND') fetchSavedCards();
+        setErrorMsg(describePaymentError(err, 'Payment initiation failed. Please check network connection.'));
+      }
       resetSlider();
     } finally {
       setPaying(false);
     }
   };
 
-  // ── 4. Click "Authorize & Submit Bank OTP" -> Verify OTP & Complete Fulfillment ──
+  // Razorpay Checkout result (already verified with the backend by RazorpayModal)
+  const handleCheckoutSuccess = (result: RazorpayCheckoutResult) => {
+    const label = checkoutCardLabel || 'Razorpay Checkout';
+    const paidTotal = checkoutTotal ?? finalTotal;
+    setCheckoutOrder(null);
+    setInfoMsg('');
+    completeMallOrder(result.rawResponse, { payment_id: result.payment_id, order_id: result.order_id }, label, paidTotal);
+  };
+
+  const handleCheckoutFailure = (message: string) => {
+    setCheckoutOrder(null);
+    setInfoMsg('');
+    resetSlider();
+    // A refunded verify (409) means the order was not placed: show the new prices.
+    refreshQuote();
+    if (message && !message.toLowerCase().includes('cancelled')) {
+      setErrorMsg(message);
+    }
+  };
+
+  // ── 4. Stub/dev only: "Authorize & Submit Bank OTP" -> Verify & Complete Fulfillment ──
   const handleVerifyBankOtp = async (otpOverride?: string) => {
     if (!transactionSession) {
       setErrorMsg('Payment session expired. Please return and try again.');
@@ -1242,88 +1514,50 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     setErrorMsg('');
+    setInfoMsg('');
     setPaying(true);
 
     try {
-      const itemsPayload =
-        itemsList.length > 0
-          ? itemsList
-          : [
-              {
-                id: 'PRD-CURATED-1',
-                name: data?.product?.name || data?.name || 'Cikka Mall Curated Luxury Item',
-                price: finalTotal,
-                qty: 1,
-                originPincode: '122008',
-              },
-            ];
-
-      // POST /api/payment/verify-card-otp verifies OTP, writes Orders, Route T+7 transfer & Shipway push
-      const res = await apiRequest<{
+      // POST /api/payment/verify-card-otp confirms the payment, writes Orders, Route T+7 transfer & Shipway push.
+      // 202 {processing: true} is retried; duplicate: true means the order already exists (success).
+      const res = await verifyPaymentWithRetry<{
         success: boolean;
         verified: boolean;
         payment_id: string;
         order_id: string;
         processed_orders?: any[];
         message?: string;
-      }>('/payment/verify-card-otp', {
-        method: 'POST',
-        body: JSON.stringify({
+      }>(
+        '/payment/verify-card-otp',
+        {
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
-          customer_name: activeAddress?.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress?.phone || welcomePhone || '',
-          delivery_address: activeAddress?.fullAddr || '',
-          pincode: currentPincode || '',
-          city: activeAddress?.city || '',
-          amount: finalTotal,
-          items: itemsPayload,
-          delivery_option: deliveryOption,
-          is_express: deliveryOption === 'express',
-        }),
-      });
+          ...buildMallSnapshot(),
+        },
+        { onProcessing: () => setInfoMsg(PAYMENT_CONFIRMING_MESSAGE) }
+      );
 
       if (res.success && res.verified) {
         closeOtpModal();
-        clearCartHelper().catch(() => {});
-        try { clearCartContext(); } catch (e) {}
-
-        if (exchangeContext) {
-          const selectedItem = itemsList[0] || {};
-          try {
-            await apiRequest('/returns/exchange', {
-              method: 'POST',
-              body: JSON.stringify({
-                orderId: exchangeContext.originalOrderId,
-                newProductId: selectedItem.id || 'PRD-CURATED-1',
-                reason: 'Customer initiated upgrade exchange via Cikka Mall',
-              }),
-            });
-          } catch (exErr) {
-            console.warn('[Exchange API Warning]:', exErr);
-          }
-        }
-
-        refreshWallet().catch(() => {});
-
-        onNavigate?.('mall-order-placed', {
-          step: 'order-placed',
-          total: `₹${finalTotal.toLocaleString('en-IN')}`,
-          paymentId: res.payment_id,
-          orderId: res.order_id || `#CK-${Math.floor(100000 + Math.random() * 900000)}`,
-          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express',
-          paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
-          ciPointsEarned: (res as any).ci_points_earned,
-          cashbackEarned: (res as any).cashback_earned,
-        });
+        setInfoMsg('');
+        await completeMallOrder(
+          res,
+          { payment_id: transactionSession.payment_id, order_id: transactionSession.order_id },
+          `${transactionSession.bank_name}${transactionSession.card_last4 ? ` (•••• ${transactionSession.card_last4})` : ''}`,
+          transactionSession.amount
+        );
       } else {
         setErrorMsg('Bank 3DS OTP verification failed. Please check the code and retry.');
       }
     } catch (err: any) {
       console.error('[OTP Verification Error]:', err.message);
-      setErrorMsg(err.message || 'OTP authentication failed. Please verify with your issuing bank.');
+      setInfoMsg('');
+      setErrorMsg(describePaymentError(err, 'OTP authentication failed. Please verify with your issuing bank.'));
+      if (isApiError(err) && err.body?.refunded) {
+        closeOtpModal();
+        refreshQuote();
+      }
     } finally {
       setPaying(false);
     }
@@ -1364,11 +1598,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   };
 
-  const safeCardIdx = selectedCardIdx < cardsList.length ? selectedCardIdx : 0;
-  const selectedCard = cardsList[safeCardIdx] || cardsList[0] || {
-    name: 'HDFC Bank Regalia',
-    bankName: 'HDFC Bank',
-    last: '4821',
+  const safeCardIdx = selectedCardIdx < cardsList.length ? selectedCardIdx : -1;
+  const selectedCard: Pick<CardItem, 'name' | 'bankName' | 'last' | 'cardNetwork'> = cardsList[safeCardIdx] || {
+    name: 'New card, UPI or netbanking',
+    bankName: '',
+    last: '',
     cardNetwork: 'VISA',
   };
 
@@ -1493,26 +1727,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           )}
         </View>
 
-        {/* 2. Select Payment Method (Tokenized Credit Cards Only) */}
+        {/* 2. Payment method: saved cards (Razorpay tokens) or a new card / UPI in Checkout */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardSectionLabel}>PAY VIA SAVED CREDIT CARD</Text>
+            <Text style={styles.cardSectionLabel}>PAYMENT METHOD</Text>
             <View style={styles.cofBadge}>
-              <Text style={styles.cofBadgeText}>RBI CoF Compliant</Text>
+              <Text style={styles.cofBadgeText}>Secured by Razorpay</Text>
             </View>
           </View>
 
           {loadingCards ? (
             <ActivityIndicator size="small" color="#7c3aed" style={{ marginVertical: 12 }} />
-          ) : cardsList.length === 0 ? (
-            <View style={styles.emptyCardsWrap}>
-              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                <Rect x="2" y="5" width="20" height="14" rx="2" />
-                <Line x1="2" y1="10" x2="22" y2="10" />
-              </Svg>
-              <Text style={styles.emptyCardsTitle}>No cards saved in Cikka Pay</Text>
-              <Text style={styles.emptyCardsSub}>Add a credit card below to proceed with payment</Text>
-            </View>
           ) : (
             <View style={styles.cardsListGap}>
               {cardsList.map((c, idx) => {
@@ -1532,95 +1757,213 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       <View style={styles.cardItemTextWrap}>
                         <View style={styles.cardNameRow}>
                           <Text style={styles.cardItemName}>
-                            {c.bankName || c.name} •••• {c.last}
+                            {c.bankName || c.name}{c.last ? ` •••• ${c.last}` : ''}
                           </Text>
-                          <NetworkBadge network={c.cardNetwork || (c as any).network} />
+                          {c.cardNetwork ? <NetworkBadge network={c.cardNetwork} /> : null}
                         </View>
-                        <Text style={styles.cardItemDue}>
-                          {c.cardNetwork} • {c.dueText || 'Secure Card'}
-                        </Text>
+                        <Text style={styles.cardItemDue}>{c.dueText || 'Saved with Razorpay'}</Text>
                       </View>
                     </View>
-                    <View style={[styles.radioCircle, isSel && styles.radioCircleActive]}>
-                      {isSel && <View style={styles.radioDot} />}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteCard(c)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        activeOpacity={0.7}
+                        accessibilityLabel="Remove saved card"
+                      >
+                        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="3 6 5 6 21 6" />
+                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </Svg>
+                      </TouchableOpacity>
+                      <View style={[styles.radioCircle, isSel && styles.radioCircleActive]}>
+                        {isSel && <View style={styles.radioDot} />}
+                      </View>
                     </View>
                   </TouchableOpacity>
                 );
               })}
+
+              {/* New card / UPI / netbanking inside Razorpay Checkout */}
+              <TouchableOpacity
+                style={[
+                  styles.cardItem,
+                  safeCardIdx === -1 ? styles.cardItemActive : styles.cardItemInactive,
+                ]}
+                onPress={() => setSelectedCardIdx(-1)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.cardItemLeft}>
+                  <View style={[styles.bankLogoWrap, { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="2" y="5" width="20" height="14" rx="2" />
+                      <Line x1="2" y1="10" x2="22" y2="10" />
+                    </Svg>
+                  </View>
+                  <View style={styles.cardItemTextWrap}>
+                    <Text style={styles.cardItemName}>New card, UPI or netbanking</Text>
+                    <Text style={styles.cardItemDue}>
+                      {customerId ? 'You can save your card in Razorpay Checkout' : 'Pay securely in Razorpay Checkout'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.radioCircle, safeCardIdx === -1 && styles.radioCircleActive]}>
+                  {safeCardIdx === -1 && <View style={styles.radioDot} />}
+                </View>
+              </TouchableOpacity>
             </View>
           )}
 
-          {/* Add New Card Button */}
+          {cardsNotice ? <Text style={[styles.cardItemDue, { marginTop: 8 }]}>{cardsNotice}</Text> : null}
+
+          {/* How saved cards work (no card details are entered in the app) */}
           <TouchableOpacity style={styles.addCardBtn} onPress={openCardSheet} activeOpacity={0.8}>
             <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <Line x1="12" y1="5" x2="12" y2="19" />
-              <Line x1="5" y1="12" x2="19" y2="12" />
+              <Rect x="3" y="11" width="18" height="11" rx="2" />
+              <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </Svg>
-            <Text style={styles.addCardText}>Add New Credit Card</Text>
+            <Text style={styles.addCardText}>How do I save a card?</Text>
           </TouchableOpacity>
         </View>
 
-        {/* 3. Payment Breakdown Summary */}
+        {/* 3. Payment Breakdown Summary (from the server quote) */}
         <View style={styles.card}>
-          <Text style={styles.cardSectionLabel}>ORDER BREAKDOWN</Text>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardSectionLabel}>ORDER BREAKDOWN</Text>
+            {quoteLoading ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <ActivityIndicator size="small" color="#7c3aed" />
+                <Text style={styles.cardItemDue}>Updating price…</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {pricingMessage ? (
+            <View style={{ gap: 8, marginBottom: 8 }}>
+              <Text style={[styles.errorText, { textAlign: 'left' }]}>{pricingMessage}</Text>
+              {blockedItems.length > 0 ? (
+                <Text style={styles.cardItemDue}>Not available to buy: {blockedItems.join(', ')}</Text>
+              ) : (
+                <TouchableOpacity onPress={refreshQuote} activeOpacity={0.8}>
+                  <Text style={styles.addCardText}>Try again</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : null}
 
           {exchangeContext ? (
-            <>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Replacement Item Price</Text>
-                <Text style={styles.breakdownVal}>₹{rawSubtotal.toLocaleString('en-IN')}</Text>
-              </View>
-              <View style={styles.breakdownRow}>
-                <Text style={[styles.breakdownLabel, { color: '#4f46e5', fontWeight: '600' }]}>
-                  Original Order Credit (#{exchangeContext.originalOrderId.slice(-6).toUpperCase()})
-                </Text>
-                <Text style={[styles.breakdownVal, { color: '#4f46e5', fontWeight: '700' }]}>
-                  -₹{originalCredit.toLocaleString('en-IN')}
-                </Text>
-              </View>
-              {refundDue > 0 && (
-                <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>
-                    Instant Refund Due to Source
-                  </Text>
-                  <Text style={[styles.breakdownVal, { color: '#059669', fontWeight: '800' }]}>
-                    ₹{refundDue.toLocaleString('en-IN')}
-                  </Text>
+            <View style={{ gap: 6, marginBottom: 6 }}>
+              {eligibilityLoading ? (
+                <Text style={styles.cardItemDue}>Checking exchange eligibility…</Text>
+              ) : eligibility && !eligibility.eligible ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.errorText, { textAlign: 'left' }]}>This order cannot be exchanged:</Text>
+                  {eligibility.reasons.map((r) => (
+                    <Text key={r.code} style={styles.cardItemDue}>• {r.message}</Text>
+                  ))}
                 </View>
-              )}
-            </>
-          ) : (
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Subtotal</Text>
-              <Text style={styles.breakdownVal}>₹{subtotal.toLocaleString('en-IN')}</Text>
+              ) : eligibilityError ? (
+                <Text style={[styles.errorText, { textAlign: 'left' }]}>{eligibilityError}</Text>
+              ) : eligibility ? (
+                <>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Replacement item price</Text>
+                    <Text style={styles.breakdownVal}>{formatRupees(eligibility.new_price)}</Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={[styles.breakdownLabel, { color: '#4f46e5', fontWeight: '600' }]}>
+                      Original order credit{exchangeRef?.orderNumber ? ` (#${exchangeRef.orderNumber.slice(-6).toUpperCase()})` : ''}
+                    </Text>
+                    <Text style={[styles.breakdownVal, { color: '#4f46e5', fontWeight: '700' }]}>
+                      -{formatRupees(eligibility.credit)}
+                    </Text>
+                  </View>
+                  {eligibility.refund_due > 0 ? (
+                    <View style={styles.breakdownRow}>
+                      <Text style={[styles.breakdownLabel, { color: '#059669', fontWeight: '700' }]}>Refund due to you</Text>
+                      <Text style={[styles.breakdownVal, { color: '#059669', fontWeight: '800' }]}>
+                        {formatRupees(eligibility.refund_due)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.breakdownRow}>
+                      <Text style={styles.breakdownLabel}>Price difference due</Text>
+                      <Text style={styles.breakdownVal}>{formatRupees(eligibility.amount_due)}</Text>
+                    </View>
+                  )}
+                </>
+              ) : null}
             </View>
-          )}
+          ) : quote ? (
+            <>
+              {quote.lines.map((line) => (
+                <View key={`${line.product_id}_${line.variant_id || ''}`} style={styles.breakdownRow}>
+                  <Text style={[styles.breakdownLabel, { flex: 1, paddingRight: 8 }]} numberOfLines={1}>
+                    {line.name}{line.variant ? ` (${line.variant})` : ''} × {line.qty}
+                  </Text>
+                  <Text style={styles.breakdownVal}>{formatRupees(line.line_total)}</Text>
+                </View>
+              ))}
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>Subtotal</Text>
+                <Text style={styles.breakdownVal}>{formatRupees(quote.subtotal)}</Text>
+              </View>
+              {(quote.mrp_savings || 0) > 0 ? (
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>You save vs MRP (already in price)</Text>
+                  <Text style={[styles.breakdownVal, { color: '#059669' }]}>{formatRupees(quote.mrp_savings)}</Text>
+                </View>
+              ) : null}
+            </>
+          ) : null}
 
-          {ciPointsDiscount > 0 && (
+          {quote && quote.discounts.cashback > 0 ? (
             <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>CI Points Discount (20%)</Text>
-              <Text style={[styles.breakdownVal, { color: '#059669' }]}>
-                -₹{ciPointsDiscount.toLocaleString('en-IN')}
+              <Text style={styles.breakdownLabel}>Cashback applied</Text>
+              <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.cashback)}</Text>
+            </View>
+          ) : null}
+          {quote && quote.discounts.coupon > 0 ? (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>Coupon</Text>
+              <Text style={[styles.breakdownVal, { color: '#059669' }]}>-{formatRupees(quote.discounts.coupon)}</Text>
+            </View>
+          ) : null}
+
+          {quote ? (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>
+                Delivery {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
+              </Text>
+              <Text style={[styles.breakdownVal, { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' }]}>
+                {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
               </Text>
             </View>
-          )}
+          ) : null}
+          {quote && (quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>Platform fee</Text>
+              <Text style={styles.breakdownVal}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
+            </View>
+          ) : null}
 
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>
-              Delivery Fees {deliveryOption === 'express' ? '(Express 36-Hr)' : '(Standard)'}
-            </Text>
-            <Text style={[styles.breakdownVal, { color: deliveryFee > 0 ? '#09090b' : '#059669' }]}>
-              {deliveryFee > 0 ? `+₹${deliveryFee}` : 'FREE'}
-            </Text>
-          </View>
+          {quote && quote.notes.length > 0 ? (
+            <View style={{ marginTop: 4, gap: 2 }}>
+              {quote.notes.map((note) => (
+                <Text key={note} style={styles.cardItemDue}>{note}</Text>
+              ))}
+            </View>
+          ) : null}
 
           <View style={styles.dividerLine} />
 
           <View style={styles.breakdownRowGrand}>
             <Text style={styles.grandLabel}>
-              {exchangeContext && finalTotal === 0 ? 'Total Due to Pay' : 'Total Payable Amount'}
+              {exchangeContext && quote && !quote.requires_payment ? 'Total Due to Pay' : 'Total Payable Amount'}
             </Text>
-            <Text style={styles.grandVal}>₹{finalTotal.toLocaleString('en-IN')}</Text>
+            <Text style={[styles.grandVal, quoteStale && { opacity: 0.45 }]}>
+              {quote ? formatRupees(finalTotal) : '—'}
+            </Text>
           </View>
         </View>
       </ScrollView>
@@ -1630,17 +1973,32 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         {errorMsg ? (
           <Text style={styles.errorText}>{errorMsg}</Text>
         ) : null}
+        {infoMsg && !errorMsg ? (
+          <Text style={[styles.errorText, { color: '#A78BFA' }]}>{infoMsg}</Text>
+        ) : null}
+        {priceChangedTotal !== null ? (
+          <View style={styles.priceChangedBanner}>
+            <Text style={styles.priceChangedTitle}>Price updated</Text>
+            <Text style={styles.priceChangedText}>
+              The total is now {formatRupees(priceChangedTotal)}. Please review it and slide again to confirm.
+            </Text>
+          </View>
+        ) : null}
 
         {/* Total Summary Row & Card Pill */}
         <View style={styles.sliderHeaderRow}>
           <View>
-            <Text style={styles.sliderTotalLabel}>Total</Text>
-            <Text style={styles.sliderTotalAmount}>₹{finalTotal.toLocaleString('en-IN')}</Text>
+            <Text style={styles.sliderTotalLabel}>{quoteStale ? 'Total (updating…)' : 'Total'}</Text>
+            <Text style={[styles.sliderTotalAmount, quoteStale && { opacity: 0.45 }]}>
+              {quote ? formatRupees(finalTotal) : '—'}
+            </Text>
           </View>
           <View style={styles.sliderCardPill}>
-            <BankLogo name={selectedCard.bankName || selectedCard.name} size={16} />
+            {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
             <Text style={styles.sliderCardPillText} numberOfLines={1}>
-              {selectedCard.bankName || selectedCard.name} •••• {selectedCard.last}
+              {selectedCard.bankName
+                ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
+                : selectedCard.name}
             </Text>
           </View>
         </View>
@@ -1668,9 +2026,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             ]}
           >
             <Text style={styles.sliderLabelText}>
-              {exchangeContext && finalTotal === 0
+              {!quoteReady
+                ? 'Updating price…'
+                : exchangeContext && quote && !quote.requires_payment
                 ? 'Slide to confirm exchange'
-                : 'Slide to pay with card'}
+                : priceChangedTotal !== null
+                ? `Slide to pay ${formatRupees(finalTotal)}`
+                : 'Slide to pay'}
             </Text>
           </Animated.View>
 
@@ -1901,7 +2263,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         </View>
       </Modal>
 
-      {/* ── ADD CARD BOTTOM SHEET (Tokenization Compliant) ── */}
+      {/* ── SAVED CARDS INFO SHEET (cards are saved inside Razorpay Checkout) ── */}
       <Modal
         visible={cardSheetVisible}
         transparent
@@ -1926,159 +2288,41 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           <View style={styles.sheetBottomSkirt} pointerEvents="none" />
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeaderRow}>
-            <Text style={styles.sheetTitle}>Add New Credit Card</Text>
+            <Text style={styles.sheetTitle}>Cards are saved securely when you pay</Text>
             <TouchableOpacity onPress={closeCardSheet} activeOpacity={0.7}>
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>Close</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView
-            style={{ maxHeight: cardSheetKeyboardHeight > 0
-                ? Math.max(200, maxModalContentHeight - cardSheetKeyboardHeight)
-                : maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: cardSheetKeyboardHeight > 0 ? 16 : 12 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            style={{ maxHeight: maxModalContentHeight }}
+            contentContainerStyle={{ paddingBottom: 12 }}
             showsVerticalScrollIndicator={false}
             bounces={false}
             overScrollMode="never"
           >
             <View style={styles.sheetForm}>
-                {/* Quick Bank Chips */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bankChipsScroll}>
-                  {[
-                    { name: 'HDFC Bank', code: 'HDFC' },
-                    { name: 'ICICI Bank', code: 'ICICI' },
-                    { name: 'Axis Bank', code: 'AXIS' },
-                    { name: 'SBI Card', code: 'SBI' },
-                    { name: 'Kotak Bank', code: 'KOTAK' },
-                    { name: 'IndusInd Bank', code: 'INDUS' },
-                    { name: 'YES Bank', code: 'YES' },
-                    { name: 'Other', code: 'OTHER' },
-                  ].map((b) => {
-                    const isChipSel = newCardBank.toLowerCase().includes(b.code.toLowerCase());
-                    return (
-                      <TouchableOpacity
-                        key={b.name}
-                        style={[styles.bankChip, isChipSel && styles.bankChipActive]}
-                        onPress={() => setNewCardBank(b.name)}
-                        activeOpacity={0.8}
-                      >
-                        <BankLogo name={b.name} size={18} />
-                        <Text style={[styles.bankChipText, isChipSel && styles.bankChipTextActive]}>
-                          {b.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-                <TextInput
-                  style={styles.sheetInput}
-                  placeholder="Bank Name (e.g. HDFC, ICICI, Axis, SBI)"
-                  placeholderTextColor="#94a3b8"
-                  value={newCardBank}
-                  onChangeText={setNewCardBank}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  returnKeyType="next"
-                  onSubmitEditing={() => cardHolderRef.current?.focus()}
-                />
-                <TextInput
-                  ref={cardHolderRef}
-                  style={styles.sheetInput}
-                  placeholder="Name on Card"
-                  placeholderTextColor="#94a3b8"
-                  value={newCardHolder}
-                  onChangeText={setNewCardHolder}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  autoCapitalize="words"
-                  returnKeyType="next"
-                  onSubmitEditing={() => cardNumberRef.current?.focus()}
-                />
-                <TextInput
-                  ref={cardNumberRef}
-                  style={[styles.sheetInput, { letterSpacing: 2 }]}
-                  placeholder="Card Number (16 Digits)"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  maxLength={19}
-                  value={cardNumber}
-                  onChangeText={(text) => {
-                    const cleaned = text.replace(/\D/g, '').slice(0, 16);
-                    const formatted = cleaned.match(/.{1,4}/g)?.join(' ') || cleaned;
-                    setCardNumber(formatted);
-                  }}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  returnKeyType="next"
-                  onSubmitEditing={() => cardExpiryRef.current?.focus()}
-                />
-                <View style={styles.inputRow}>
-                  <TextInput
-                    ref={cardExpiryRef}
-                    style={[styles.sheetInput, { flex: 1 }]}
-                    placeholder="MM/YY"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    maxLength={5}
-                    value={expiry}
-                    onChangeText={(text) => {
-                      const cleaned = text.replace(/\D/g, '').slice(0, 4);
-                      if (cleaned.length >= 3) {
-                        setExpiry(`${cleaned.slice(0, 2)}/${cleaned.slice(2)}`);
-                      } else {
-                        setExpiry(cleaned);
-                      }
-                    }}
-                    autoCorrect={false}
-                    spellCheck={false}
-                    returnKeyType="next"
-                    onSubmitEditing={() => cardCvvRef.current?.focus()}
-                  />
-                  <TextInput
-                    ref={cardCvvRef}
-                    style={[styles.sheetInput, { flex: 1 }]}
-                    placeholder="CVV"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    secureTextEntry
-                    maxLength={4}
-                    value={cvv}
-                    onChangeText={(text) => setCvv(text.replace(/\D/g, '').slice(0, 4))}
-                    autoCorrect={false}
-                    spellCheck={false}
-                    returnKeyType="done"
-                    blurOnSubmit={true}
-                    onSubmitEditing={() => Keyboard.dismiss()}
-                  />
-                </View>
+              <Text style={styles.consentText}>
+                Choose “New card, UPI or netbanking” and pay in Razorpay Checkout. Tick “Save this card” there
+                and Razorpay saves it securely (RBI card-on-file tokenisation). It will show up here for your next order.
+              </Text>
+              <Text style={styles.consentText}>
+                Cikka never sees or stores your card number or CVV. You can remove a saved card at any time with the
+                bin icon next to it.
+              </Text>
+              {!customerId && cardsNotice ? <Text style={styles.consentText}>{cardsNotice}</Text> : null}
 
-                {/* RBI CoF Tokenization Consent */}
-                <TouchableOpacity
-                  style={styles.consentRow}
-                  onPress={() => setSaveCardConsent(!saveCardConsent)}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.checkbox, saveCardConsent && styles.checkboxActive]}>
-                    {saveCardConsent && <Text style={styles.checkmark}>✓</Text>}
-                  </View>
-                  <Text style={styles.consentText}>
-                    Save card securely as per RBI guidelines
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.sheetSaveBtn}
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    handleSaveCard();
-                  }}
-                  activeOpacity={0.88}
-                >
-                  <Text style={styles.sheetSaveBtnText}>Save Card</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={styles.sheetSaveBtn}
+                onPress={() => {
+                  setSelectedCardIdx(-1);
+                  closeCardSheet();
+                }}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.sheetSaveBtnText}>Pay with a new card</Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
         </Animated.View>
         </View>
@@ -2119,10 +2363,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {/* Header with Bank Badge & Close Button */}
             <View style={styles.otpModalHeader}>
               <View style={styles.otpAuthBadge}>
-                <BankLogo name={transactionSession?.bank_name || selectedCard.bankName || 'HDFC Bank'} size={32} />
+                <BankLogo name={transactionSession?.bank_name || selectedCard.bankName || ''} size={32} />
                 <View>
                   <Text style={styles.otpAuthBadgeText}>
-                    {transactionSession?.bank_name || selectedCard.bankName || 'HDFC Bank'} NetSafe™
+                    {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} NetSafe™
                   </Text>
                   <Text style={styles.otpSubBadgeText}>3D Secure 2.0 Challenge</Text>
                 </View>
@@ -2143,10 +2387,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <View style={styles.otpInfoWrap}>
               <Text style={styles.otpMainTitle}>Enter Security OTP</Text>
               <Text style={styles.otpSubtitle}>
-                OTP sent by {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} to registered mobile ending in •••• {transactionSession?.phone_last4 || '9812'}
+                OTP sent by {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} to registered mobile ending in •••• {transactionSession?.phone_last4 || ''}
               </Text>
               <Text style={styles.otpPayingAmount}>
-                Paying ₹{finalTotal.toLocaleString('en-IN')} on {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} (•••• {transactionSession?.card_last4 || selectedCard.last || '4821'})
+                Paying {formatRupees(transactionSession?.amount ?? finalTotal)} on {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} (•••• {transactionSession?.card_last4 || selectedCard.last || ''})
               </Text>
             </View>
 
@@ -2193,6 +2437,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             {errorMsg ? (
               <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
             ) : null}
+            {infoMsg && !errorMsg ? (
+              <Text style={[styles.errorText, { marginVertical: 6, color: '#A78BFA' }]}>{infoMsg}</Text>
+            ) : null}
 
             {/* Authorize Button */}
             <TouchableOpacity
@@ -2206,7 +2453,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               ) : (
                 <>
                   <Text style={styles.authorizeBtnText}>
-                    Authorize & Pay ₹{finalTotal.toLocaleString('en-IN')}
+                    Authorize & Pay {formatRupees(transactionSession?.amount ?? finalTotal)}
                   </Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
@@ -2230,6 +2477,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         </Animated.View>
         </View>
       </Modal>
+
+      {/* Razorpay Checkout (native SDK, WebView fallback, or web) for the server-priced order */}
+      <RazorpayModal
+        visible={!!checkoutOrder}
+        order={checkoutOrder}
+        productName="Cikka Mall"
+        description={`Order Payment${deliveryOption === 'express' ? ' (Express Delivery)' : ''}`}
+        userName={activeAddress?.name?.replace(/^.*·\s*/, '') || panName || ''}
+        userEmail={userEmail}
+        userPhone={activeAddress?.phone || welcomePhone || ''}
+        preferCard={!!checkoutOrder?.token_id}
+        verifyEndpoint="/payment/verify-payment"
+        onClose={() => {
+          setCheckoutOrder(null);
+          resetSlider();
+        }}
+        onSuccess={handleCheckoutSuccess}
+        onFailure={handleCheckoutFailure}
+      />
     </View>
   );
 }
@@ -2238,6 +2504,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ffffff',
+  },
+  priceChangedBanner: {
+    backgroundColor: '#fef3c7',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+    gap: 2,
+  },
+  priceChangedTitle: {
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+    color: '#92400e',
+  },
+  priceChangedText: {
+    fontSize: 12,
+    color: '#92400e',
   },
   header: {
     flexDirection: 'row',

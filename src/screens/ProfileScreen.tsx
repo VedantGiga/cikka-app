@@ -85,6 +85,10 @@ interface DeliveryAddressItem {
 
 interface UserOrderItem {
   id: string;
+  /** Live Cikka Mall order (GET /user/orders/my-orders): Order.id and total */
+  internalId?: string;
+  totalAmount?: number;
+  isLive?: boolean;
   type?: 'PRODUCT' | 'PAYMENT' | 'REWARD';
   title: string;
   brand: string;
@@ -708,42 +712,54 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [alwaysSendEmail, setAlwaysSendEmail] = useState(true);
   const [currentStmtDocTitle, setCurrentStmtDocTitle] = useState('');
 
-  // Fetch real orders from backend if available
+  // The signed-in buyer's Cikka Mall orders (GET /user/orders/my-orders, user token only)
   const fetchBackendOrders = useCallback(async () => {
     try {
-      const userPhone = user?.phone || '';
-      const queryParam = userPhone ? `?phone=${encodeURIComponent(userPhone)}` : '';
-      const res = await apiRequest<{ success: boolean; orders: any[] }>(`/user/orders/my-orders${queryParam}`);
-      if (res && res.success && Array.isArray(res.orders) && res.orders.length > 0) {
+      const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
+      if (res && res.success && Array.isArray(res.orders)) {
         const liveOrders: UserOrderItem[] = res.orders.map((o: any) => ({
-          id: o.id || `CK-${o.orderId || '0000'}`,
+          id: o.id,
+          internalId: o.internalId,
+          totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
+          isLive: true,
           type: 'PRODUCT',
-          title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall Luxury Order',
+          title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
           brand: o.brand || 'Cikka Mall',
-          variant: o.variant || (o.items && `${o.items.length} Item(s)`) || 'Standard Delivery',
-          image: o.image || (o.items && o.items[0]?.image) || '',
-          price: o.price || (o.totalPoints ? `${o.totalPoints.toLocaleString()} CI Points` : `₹${(o.totalAmount || 0).toLocaleString()}`),
-          cashPaid: o.cashPaid || `₹${(o.totalAmount || 0).toLocaleString()}`,
-          date: o.date || (o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'),
-          deliveredDate: o.deliveredDate,
+          variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
+          image: o.image || '',
+          price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+          cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+          date: o.date ? new Date(o.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent',
+          deliveredDate: o.deliveredDate
+            ? new Date(o.deliveredDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+            : undefined,
           returnWindowEnded: o.returnWindowEnded ?? false,
-          status: (o.status === 'DELIVERED' ? 'DELIVERED' : o.status === 'CANCELLED' ? 'CANCELLED' : 'IN_TRANSIT') as any,
-          statusText: o.statusText || (o.status === 'DELIVERED' ? 'Delivered' : o.status === 'CANCELLED' ? 'Cancelled' : 'In Transit'),
-          statusSubtext: o.statusSubtext || (o.status === 'DELIVERED' ? 'Delivered safely to your address' : o.courier || 'Dispatched via Express Courier'),
-          rewardWithdrawn: o.rewardWithdrawn ?? false,
-          courier: o.courier || 'Express Logistics',
-          trackingHistory: o.trackingHistory || [
+          status: (o.status === 'DELIVERED'
+            ? 'DELIVERED'
+            : o.status === 'CANCELLED' || o.status === 'RETURNED'
+            ? 'CANCELLED'
+            : o.status === 'EXCHANGE'
+            ? 'EXCHANGE_IN_PROGRESS'
+            : 'IN_TRANSIT') as UserOrderItem['status'],
+          statusText: o.statusText || 'In transit',
+          statusSubtext: o.statusSubtext || o.courier || '',
+          rewardWithdrawn: false,
+          courier: o.courier || 'Courier partner',
+          trackingHistory: [
             { step: 'Order Confirmed', date: 'Confirmed', done: true },
             { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
             { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
             { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
           ],
         }));
-        setUserOrders(liveOrders);
+        // Mall orders come only from the API; other entries (bill payments, rewards) stay as they are.
+        setUserOrders((prev) => [...liveOrders, ...prev.filter((o) => o.type !== 'PRODUCT')]);
       }
     } catch (err: any) {
       console.warn('[ProfileScreen] Orders fetch notice:', err.message);
     }
+    // Re-fetch when the signed-in account changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.phone]);
 
   useEffect(() => {
@@ -2973,20 +2989,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           style={styles.dialogDangerBtn}
           activeOpacity={0.88}
           onPress={() => {
-            if (selectedOrder) {
-              setUserOrders((prev) =>
-                prev.map((o) =>
-                  o.id === selectedOrder.id
-                    ? { ...o, status: 'CANCELLED', statusText: 'Cancelled', statusSubtext: 'Cancelled • Refunded to wallet' }
-                    : o
-                )
-              );
-            }
-            showToast(`✓ Order #${selectedOrder?.id} cancelled. ${selectedOrder?.price} refunded.`);
+            // There is no buyer cancel endpoint yet: cancellations are handled by support.
             setActiveDrawer('orders');
+            onNavigate?.('help-support', { orderId: selectedOrder?.id });
           }}
         >
-          <Text style={styles.dialogDangerBtnText}>Confirm Order Cancellation</Text>
+          <Text style={styles.dialogDangerBtnText}>Contact support to cancel</Text>
         </TouchableOpacity>
       </SmoothDrawerModal>
 
@@ -3089,17 +3097,22 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           style={styles.dialogPrimaryBtn}
           activeOpacity={0.88}
           onPress={() => {
-            if (selectedOrder) {
-              setUserOrders((prev) =>
-                prev.map((o) =>
-                  o.id === selectedOrder.id
-                    ? { ...o, status: 'EXCHANGE_IN_PROGRESS', statusText: 'Exchange Pending', statusSubtext: 'Exchange requested • Pickup scheduled for tomorrow' }
-                    : o
-                )
-              );
+            if (!selectedOrder?.isLive) {
+              showToast('Exchanges are available for Cikka Mall orders placed in the app.');
+              setActiveDrawer('orders');
+              return;
             }
-            showToast('🔄 Exchange request submitted! Pickup scheduled for tomorrow.');
-            setActiveDrawer('orders');
+            // Pick the replacement in Cikka Mall; checkout checks eligibility with the server
+            // (GET /returns/exchange/eligibility) and charges or refunds only the difference.
+            setActiveDrawer('none');
+            onNavigate?.('mall', {
+              exchangeContext: JSON.stringify({
+                originalOrderId: selectedOrder.internalId || selectedOrder.id,
+                originalOrderNumber: selectedOrder.id,
+                originalOrderPrice: selectedOrder.totalAmount ?? 0,
+                originalTitle: selectedOrder.title,
+              }),
+            });
           }}
         >
           <Text style={styles.dialogPrimaryBtnText}>Submit Exchange Request</Text>

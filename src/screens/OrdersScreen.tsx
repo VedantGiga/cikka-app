@@ -14,7 +14,7 @@ import {
   Clipboard,
 } from 'react-native';
 import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
-import { apiRequest } from '@/api/client';
+import { apiRequest, isApiError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 
@@ -45,7 +45,7 @@ export interface OrderItem {
   date: string;
   deliveredDate?: string;
   returnWindowEnded?: boolean;
-  status: 'PENDING' | 'PACKED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: 'PENDING' | 'PACKED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RETURNED' | 'EXCHANGE';
   statusText: string;
   statusSubtext: string;
   rewardWithdrawn?: boolean;
@@ -63,41 +63,99 @@ export interface OrderItem {
   }>;
 }
 
+const STATUS_ORDER = ['PENDING', 'PACKED', 'SHIPPED', 'DELIVERED'];
+
+/** Timeline derived from the order status (GET /user/orders returns no tracking history). */
+const buildTrackingHistory = (order: OrderItem): TrackingStep[] => {
+  if (Array.isArray(order.trackingHistory) && order.trackingHistory.length > 0) return order.trackingHistory;
+  if (order.status === 'CANCELLED' || order.status === 'RETURNED' || order.status === 'EXCHANGE') {
+    return [
+      { step: 'Order placed', date: formatOrderDate(order.date), done: true },
+      { step: order.statusText, date: order.statusSubtext, done: true, current: true },
+    ];
+  }
+  const reached = Math.max(0, STATUS_ORDER.indexOf(order.status));
+  return [
+    { step: 'Order placed', date: formatOrderDate(order.date), done: true, current: reached === 0 },
+    { step: 'Packed', date: reached >= 1 ? 'Ready for pickup' : 'Pending', done: reached >= 1, current: reached === 1 },
+    { step: 'In transit', date: reached >= 2 ? order.courier || 'On the way' : 'Pending', done: reached >= 2, current: reached === 2 },
+    {
+      step: 'Delivered',
+      date: order.deliveredDate ? formatOrderDate(order.deliveredDate) : reached >= 3 ? 'Delivered' : 'Pending',
+      done: reached >= 3,
+      current: reached === 3,
+    },
+  ];
+};
+
+/** The API sends ISO dates; older payloads may already be display strings. */
+function formatOrderDate(value?: string): string {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const [filter, setFilter] = useState<'all' | 'delivered' | 'transit' | 'cancelled'>('all');
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<OrderItem | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   const fetchOrders = useCallback(async (isPull = false) => {
     if (isPull) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const userPhone = user?.phone || '';
-      const queryParam = userPhone ? `?phone=${encodeURIComponent(userPhone)}` : '';
-      const res = await apiRequest<{
-        success: boolean;
-        orders: OrderItem[];
-      }>(`/user/orders/my-orders${queryParam}`);
-
-      if (res && res.success && Array.isArray(res.orders)) {
-        setOrders(res.orders);
-      } else {
-        // If empty or non-array, set empty
-        setOrders([]);
+      // The signed-in buyer's own orders (user token; no phone lookup). Follows next_cursor.
+      const all: OrderItem[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 5; page++) {
+        const query: string = cursor ? `?limit=50&cursor=${encodeURIComponent(cursor)}` : '?limit=50';
+        const res: { success: boolean; orders: OrderItem[]; next_cursor?: string | null } = await apiRequest(
+          `/user/orders/my-orders${query}`
+        );
+        if (!res?.success || !Array.isArray(res.orders)) break;
+        all.push(...res.orders);
+        cursor = res.next_cursor || null;
+        if (!cursor) break;
       }
+      setOrders(all);
+      setLoadError('');
     } catch (err: any) {
       console.warn('[OrdersScreen] Fetch error:', err.message);
-      // Fallback empty list
       setOrders([]);
+      setLoadError(
+        isApiError(err) && err.status === 401
+          ? 'Please sign in to see your orders.'
+          : 'Could not load your orders. Pull down to try again.'
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.phone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  /** Open one order and refresh it from GET /user/orders/:id. */
+  const openOrder = useCallback(async (order: OrderItem) => {
+    setSelectedOrderForTracking(order);
+    try {
+      const res = await apiRequest<{ success: boolean; order?: OrderItem }>(
+        `/user/orders/${encodeURIComponent(order.internalId || order.id)}`
+      );
+      if (res?.success && res.order) {
+        const fresh = res.order;
+        setSelectedOrderForTracking((current) => (current && current.id === order.id ? fresh : current));
+        setOrders((prev) => prev.map((o) => (o.id === fresh.id ? fresh : o)));
+      }
+    } catch (err: any) {
+      console.warn('[OrdersScreen] Order detail notice:', err?.message);
+    }
+  }, []);
 
   useEffect(() => {
     fetchOrders(false);
@@ -125,31 +183,18 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
     }
   };
 
+  // There is no buyer cancel endpoint: cancellations go through support.
   const handleCancelOrder = (order: OrderItem) => {
     Alert.alert(
-      'Cancel Order',
-      `Are you sure you want to cancel order #${order.id}? Any CI Points or payment debited will be refunded immediately.`,
+      'Need to cancel?',
+      `Orders can't be cancelled in the app yet. Contact Cikka support with order #${order.id} and we'll help you.`,
       [
-        { text: 'Keep Order', style: 'cancel' },
+        { text: 'Close', style: 'cancel' },
         {
-          text: 'Confirm Cancellation',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const res = await apiRequest<{ success: boolean; message?: string }>(
-                `/user/orders/${order.internalId || order.id}/cancel`,
-                { method: 'POST' }
-              );
-              if (res && res.success) {
-                Alert.alert('Success', 'Order cancelled successfully.');
-                setSelectedOrderForTracking(null);
-                fetchOrders(true);
-              } else {
-                throw new Error(res?.message || 'Failed to cancel order');
-              }
-            } catch (err: any) {
-              Alert.alert('Cancellation Error', err.message || 'Unable to cancel order at this stage.');
-            }
+          text: 'Contact support',
+          onPress: () => {
+            setSelectedOrderForTracking(null);
+            onNavigate?.('help-support', { orderId: order.id });
           },
         },
       ]
@@ -239,7 +284,9 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
             </View>
             <Text style={styles.emptyTitle}>No orders found</Text>
             <Text style={styles.emptySubtitle}>
-              {filter === 'delivered'
+              {loadError
+                ? loadError
+                : filter === 'delivered'
                 ? "You haven't received any deliveries yet."
                 : filter === 'transit'
                 ? "You don't have any orders in transit right now."
@@ -264,7 +311,7 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
                 {/* Top Row: Date, ID & Status Badge */}
                 <View style={styles.cardHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.orderDate}>{order.date}</Text>
+                    <Text style={styles.orderDate}>{formatOrderDate(order.date)}</Text>
                     <Text style={styles.orderIdText}>Order #{order.id}</Text>
                   </View>
                   <View style={styles.orderStatusBadge}>
@@ -321,7 +368,7 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
                   <TouchableOpacity
                     style={styles.trackOrderBtn}
                     activeOpacity={0.8}
-                    onPress={() => setSelectedOrderForTracking(order)}
+                    onPress={() => openOrder(order)}
                   >
                     <Text style={styles.trackOrderBtnText}>View Tracking Timeline</Text>
                   </TouchableOpacity>
@@ -408,7 +455,7 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
             {/* Stepper Timeline */}
             <View style={styles.timelineContainer}>
               <Text style={styles.timelineHeading}>Tracking Milestones</Text>
-              {selectedOrderForTracking?.trackingHistory?.map((step, idx, arr) => (
+              {(selectedOrderForTracking ? buildTrackingHistory(selectedOrderForTracking) : []).map((step, idx, arr) => (
                 <View key={idx} style={styles.timelineRow}>
                   <View style={styles.timelineIndicatorCol}>
                     <View
@@ -443,14 +490,14 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
               ))}
             </View>
 
-            {/* Cancel Action if permitted */}
+            {/* No in-app cancel endpoint: point the buyer to support instead */}
             {selectedOrderForTracking?.canCancel && (
               <TouchableOpacity
                 style={styles.cancelBtn}
                 activeOpacity={0.8}
                 onPress={() => handleCancelOrder(selectedOrderForTracking)}
               >
-                <Text style={styles.cancelBtnText}>Cancel Order</Text>
+                <Text style={styles.cancelBtnText}>Need to cancel? Contact support</Text>
               </TouchableOpacity>
             )}
             <View style={{ height: 40 }} />

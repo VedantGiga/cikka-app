@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import {
+  Alert,
   StyleSheet,
   Text,
   View,
@@ -14,6 +15,7 @@ import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
+import { isDbProductId } from '@/services/mallPricing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -95,7 +97,14 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
     setShareModalVisible(true);
   };
 
+  // Only database products can be redeemed (initiate-redemption needs a DB productId)
+  const canRedeem = isDbProductId((item as any)?.id);
+
   const handleAddToCart = () => {
+    if (!canRedeem) {
+      Alert.alert('Not available', 'This item is a preview and cannot be redeemed. Please choose a product from the Reward Store.');
+      return;
+    }
     const cartPayload = {
       ...item,
       selectedColor,

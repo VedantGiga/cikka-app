@@ -17,6 +17,17 @@ export interface MallProduct {
   colors?: string[];
   sizes?: string[];
   sale?: boolean;
+  /**
+   * Backend ProductVariant rows (live products only). Used to send the real `variantId`
+   * for the selected size/colour; prices always come from POST /mall/quote.
+   */
+  variants?: MallProductVariant[];
+}
+
+export interface MallProductVariant {
+  id: string;
+  typeName: string;
+  value: string;
 }
 
 export interface CuratedBrandPartner {
