@@ -150,7 +150,13 @@ export const getCandidateBaseUrls = (): string[] => {
   return Array.from(new Set(candidates));
 };
 
-export const apiRequest = async <T = any>(path: string, options: RequestInit = {}): Promise<T> => {
+export interface ApiRequestOptions extends RequestInit {
+  /** Overrides the per-candidate timeout (default 1.5s local / 4s remote), e.g. for payment verification. */
+  timeoutMs?: number;
+}
+
+export const apiRequest = async <T = any>(path: string, requestOptions: ApiRequestOptions = {}): Promise<T> => {
+  const { timeoutMs: timeoutOverride, ...options } = requestOptions;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Bypass-Tunnel-Reminder': 'true',
@@ -171,7 +177,7 @@ export const apiRequest = async <T = any>(path: string, options: RequestInit = {
 
       // Local private IP candidates get a fast timeout (1500ms) so app doesn't hang if local backend is down
       const isLocalhost = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1') || baseUrl.includes('10.0.2.2') || baseUrl.includes('192.168.');
-      const timeoutMs = isLocalhost ? 1500 : 4000;
+      const timeoutMs = timeoutOverride ?? (isLocalhost ? 1500 : 4000);
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {

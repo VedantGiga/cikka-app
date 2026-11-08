@@ -1,15 +1,19 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MallProduct } from '@/data/mallCatalog';
+import { resolveVariantId } from '@/services/mallPricing';
 
 const STORAGE_KEY = '@cikka_mall_cart_v2';
 
 export interface CartItem {
   id: string; // unique item id e.g. `${product.id}_${size || 'default'}`
+  /** `product.id` is the backend Product id (UUID) for live products; mock items have none. */
   product: MallProduct;
   qty: number;
   size?: string;
   color?: string;
+  /** Backend ProductVariant id for the chosen size / colour, when the product has variants. */
+  variantId?: string;
 }
 
 export interface CartContextType {
@@ -78,7 +82,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           idx === existingIdx ? { ...item, qty: item.qty + qty } : item
         );
       } else {
-        next = [...prev, { id: key, product, qty, size, color }];
+        const variantId = resolveVariantId(product, size, color);
+        next = [...prev, { id: key, product, qty, size, color, ...(variantId ? { variantId } : {}) }];
       }
       saveToStorage(next);
       return next;

@@ -195,6 +195,10 @@ function TabsLayoutInner() {
   const handleProfileNavigate = React.useCallback((screen: string, data?: any) => {
     if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
       handleTabPress(screen);
+      // e.g. Profile → "Exchange" opens Cikka Mall with the order to replace (exchangeContext)
+      if (screen === 'mall' && data && Object.keys(data).length > 0) {
+        router.setParams(data);
+      }
     } else if (screen === 'auth') {
       router.replace('/(auth)/onboarding');
     } else {

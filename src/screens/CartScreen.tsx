@@ -12,11 +12,21 @@ import {
   Platform,
   Animated,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import Svg, { Path, Line, Polyline } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice } from '@/data/mallCatalog';
 import { useCart, CartItem } from '@/context/CartContext';
+import { useMallQuote } from '@/hooks/useMallQuote';
+import {
+  buildQuoteItems,
+  formatRupees,
+  isDbProductId,
+  NOT_PURCHASABLE_MESSAGE,
+  QuoteRequest,
+  resolveVariantId,
+} from '@/services/mallPricing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -48,24 +58,50 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
     clearCart();
   };
 
-  // Calculations matching HTML
-  const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.qty, 0);
-  const ciPtsEarned = getCIPointsForPrice(subtotal, 1);
-  // Maximum cashback discount is ₹200 (CI points can only be used in rewards store)
-  const cashbackDiscount = applyCashback ? Math.min(200, subtotal) : 0;
-  const deliveryFee = deliveryOption === 'express' ? 50 : 0;
-  const finalTotal = Math.max(0, subtotal - cashbackDiscount + deliveryFee);
+  // ── SERVER PRICING: POST /mall/quote on every cart / delivery / cashback change ──
+  const pricingLines = React.useMemo(
+    () =>
+      cartItems.map((item) => ({
+        productId: item.product?.id,
+        variantId: item.variantId || resolveVariantId(item.product, item.size, item.color),
+        qty: item.qty,
+        name: item.product?.title,
+      })),
+    [cartItems]
+  );
+  const { items: quoteItems, blocked: blockedItems } = React.useMemo(() => buildQuoteItems(pricingLines), [pricingLines]);
+  const quoteRequest = React.useMemo<QuoteRequest | null>(
+    () =>
+      quoteItems.length > 0 && blockedItems.length === 0
+        ? { items: quoteItems, deliveryOption, useCashback: applyCashback }
+        : null,
+    [quoteItems, blockedItems.length, deliveryOption, applyCashback]
+  );
+  const { quote, loading: quoteLoading, stale: quoteStale, error: quoteError, errorCode, refresh } = useMallQuote(quoteRequest);
+
+  // Line totals by product/variant from the quote (the listed price is only a fallback label)
+  const lineTotalFor = (item: CartItem): number | null => {
+    if (!quote || quoteStale) return null;
+    const variantId = item.variantId || resolveVariantId(item.product, item.size, item.color) || null;
+    const line = quote.lines.find(
+      (l) => l.product_id === item.product?.id && (l.variant_id || null) === variantId
+    );
+    return line ? line.line_total : null;
+  };
+
+  // Display-only estimate of CI Points earned (not used for any amount charged)
+  const ciPtsEarned = getCIPointsForPrice(quote ? quote.subtotal : 0, 1);
+  const canCheckout = !!quote && !quoteStale && blockedItems.length === 0;
 
   const handleProceedToCheckout = () => {
+    if (!canCheckout || !quote) return;
     onNavigate?.('mall-checkout', {
       cartItems: JSON.stringify(cartItems),
-      subtotal,
-      cashbackDiscount,
       deliveryOption,
       deliveryMode: deliveryOption,
-      deliveryFee,
-      finalTotal,
       applyCashback,
+      // Shown instantly on checkout, which asks the server for a fresh quote anyway
+      quote: JSON.stringify(quote),
     });
   };
 
@@ -193,10 +229,22 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                       </View>
                     ) : null}
 
+                    {!isDbProductId(item.product?.id) ? (
+                      <Text style={styles.itemBlockedText}>Preview item — not available to buy. Remove to continue.</Text>
+                    ) : null}
+
                     <View style={styles.itemBottomRow}>
-                      <Text style={styles.itemPrice}>
-                        ₹{(item.product.price * item.qty).toLocaleString('en-IN')}
-                      </Text>
+                      {(() => {
+                        const serverTotal = lineTotalFor(item);
+                        return serverTotal !== null ? (
+                          <Text style={styles.itemPrice}>{formatRupees(serverTotal)}</Text>
+                        ) : (
+                          // Listed price while the server price loads (label only, never charged)
+                          <Text style={[styles.itemPrice, { opacity: 0.45 }]}>
+                            {formatRupees((item.product.price || 0) * item.qty)}
+                          </Text>
+                        );
+                      })()}
 
                       {/* In-Place Quantity Stepper */}
                       <View style={styles.qtyStepper}>
@@ -224,7 +272,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               <View style={styles.bonusBannerLeft}>
                 <Text style={styles.bonusBannerTag}>REWARD MULTIPLIER ACTIVE</Text>
                 <Text style={styles.bonusBannerMain}>
-                  Earn <Text style={{ color: '#fcd34d' }}>+{ciPtsEarned} Pts</Text> on Checkout
+                  Earn <Text style={{ color: '#fcd34d' }}>~{ciPtsEarned} Pts</Text> on Checkout (est.)
                 </Text>
               </View>
               <View style={styles.sparkleBox}>
@@ -241,7 +289,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                     <Text style={styles.cashbackBadgeText}>MAX ₹200</Text>
                   </View>
                 </View>
-                <Text style={styles.toggleSub}>Save up to ₹200 from your available cashback balance</Text>
+                <Text style={styles.toggleSub}>
+                  {quote && quote.cashback_balance !== null
+                    ? `Balance ${formatRupees(quote.cashback_balance)} • up to ₹200 per order`
+                    : 'Save up to ₹200 from your available cashback balance'}
+                </Text>
               </View>
               <Switch
                 value={applyCashback}
@@ -251,33 +303,77 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               />
             </View>
 
-            {/* Bill Breakdown Summary Card */}
+            {/* Bill Breakdown Summary Card (server quote) */}
             <View style={styles.breakdownCard}>
-              <Text style={styles.breakdownHeader}>PAYMENT BREAKDOWN</Text>
-
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Subtotal</Text>
-                <Text style={styles.breakdownValue}>₹{subtotal.toLocaleString('en-IN')}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.breakdownHeader}>PAYMENT BREAKDOWN</Text>
+                {quoteLoading ? <ActivityIndicator size="small" color="#7c3aed" /> : null}
               </View>
 
-              {applyCashback && (
-                <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownLabel, { color: '#059669' }]}>Cashback Discount</Text>
-                  <Text style={[styles.breakdownValue, { color: '#059669' }]}>-₹{cashbackDiscount.toLocaleString('en-IN')}</Text>
+              {blockedItems.length > 0 ? (
+                <Text style={styles.quoteErrorText}>{NOT_PURCHASABLE_MESSAGE}</Text>
+              ) : quoteError ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.quoteErrorText}>{quoteError}</Text>
+                  {errorCode === 'AUTH_REQUIRED_FOR_CASHBACK' ? (
+                    <TouchableOpacity onPress={() => setApplyCashback(false)} activeOpacity={0.8}>
+                      <Text style={styles.quoteActionText}>Continue without cashback</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity onPress={refresh} activeOpacity={0.8}>
+                      <Text style={styles.quoteActionText}>Try again</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-              )}
+              ) : null}
 
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Delivery Charge</Text>
-                <Text
-                  style={[
-                    styles.breakdownValue,
-                    { color: deliveryOption === 'express' ? '#09090b' : '#059669' },
-                  ]}
-                >
-                  {deliveryOption === 'express' ? '+₹50' : 'FREE'}
-                </Text>
-              </View>
+              {quote ? (
+                <View style={[{ gap: 10 }, quoteStale && { opacity: 0.5 }]}>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Subtotal</Text>
+                    <Text style={styles.breakdownValue}>{formatRupees(quote.subtotal)}</Text>
+                  </View>
+
+                  {(quote.mrp_savings || 0) > 0 ? (
+                    <View style={styles.breakdownRow}>
+                      <Text style={styles.breakdownLabel}>You save vs MRP (already in price)</Text>
+                      <Text style={[styles.breakdownValue, { color: '#059669' }]}>{formatRupees(quote.mrp_savings)}</Text>
+                    </View>
+                  ) : null}
+
+                  {quote.discounts.cashback > 0 ? (
+                    <View style={styles.breakdownRow}>
+                      <Text style={[styles.breakdownLabel, { color: '#059669' }]}>Cashback Discount</Text>
+                      <Text style={[styles.breakdownValue, { color: '#059669' }]}>-{formatRupees(quote.discounts.cashback)}</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Delivery Charge</Text>
+                    <Text
+                      style={[
+                        styles.breakdownValue,
+                        { color: quote.fees.express_delivery_fee > 0 ? '#09090b' : '#059669' },
+                      ]}
+                    >
+                      {quote.fees.express_delivery_fee > 0 ? `+${formatRupees(quote.fees.express_delivery_fee)}` : 'FREE'}
+                    </Text>
+                  </View>
+
+                  {(quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
+                    <View style={styles.breakdownRow}>
+                      <Text style={styles.breakdownLabel}>Platform fee</Text>
+                      <Text style={styles.breakdownValue}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
+                    </View>
+                  ) : null}
+
+                  {quote.notes.map((note) => (
+                    <Text key={note} style={styles.quoteNoteText}>{note}</Text>
+                  ))}
+                </View>
+              ) : !quoteError && blockedItems.length === 0 ? (
+                <Text style={styles.quoteNoteText}>Getting the latest prices…</Text>
+              ) : null}
             </View>
 
             <View style={{ height: 20 }} />
@@ -291,14 +387,17 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
             ]}
           >
             <View style={styles.bottomBarLeft}>
-              <Text style={styles.bottomTotalLabel}>TOTAL PAYABLE</Text>
-              <Text style={styles.bottomTotalValue}>₹{finalTotal.toLocaleString('en-IN')}</Text>
+              <Text style={styles.bottomTotalLabel}>{quoteStale ? 'UPDATING…' : 'TOTAL PAYABLE'}</Text>
+              <Text style={[styles.bottomTotalValue, quoteStale && { opacity: 0.45 }]}>
+                {quote ? formatRupees(quote.total) : '—'}
+              </Text>
             </View>
 
             <TouchableOpacity
-              style={styles.checkoutBtn}
+              style={[styles.checkoutBtn, !canCheckout && { opacity: 0.5 }]}
               activeOpacity={0.9}
               onPress={handleProceedToCheckout}
+              disabled={!canCheckout}
             >
               <Text style={styles.checkoutBtnText}>Proceed to Checkout →</Text>
             </TouchableOpacity>
@@ -310,6 +409,26 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
 }
 
 const styles = StyleSheet.create({
+  itemBlockedText: {
+    fontSize: 11,
+    color: '#b91c1c',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  quoteErrorText: {
+    fontSize: 12,
+    color: '#b91c1c',
+    fontWeight: '600',
+  },
+  quoteActionText: {
+    fontSize: 12,
+    color: '#7c3aed',
+    fontWeight: '800',
+  },
+  quoteNoteText: {
+    fontSize: 11,
+    color: '#64748b',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f3f4f8',

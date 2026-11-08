@@ -25,6 +25,37 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Payments: native Razorpay Checkout (development build)
+
+Mall, saved-card and Rewards payments all go through `src/components/RazorpayModal.tsx`:
+
+- **iOS / Android development or store build:** native Razorpay Checkout
+  (`react-native-razorpay` 3.x, new-architecture TurboModule, autolinked; no config plugin needed).
+  Checkout gets the buyer's Razorpay `customer_id` with `save: 1`, so saved cards are listed and
+  new cards can be saved inside Checkout.
+- **Expo Go, or a binary built before the package was added:** the native module is missing, so the
+  app falls back to checkout.js inside a WebView (detected safely in `src/services/nativeRazorpay.native.ts`).
+- **Web:** checkout.js in the page.
+
+Every payment is verified with the backend afterwards; prices always come from `POST /api/mall/quote`.
+
+Make a development build (needs `expo-dev-client`, already a dependency):
+
+```bash
+# Local native projects (android/ and ios/ are git-ignored; do not commit them)
+npx expo prebuild --clean
+npx expo run:android --device     # or: npx expo run:ios --device
+npx expo start --dev-client
+
+# Or in the cloud with EAS
+eas build --profile development --platform android   # installable APK
+eas build --profile development --platform ios       # registered devices
+eas build --profile development-simulator --platform ios
+```
+
+Re-run `prebuild` / rebuild the dev client whenever a native dependency changes. UPI intent apps on
+iOS are declared in `app.json` (`ios.infoPlist.LSApplicationQueriesSchemes`).
+
 ## Get a fresh project
 
 When you're ready, run:
