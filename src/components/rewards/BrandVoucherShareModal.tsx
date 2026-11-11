@@ -395,7 +395,7 @@ export default function BrandVoucherShareModal({
             </View>
           </View>
           <Text style={styles.productWorthText} numberOfLines={1}>
-            {voucher?.amount ? `${amountStr} Gift Voucher` : 'Privilege Gift Voucher'}
+            {voucher?.amount ? `${amountStr} Privilege Voucher` : 'Privilege Gift Voucher'}
           </Text>
           {voucher?.cardNumber ? (
             <View style={styles.cardMaskRow}>
@@ -407,7 +407,7 @@ export default function BrandVoucherShareModal({
               ) : null}
             </View>
           ) : (
-            <Text style={styles.validityBadgeText}>Instant Voucher Delivery</Text>
+            <Text style={styles.validityBadgeText}>Instant Voucher Delivery • cikka.club</Text>
           )}
         </View>
       </View>
@@ -434,7 +434,7 @@ export default function BrandVoucherShareModal({
             </View>
           </View>
 
-          {/* Social Platforms Row (5 Columns) */}
+          {/* Social Platforms Row */}
           <View style={styles.fieldSection}>
             <Text style={styles.fieldLabel}>SHARE VIA PLATFORM</Text>
             <View style={styles.socialGrid}>
@@ -457,18 +457,7 @@ export default function BrandVoucherShareModal({
                     <Line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
                   </Svg>
                 </View>
-                <Text style={styles.socialLabel}>IG Feed</Text>
-              </TouchableOpacity>
-
-              {/* IG Story */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
-                <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                    <Circle cx="12" cy="12" r="9" strokeDasharray="4 2" />
-                    <Path d="M12 8v8m-4-4h8" strokeLinecap="round" />
-                  </Svg>
-                </View>
-                <Text style={styles.socialLabel}>IG Story</Text>
+                <Text style={styles.socialLabel}>Instagram</Text>
               </TouchableOpacity>
 
               {/* X / Twitter */}
@@ -494,17 +483,6 @@ export default function BrandVoucherShareModal({
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* Full Width Copy Link Button */}
-          <TouchableOpacity
-            style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
-            activeOpacity={0.85}
-            onPress={copyLink}
-          >
-            <Text style={styles.qrCopyFullBtnText}>
-              {copied ? 'Copied to Clipboard! ✓' : 'Copy Voucher Link'}
-            </Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -813,15 +791,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   cleanLogoOnlyWrap: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   cleanFloatingLogo: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
   },
   cleanInitialDot: {
     width: 44,
@@ -969,18 +948,18 @@ const styles = StyleSheet.create({
   /* Social Grid */
   socialGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
     alignItems: 'center',
-    marginTop: 2,
+    paddingVertical: 4,
   },
   socialBtn: {
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   socialIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',

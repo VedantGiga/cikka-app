@@ -3,9 +3,10 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { SECURITY_STORAGE_KEYS } from '../utils/sessionStorage';
 
-const LOCK_TYPE_KEY = 'cikka_security_lock_type_v1';
-const CIKKA_PIN_HASH_KEY = 'cikka_pin_hash_v1';
+const LOCK_TYPE_KEY = SECURITY_STORAGE_KEYS.LOCK_TYPE;
+const CIKKA_PIN_HASH_KEY = SECURITY_STORAGE_KEYS.PIN_HASH;
 const SALT = 'cikka_vault_security_salt_2026_#!';
 
 export type SecurityLockType = 'DEVICE_LOCK' | 'CIKKA_PIN';
@@ -44,6 +45,22 @@ async function getSecureItem(key: string): Promise<string | null> {
     console.warn('[SecurityService] SecureStore read fallback:', err);
   }
   return await AsyncStorage.getItem(key);
+}
+
+async function deleteSecureItem(key: string): Promise<void> {
+  try {
+    const isAvailable = await SecureStore.isAvailableAsync();
+    if (isAvailable && Platform.OS !== 'web') {
+      await SecureStore.deleteItemAsync(key);
+    }
+  } catch (err) {
+    console.warn('[SecurityService] SecureStore delete fallback:', err);
+  }
+  try {
+    await AsyncStorage.removeItem(key);
+  } catch (err) {
+    console.warn('[SecurityService] AsyncStorage delete error:', err);
+  }
 }
 
 async function hashPin(pin: string): Promise<string> {
@@ -110,6 +127,16 @@ export const SecurityService = {
     } catch {
       return false;
     }
+  },
+
+  /**
+   * Clear persisted security lock settings and PIN hash on sign-out.
+   */
+  async clearSecurity(): Promise<void> {
+    await Promise.allSettled([
+      deleteSecureItem(LOCK_TYPE_KEY),
+      deleteSecureItem(CIKKA_PIN_HASH_KEY),
+    ]);
   },
 
   /**

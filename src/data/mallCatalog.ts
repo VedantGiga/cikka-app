@@ -383,9 +383,24 @@ export const getProductDiscount = (id: string, title?: string): number => {
   return discounts[hash % discounts.length];
 };
 
-export const getCashbackForPrice = (price: number, qty = 1): number => {
+export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = false): number => {
   const total = (price || 0) * (qty || 1);
-  return total > 0 ? Math.min(2500, Math.max(20, Math.round(total * 0.015))) : 0;
+  if (total <= 0) return 0;
+
+  let baseCashback = 2;
+  if (total <= 100) {
+    baseCashback = 2;
+  } else if (total <= 500) {
+    baseCashback = 7;
+  } else if (total <= 2000) {
+    baseCashback = 12;
+  } else if (total <= 5000) {
+    baseCashback = 21;
+  } else {
+    baseCashback = 30;
+  }
+
+  return isSpecialSeller ? baseCashback * 2 : baseCashback;
 };
 
 export const getCIPointsForBillPayment = (amount: number): number => {

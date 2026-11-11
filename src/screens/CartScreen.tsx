@@ -1,23 +1,5 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  Switch,
-  StatusBar,
-  Platform,
-  Animated,
-  Dimensions,
-  ActivityIndicator,
-} from 'react-native';
-import Svg, { Path, Line, Polyline } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
+import { CartItem, useCart } from '@/context/CartContext';
 import { getCIPointsForPrice } from '@/data/mallCatalog';
-import { useCart, CartItem } from '@/context/CartContext';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -27,7 +9,24 @@ import {
   QuoteRequest,
   resolveVariantId,
 } from '@/services/mallPricing';
+import '@/utils/applyGlobalFont';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -149,7 +148,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
         /* ── SCROLLABLE CART BODY ── */
         <View style={styles.contentWrap}>
           <ScrollView style={styles.mainScroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Delivery Option Cards (No colored borders, right-side selection indicator) */}
+            {/* Delivery Option Cards (No frame / border, right-side button only on selected option) */}
             <View style={styles.deliveryCardsGap}>
               {/* Standard Delivery */}
               <TouchableOpacity
@@ -163,11 +162,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
                 <View style={styles.delOptionRightGroup}>
                   <Text style={styles.freeBadge}>FREE</Text>
-                  <View style={[styles.delRadioCircle, deliveryOption === 'standard' && styles.delRadioCircleActive]}>
-                    {deliveryOption === 'standard' ? (
+                  {deliveryOption === 'standard' && (
+                    <View style={styles.delRadioCircleActive}>
                       <View style={styles.delRadioInnerDot} />
-                    ) : null}
-                  </View>
+                    </View>
+                  )}
                 </View>
               </TouchableOpacity>
 
@@ -188,11 +187,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 </View>
                 <View style={styles.delOptionRightGroup}>
                   <Text style={styles.expressPrice}>+₹50</Text>
-                  <View style={[styles.delRadioCircle, deliveryOption === 'express' && styles.delRadioCircleActive]}>
-                    {deliveryOption === 'express' ? (
+                  {deliveryOption === 'express' && (
+                    <View style={styles.delRadioCircleActive}>
                       <View style={styles.delRadioInnerDot} />
-                    ) : null}
-                  </View>
+                    </View>
+                  )}
                 </View>
               </TouchableOpacity>
             </View>
@@ -272,7 +271,10 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               <View style={styles.bonusBannerLeft}>
                 <Text style={styles.bonusBannerTag}>REWARD MULTIPLIER ACTIVE</Text>
                 <Text style={styles.bonusBannerMain}>
-                  Earn <Text style={{ color: '#fcd34d' }}>~{ciPtsEarned} Pts</Text> on Checkout (est.)
+                  Earn <Text style={{ color: '#fcd34d' }}>+{ciPtsEarned} CI Points</Text>
+                </Text>
+                <Text style={{ color: 'rgba(255, 255, 255, 0.65)', fontSize: 11, fontWeight: '600', marginTop: 2 }}>
+                  Credited to your Rewards Wallet on order confirmation
                 </Text>
               </View>
               <View style={styles.sparkleBox}>
@@ -383,7 +385,11 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
           <View
             style={[
               styles.bottomBar,
-              { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 34 : 18) },
+              {
+                paddingBottom: Platform.OS === 'android'
+                  ? Math.max(insets.bottom, 48) + 16
+                  : Math.max(insets.bottom, 16) + 12,
+              },
             ]}
           >
             <View style={styles.bottomBarLeft}>
@@ -471,6 +477,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
+    paddingBottom: Platform.OS === 'android' ? 120 : 80,
     gap: 14,
   },
 
@@ -598,8 +605,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 16,
     backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderWidth: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -622,8 +628,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   delRadioCircleActive: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderColor: '#7c3aed',
+    borderWidth: 1.8,
     backgroundColor: '#7c3aed',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   delRadioInnerDot: {
     width: 7,

@@ -69,8 +69,11 @@
   },
   "scripts": {
     "dev": "expo start --web",
-    "start": "expo start",
-    "start:tunnel": "expo start --tunnel",
+    "start": "node ./scripts/expo-start.js --go",
+    "start:go": "node ./scripts/expo-start.js --go",
+    "start:tunnel": "node ./scripts/expo-start.js --go --tunnel",
+    "start:dev": "node ./scripts/expo-start.js --dev-client",
+    "start:dev:tunnel": "node ./scripts/expo-start.js --dev-client --tunnel",
     "server": "npm --prefix cikka-backend run dev",
     "backend": "npm --prefix cikka-backend run dev",
     "website": "npm --prefix cikka-fe run dev",

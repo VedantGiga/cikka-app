@@ -4,12 +4,12 @@
     "slug": "cikka",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/cikka-logo.png",
+    "icon": "./assets/images/icon.png",
     "scheme": "cikkaapp",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#050507",
     "ios": {
-      "icon": "./assets/images/cikka-logo.png",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.cikka.app",
       "supportsTablet": true,
       "infoPlist": {
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.cikka.app",
-      "icon": "./assets/images/cikka-logo.png",
+      "icon": "./assets/images/icon.png",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
@@ -35,9 +35,9 @@
       ],
       "adaptiveIcon": {
         "backgroundColor": "#050507",
-        "foregroundImage": "./assets/images/cikka-logo.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/cikka-logo.png"
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },

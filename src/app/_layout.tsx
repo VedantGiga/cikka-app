@@ -1,11 +1,4 @@
-import '../utils/applyGlobalFont';
-import React, { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
-  useFonts,
   Inter_300Light,
   Inter_400Regular,
   Inter_500Medium,
@@ -13,20 +6,27 @@ import {
   Inter_700Bold,
   Inter_800ExtraBold,
   Inter_900Black,
+  useFonts,
 } from '@expo-google-fonts/inter';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import React, { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import '../utils/applyGlobalFont';
 
-import { AuthProvider, useAuth } from '../context/AuthContext';
-import { SecurityProvider, useSecurity } from '../context/SecurityContext';
-import { CardProvider } from '../context/CardContext';
 import { AddressProvider } from '../context/AddressContext';
-import { WishlistProvider } from '../context/WishlistContext';
+import { AuthProvider, useAuth } from '../context/AuthContext';
+import { CardProvider } from '../context/CardContext';
 import { CartProvider } from '../context/CartContext';
 import { NotificationProvider } from '../context/NotificationContext';
-import { WalletProvider } from '../context/WalletContext';
 import { RewardCartProvider } from '../context/RewardCartContext';
+import { SecurityProvider, useSecurity } from '../context/SecurityContext';
+import { WalletProvider } from '../context/WalletContext';
+import { WishlistProvider } from '../context/WishlistContext';
 import AppLockScreen from '../screens/AppLockScreen';
 
-SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.preventAutoHideAsync().catch(() => { });
 
 // Inject global Inter font & responsive resets for web rendering matching design system
 if (typeof document !== 'undefined') {
@@ -103,7 +103,7 @@ function RootSecurityWrapper() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Inter: Inter_400Regular,
     'Inter-Light': Inter_300Light,
     'Inter-Regular': Inter_400Regular,
@@ -122,12 +122,15 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync().catch(() => {});
+    if (fontsLoaded || fontError) {
+      if (fontError) {
+        console.warn('[RootLayout] Font loading failed, continuing with system fallback:', fontError);
+      }
+      SplashScreen.hideAsync().catch(() => { });
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded) {
+  if (!fontsLoaded && !fontError) {
     return null;
   }
 

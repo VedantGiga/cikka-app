@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet, Text, View, TouchableOpacity, Animated, TextInput, ScrollView
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { apiRequest } from '../api/client';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { getCashbackForPrice, getCIPointsForPrice } from '@/data/mallCatalog';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  ScrollView,
+  StyleSheet, Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import { apiRequest } from '../api/client';
 
 import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
 
@@ -30,8 +36,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   useEffect(() => {
     // When landing on order-placed, ensure cart state and storage are completely emptied
-    clearCartHelper().catch(() => {});
-    try { clearCartContext(); } catch (e) {}
+    clearCartHelper().catch(() => { });
+    try { clearCartContext(); } catch (e) { }
   }, []);
 
   // Spinning animation for Connecting to Bank
@@ -67,9 +73,17 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const userPhone = data?.phone || data?.userPhone || user?.phone || '';
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
   const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
-  const orderAmount = Number(data?.finalTotal || data?.amount || data?.totalAmount || 2499);
-  const earnedCashback = data?.cashbackEarned || data?.cashback ? `₹${data.cashbackEarned || data.cashback}` : `₹${Math.max(25, Math.round(orderAmount * 0.015))}`;
-  const earnedCiPoints = data?.ciPointsEarned || data?.ciPoints ? String(data.ciPointsEarned || data.ciPoints) : String(Math.round(orderAmount * 0.44));
+  const orderAmount = Number(data?.finalTotal || data?.amount || data?.totalAmount || 0);
+  const rawCashback = data?.cashbackEarned ?? data?.cashback;
+  const rawCiPoints = data?.ciPointsEarned ?? data?.ciPoints;
+  const earnedCashback =
+    rawCashback !== undefined && rawCashback !== null
+      ? `₹${rawCashback}`
+      : `₹${getCashbackForPrice(orderAmount, 1)}`;
+  const earnedCiPoints =
+    rawCiPoints !== undefined && rawCiPoints !== null
+      ? String(rawCiPoints)
+      : getCIPointsForPrice(orderAmount, 1).replace(/,/g, '');
 
   // Shipway Experience Live Tracking State
   const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Delhivery (0.5kg)';
@@ -506,7 +520,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
               {/* Staggered Header Text Entrance */}
               <Animated.View style={{ opacity: headerOpacity, transform: [{ translateY: headerY }], alignItems: 'center', width: '100%' }}>
                 <Text style={styles.txnSuccessLabel}>TRANSACTION SUCCESSFUL</Text>
-                
+
                 {paymentMethodName.includes('Regalia') ? (
                   <>
                     <Text style={styles.paidTitle}>Paid via HDFC Regalia</Text>
@@ -689,7 +703,7 @@ const styles = StyleSheet.create({
 
   /* ── STEP 4: REWARDS EARNED STYLES (1:1 MATCH TO media__1787618639209.png) ── */
   rewardsScrollContent: { paddingHorizontal: 20, paddingTop: 60, paddingBottom: 50, alignItems: 'center', zIndex: 10 },
-  
+
   checkSquircleWrap: {
     width: 78, height: 78, borderRadius: 26,
     backgroundColor: 'rgba(15, 40, 42, 0.7)', borderWidth: 1.5, borderColor: '#194A44',
@@ -745,7 +759,7 @@ const styles = StyleSheet.create({
   brandLogoText: { fontSize: 12, fontWeight: '900', color: '#000', letterSpacing: 0.5 },
   unlockedOfferTitle: { fontSize: 16, fontWeight: '900', color: '#fff', marginBottom: 2 },
   unlockedOfferSub: { fontSize: 13, color: '#A78BFA', fontWeight: '600' },
-  
+
   claimPillBtn: {
     backgroundColor: '#2A2438', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
     borderRadius: 12, paddingHorizontal: 20, paddingVertical: 10,

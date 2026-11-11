@@ -1,28 +1,24 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  BackHandler,
-  Dimensions,
-  Easing,
-  Image,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  PanResponder,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View
-} from 'react-native';
-import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 import { apiRequest, isApiError } from '@/api/client';
-import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
+import { useAddress } from '@/context/AddressContext';
+import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { useCart } from '@/context/CartContext';
+import { useWallet } from '@/context/WalletContext';
+import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { useMallQuote } from '@/hooks/useMallQuote';
+import {
+  buildQuoteItems,
+  describeQuoteError,
+  formatRupees,
+  MallQuote,
+  NOT_PURCHASABLE_MESSAGE,
+  quoteFromError,
+  QuoteRequest,
+  resolveVariantId,
+} from '@/services/mallPricing';
 import {
   compactSnapshot,
   describePaymentError,
@@ -31,25 +27,30 @@ import {
   RazorpayOrderInfo,
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
-import {
-  buildQuoteItems,
-  describeQuoteError,
-  formatRupees,
-  MallQuote,
-  NOT_PURCHASABLE_MESSAGE,
-  QuoteRequest,
-  quoteFromError,
-  resolveVariantId,
-} from '@/services/mallPricing';
-import { useMallQuote } from '@/hooks/useMallQuote';
-import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { useCart } from '@/context/CartContext';
-import { useAuth } from '@/context/AuthContext';
-import { useWallet } from '@/context/WalletContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  BackHandler,
+  Dimensions,
+  Easing,
+  Image,
+  Keyboard,
+  Modal,
+  PanResponder,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAddress } from '@/context/AddressContext';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -463,6 +464,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { refreshWallet } = useWallet();
+  const { addCard: addCardToWallet } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -521,8 +523,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cardsNotice, setCardsNotice] = useState('');
 
-  // "How saved cards work" sheet (replaces the old card-number form)
+  // Add Card bottom sheet state & input refs
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
+  const [addCardBank, setAddCardBank] = useState<BankItem>(CIKKA_BANKS[0]);
+  const [addCardLast4, setAddCardLast4] = useState('');
+  const [addCardExpiry, setAddCardExpiry] = useState('');
+  const [addCardHolderName, setAddCardHolderName] = useState('');
+  const [addCardSaving, setAddCardSaving] = useState(false);
+  const [addCardError, setAddCardError] = useState('');
+  const cardExpiryRef = useRef<TextInput>(null);
+  const cardHolderRef = useRef<TextInput>(null);
   const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
 
@@ -715,8 +725,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     blockedItems.length > 0
       ? NOT_PURCHASABLE_MESSAGE
       : exchangeContext && !exchangeRef
-      ? 'We could not find the original order for this exchange.'
-      : quoteError || '';
+        ? 'We could not find the original order for this exchange.'
+        : quoteError || '';
 
   // Active selected address (genuine user address or null if none saved)
   const activeAddress: AddressItem | null =
@@ -758,36 +768,39 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         console.warn(`[Addresses Fetch Notice] ${err.message}`);
       }
 
-      // Fallback: Check local storage
-      try {
-        const localSaved = await AsyncStorage.getItem('@cikka_saved_user_address');
-        if (localSaved && isMounted) {
-          const parsed = JSON.parse(localSaved);
-          // Purge any stale mock Sujal addresses
-          if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
-            await AsyncStorage.removeItem('@cikka_saved_user_address');
-          } else if (parsed && parsed.fullAddr) {
-            setAddressesList([
-              {
-                name: parsed.name
-                  ? parsed.name.startsWith('Home')
-                    ? parsed.name
-                    : `Home · ${parsed.name}`
-                  : `Home · ${panName || 'User'}`,
-                fullAddr: parsed.fullAddr,
-                flatNo: parsed.flatNo,
-                street: parsed.street,
-                landmark: parsed.landmark,
-                pincode: parsed.pincode || '',
-                city: parsed.city || '',
-                phone: parsed.phone || welcomePhone || '',
-                isDefault: true,
-              },
-            ]);
-            return;
+      // Fallback: Check user-scoped local storage
+      const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
+      if (checkoutAddrKey) {
+        try {
+          const localSaved = await AsyncStorage.getItem(checkoutAddrKey);
+          if (localSaved && isMounted) {
+            const parsed = JSON.parse(localSaved);
+            // Purge any stale mock Sujal addresses
+            if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
+              await AsyncStorage.removeItem(checkoutAddrKey);
+            } else if (parsed && parsed.fullAddr) {
+              setAddressesList([
+                {
+                  name: parsed.name
+                    ? parsed.name.startsWith('Home')
+                      ? parsed.name
+                      : `Home · ${parsed.name}`
+                    : `Home · ${panName || 'User'}`,
+                  fullAddr: parsed.fullAddr,
+                  flatNo: parsed.flatNo,
+                  street: parsed.street,
+                  landmark: parsed.landmark,
+                  pincode: parsed.pincode || '',
+                  city: parsed.city || '',
+                  phone: parsed.phone || welcomePhone || '',
+                  isDefault: true,
+                },
+              ]);
+              return;
+            }
           }
-        }
-      } catch {}
+        } catch { }
+      }
 
       // If no genuine address found, start empty so user can add their actual address
       if (isMounted) {
@@ -809,7 +822,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         success: boolean;
         customer_id?: string | null;
         cards?: any[];
-      }>('/cards/saved');
+      }>(welcomePhone ? `/cards/saved?phone=${encodeURIComponent(welcomePhone)}` : '/cards/saved');
       setCustomerId(res?.customer_id || null);
       const mapped: CardItem[] = (res?.cards || [])
         .filter((c: any) => c && c.id && (!c.status || String(c.status).toUpperCase() === 'ACTIVE'))
@@ -820,7 +833,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           bankName: c.bankName || 'Card',
           last: c.last4 || '',
           cardNetwork: (c.cardNetwork || '').toUpperCase(),
-          dueText: `${c.cardType ? `${String(c.cardType).charAt(0).toUpperCase()}${String(c.cardType).slice(1)} card` : 'Card'} saved with Razorpay`,
+          dueText: c.cardType
+            ? `${String(c.cardType).charAt(0).toUpperCase()}${String(c.cardType).slice(1)} card`
+            : 'Credit card',
           cardHolderName: c.cardholderName,
           expiryMonth: c.expiryMonth,
           expiryYear: c.expiryYear,
@@ -837,35 +852,116 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     } finally {
       setLoadingCards(false);
     }
-  }, []);
+  }, [welcomePhone]);
 
   useEffect(() => {
     fetchSavedCards();
   }, [fetchSavedCards]);
 
-  /** Remove a saved card: DELETE /cards/:id deletes the token at Razorpay. */
-  const handleDeleteCard = (card: CardItem) => {
-    Alert.alert(
-      'Remove saved card?',
-      `${card.bankName}${card.last ? ` •••• ${card.last}` : ''} will be removed from your account.`,
-      [
-        { text: 'Keep', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await apiRequest(`/cards/${encodeURIComponent(card.id)}`, { method: 'DELETE' });
-              setCardsList((prev) => prev.filter((c) => c.id !== card.id));
-              setSelectedCardIdx(-1);
-              fetchSavedCards();
-            } catch (err) {
-              Alert.alert('Could not remove card', describeCardError(err, 'Please try again.'));
-            }
-          },
-        },
-      ]
-    );
+  /** Tokenize & save a new card from Checkout via POST /cards/save and select it. */
+  const handleSaveNewCard = async () => {
+    if (addCardSaving) return;
+    const cleanLast4 = addCardLast4.replace(/\D/g, '');
+    if (cleanLast4.length !== 4) {
+      setAddCardError('Please enter the last 4 digits of your card.');
+      return;
+    }
+
+    const expiryMatch = addCardExpiry.match(/^(\d{2})\/(\d{2})$/);
+    if (!expiryMatch) {
+      setAddCardError('Please enter a valid expiry date (MM/YY).');
+      return;
+    }
+    const expMonthNum = Number(expiryMatch[1]);
+    const expYearNum = 2000 + Number(expiryMatch[2]);
+    const now = new Date();
+    if (
+      expMonthNum < 1 ||
+      expMonthNum > 12 ||
+      expYearNum < now.getFullYear() ||
+      (expYearNum === now.getFullYear() && expMonthNum < now.getMonth() + 1)
+    ) {
+      setAddCardError('Please enter an unexpired MM/YY date.');
+      return;
+    }
+
+    const cleanHolder = (addCardHolderName || panName || '').trim().toUpperCase();
+    if (cleanHolder.length < 2) {
+      setAddCardError('Please enter the cardholder name.');
+      return;
+    }
+
+    setAddCardError('');
+    setAddCardSaving(true);
+    try {
+      const res = await apiRequest<{
+        success: boolean;
+        card?: {
+          id: string;
+          tokenId?: string;
+          razorpayTokenId?: string;
+          bankName?: string;
+          cardNetwork?: string;
+          cardType?: string;
+          last4?: string;
+        };
+      }>('/cards/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          bankName: addCardBank.name,
+          cardNetwork: addCardBank.network,
+          cardType: 'credit',
+          last4: cleanLast4,
+          cardholderName: cleanHolder,
+          expiryMonth: expiryMatch[1],
+          expiryYear: expiryMatch[2],
+          ...(welcomePhone ? { phone: welcomePhone } : {}),
+          isDefault: cardsList.length === 0,
+        }),
+      });
+
+      if (!res?.success || !res.card?.id) {
+        throw new Error('Could not save card. Please try again.');
+      }
+
+      const createdCard: CardItem = {
+        id: res.card.id,
+        razorpayTokenId: res.card.tokenId || res.card.razorpayTokenId,
+        name: res.card.bankName || addCardBank.name,
+        bankName: res.card.bankName || addCardBank.name,
+        last: res.card.last4 || cleanLast4,
+        cardNetwork: (res.card.cardNetwork || addCardBank.network).toUpperCase(),
+        dueText: res.card.cardType
+          ? `${String(res.card.cardType).charAt(0).toUpperCase()}${String(res.card.cardType).slice(1)} card`
+          : 'Credit card',
+        cardHolderName: cleanHolder,
+        expiryMonth: expiryMatch[1],
+        expiryYear: expiryMatch[2],
+      };
+
+      setCardsList((prev) => [createdCard, ...prev.filter((c) => c.id !== createdCard.id)]);
+      setSelectedCardIdx(0);
+      setCardsNotice('');
+
+      addCardToWallet({
+        name: `${createdCard.bankName} Credit Card`,
+        bankName: createdCard.bankName,
+        last4: createdCard.last,
+        expiry: `${expiryMatch[1]}/${expiryMatch[2]}`,
+        cardholder: cleanHolder,
+        network: (addCardBank.network.toLowerCase() as any) || 'visa',
+        gradient: [addCardBank.bgGradient[0], addCardBank.bgGradient[2]],
+        color: addCardBank.bgGradient[1],
+      }).catch(() => {});
+
+      setAddCardLast4('');
+      setAddCardExpiry('');
+      closeCardSheet();
+    } catch (err) {
+      setAddCardError(describeCardError(err, 'Could not save card. Please try again.'));
+    } finally {
+      setAddCardSaving(false);
+    }
   };
 
   // OTP Countdown timer
@@ -1055,7 +1151,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           phone: resolvedPhone,
           tag: 'HOME',
           isDefault: true,
-        }).catch(() => {});
+        }).catch(() => { });
         await apiRequest('/user/address', {
           method: 'POST',
           body: JSON.stringify({
@@ -1074,7 +1170,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       console.warn(`[Address Post Notice]: ${err.message}`);
     }
 
-    AsyncStorage.setItem('@cikka_saved_user_address', JSON.stringify(newAddrObj)).catch(() => {});
+    const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
+    if (checkoutAddrKey) {
+      AsyncStorage.setItem(checkoutAddrKey, JSON.stringify(newAddrObj)).catch(() => { });
+    }
 
     setAddressesList((prev) => [newAddrObj, ...prev]);
     setSelectedAddressIdx(0);
@@ -1086,6 +1185,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     Keyboard.dismiss();
     keyboardShiftAnim.stopAnimation();
     keyboardShiftAnim.setValue(0);
+    setAddCardError('');
+    if (!addCardHolderName && panName) {
+      setAddCardHolderName(panName.toUpperCase());
+    }
     cardSheetAnim.setValue(SCREEN_HEIGHT);
     setCardSheetVisible(true);
     Animated.spring(cardSheetAnim, {
@@ -1202,6 +1305,30 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     ...buildMallSnapshot(),
   });
 
+  /** Full verification payload so /payment/verify-payment and /payment/verify-card-otp record exact items, rewards, and cashback usage. */
+  const buildVerificationPayload = (overrideAmountPaise?: number) => ({
+    ...buildMallSnapshot(),
+    ...(quote?.quote_id ? { quote_id: quote.quote_id } : {}),
+    ...(overrideAmountPaise !== undefined || checkoutOrder?.amount !== undefined || quote?.total_paise !== undefined
+      ? { amount_in_paise: overrideAmountPaise ?? checkoutOrder?.amount ?? quote?.total_paise }
+      : {}),
+    ...(quote
+      ? {
+        subtotal: quote.subtotal,
+        use_cashback: useCashback,
+        cashback_discount: quote.discounts?.cashback || 0,
+      }
+      : {}),
+    items: (quote?.lines?.length ? quote.lines : itemsList).map((line: any) => ({
+      id: line.product_id || line.productId || line.id,
+      productId: line.product_id || line.productId || line.id,
+      variantId: line.variant_id || line.variantId,
+      name: line.name,
+      price: Number(line.unit_price ?? line.price ?? 0),
+      qty: Number(line.qty ?? 1),
+    })),
+  });
+
   /**
    * File an exchange that needs no payment (POST /returns/exchange). Returns an error message,
    * or null on success (including `already_processed`).
@@ -1242,17 +1369,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     paidTotal: number
   ) => {
     if (!exchangeContext) {
-      clearCartHelper().catch(() => {});
-      try { clearCartContext(); } catch {}
+      clearCartHelper().catch(() => { });
+      try { clearCartContext(); } catch { }
     }
     // A paid exchange is filed by the backend during fulfilment (no /returns/exchange call).
 
-    refreshWallet().catch(() => {});
+    refreshWallet().catch(() => { });
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
     onNavigate?.('mall-order-placed', {
       step: 'order-placed',
       total: formatRupees(paidTotal),
+      finalTotal: paidTotal,
       paymentId: res?.payment_id || fallback.payment_id,
       orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
       carrier: carrierLabel,
@@ -1314,9 +1442,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       if (exchangeBlocked) {
         setErrorMsg(
           eligibilityError ||
-            (eligibility && eligibility.reasons.length > 0
-              ? eligibility.reasons.map((r) => r.message).join(' ')
-              : 'This order cannot be exchanged.')
+          (eligibility && eligibility.reasons.length > 0
+            ? eligibility.reasons.map((r) => r.message).join(' ')
+            : 'This order cannot be exchanged.')
         );
         resetSlider();
         return;
@@ -1533,7 +1661,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
-          ...buildMallSnapshot(),
+          ...buildVerificationPayload(Math.round((transactionSession.amount || quote?.total || 0) * 100)),
         },
         { onProcessing: () => setInfoMsg(PAYMENT_CONFIRMING_MESSAGE) }
       );
@@ -1727,13 +1855,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           )}
         </View>
 
-        {/* 2. Payment method: saved cards (Razorpay tokens) or a new card / UPI in Checkout */}
+        {/* 2. Payment method: saved cards or a new card / UPI / netbanking */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
             <Text style={styles.cardSectionLabel}>PAYMENT METHOD</Text>
-            <View style={styles.cofBadge}>
-              <Text style={styles.cofBadgeText}>Secured by Razorpay</Text>
-            </View>
           </View>
 
           {loadingCards ? (
@@ -1761,30 +1886,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                           </Text>
                           {c.cardNetwork ? <NetworkBadge network={c.cardNetwork} /> : null}
                         </View>
-                        <Text style={styles.cardItemDue}>{c.dueText || 'Saved with Razorpay'}</Text>
+                        <Text style={styles.cardItemDue}>{c.dueText || 'Saved card'}</Text>
                       </View>
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <TouchableOpacity
-                        onPress={() => handleDeleteCard(c)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        activeOpacity={0.7}
-                        accessibilityLabel="Remove saved card"
-                      >
-                        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                          <Polyline points="3 6 5 6 21 6" />
-                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </Svg>
-                      </TouchableOpacity>
-                      <View style={[styles.radioCircle, isSel && styles.radioCircleActive]}>
-                        {isSel && <View style={styles.radioDot} />}
-                      </View>
+                    <View style={[styles.radioCircle, isSel && styles.radioCircleActive]}>
+                      {isSel && <View style={styles.radioDot} />}
                     </View>
                   </TouchableOpacity>
                 );
               })}
 
-              {/* New card / UPI / netbanking inside Razorpay Checkout */}
+              {/* New card / UPI / netbanking option */}
               <TouchableOpacity
                 style={[
                   styles.cardItem,
@@ -1802,9 +1914,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                   <View style={styles.cardItemTextWrap}>
                     <Text style={styles.cardItemName}>New card, UPI or netbanking</Text>
-                    <Text style={styles.cardItemDue}>
-                      {customerId ? 'You can save your card in Razorpay Checkout' : 'Pay securely in Razorpay Checkout'}
-                    </Text>
+                    <Text style={styles.cardItemDue}>Pay via card, UPI or netbanking</Text>
                   </View>
                 </View>
                 <View style={[styles.radioCircle, safeCardIdx === -1 && styles.radioCircleActive]}>
@@ -1816,14 +1926,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
           {cardsNotice ? <Text style={[styles.cardItemDue, { marginTop: 8 }]}>{cardsNotice}</Text> : null}
 
-          {/* How saved cards work (no card details are entered in the app) */}
-          <TouchableOpacity style={styles.addCardBtn} onPress={openCardSheet} activeOpacity={0.8}>
-            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-              <Rect x="3" y="11" width="18" height="11" rx="2" />
-              <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          {/* Add Card directly from Checkout */}
+          <TouchableOpacity style={styles.addCardBtn} onPress={openCardSheet} activeOpacity={0.85}>
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="12" y1="5" x2="12" y2="19" />
+              <Line x1="5" y1="12" x2="19" y2="12" />
             </Svg>
-            <Text style={styles.addCardText}>How do I save a card?</Text>
+            <Text style={styles.addCardText}>Add Card</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Rewards Wallet Loyalty Accrual Banner */}
+        <View style={styles.rewardsWalletBannerCard}>
+          <View style={styles.rewardsWalletIconCircle}>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7C3AED" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+            </Svg>
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.rewardsWalletBannerTitle}>
+              +{getCIPointsForPrice(quote?.subtotal || 0, 1)} CI Points Earned
+            </Text>
+            <Text style={styles.rewardsWalletBannerSub}>
+              Credited to your Rewards Wallet on order confirmation
+            </Text>
+          </View>
         </View>
 
         {/* 3. Payment Breakdown Summary (from the server quote) */}
@@ -1845,7 +1972,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 <Text style={styles.cardItemDue}>Not available to buy: {blockedItems.join(', ')}</Text>
               ) : (
                 <TouchableOpacity onPress={refreshQuote} activeOpacity={0.8}>
-                  <Text style={styles.addCardText}>Try again</Text>
+                  <Text style={styles.retryQuoteText}>Try again</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -1954,22 +2081,20 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               ))}
             </View>
           ) : null}
-
-          <View style={styles.dividerLine} />
-
-          <View style={styles.breakdownRowGrand}>
-            <Text style={styles.grandLabel}>
-              {exchangeContext && quote && !quote.requires_payment ? 'Total Due to Pay' : 'Total Payable Amount'}
-            </Text>
-            <Text style={[styles.grandVal, quoteStale && { opacity: 0.45 }]}>
-              {quote ? formatRupees(finalTotal) : '—'}
-            </Text>
-          </View>
         </View>
       </ScrollView>
 
       {/* ── FIXED BOTTOM ACTION BAR WITH SLIDE TO PAY (RESPONSIVE TO ANDROID NAV BAR) ── */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            paddingBottom: Platform.OS === 'android'
+              ? Math.max(insets.bottom, 48) + 16
+              : Math.max(insets.bottom, 16) + 12,
+          },
+        ]}
+      >
         {errorMsg ? (
           <Text style={styles.errorText}>{errorMsg}</Text>
         ) : null}
@@ -2029,10 +2154,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               {!quoteReady
                 ? 'Updating price…'
                 : exchangeContext && quote && !quote.requires_payment
-                ? 'Slide to confirm exchange'
-                : priceChangedTotal !== null
-                ? `Slide to pay ${formatRupees(finalTotal)}`
-                : 'Slide to pay'}
+                  ? 'Slide to confirm exchange'
+                  : priceChangedTotal !== null
+                    ? `Slide to pay ${formatRupees(finalTotal)}`
+                    : 'Slide to pay'}
             </Text>
           </Animated.View>
 
@@ -2079,26 +2204,26 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
-          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeaderRow}>
-            <Text style={styles.sheetTitle}>Delivery Addresses</Text>
-            <TouchableOpacity onPress={closeAddressSheet} activeOpacity={0.7}>
-              <Text style={styles.cancelText}>Done</Text>
-            </TouchableOpacity>
-          </View>
+            {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Delivery Addresses</Text>
+              <TouchableOpacity onPress={closeAddressSheet} activeOpacity={0.7}>
+                <Text style={styles.cancelText}>Done</Text>
+              </TouchableOpacity>
+            </View>
 
-          <ScrollView
-            style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 14 }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            overScrollMode="never"
-          >
-            <View>
+            <ScrollView
+              style={{ maxHeight: maxModalContentHeight }}
+              contentContainerStyle={{ paddingBottom: 14 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              overScrollMode="never"
+            >
+              <View>
                 {/* List Saved Addresses */}
                 <View style={{ gap: 10, marginBottom: 14 }}>
                   {addressesList.map((addr, idx) => {
@@ -2258,20 +2383,20 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </View>
                 )}
               </View>
-          </ScrollView>
-        </Animated.View>
+            </ScrollView>
+          </Animated.View>
         </View>
       </Modal>
 
-      {/* ── SAVED CARDS INFO SHEET (cards are saved inside Razorpay Checkout) ── */}
+      {/* ── ADD CARD BOTTOM SHEET ── */}
       <Modal
         visible={cardSheetVisible}
         transparent
         animationType="fade"
         statusBarTranslucent={true}
-        onRequestClose={closeCardSheet}
+        onRequestClose={() => { if (!addCardSaving) closeCardSheet(); }}
       >
-        <CikkaBlurBackdrop onPress={closeCardSheet} />
+        <CikkaBlurBackdrop onPress={() => { if (!addCardSaving) closeCardSheet(); }} />
         <View style={styles.sheetModalContainer} pointerEvents="box-none">
           <Animated.View
             style={[
@@ -2284,47 +2409,149 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
-          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeaderRow}>
-            <Text style={styles.sheetTitle}>Cards are saved securely when you pay</Text>
-            <TouchableOpacity onPress={closeCardSheet} activeOpacity={0.7}>
-              <Text style={styles.cancelText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 12 }}
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            overScrollMode="never"
-          >
-            <View style={styles.sheetForm}>
-              <Text style={styles.consentText}>
-                Choose “New card, UPI or netbanking” and pay in Razorpay Checkout. Tick “Save this card” there
-                and Razorpay saves it securely (RBI card-on-file tokenisation). It will show up here for your next order.
-              </Text>
-              <Text style={styles.consentText}>
-                Cikka never sees or stores your card number or CVV. You can remove a saved card at any time with the
-                bin icon next to it.
-              </Text>
-              {!customerId && cardsNotice ? <Text style={styles.consentText}>{cardsNotice}</Text> : null}
-
+            {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Add Card</Text>
               <TouchableOpacity
-                style={styles.sheetSaveBtn}
-                onPress={() => {
-                  setSelectedCardIdx(-1);
-                  closeCardSheet();
-                }}
-                activeOpacity={0.88}
+                onPress={() => { if (!addCardSaving) closeCardSheet(); }}
+                activeOpacity={0.7}
+                disabled={addCardSaving}
               >
-                <Text style={styles.sheetSaveBtnText}>Pay with a new card</Text>
+                <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          </ScrollView>
-        </Animated.View>
+
+            <ScrollView
+              style={{ maxHeight: maxModalContentHeight }}
+              contentContainerStyle={{ paddingBottom: 14 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+              overScrollMode="never"
+            >
+              <View style={styles.sheetForm}>
+                <Text style={styles.addCardFieldLabel}>SELECT BANK</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.bankChipsScroll}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {CIKKA_BANKS.map((bank) => {
+                    const active = addCardBank.id === bank.id;
+                    return (
+                      <TouchableOpacity
+                        key={bank.id}
+                        style={[styles.bankChip, active && styles.bankChipActive]}
+                        onPress={() => {
+                          setAddCardBank(bank);
+                          if (addCardError) setAddCardError('');
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <BankLogo name={bank.name} size={18} />
+                        <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
+                          {bank.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={styles.addCardFieldLabel}>LAST 4 DIGITS OF CARD</Text>
+                <View style={styles.addCardLast4Row}>
+                  <Text style={styles.addCardMaskDots}>••••  ••••  ••••</Text>
+                  <TextInput
+                    style={styles.addCardLast4Input}
+                    placeholder="4820"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    value={addCardLast4}
+                    onChangeText={(val) => {
+                      const digits = val.replace(/\D/g, '').slice(0, 4);
+                      setAddCardLast4(digits);
+                      if (addCardError) setAddCardError('');
+                      if (digits.length === 4) {
+                        cardExpiryRef.current?.focus();
+                      }
+                    }}
+                    returnKeyType="next"
+                    onSubmitEditing={() => cardExpiryRef.current?.focus()}
+                  />
+                  <NetworkBadge network={addCardBank.network} />
+                </View>
+
+                <View style={styles.inputRow}>
+                  <View style={{ width: 112 }}>
+                    <Text style={styles.addCardFieldLabel}>EXPIRY</Text>
+                    <TextInput
+                      ref={cardExpiryRef}
+                      style={[styles.sheetInput, { marginTop: 6 }]}
+                      placeholder="MM/YY"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="number-pad"
+                      maxLength={5}
+                      value={addCardExpiry}
+                      onChangeText={(val) => {
+                        const digits = val.replace(/\D/g, '').slice(0, 4);
+                        const formatted =
+                          digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}` : digits;
+                        setAddCardExpiry(formatted);
+                        if (addCardError) setAddCardError('');
+                        if (digits.length === 4) {
+                          cardHolderRef.current?.focus();
+                        }
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() => cardHolderRef.current?.focus()}
+                    />
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.addCardFieldLabel}>CARDHOLDER NAME</Text>
+                    <TextInput
+                      ref={cardHolderRef}
+                      style={[styles.sheetInput, { marginTop: 6 }]}
+                      placeholder="Name on card"
+                      placeholderTextColor="#94a3b8"
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      spellCheck={false}
+                      value={addCardHolderName}
+                      onChangeText={(val) => {
+                        setAddCardHolderName(val.toUpperCase());
+                        if (addCardError) setAddCardError('');
+                      }}
+                      returnKeyType="done"
+                      onSubmitEditing={handleSaveNewCard}
+                    />
+                  </View>
+                </View>
+
+                {addCardError ? (
+                  <Text style={[styles.errorText, { textAlign: 'left', marginBottom: 0 }]}>
+                    {addCardError}
+                  </Text>
+                ) : null}
+
+                <TouchableOpacity
+                  style={[styles.sheetSaveBtn, addCardSaving && { opacity: 0.7 }]}
+                  onPress={handleSaveNewCard}
+                  disabled={addCardSaving}
+                  activeOpacity={0.88}
+                >
+                  {addCardSaving ? (
+                    <ActivityIndicator color="#ffffff" size="small" />
+                  ) : (
+                    <Text style={styles.sheetSaveBtnText}>Save & Use Card</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -2348,133 +2575,133 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-          {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
-          <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-          <View style={styles.sheetHandle} />
+            {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
+            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
+            <View style={styles.sheetHandle} />
 
-          <ScrollView
-            style={{ maxHeight: maxModalContentHeight }}
-            contentContainerStyle={{ paddingBottom: 24 }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            overScrollMode="never"
-          >
-            {/* Header with Bank Badge & Close Button */}
-            <View style={styles.otpModalHeader}>
-              <View style={styles.otpAuthBadge}>
-                <BankLogo name={transactionSession?.bank_name || selectedCard.bankName || ''} size={32} />
-                <View>
-                  <Text style={styles.otpAuthBadgeText}>
-                    {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} NetSafe™
-                  </Text>
-                  <Text style={styles.otpSubBadgeText}>3D Secure 2.0 Challenge</Text>
+            <ScrollView
+              style={{ maxHeight: maxModalContentHeight }}
+              contentContainerStyle={{ paddingBottom: 24 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              overScrollMode="never"
+            >
+              {/* Header with Bank Badge & Close Button */}
+              <View style={styles.otpModalHeader}>
+                <View style={styles.otpAuthBadge}>
+                  <BankLogo name={transactionSession?.bank_name || selectedCard.bankName || ''} size={32} />
+                  <View>
+                    <Text style={styles.otpAuthBadgeText}>
+                      {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} NetSafe™
+                    </Text>
+                    <Text style={styles.otpSubBadgeText}>3D Secure 2.0 Challenge</Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={styles.rbiBadge}>
+                    <View style={styles.rbiDot} />
+                    <Text style={styles.rbiText}>RBI Verified</Text>
+                  </View>
+                  <TouchableOpacity onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
+                    <Text style={styles.otpCloseBtnText}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={styles.rbiBadge}>
-                  <View style={styles.rbiDot} />
-                  <Text style={styles.rbiText}>RBI Verified</Text>
-                </View>
-                <TouchableOpacity onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
-                  <Text style={styles.otpCloseBtnText}>✕</Text>
+              {/* Instruction Details */}
+              <View style={styles.otpInfoWrap}>
+                <Text style={styles.otpMainTitle}>Enter Security OTP</Text>
+                <Text style={styles.otpSubtitle}>
+                  OTP sent by {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} to registered mobile ending in •••• {transactionSession?.phone_last4 || ''}
+                </Text>
+                <Text style={styles.otpPayingAmount}>
+                  Paying {formatRupees(transactionSession?.amount ?? finalTotal)} on {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} (•••• {transactionSession?.card_last4 || selectedCard.last || ''})
+                </Text>
+              </View>
+
+              {/* 6 OTP Boxes */}
+              <View style={styles.otpBoxesRow}>
+                {otp.map((digit, idx) => (
+                  <TextInput
+                    key={idx}
+                    ref={(ref) => {
+                      otpInputs.current[idx] = ref;
+                    }}
+                    style={styles.otpInputBox}
+                    keyboardType="numeric"
+                    maxLength={1}
+                    value={digit}
+                    onChangeText={(t) => handleOtpChange(t, idx)}
+                    onKeyPress={(e) => {
+                      if (e.nativeEvent.key === 'Backspace' && !digit && idx > 0) {
+                        otpInputs.current[idx - 1]?.focus();
+                      }
+                    }}
+                    selectTextOnFocus
+                    underlineColorAndroid="transparent"
+                    autoFocus={idx === 0}
+                  />
+                ))}
+              </View>
+
+              {/* Auto-fill and Resend Row */}
+              <View style={styles.otpHelperRow}>
+                <Text style={styles.otpHelperLeft}>Auto-filling bank OTP...</Text>
+                <TouchableOpacity
+                  onPress={() => setResendTimer(24)}
+                  disabled={resendTimer > 0}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.otpHelperRight}>
+                    {resendTimer > 0 ? `Resend OTP (${resendTimer}s)` : 'Resend OTP'}
+                  </Text>
                 </TouchableOpacity>
               </View>
-            </View>
 
-            {/* Instruction Details */}
-            <View style={styles.otpInfoWrap}>
-              <Text style={styles.otpMainTitle}>Enter Security OTP</Text>
-              <Text style={styles.otpSubtitle}>
-                OTP sent by {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} to registered mobile ending in •••• {transactionSession?.phone_last4 || ''}
-              </Text>
-              <Text style={styles.otpPayingAmount}>
-                Paying {formatRupees(transactionSession?.amount ?? finalTotal)} on {transactionSession?.bank_name || selectedCard.bankName || 'Bank'} (•••• {transactionSession?.card_last4 || selectedCard.last || ''})
-              </Text>
-            </View>
+              {/* Inline Error Message */}
+              {errorMsg ? (
+                <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
+              ) : null}
+              {infoMsg && !errorMsg ? (
+                <Text style={[styles.errorText, { marginVertical: 6, color: '#A78BFA' }]}>{infoMsg}</Text>
+              ) : null}
 
-            {/* 6 OTP Boxes */}
-            <View style={styles.otpBoxesRow}>
-              {otp.map((digit, idx) => (
-                <TextInput
-                  key={idx}
-                  ref={(ref) => {
-                    otpInputs.current[idx] = ref;
-                  }}
-                  style={styles.otpInputBox}
-                  keyboardType="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChangeText={(t) => handleOtpChange(t, idx)}
-                  onKeyPress={(e) => {
-                    if (e.nativeEvent.key === 'Backspace' && !digit && idx > 0) {
-                      otpInputs.current[idx - 1]?.focus();
-                    }
-                  }}
-                  selectTextOnFocus
-                  underlineColorAndroid="transparent"
-                  autoFocus={idx === 0}
-                />
-              ))}
-            </View>
-
-            {/* Auto-fill and Resend Row */}
-            <View style={styles.otpHelperRow}>
-              <Text style={styles.otpHelperLeft}>Auto-filling bank OTP...</Text>
+              {/* Authorize Button */}
               <TouchableOpacity
-                onPress={() => setResendTimer(24)}
-                disabled={resendTimer > 0}
-                activeOpacity={0.7}
+                style={[styles.authorizeBtn, paying && styles.placeOrderBtnDisabled]}
+                onPress={() => handleVerifyBankOtp()}
+                disabled={paying}
+                activeOpacity={0.88}
               >
-                <Text style={styles.otpHelperRight}>
-                  {resendTimer > 0 ? `Resend OTP (${resendTimer}s)` : 'Resend OTP'}
-                </Text>
+                {paying ? (
+                  <ActivityIndicator color="#ffffff" size="small" />
+                ) : (
+                  <>
+                    <Text style={styles.authorizeBtnText}>
+                      Authorize & Pay {formatRupees(transactionSession?.amount ?? finalTotal)}
+                    </Text>
+                    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                      <Line x1="5" y1="12" x2="19" y2="12" />
+                      <Polyline points="12 5 19 12 12 19" />
+                    </Svg>
+                  </>
+                )}
               </TouchableOpacity>
-            </View>
 
-            {/* Inline Error Message */}
-            {errorMsg ? (
-              <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
-            ) : null}
-            {infoMsg && !errorMsg ? (
-              <Text style={[styles.errorText, { marginVertical: 6, color: '#A78BFA' }]}>{infoMsg}</Text>
-            ) : null}
-
-            {/* Authorize Button */}
-            <TouchableOpacity
-              style={[styles.authorizeBtn, paying && styles.placeOrderBtnDisabled]}
-              onPress={() => handleVerifyBankOtp()}
-              disabled={paying}
-              activeOpacity={0.88}
-            >
-              {paying ? (
-                <ActivityIndicator color="#ffffff" size="small" />
-              ) : (
-                <>
-                  <Text style={styles.authorizeBtnText}>
-                    Authorize & Pay {formatRupees(transactionSession?.amount ?? finalTotal)}
-                  </Text>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                    <Line x1="5" y1="12" x2="19" y2="12" />
-                    <Polyline points="12 5 19 12 12 19" />
-                  </Svg>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* Compliance Footer */}
-            <View style={styles.otpFooterRow}>
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Rect x="3" y="11" width="18" height="11" rx="2" />
-                <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </Svg>
-              <Text style={styles.otpFooterNotice}>
-                Verified by VISA • Mastercard Identity Check • 256-Bit Encrypted
-              </Text>
-            </View>
-          </ScrollView>
-        </Animated.View>
+              {/* Compliance Footer */}
+              <View style={styles.otpFooterRow}>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="3" y="11" width="18" height="11" rx="2" />
+                  <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </Svg>
+                <Text style={styles.otpFooterNotice}>
+                  Verified by VISA • Mastercard Identity Check • 256-Bit Encrypted
+                </Text>
+              </View>
+            </ScrollView>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -2489,6 +2716,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         userPhone={activeAddress?.phone || welcomePhone || ''}
         preferCard={!!checkoutOrder?.token_id}
         verifyEndpoint="/payment/verify-payment"
+        verifyPayloadExtra={buildVerificationPayload()}
         onClose={() => {
           setCheckoutOrder(null);
           resetSlider();
@@ -2554,8 +2782,37 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 130,
+    paddingBottom: Platform.OS === 'android' ? 150 : 130,
     gap: 16,
+  },
+  rewardsWalletBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FAF5FF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E9D5FF',
+  },
+  rewardsWalletIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F3E8FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rewardsWalletBannerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#6B21A8',
+  },
+  rewardsWalletBannerSub: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#7E22CE',
+    lineHeight: 16,
   },
   card: {
     backgroundColor: '#ffffff',
@@ -2581,17 +2838,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-  },
-  cofBadge: {
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  cofBadgeText: {
-    fontSize: 10,
-    fontFamily: 'Inter_700Bold',
-    color: '#7c3aed',
   },
   editBtn: {
     paddingHorizontal: 8,
@@ -2901,15 +3147,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 12,
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 14,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: '#c4b5fd',
-    backgroundColor: '#f5f3ff',
+    borderColor: '#27272a',
+    backgroundColor: '#09090b',
+    shadowColor: '#09090b',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 4,
   },
   addCardText: {
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 0.2,
+    color: '#ffffff',
+  },
+  retryQuoteText: {
     fontSize: 12,
     fontFamily: 'Inter_700Bold',
     color: '#7c3aed',
@@ -2928,26 +3186,6 @@ const styles = StyleSheet.create({
   breakdownVal: {
     fontSize: 13,
     fontFamily: 'Inter_700Bold',
-    color: '#09090b',
-  },
-  dividerLine: {
-    height: 1,
-    backgroundColor: '#f1f5f9',
-    marginVertical: 10,
-  },
-  breakdownRowGrand: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  grandLabel: {
-    fontSize: 14,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#09090b',
-  },
-  grandVal: {
-    fontSize: 18,
-    fontFamily: 'Inter_900Black',
     color: '#09090b',
   },
   bottomBar: {
@@ -3235,6 +3473,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Inter_500Medium',
     color: '#09090b',
+  },
+  addCardFieldLabel: {
+    fontSize: 10.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#64748b',
+    letterSpacing: 0.6,
+  },
+  addCardLast4Row: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  addCardMaskDots: {
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#94a3b8',
+    letterSpacing: 1.5,
+  },
+  addCardLast4Input: {
+    flex: 1,
+    height: 46,
+    fontSize: 15,
+    fontFamily: 'Inter_700Bold',
+    color: '#09090b',
+    letterSpacing: 2,
   },
   inputRow: {
     flexDirection: 'row',

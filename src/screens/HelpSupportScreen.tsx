@@ -328,11 +328,19 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
 
   const handleSubmitTicket = () => {
     if (!selectedTopic) {
-      Alert.alert('Select Topic', 'Please select an issue topic to proceed.');
+      setCustomAlertModal({
+        visible: true,
+        title: 'Select Topic',
+        message: 'Please choose an issue topic from the list to submit your query.',
+      });
       return;
     }
     if (!detailsInput.trim()) {
-      Alert.alert('Ticket Details', 'Please provide in-depth details about your support ticket.');
+      setCustomAlertModal({
+        visible: true,
+        title: 'Ticket Details',
+        message: 'Please provide in-depth details about your support ticket.',
+      });
       return;
     }
 

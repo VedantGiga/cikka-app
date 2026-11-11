@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MallProduct } from '@/data/mallCatalog';
 import { resolveVariantId } from '@/services/mallPricing';
-
-const STORAGE_KEY = '@cikka_mall_cart_v2';
+import { useAuth } from './AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 export interface CartItem {
   id: string; // unique item id e.g. `${product.id}_${size || 'default'}`
@@ -39,15 +39,23 @@ const defaultContext: CartContextType = {
 const CartContext = createContext<CartContextType>(defaultContext);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
-  // Load persisted cart from AsyncStorage on startup
+  const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.MALL_CART, user.id) : null;
+  const activeStorageKeyRef = useRef<string | null>(storageKey);
+  activeStorageKeyRef.current = storageKey;
+
+  // Reset on sign-out / user switch and load user-scoped cart
   useEffect(() => {
+    setCartItems([]);
+    if (!storageKey) return;
+
     let isMounted = true;
     (async () => {
       try {
-        const saved = await AsyncStorage.getItem(STORAGE_KEY);
-        if (saved && isMounted) {
+        const saved = await AsyncStorage.getItem(storageKey);
+        if (saved && isMounted && activeStorageKeyRef.current === storageKey) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) {
             setCartItems(parsed);
@@ -57,14 +65,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Failed to load cart items from storage:', err);
       }
     })();
+
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [storageKey]);
 
   const saveToStorage = async (items: CartItem[]) => {
+    const targetKey = activeStorageKeyRef.current;
+    if (!targetKey) return;
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      await AsyncStorage.setItem(targetKey, JSON.stringify(items));
     } catch (err) {
       console.warn('Failed to persist cart items to storage:', err);
     }

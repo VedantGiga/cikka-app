@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import Svg, { Path, Line, Circle } from 'react-native-svg';
 import { MallProduct } from '@/data/mallCatalog';
+import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
 import { apiRequest } from '@/api/client';
 import { AddReviewModal } from '@/components/mall/AddReviewModal';
@@ -119,8 +120,9 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
   // ── Fetch Reviews from Live Backend ──
   const fetchReviews = useCallback(async (isRefresh = false) => {
-    if (!product?.id) {
+    if (!product?.id || !isDbProductId(product.id)) {
       setLoading(false);
+      setRefreshing(false);
       return;
     }
     if (isRefresh) setRefreshing(true);
@@ -129,38 +131,58 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     try {
       const res = await apiRequest<{
         success: boolean;
-        stats: ReviewStats;
-        reviews: Array<{
+        stats?: ReviewStats;
+        reviews?: Array<{
           id: string;
-          userName: string;
-          isVerified: boolean;
+          userName?: string;
+          name?: string;
+          isVerified?: boolean;
+          verified?: boolean;
           rating: number;
           title?: string;
           comment: string;
           mediaUrls?: string[];
-          helpfulYes: number;
-          helpfulNo: number;
-          createdAt: string;
+          photos?: string[];
+          helpfulYes?: number;
+          helpfulNo?: number;
+          createdAt?: string;
+          date?: string;
         }>;
-      }>(`/api/products/${product.id}/reviews`);
+        data?: {
+          reviews: any[];
+          metrics: {
+            totalReviews: number;
+            avgRating: number;
+            breakdown: Record<string, number>;
+            photosCount: number;
+          };
+        };
+      }>(`/products/${product.id}/reviews`);
 
       if (res?.success) {
-        const mapped: ReviewItem[] = (res.reviews || []).map((r) => ({
+        const rawReviews = res.reviews || res.data?.reviews || [];
+        const mapped: ReviewItem[] = rawReviews.map((r: any) => ({
           id: r.id,
-          name: r.userName || 'Verified Customer',
-          verified: r.isVerified ?? true,
-          date: formatRelativeDate(r.createdAt),
+          name: r.userName || r.name || 'Verified Customer',
+          verified: r.isVerified ?? r.verified ?? true,
+          date: r.createdAt ? formatRelativeDate(r.createdAt) : (r.date || 'Recent'),
           rating: r.rating || 5,
           title: r.title,
           comment: r.comment || '',
           helpfulYes: r.helpfulYes || 0,
           helpfulNo: r.helpfulNo || 0,
-          hasPhoto: Boolean(r.mediaUrls && r.mediaUrls.length > 0),
-          photos: r.mediaUrls || [],
+          hasPhoto: Boolean((r.mediaUrls && r.mediaUrls.length > 0) || (r.photos && r.photos.length > 0)),
+          photos: r.mediaUrls || r.photos || [],
         }));
         setReviewsList(mapped);
-        if (res.stats) {
-          setStats(res.stats);
+        const resolvedStats = res.stats || (res.data?.metrics ? {
+          average: res.data.metrics.avgRating,
+          total: res.data.metrics.totalReviews,
+          breakdown: res.data.metrics.breakdown,
+          photosCount: res.data.metrics.photosCount,
+        } : null);
+        if (resolvedStats) {
+          setStats(resolvedStats);
         }
       }
     } catch (err) {
@@ -189,7 +211,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     }));
 
     try {
-      await apiRequest(`/api/products/${product.id}/reviews/${reviewId}/vote`, {
+      await apiRequest(`/products/${product.id}/reviews/${reviewId}/vote`, {
         method: 'POST',
         body: JSON.stringify({ voteType: type }),
       });

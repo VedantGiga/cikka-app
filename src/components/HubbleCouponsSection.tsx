@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -7,9 +8,7 @@ import {
   BackHandler,
   Dimensions,
   Easing,
-  Image,
   Keyboard,
-  LayoutAnimation,
   Modal,
   Platform,
   ScrollView,
@@ -18,24 +17,24 @@ import {
   TextInput,
   TouchableOpacity,
   UIManager,
-  View,
+  View
 } from 'react-native';
-
-if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image as ExpoImage } from 'expo-image';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+import { useWallet } from '../context/WalletContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
-import { BlurView } from 'expo-blur';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
+
+if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
@@ -102,8 +101,6 @@ const SMART_SEARCH_CATEGORIES = [
   'Beverages...',
   'Flights...',
 ];
-
-const RECENT_SEARCHES_STORAGE_KEY = '@cikka_recent_searches';
 
 const DEFAULT_CATALOG_IDEAS = [
   { label: 'Dining & Food', query: 'Food' },
@@ -628,6 +625,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   );
 
   const { user } = useAuth();
+  const { wallet, refreshWallet } = useWallet();
+  const recentSearchesKey = getUserScopedKey(STORAGE_BASE_KEYS.RECENT_SEARCHES, user?.id);
+  const recentSearchesKeyRef = useRef<string | null>(recentSearchesKey);
+  recentSearchesKeyRef.current = recentSearchesKey;
   const activeUserPhone = userPhone || user?.phone || '';
   const activeUserName = userName || user?.name || 'Member';
   const activeUserEmail = userEmail || user?.email || (activeUserPhone ? `${activeUserPhone}@cikka.app` : 'member@cikka.app');
@@ -713,12 +714,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     onSearchOpenChange?.(isSearchOpen);
   }, [isSearchOpen, onSearchOpenChange]);
 
-  // Load persistent recent searches on mount
+  // Load user-scoped persistent recent searches on mount / account change
   useEffect(() => {
+    setRecentSearches([]);
+    if (!recentSearchesKey) return;
+
+    let isMounted = true;
     const loadRecentSearches = async () => {
       try {
-        const stored = await AsyncStorage.getItem(RECENT_SEARCHES_STORAGE_KEY);
-        if (stored) {
+        const stored = await AsyncStorage.getItem(recentSearchesKey);
+        if (stored && isMounted && recentSearchesKeyRef.current === recentSearchesKey) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) {
             setRecentSearches(parsed.filter((s) => typeof s === 'string' && s.trim().length > 0).slice(0, 8));
@@ -729,16 +734,22 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }
     };
     loadRecentSearches();
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [recentSearchesKey]);
 
   const saveRecentSearch = useCallback(async (query: string) => {
     const clean = query.trim();
+    const targetKey = recentSearchesKeyRef.current;
     if (!clean || clean.length < 2) return;
     try {
       setRecentSearches((prev) => {
         const filtered = prev.filter((item) => item.toLowerCase() !== clean.toLowerCase());
         const updated = [clean, ...filtered].slice(0, 8);
-        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => { });
+        if (targetKey) {
+          AsyncStorage.setItem(targetKey, JSON.stringify(updated)).catch(() => { });
+        }
         return updated;
       });
     } catch (e) {
@@ -747,10 +758,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, []);
 
   const removeRecentSearch = useCallback(async (query: string) => {
+    const targetKey = recentSearchesKeyRef.current;
     try {
       setRecentSearches((prev) => {
         const updated = prev.filter((item) => item.toLowerCase() !== query.toLowerCase());
-        AsyncStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(updated)).catch(() => { });
+        if (targetKey) {
+          AsyncStorage.setItem(targetKey, JSON.stringify(updated)).catch(() => { });
+        }
         return updated;
       });
     } catch (e) {
@@ -759,9 +773,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, []);
 
   const clearAllRecentSearches = useCallback(async () => {
+    const targetKey = recentSearchesKeyRef.current;
     try {
       setRecentSearches([]);
-      await AsyncStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+      if (targetKey) {
+        await AsyncStorage.removeItem(targetKey);
+      }
     } catch (e) {
       console.warn('Failed to clear recent searches', e);
     }
@@ -1189,6 +1206,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setCustomAmountInput(String(initialDenom));
     setCustomAmountError(null);
     setRedeemError(null);
+    refreshWallet().catch(() => { });
   };
 
   const closeDetailModal = () => {
@@ -1196,7 +1214,22 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setShowDenomPicker(false);
   };
 
+  // Coupon valuation matching backend POST /hubble/orders (6.5 CI Points = ₹1 face value)
+  const COUPON_CI_POINTS_PER_RUPEE = 6.5;
+  const COUPON_LIST_CI_POINTS_PER_RUPEE = 7.5;
+  const calculatedPts = Math.round(denomination * COUPON_CI_POINTS_PER_RUPEE);
+  const originalPts = Math.round(denomination * COUPON_LIST_CI_POINTS_PER_RUPEE);
+  const availableCiPoints = Number(wallet?.ciPoints ?? 0);
+  const hasSufficientPoints = availableCiPoints >= calculatedPts;
+  const pointsShortfall = Math.max(0, calculatedPts - availableCiPoints);
+
   const openConfirmModal = () => {
+    if (!hasSufficientPoints) {
+      setRedeemError(
+        `Insufficient CI Points. You need ${calculatedPts.toLocaleString()} CI Pts (Available: ${availableCiPoints.toLocaleString()} CI Pts).`
+      );
+      return;
+    }
     setIsClosingConfirm(false);
     setRedeemError(null);
     fadeAnim.setValue(0);
@@ -1283,6 +1316,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   // Perform server-to-server redemption via Hubble REST API
   const handleExecuteRedeem = async () => {
     if (!selectedBrand || isRedeeming) return;
+    if (availableCiPoints < calculatedPts) {
+      setRedeemError(
+        `Insufficient CI Points. Required: ${calculatedPts.toLocaleString()} CI Pts, Available: ${availableCiPoints.toLocaleString()} CI Pts.`
+      );
+      return;
+    }
 
     try {
       setIsRedeeming(true);
@@ -1338,6 +1377,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         setGeneratedVoucher(successData);
         closeConfirmModal();
         closeDetailModal();
+        refreshWallet().catch(() => { });
         onOrderSuccess?.(result.data);
       } else {
         throw new Error(result.error || 'Failed to generate voucher. Please try again.');
@@ -1563,10 +1603,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
   };
-
-  // Calculate points (₹250 = 1,625 CI Pts, strikethrough 1,875 CI Pts)
-  const calculatedPts = Math.round(denomination * 6.5);
-  const originalPts = Math.round(denomination * 7.5);
 
   // Memoized search and category display with smart keyword matching & synonyms
   const displayedBrands = useMemo(() => {
@@ -2795,6 +2831,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <ScrollView
               contentContainerStyle={styles.detailScrollContent}
               showsVerticalScrollIndicator={false}
+              style={[
+                confirmModalVisible && {
+                  opacity: 0.18,
+                  ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
+                },
+              ]}
             >
               {/* Purple Gradient Hero Voucher Card */}
               <LinearGradient
@@ -2920,14 +2962,26 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <Text style={styles.pointsOfferBadge}>SPECIALLY OFFERED FOR YOU!</Text>
               </View>
 
+              {/* Insufficient balance / error notice */}
+              {!hasSufficientPoints ? (
+                <Text style={styles.redeemErrorText}>
+                  {`Insufficient CI Points · Available: ${availableCiPoints.toLocaleString()} CI Pts (Need ${pointsShortfall.toLocaleString()} more)`}
+                </Text>
+              ) : redeemError ? (
+                <Text style={styles.redeemErrorText}>{redeemError}</Text>
+              ) : null}
+
               {/* Primary Action: Redeem with CI Points */}
               <TouchableOpacity
-                style={styles.primaryRedeemBtn}
-                activeOpacity={0.88}
+                style={[styles.primaryRedeemBtn, !hasSufficientPoints && { opacity: 0.45 }]}
+                activeOpacity={hasSufficientPoints ? 0.88 : 1}
+                disabled={!hasSufficientPoints}
                 onPress={openConfirmModal}
               >
-                <Text style={styles.primaryRedeemBtnText}>Redeem with CI Points</Text>
-                <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                <Text style={styles.primaryRedeemBtnText}>
+                  {hasSufficientPoints ? 'Redeem with CI Points' : 'Insufficient CI Points'}
+                </Text>
+                {hasSufficientPoints ? <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" /> : null}
               </TouchableOpacity>
 
               {/* 3 Info Feature Tiles */}
@@ -2996,22 +3050,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             {/* ========================================================================= */}
             {confirmModalVisible && (
               <View style={styles.nestedConfirmOverlay}>
-                <BlurView
-                  intensity={Platform.OS === 'ios' ? 28 : 22}
-                  tint="dark"
-                  experimentalBlurMethod="dimezisBlurView"
-                  style={StyleSheet.absoluteFill}
-                />
-                <View
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: 'rgba(8, 6, 14, 0.58)' },
-                  ]}
-                />
-                <TouchableOpacity
-                  style={StyleSheet.absoluteFill}
-                  activeOpacity={1}
+                <CikkaBlurBackdrop
                   onPress={closeConfirmModal}
+                  blurIntensity={28}
+                  blurRadius={8}
+                  darkness="rgba(8, 6, 16, 0.72)"
                 />
 
                 <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
@@ -3035,10 +3078,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     )}
 
                     <TouchableOpacity
-                      style={styles.confirmRedeemNowBtn}
-                      activeOpacity={0.88}
+                      style={[styles.confirmRedeemNowBtn, !hasSufficientPoints && { opacity: 0.45 }]}
+                      activeOpacity={hasSufficientPoints ? 0.88 : 1}
                       onPress={handleExecuteRedeem}
-                      disabled={isRedeeming}
+                      disabled={isRedeeming || !hasSufficientPoints}
                     >
                       {isRedeeming ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -3165,6 +3208,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <ScrollView
               contentContainerStyle={styles.detailScrollContent}
               showsVerticalScrollIndicator={false}
+              style={[
+                confirmModalVisible && {
+                  opacity: 0.18,
+                  ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
+                },
+              ]}
             >
               {/* Title Header */}
               <View style={styles.successHeader}>
@@ -3472,11 +3521,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     ...(Platform.OS === 'web'
       ? ({
-          outline: 'none',
-          outlineStyle: 'none',
-          outlineWidth: 0,
-          boxShadow: 'none',
-        } as any)
+        outline: 'none',
+        outlineStyle: 'none',
+        outlineWidth: 0,
+        boxShadow: 'none',
+      } as any)
       : {}),
   },
   cancelBtnWrap: {
@@ -4587,14 +4636,15 @@ const styles = StyleSheet.create({
   confirmSheetCard: {
     backgroundColor: '#141222',
     borderRadius: 26,
-    borderWidth: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
     padding: 24,
     alignItems: 'center',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 12,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.6,
+    shadowRadius: 32,
+    elevation: 16,
   },
   confirmPointsTitle: {
     fontSize: 32,

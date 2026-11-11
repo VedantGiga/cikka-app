@@ -1,4 +1,14 @@
+import {
+  BillpayRedirectTo,
+  BillpaySessionError,
+  BillpaySessionErrorCode,
+  createBillpaySession,
+} from '@/api/billpay';
+import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
+import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
+import { useRouter } from 'expo-router';
+import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type {
   FileDownloadEvent,
@@ -18,15 +29,6 @@ import type {
   WebViewMessageEvent,
   WebViewNavigation,
 } from 'react-native-webview/lib/WebViewTypes';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw, ShieldCheck, X } from 'lucide-react-native';
-import {
-  BillpayRedirectTo,
-  BillpaySessionError,
-  BillpaySessionErrorCode,
-  createBillpaySession,
-} from '@/api/billpay';
-import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 
 export interface BillpayWebviewScreenProps {
   title: string;
@@ -156,6 +158,8 @@ export default function BillpayWebviewScreen({
   onNavigate,
 }: BillpayWebviewScreenProps) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { logout } = useAuth();
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
@@ -169,6 +173,15 @@ export default function BillpayWebviewScreen({
     onClose();
   }, [onClose]);
 
+  const handleSignInAgain = useCallback(async () => {
+    try {
+      await logout();
+    } finally {
+      closedRef.current = true;
+      router.replace('/(auth)/mobile' as any);
+    }
+  }, [logout, router]);
+
   // The Setu link is single-use: request a new one on every open and on every retry.
   useEffect(() => {
     let cancelled = false;
@@ -181,7 +194,7 @@ export default function BillpayWebviewScreen({
         setState({ kind: 'ready', link });
         if (isWeb) {
           // react-native-webview has no web implementation: continue in a new tab.
-          Linking.openURL(link).catch(() => {});
+          Linking.openURL(link).catch(() => { });
         }
       })
       .catch((err: unknown) => {
@@ -238,7 +251,7 @@ export default function BillpayWebviewScreen({
   // iOS: downloads (e.g. the payment receipt) open in the system browser / viewer.
   const onFileDownload = useCallback((event: FileDownloadEvent) => {
     const url = event.nativeEvent.downloadUrl;
-    if (url) Linking.openURL(url).catch(() => {});
+    if (url) Linking.openURL(url).catch(() => { });
   }, []);
 
   const renderBody = () => {
@@ -272,9 +285,14 @@ export default function BillpayWebviewScreen({
               <Text style={styles.primaryBtnText}>Contact support</Text>
             </TouchableOpacity>
           ) : needsSignIn ? (
-            <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85} onPress={close}>
-              <Text style={styles.primaryBtnText}>Go back</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85} onPress={handleSignInAgain}>
+                <Text style={styles.primaryBtnText}>Sign in again</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} activeOpacity={0.85} onPress={close}>
+                <Text style={styles.secondaryBtnText}>Go back</Text>
+              </TouchableOpacity>
+            </>
           ) : (
             <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85} onPress={retry}>
               <RefreshCw size={16} color="#FFFFFF" />
@@ -299,7 +317,7 @@ export default function BillpayWebviewScreen({
           <TouchableOpacity
             style={styles.primaryBtn}
             activeOpacity={0.85}
-            onPress={() => Linking.openURL(link).catch(() => {})}
+            onPress={() => Linking.openURL(link).catch(() => { })}
           >
             <ExternalLink size={16} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>Open bill payments</Text>

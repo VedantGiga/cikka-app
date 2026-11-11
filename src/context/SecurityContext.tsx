@@ -46,6 +46,15 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const isPromptingRef = useRef(false);
 
   const refreshSecurityStatus = useCallback(async () => {
+    if (!token) {
+      setLockType(null);
+      setHasSecurityConfigured(false);
+      setIsLocked(false);
+      setIsBackgrounded(false);
+      setIsLoadingSecurity(false);
+      return;
+    }
+
     try {
       const [savedLockType, isConfigured, deviceStatus] = await Promise.all([
         SecurityService.getLockType(),

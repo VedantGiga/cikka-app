@@ -1,12 +1,15 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import { useAuth } from '@/context/AuthContext';
-import { useWallet } from '@/context/WalletContext';
 import { useRewardCart } from '@/context/RewardCartContext';
+import { useWallet } from '@/context/WalletContext';
+import { useMallProducts } from '@/hooks/useMallProducts';
 import { HubbleAppService } from '@/services/hubbleService';
 import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
-import React, { useState, useCallback, useMemo } from 'react';
+import { FlashList } from '@shopify/flash-list';
+import { Image } from 'expo-image';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Dimensions,
   Platform,
@@ -17,12 +20,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
-import { FlashList } from '@shopify/flash-list';
-import { useMallProducts } from '@/hooks/useMallProducts';
-import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 
 const { width } = Dimensions.get('window');
 
@@ -100,7 +101,7 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
 
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
-  const { wallet } = useWallet();
+  const { wallet, refreshWallet } = useWallet();
   const { cartCount } = useRewardCart();
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
@@ -198,6 +199,11 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               activeOpacity={0.8}
               onPress={() => onNavigate?.('wallet')}
             >
+              <Image
+                source={CASHBACK_NOTE_IMAGE}
+                style={styles.headerCashbackIcon}
+                contentFit="contain"
+              />
               <Text style={styles.headerBalanceRupee}>₹ {Math.round(wallet.cashRupees)}</Text>
               <Text style={styles.headerDot}>•</Text>
               <Image
@@ -325,8 +331,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             onNavigate={onNavigate}
             isActive={isActive && tab === 'coupons'}
             onSearchOpenChange={setIsCouponsSearchOpen}
-            onOrderSuccess={(order) => {
-              console.log('Hubble Order Success:', order);
+            onOrderSuccess={() => {
+              refreshWallet().catch(() => { });
             }}
           />
         </View>
@@ -373,6 +379,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+  },
+  headerCashbackIcon: {
+    width: 22,
+    height: 11,
+    marginRight: -1,
   },
   headerCoinIcon: {
     width: 15,
@@ -765,10 +776,10 @@ const styles = StyleSheet.create({
     marginTop: 0,
     ...(Platform.OS === 'web'
       ? ({
-          outline: 'none',
-          outlineStyle: 'none',
-          boxShadow: 'none',
-        } as any)
+        outline: 'none',
+        outlineStyle: 'none',
+        boxShadow: 'none',
+      } as any)
       : {}),
   },
   searchIconWrap: {
@@ -786,11 +797,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     ...(Platform.OS === 'web'
       ? ({
-          outline: 'none',
-          outlineStyle: 'none',
-          outlineWidth: 0,
-          boxShadow: 'none',
-        } as any)
+        outline: 'none',
+        outlineStyle: 'none',
+        outlineWidth: 0,
+        boxShadow: 'none',
+      } as any)
       : {}),
   },
 });
