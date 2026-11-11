@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from './AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 export interface AppCardItem {
   id: string;
@@ -93,8 +95,6 @@ const DEFAULT_INITIAL_CARDS: AppCardItem[] = [
   },
 ];
 
-const STORAGE_KEY = '@cikka_saved_cards_v1';
-
 interface CardContextType {
   cards: AppCardItem[];
   addCard: (card: Partial<AppCardItem>) => Promise<AppCardItem>;
@@ -112,28 +112,43 @@ const CardContext = createContext<CardContextType>({
 });
 
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [cards, setCards] = useState<AppCardItem[]>(DEFAULT_INITIAL_CARDS);
 
+  const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.CARDS, user.id) : null;
+  const activeStorageKeyRef = useRef<string | null>(storageKey);
+  activeStorageKeyRef.current = storageKey;
+
   useEffect(() => {
+    setCards(DEFAULT_INITIAL_CARDS);
+    if (!storageKey) return;
+
+    let isMounted = true;
     (async () => {
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) {
+        const stored = await AsyncStorage.getItem(storageKey);
+        if (stored && isMounted && activeStorageKeyRef.current === storageKey) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
             setCards(parsed);
           }
         }
-      } catch (err) {
+      } catch {
         // Fallback to initial cards
       }
     })();
-  }, []);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [storageKey]);
 
   const saveCards = async (newCards: AppCardItem[]) => {
     setCards(newCards);
+    const targetKey = activeStorageKeyRef.current;
+    if (!targetKey) return;
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(newCards));
+      await AsyncStorage.setItem(targetKey, JSON.stringify(newCards));
     } catch (err) {
       console.warn('Failed to persist cards:', err);
     }

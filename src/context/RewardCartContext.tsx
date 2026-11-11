@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from './AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 export interface RewardCartItem {
   id: string | number;
@@ -24,30 +26,44 @@ interface RewardCartContextType {
   clearCart: () => Promise<void>;
 }
 
-const STORAGE_KEY = '@cikka_reward_cart_v1';
-
 const RewardCartContext = createContext<RewardCartContextType | undefined>(undefined);
 
 export const RewardCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [cartItem, setCartItemState] = useState<RewardCartItem | null>(null);
 
+  const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.REWARD_CART, user.id) : null;
+  const activeStorageKeyRef = useRef<string | null>(storageKey);
+  activeStorageKeyRef.current = storageKey;
+
   useEffect(() => {
+    setCartItemState(null);
+    if (!storageKey) return;
+
+    let isMounted = true;
     (async () => {
       try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) {
+        const stored = await AsyncStorage.getItem(storageKey);
+        if (stored && isMounted && activeStorageKeyRef.current === storageKey) {
           setCartItemState(JSON.parse(stored));
         }
       } catch (err) {
         console.warn('[RewardCartContext] Load error:', err);
       }
     })();
-  }, []);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [storageKey]);
 
   const addToCart = useCallback(async (item: RewardCartItem) => {
     try {
       setCartItemState(item);
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(item));
+      const targetKey = activeStorageKeyRef.current;
+      if (targetKey) {
+        await AsyncStorage.setItem(targetKey, JSON.stringify(item));
+      }
     } catch (err) {
       console.warn('[RewardCartContext] Save error:', err);
     }
@@ -56,7 +72,10 @@ export const RewardCartProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const removeFromCart = useCallback(async () => {
     try {
       setCartItemState(null);
-      await AsyncStorage.removeItem(STORAGE_KEY);
+      const targetKey = activeStorageKeyRef.current;
+      if (targetKey) {
+        await AsyncStorage.removeItem(targetKey);
+      }
     } catch (err) {
       console.warn('[RewardCartContext] Remove error:', err);
     }

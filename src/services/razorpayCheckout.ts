@@ -76,6 +76,9 @@ export const buildCheckoutOptions = (order: RazorpayOrderInfo, display: Checkout
     options.save = 1;
     options.remember_customer = true;
   }
+  if (order.token_id) {
+    options.token = order.token_id;
+  }
   return options;
 };
 

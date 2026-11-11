@@ -1,5 +1,5 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import ProfileScreen from '../../screens/ProfileScreen';
 import { setGlobalLastActiveTab } from '../../utils/activeTabState';
 
@@ -16,7 +16,7 @@ export default function ProfileScreenRoute() {
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
         if (screen === 'auth') {
-          router.replace('/(auth)' as any);
+          router.replace('/(auth)/onboarding' as any);
         } else if (screen === 'payment-history' || screen === 'history') {
           router.push({ pathname: '/(main)/payment-history' as any, params: { ...data, from: 'profile' } } as any);
         } else if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {

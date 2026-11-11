@@ -1,8 +1,39 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const http = require('http');
 const https = require('https');
+const path = require('path');
 
 const config = getDefaultConfig(__dirname);
+
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const existingBlockList = Array.isArray(config.resolver?.blockList)
+  ? config.resolver.blockList
+  : config.resolver?.blockList
+    ? [config.resolver.blockList]
+    : [];
+const blockListFlags = existingBlockList[0]?.flags ?? '';
+const rootPattern = path
+  .resolve(__dirname)
+  .split(/([/\\]+)/)
+  .map((part, index) => {
+    if (/^[/\\]+$/.test(part)) return '[/\\\\]+';
+    if (index === 0 && process.platform === 'win32' && /^[a-zA-Z]:$/.test(part)) {
+      const drive = part[0];
+      return `[${drive.toLowerCase()}${drive.toUpperCase()}]:`;
+    }
+    return escapeRegExp(part);
+  })
+  .join('');
+
+// Keep non-app workspace directories (backend, web frontend, build outputs) out of Metro's file watcher and resolver.
+config.resolver = config.resolver || {};
+config.resolver.blockList = [
+  ...existingBlockList,
+  ...['cikka-backend', 'cikka-fe', 'dist', '.expo-test-bundle'].map(
+    (dir) => new RegExp(`^${rootPattern}[/\\\\]${escapeRegExp(dir)}(?:[/\\\\]|$)`, blockListFlags)
+  ),
+];
 
 const originalEnhanceMiddleware = config.server.enhanceMiddleware;
 

@@ -172,7 +172,16 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
 
   for (const baseUrl of candidates) {
     try {
-      const cleanPath = path.startsWith('/') ? path : `/${path}`;
+      // Strip redundant leading /api if baseUrl already ends with /api
+      let normalizedPath = path;
+      if (baseUrl.endsWith('/api')) {
+        if (normalizedPath.startsWith('/api/')) {
+          normalizedPath = normalizedPath.slice(4);
+        } else if (normalizedPath.startsWith('api/')) {
+          normalizedPath = normalizedPath.slice(3);
+        }
+      }
+      const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
       const url = `${baseUrl}${cleanPath}`;
 
       // Local private IP candidates get a fast timeout (1500ms) so app doesn't hang if local backend is down

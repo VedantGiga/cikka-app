@@ -25,6 +25,12 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '@/context/WalletContext';
+import {
+  buildWithdrawalPresets,
+  formatWithdrawalValue,
+  getDefaultWithdrawalAmount,
+  normalizeAvailableBalance,
+} from '@/utils/withdrawalPresets';
 import Svg, {
   Path,
   Rect,
@@ -153,23 +159,19 @@ function CloseIcon({ size = 20, color = '#FFFFFF' }: { size?: number; color?: st
   );
 }
 
-// Green Banknote Cash Icon for Cashback Tab
-function CashIcon({ size = 20, color = '#059669' }: { size?: number; color?: string }) {
+const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
+
+// Cikka Cashback Banknote Icon for Cashback Tab & Ledger
+function CashIcon({ size = 20 }: { size?: number; color?: string }) {
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={color}
-      strokeWidth={2.4}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <Rect x="2" y="6" width="20" height="12" rx="2.5" />
-      <Circle cx="12" cy="12" r="2.5" />
-      <Path d="M6 12h.01M18 12h.01" />
-    </Svg>
+    <Image
+      source={CASHBACK_NOTE_IMAGE}
+      style={{
+        width: Math.round(size * 1.45),
+        height: Math.round(size * 0.72),
+      }}
+      contentFit="contain"
+    />
   );
 }
 
@@ -345,21 +347,35 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // Withdraw Sheet Modal State & Step
   const [withdrawVisible, setWithdrawVisible] = useState(false);
   const [withdrawStep, setWithdrawStep] = useState<1 | 2>(1);
-  const [withdrawAmount, setWithdrawAmount] = useState('500');
+  const [withdrawAmount, setWithdrawAmount] = useState('');
   const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const sheetTranslateY = useRef(new Animated.Value(600)).current;
 
   // Withdrawn State for Confirmation Step
-  const [confirmedAmount, setConfirmedAmount] = useState('500');
+  const [confirmedAmount, setConfirmedAmount] = useState('');
   const [confirmedMode, setConfirmedMode] = useState<TabType>('cashback');
+
+  const getTabWithdrawalConfig = useCallback(
+    (tab: TabType) => {
+      const allowDecimals = tab === 'cashback';
+      const maxCap = tab === 'cashback' ? 25000 : 100000;
+      const available = normalizeAvailableBalance(
+        tab === 'cashback' ? wallet.cashRupees : wallet.ciPoints,
+        allowDecimals,
+      );
+      return { allowDecimals, maxCap, available };
+    },
+    [wallet.cashRupees, wallet.ciPoints],
+  );
 
   const handleTabSwitch = useCallback(
     (tab: TabType) => {
       if (tab === activeTab) return;
       setActiveTab(tab);
       setWithdrawError(null);
-      setWithdrawAmount(tab === 'cashback' ? '500' : '1000');
+      const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(tab);
+      setWithdrawAmount(getDefaultWithdrawalAmount(available, { allowDecimals, maxCap }));
 
       // 700ms exact smooth background bloom transition
       Animated.timing(fadeAnim, {
@@ -389,10 +405,8 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const openWithdrawSheet = () => {
     setWithdrawStep(1);
     setWithdrawError(null);
-    const initialAmt = activeTab === 'cashback'
-      ? String(wallet.cashRupees > 0 ? Math.min(500, Math.floor(wallet.cashRupees)) : 500)
-      : String(wallet.ciPoints > 0 ? Math.min(1000, wallet.ciPoints) : 1000);
-    setWithdrawAmount(initialAmt);
+    const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(activeTab);
+    setWithdrawAmount(getDefaultWithdrawalAmount(available, { allowDecimals, maxCap }));
     sheetTranslateY.setValue(600);
     setWithdrawVisible(true);
     Animated.spring(sheetTranslateY, {
@@ -421,8 +435,36 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     setWithdrawError(null);
     const cleanAmountStr = withdrawAmount.replace(/,/g, '').trim();
     const numAmount = parseFloat(cleanAmountStr) || 0;
+    const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(activeTab);
+
+    if (available <= 0) {
+      setWithdrawError(
+        `No withdrawable ${activeTab === 'cashback' ? 'cashback' : 'CI Points'} balance available.`,
+      );
+      return;
+    }
     if (numAmount <= 0) {
       setWithdrawError('Please enter a valid amount.');
+      return;
+    }
+    if (!allowDecimals && !Number.isInteger(numAmount)) {
+      setWithdrawError('Please enter a whole number of CI Points.');
+      return;
+    }
+    if (numAmount > available) {
+      setWithdrawError(
+        activeTab === 'cashback'
+          ? `Insufficient cashback balance (Available: ₹${formatWithdrawalValue(available, true)})`
+          : `Insufficient CI Points (Available: ${available.toLocaleString('en-IN')} pts)`,
+      );
+      return;
+    }
+    if (numAmount > maxCap) {
+      setWithdrawError(
+        activeTab === 'cashback'
+          ? 'Maximum cashback withdrawal is ₹25,000 per transaction.'
+          : 'Maximum CI Points withdrawal is 1,00,000 pts per transaction.',
+      );
       return;
     }
 
@@ -876,107 +918,147 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
           {withdrawStep === 1 ? (
             /* ── STEP 1: AMOUNT INPUT & PRESETS ── */
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-              <Text style={styles.withdrawSheetTitle}>
-                {activeTab === 'points' ? 'Withdraw CI Points' : 'Withdraw Cashback'}
-              </Text>
+            (() => {
+              const { allowDecimals, maxCap, available } = getTabWithdrawalConfig(activeTab);
+              const presetOptions = buildWithdrawalPresets(available, { allowDecimals, maxCap });
+              const cleanEnteredStr = withdrawAmount.replace(/,/g, '').trim();
+              const enteredNum = parseFloat(cleanEnteredStr);
+              const hasEnteredAmount = cleanEnteredStr.length > 0 && Number.isFinite(enteredNum);
+              const isExceedingAvailable = hasEnteredAmount && enteredNum > available;
+              const isExceedingCap = hasEnteredAmount && !isExceedingAvailable && enteredNum > maxCap;
+              const isInvalidNonInteger = hasEnteredAmount && !allowDecimals && !Number.isInteger(enteredNum);
+              const liveValidationError =
+                available <= 0
+                  ? `No withdrawable ${activeTab === 'cashback' ? 'cashback' : 'CI Points'} balance available.`
+                  : isExceedingAvailable
+                    ? activeTab === 'cashback'
+                      ? `Maximum available cashback is ₹${formatWithdrawalValue(available, true)}`
+                      : `Maximum available CI Points is ${available.toLocaleString('en-IN')} pts`
+                    : isExceedingCap
+                      ? activeTab === 'cashback'
+                        ? 'Maximum ₹25,000 per withdrawal'
+                        : 'Maximum 1,00,000 pts per withdrawal'
+                      : isInvalidNonInteger
+                        ? 'Enter a whole number of CI Points.'
+                        : null;
+              const displayError = withdrawError || liveValidationError;
+              const isWithdrawDisabled =
+                isSubmittingWithdraw ||
+                available <= 0 ||
+                !hasEnteredAmount ||
+                enteredNum <= 0 ||
+                isExceedingAvailable ||
+                isExceedingCap ||
+                isInvalidNonInteger;
 
-              {/* Amount Input Box */}
-              <View style={styles.exactInputContainer}>
-                <Text style={styles.exactCurrencyPrefix}>
-                  {activeTab === 'cashback' ? '₹' : 'CI'}
-                </Text>
-                <TextInput
-                  style={styles.exactTextInput}
-                  value={withdrawAmount}
-                  onChangeText={setWithdrawAmount}
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor="rgba(255, 255, 255, 0.3)"
-                  selectionColor="#A78BFA"
-                  autoFocus
-                />
-              </View>
-
-              {/* Preset Chips */}
-              <View style={styles.presetChipsRow}>
-                {(activeTab === 'cashback'
-                  ? [
-                      { label: '500', val: '500' },
-                      { label: '1,000', val: '1000' },
-                      { label: '2,000', val: '2000' },
-                      { label: 'Max', val: String(Math.floor(wallet.cashRupees)) },
-                    ]
-                  : [
-                      { label: '1,000', val: '1000' },
-                      { label: '2,500', val: '2500' },
-                      { label: '5,000', val: '5000' },
-                      { label: 'Max', val: String(wallet.ciPoints) },
-                    ]
-                ).map((item) => {
-                  const isSelected = withdrawAmount.replace(/\D/g, '') === item.val;
-                  const isMax = item.label === 'Max';
-                  return (
-                    <TouchableOpacity
-                      key={item.label}
-                      style={[
-                        styles.exactPresetChip,
-                        isSelected && (isMax ? styles.exactPresetChipMaxActive : styles.exactPresetChipActive),
-                      ]}
-                      onPress={() => handlePresetSelect(item.val)}
-                      activeOpacity={0.8}
-                    >
-                      <Text
-                        style={[
-                          styles.exactPresetChipText,
-                          isSelected && (isMax ? styles.exactPresetChipTextMaxActive : styles.exactPresetChipTextActive),
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Transfer Note (Clean Minimal Text, No AI Box) */}
-              <View style={styles.transferNoteBanner}>
-                <View style={styles.transferNoteHeader}>
-                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Circle cx="12" cy="12" r="10" />
-                    <Line x1="12" y1="16" x2="12" y2="12" />
-                    <Line x1="12" y1="8" x2="12.01" y2="8" />
-                  </Svg>
-                  <Text style={styles.transferNoteTitle}>Withdrawal Transfer Note</Text>
-                </View>
-                <Text style={styles.transferNoteBody}>
-                  Transfers directly to your Cikka Account. Early withdrawal locks return/cancellation for in-transit items.
-                </Text>
-              </View>
-
-              {/* Server Validation Error (Text Only, No Frame) */}
-              {withdrawError ? (
-                <View style={{ marginBottom: 14, paddingHorizontal: 4 }}>
-                  <Text style={{ color: '#F87171', fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
-                    {withdrawError}
+              return (
+                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                  <Text style={styles.withdrawSheetTitle}>
+                    {activeTab === 'points' ? 'Withdraw CI Points' : 'Withdraw Cashback'}
                   </Text>
-                </View>
-              ) : null}
+                  <Text style={styles.withdrawAvailableText}>
+                    {activeTab === 'cashback'
+                      ? `Available balance: ₹${formatWithdrawalValue(available, true)}`
+                      : `Available balance: ${available.toLocaleString('en-IN')} pts`}
+                  </Text>
 
-              {/* Primary Withdraw Button */}
-              <TouchableOpacity
-                style={[styles.exactWithdrawPrimaryBtn, isSubmittingWithdraw && { opacity: 0.7 }]}
-                onPress={handleProceedWithdraw}
-                activeOpacity={0.88}
-                disabled={isSubmittingWithdraw}
-              >
-                {isSubmittingWithdraw ? (
-                  <ActivityIndicator size="small" color="#09090b" />
-                ) : (
-                  <Text style={styles.exactWithdrawPrimaryBtnText}>Withdraw</Text>
-                )}
-              </TouchableOpacity>
-            </KeyboardAvoidingView>
+                  {/* Amount Input Box */}
+                  <View style={styles.exactInputContainer}>
+                    <Text style={styles.exactCurrencyPrefix}>
+                      {activeTab === 'cashback' ? '₹' : 'CI'}
+                    </Text>
+                    <TextInput
+                      style={styles.exactTextInput}
+                      value={withdrawAmount}
+                      onChangeText={(text) => {
+                        if (withdrawError) setWithdrawError(null);
+                        setWithdrawAmount(text);
+                      }}
+                      keyboardType={activeTab === 'cashback' ? 'decimal-pad' : 'numeric'}
+                      placeholder="0"
+                      placeholderTextColor="rgba(255, 255, 255, 0.3)"
+                      selectionColor="#A78BFA"
+                      editable={available > 0}
+                      autoFocus={available > 0}
+                    />
+                  </View>
+
+                  {/* Dynamic Balance-Scaled Preset Chips */}
+                  {presetOptions.length > 0 ? (
+                    <View style={styles.presetChipsRow}>
+                      {presetOptions.map((item) => {
+                        const itemNum = parseFloat(item.val);
+                        const isSelected =
+                          cleanEnteredStr === item.val ||
+                          (hasEnteredAmount && Number.isFinite(itemNum) && Math.abs(enteredNum - itemNum) < 0.001);
+                        const isMax = item.label === 'Max';
+                        return (
+                          <TouchableOpacity
+                            key={`${item.label}-${item.val}`}
+                            style={[
+                              styles.exactPresetChip,
+                              isSelected && (isMax ? styles.exactPresetChipMaxActive : styles.exactPresetChipActive),
+                            ]}
+                            onPress={() => handlePresetSelect(item.val)}
+                            activeOpacity={0.8}
+                          >
+                            <Text
+                              style={[
+                                styles.exactPresetChipText,
+                                isSelected && (isMax ? styles.exactPresetChipTextMaxActive : styles.exactPresetChipTextActive),
+                              ]}
+                            >
+                              {item.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+
+                  {/* Transfer Note (Clean Minimal Text, No AI Box) */}
+                  <View style={styles.transferNoteBanner}>
+                    <View style={styles.transferNoteHeader}>
+                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Circle cx="12" cy="12" r="10" />
+                        <Line x1="12" y1="16" x2="12" y2="12" />
+                        <Line x1="12" y1="8" x2="12.01" y2="8" />
+                      </Svg>
+                      <Text style={styles.transferNoteTitle}>Withdrawal Transfer Note</Text>
+                    </View>
+                    <Text style={styles.transferNoteBody}>
+                      Transfers directly to your Cikka Account. Early withdrawal locks return/cancellation for in-transit items.
+                    </Text>
+                  </View>
+
+                  {/* Validation Error (Text Only, No Frame) */}
+                  {displayError ? (
+                    <View style={{ marginBottom: 14, paddingHorizontal: 4 }}>
+                      <Text style={{ color: '#F87171', fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
+                        {displayError}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Primary Withdraw Button */}
+                  <TouchableOpacity
+                    style={[
+                      styles.exactWithdrawPrimaryBtn,
+                      isWithdrawDisabled && { opacity: 0.45 },
+                    ]}
+                    onPress={handleProceedWithdraw}
+                    activeOpacity={0.88}
+                    disabled={isWithdrawDisabled}
+                  >
+                    {isSubmittingWithdraw ? (
+                      <ActivityIndicator size="small" color="#09090b" />
+                    ) : (
+                      <Text style={styles.exactWithdrawPrimaryBtnText}>Withdraw</Text>
+                    )}
+                  </TouchableOpacity>
+                </KeyboardAvoidingView>
+              );
+            })()
           ) : (
             /* ── STEP 2: WITHDRAWAL SUCCESSFUL ── */
             <View style={styles.successStepContainer}>
@@ -1497,7 +1579,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.3,
-    marginBottom: 16,
+    marginBottom: 4,
+  },
+  withdrawAvailableText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginBottom: 14,
   },
   exactInputContainer: {
     flexDirection: 'row',

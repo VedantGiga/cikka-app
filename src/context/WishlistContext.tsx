@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const STORAGE_KEY = '@cikka_mall_wishlist_v2';
+import { useAuth } from './AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 export interface WishlistContextType {
   wishlist: Set<string>;
@@ -26,40 +26,54 @@ const defaultContext: WishlistContextType = {
 const WishlistContext = createContext<WishlistContextType>(defaultContext);
 
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [wishlist, setWishlist] = useState<Set<string>>(new Set());
 
-  const isLoadedRef = useRef(false);
+  const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.WISHLIST, user.id) : null;
+  const loadedKeyRef = useRef<string | null>(null);
+  const activeKeyRef = useRef<string | null>(storageKey);
+  activeKeyRef.current = storageKey;
 
-  // Load persisted favorites from AsyncStorage on startup
+  // Reset on sign-out / user switch and load user-scoped favorites
   useEffect(() => {
+    loadedKeyRef.current = null;
+    setWishlist(new Set());
+
+    if (!storageKey) return;
+
     let isMounted = true;
     (async () => {
       try {
-        const saved = await AsyncStorage.getItem(STORAGE_KEY);
-        if (saved && isMounted) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setWishlist(new Set(parsed));
+        const saved = await AsyncStorage.getItem(storageKey);
+        if (isMounted && activeKeyRef.current === storageKey) {
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+              setWishlist(new Set(parsed));
+            }
           }
         }
       } catch (err) {
         console.warn('Failed to load wishlist:', err);
       } finally {
-        if (isMounted) isLoadedRef.current = true;
+        if (isMounted && activeKeyRef.current === storageKey) {
+          loadedKeyRef.current = storageKey;
+        }
       }
     })();
+
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [storageKey]);
 
-  // Persist to storage outside of render cycles
+  // Persist to storage outside of render cycles only for the active loaded user
   useEffect(() => {
-    if (!isLoadedRef.current) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(wishlist))).catch((err) => {
+    if (!storageKey || loadedKeyRef.current !== storageKey) return;
+    AsyncStorage.setItem(storageKey, JSON.stringify(Array.from(wishlist))).catch((err) => {
       console.warn('Failed to persist wishlist:', err);
     });
-  }, [wishlist]);
+  }, [wishlist, storageKey]);
 
   const isFavorite = useCallback(
     (id: string) => {

@@ -1,6 +1,8 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client';
+import { SecurityService } from '../services/security.service';
+import { AUTH_STORAGE_KEYS, clearUserSessionStorage } from '../utils/sessionStorage';
 
 interface User {
   id: string;
@@ -33,19 +35,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function loadStorage() {
       try {
-        const savedToken = await AsyncStorage.getItem('cikka_user_token');
-        const savedUser = await AsyncStorage.getItem('cikka_user_profile');
+        const savedToken = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.TOKEN);
+        const savedUser = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
 
         if (savedToken && savedUser) {
-          const parsed = JSON.parse(savedUser);
-          // Purge any stale mock names from earlier testing
-          if (parsed?.name && (parsed.name.toLowerCase().includes('sujal') || parsed.name.includes('DEV BYPASS'))) {
-            parsed.name = '';
-            AsyncStorage.setItem('cikka_user_profile', JSON.stringify(parsed)).catch(() => {});
+          if (savedToken === 'dev-bypass-jwt-token' || savedToken === 'dev-local-jwt-token') {
+            await Promise.allSettled([
+              SecurityService.clearSecurity(),
+              clearUserSessionStorage(),
+            ]);
+          } else {
+            const parsed = JSON.parse(savedUser);
+            // Purge any stale mock names from earlier testing
+            if (parsed?.name && (parsed.name.toLowerCase().includes('sujal') || parsed.name.includes('DEV BYPASS'))) {
+              parsed.name = '';
+              AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(parsed)).catch(() => { });
+            }
+            setToken(savedToken);
+            setAuthToken(savedToken);
+            setUser(parsed);
           }
-          setToken(savedToken);
-          setAuthToken(savedToken);
-          setUser(parsed);
         }
       } catch (e) {
         console.error('Failed to load auth session:', e);
@@ -73,69 +82,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
-    const digitsOnly = phone.replace(/\D/g, '');
-    const cleanDigits = digitsOnly.startsWith('91') && (digitsOnly.length === 12 || digitsOnly.length === 13)
-      ? digitsOnly.slice(2)
-      : digitsOnly;
-    if (
-      (cleanDigits === '1111111111' || cleanDigits === '11111111111' || digitsOnly.endsWith('1111111111')) &&
-      (otp === '111111' || otp === '123456')
-    ) {
-      const bypassUser = { id: '975ada92-b982-4205-8c49-4f2723fce75a', name: 'DEV BYPASS USER', phone: '+911111111111' };
-      const bypassToken = 'dev-bypass-jwt-token';
-      setToken(bypassToken);
-      setAuthToken(bypassToken);
-      setUser(bypassUser);
-      await AsyncStorage.setItem('cikka_user_token', bypassToken);
-      await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(bypassUser));
-      return { token: bypassToken, user: bypassUser, isExistingUser: false };
-    }
+    const res = await apiRequest('/user-auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone, otp }),
+    });
 
-    try {
-      const res = await apiRequest('/user-auth/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify({ phone, otp }),
-      });
-
-      if (res.token && res.user) {
-        setToken(res.token);
-        setAuthToken(res.token);
-        setUser(res.user);
-
-        await AsyncStorage.setItem('cikka_user_token', res.token);
-        await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(res.user));
-      }
-      return res;
-    } catch (err: any) {
-      const isNetworkFailure =
-        err?.message?.includes('Network request failed') ||
-        err?.message?.includes('Failed to fetch') ||
-        err?.message?.includes('timed out') ||
-        err?.message?.includes('AbortError') ||
-        err?.message?.includes('ECONNREFUSED') ||
-        err?.message?.includes('Unable to connect');
-
-      if (isNetworkFailure) {
-        console.warn('[AuthContext] Backend offline. Using dev session fallback:', err?.message);
-        const devUser = { id: 'dev-user-1', name: '', phone };
-        const devToken = 'dev-local-jwt-token';
-        setToken(devToken);
-        setAuthToken(devToken);
-        setUser(devUser);
-        await AsyncStorage.setItem('cikka_user_token', devToken);
-        await AsyncStorage.setItem('cikka_user_profile', JSON.stringify(devUser));
-        return { token: devToken, user: devUser, isExistingUser: true };
+    if (res.token && res.user) {
+      let previousUserId = user?.id;
+      if (!previousUserId) {
+        try {
+          const prevRaw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+          previousUserId = prevRaw ? JSON.parse(prevRaw)?.id : undefined;
+        } catch {
+          previousUserId = undefined;
+        }
       }
 
-      console.warn('[AuthContext] Verification rejected:', err?.message);
-      throw err;
+      if (previousUserId && previousUserId !== res.user.id) {
+        await Promise.allSettled([
+          SecurityService.clearSecurity(),
+          clearUserSessionStorage(),
+        ]);
+      }
+
+      setToken(res.token);
+      setAuthToken(res.token);
+      setUser(res.user);
+
+      await AsyncStorage.setItem(AUTH_STORAGE_KEYS.TOKEN, res.token);
+      await AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(res.user));
     }
+    return res;
   };
 
   const updateUserProfile = async (updates: Partial<User>) => {
     setUser((prev) => {
       const updated = prev ? { ...prev, ...updates } : ({ id: 'user-me', phone: '', ...updates } as User);
-      AsyncStorage.setItem('cikka_user_profile', JSON.stringify(updated)).catch(() => {});
+      AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(updated)).catch(() => { });
       return updated;
     });
 
@@ -148,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res?.user) {
           setUser((prev) => {
             const merged = { ...(prev || {}), ...res.user } as User;
-            AsyncStorage.setItem('cikka_user_profile', JSON.stringify(merged)).catch(() => {});
+            AsyncStorage.setItem(AUTH_STORAGE_KEYS.PROFILE, JSON.stringify(merged)).catch(() => { });
             return merged;
           });
         }
@@ -163,8 +146,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthToken(null);
     setUser(null);
 
-    await AsyncStorage.removeItem('cikka_user_token');
-    await AsyncStorage.removeItem('cikka_user_profile');
+    await Promise.allSettled([
+      SecurityService.clearSecurity(),
+      clearUserSessionStorage(),
+    ]);
   };
 
   return (

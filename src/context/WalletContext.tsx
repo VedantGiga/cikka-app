@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { useAuth } from './AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
 export interface LedgerItem {
   id: string;
@@ -39,9 +40,6 @@ interface WalletContextType {
   creditCashback: (amountRupees: number, orderId?: string, description?: string) => Promise<boolean>;
 }
 
-const STORAGE_KEY_WALLET = '@cikka_wallet_cache_v1';
-const STORAGE_KEY_LEDGER = '@cikka_wallet_ledger_v1';
-
 const DEFAULT_WALLET: WalletState = {
   ciPoints: 0,
   cashRupees: 0,
@@ -61,41 +59,27 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
-  // 1. Load cached wallet data for zero-delay instant render
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const [cachedW, cachedL] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEY_WALLET),
-          AsyncStorage.getItem(STORAGE_KEY_LEDGER),
-        ]);
-        if (isMounted) {
-          if (cachedW) {
-            const parsed = JSON.parse(cachedW);
-            if ((user?.phone?.includes('1111111111') || user?.id === '975ada92-b982-4205-8c49-4f2723fce75a') && (!parsed.ciPoints || parsed.ciPoints < 10000)) {
-              parsed.ciPoints = 10000;
-            }
-            setWallet(parsed);
-          }
-          if (cachedL) {
-            setLedger(JSON.parse(cachedL));
-          }
-        }
-      } catch (err) {
-        console.warn('[WalletContext] Failed to load cache:', err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const activeUserId = token && user?.id ? user.id : null;
+  const activeUserIdRef = useRef<string | null>(activeUserId);
+  activeUserIdRef.current = activeUserId;
 
-  // 2. Fetch authoritative wallet and ledger from server
+  const walletCacheKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET, activeUserId);
+  const ledgerCacheKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_LEDGER, activeUserId);
+  const walletViewedKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_VIEWED, activeUserId);
+
+  // 1. Fetch authoritative wallet and ledger from server
   const fetchWallet = useCallback(async () => {
-    if (!token) return;
+    const requestUserId = activeUserId;
+    if (!token || !requestUserId) {
+      setWallet(DEFAULT_WALLET);
+      setLedger([]);
+      setIsRefreshing(false);
+      setIsLoading(false);
+      return;
+    }
+
+    const reqWalletKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET, requestUserId);
+    const reqLedgerKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_LEDGER, requestUserId);
 
     try {
       setIsRefreshing(true);
@@ -114,10 +98,15 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }),
       ]);
 
+      // Ignore stale responses if the user signed out or switched accounts mid-flight
+      if (activeUserIdRef.current !== requestUserId) {
+        return;
+      }
+
       if (balRes?.success && balRes.balance) {
         const b = balRes.balance;
         const newWallet: WalletState = {
-          ciPoints: (user?.phone?.includes('1111111111') || user?.id === '975ada92-b982-4205-8c49-4f2723fce75a') && (!b.ci_points || b.ci_points < 10000) ? 10000 : (b.ci_points ?? 0),
+          ciPoints: b.ci_points ?? 0,
           cashPaise: b.cash_paise ?? 0,
           cashRupees: b.cash_rupees ?? (b.cash_paise ? b.cash_paise / 100 : 0),
           lifetimeEarnedPoints: b.lifetime_earned_points ?? 0,
@@ -126,30 +115,70 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           lifetimeRedeemedRupees: b.lifetime_redeemed_rupees ?? 0,
         };
         setWallet(newWallet);
-        AsyncStorage.setItem(STORAGE_KEY_WALLET, JSON.stringify(newWallet)).catch(() => {});
+        if (reqWalletKey) {
+          AsyncStorage.setItem(reqWalletKey, JSON.stringify(newWallet)).catch(() => { });
+        }
       }
 
       if (ledgerRes?.success && Array.isArray(ledgerRes.entries)) {
         setLedger(ledgerRes.entries);
-        AsyncStorage.setItem(STORAGE_KEY_LEDGER, JSON.stringify(ledgerRes.entries)).catch(() => {});
+        if (reqLedgerKey) {
+          AsyncStorage.setItem(reqLedgerKey, JSON.stringify(ledgerRes.entries)).catch(() => { });
+        }
       }
     } catch (err: any) {
       console.warn('[WalletContext] Error refreshing wallet:', err?.message);
     } finally {
+      if (activeUserIdRef.current === requestUserId) {
+        setIsRefreshing(false);
+        setIsLoading(false);
+      }
+    }
+  }, [token, activeUserId]);
+
+  // 2. Reset in-memory state on sign-out/account switch, hydrate user-scoped cache, then sync server
+  useEffect(() => {
+    setWallet(DEFAULT_WALLET);
+    setLedger([]);
+
+    if (!token || !activeUserId || !walletCacheKey || !ledgerCacheKey) {
       setIsRefreshing(false);
       setIsLoading(false);
+      return;
     }
-  }, [token]);
 
-  // Sync on auth token change
-  useEffect(() => {
-    if (token) {
-      fetchWallet();
-    } else {
-      setWallet(DEFAULT_WALLET);
-      setLedger([]);
-    }
-  }, [token, fetchWallet]);
+    let isMounted = true;
+    setIsLoading(true);
+
+    (async () => {
+      try {
+        const [cachedW, cachedL] = await Promise.all([
+          AsyncStorage.getItem(walletCacheKey),
+          AsyncStorage.getItem(ledgerCacheKey),
+        ]);
+        if (isMounted && activeUserIdRef.current === activeUserId) {
+          if (cachedW) {
+            setWallet(JSON.parse(cachedW));
+          }
+          if (cachedL) {
+            setLedger(JSON.parse(cachedL));
+          }
+        }
+      } catch (err) {
+        console.warn('[WalletContext] Failed to load cache:', err);
+      } finally {
+        if (isMounted && activeUserIdRef.current === activeUserId) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    fetchWallet();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [token, activeUserId, walletCacheKey, ledgerCacheKey, fetchWallet]);
 
   // 3. Withdraw funds (Cashback or CI Points)
   const withdraw = useCallback(
@@ -207,7 +236,9 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (_points: number, _orderId?: string, _description?: string): Promise<boolean> => {
       if (!token) return false;
       try {
-        await AsyncStorage.removeItem('@cikka_wallet_viewed');
+        if (walletViewedKey) {
+          await AsyncStorage.removeItem(walletViewedKey);
+        }
         await fetchWallet();
         return true;
       } catch (err) {
@@ -215,7 +246,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
     },
-    [token, fetchWallet]
+    [token, walletViewedKey, fetchWallet]
   );
 
   // 5. Earn cashback helper — refreshed from authoritative server ledger
@@ -223,7 +254,9 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (_amountRupees: number, _orderId?: string, _description?: string): Promise<boolean> => {
       if (!token) return false;
       try {
-        await AsyncStorage.removeItem('@cikka_wallet_viewed');
+        if (walletViewedKey) {
+          await AsyncStorage.removeItem(walletViewedKey);
+        }
         await fetchWallet();
         return true;
       } catch (err) {
@@ -231,7 +264,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
     },
-    [token, fetchWallet]
+    [token, walletViewedKey, fetchWallet]
   );
 
   return (

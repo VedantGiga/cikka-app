@@ -293,17 +293,28 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   useEffect(() => {
     let isMounted = true;
-    if (!product?.id) return;
+    if (!product?.id || !isDbProductId(product.id)) return;
     apiRequest<{
       success: boolean;
-      stats: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
-      reviews: any[];
-    }>(`/api/products/${product.id}/reviews?limit=3`)
+      stats?: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
+      reviews?: any[];
+      data?: {
+        reviews: any[];
+        metrics: { totalReviews: number; avgRating: number; breakdown: Record<string, number>; photosCount: number };
+      };
+    }>(`/products/${product.id}/reviews?limit=3`)
       .then((res) => {
         if (!isMounted || !res?.success) return;
-        setLiveReviewStats(res.stats);
-        if (res.reviews && res.reviews.length > 0) {
-          setRecentReview(res.reviews[0]);
+        const stats = res.stats || (res.data?.metrics ? {
+          total: res.data.metrics.totalReviews,
+          average: res.data.metrics.avgRating,
+          breakdown: res.data.metrics.breakdown,
+          photosCount: res.data.metrics.photosCount,
+        } : null);
+        if (stats) setLiveReviewStats(stats);
+        const reviews = res.reviews || res.data?.reviews;
+        if (reviews && reviews.length > 0) {
+          setRecentReview(reviews[0]);
         }
       })
       .catch((err) => {
@@ -1004,12 +1015,23 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           setIsAddReviewModalOpen(false);
           apiRequest<{
             success: boolean;
-            stats: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
-            reviews: any[];
-          }>(`/api/products/${product.id}/reviews?limit=3`).then((res) => {
+            stats?: { total: number; average: number; breakdown: Record<string, number>; photosCount: number };
+            reviews?: any[];
+            data?: {
+              reviews: any[];
+              metrics: { totalReviews: number; avgRating: number; breakdown: Record<string, number>; photosCount: number };
+            };
+          }>(`/products/${product.id}/reviews?limit=3`).then((res) => {
             if (res?.success) {
-              setLiveReviewStats(res.stats);
-              if (res.reviews && res.reviews.length > 0) setRecentReview(res.reviews[0]);
+              const stats = res.stats || (res.data?.metrics ? {
+                total: res.data.metrics.totalReviews,
+                average: res.data.metrics.avgRating,
+                breakdown: res.data.metrics.breakdown,
+                photosCount: res.data.metrics.photosCount,
+              } : null);
+              if (stats) setLiveReviewStats(stats);
+              const reviews = res.reviews || res.data?.reviews;
+              if (reviews && reviews.length > 0) setRecentReview(reviews[0]);
             }
           });
         }}

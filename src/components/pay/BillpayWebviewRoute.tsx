@@ -1,10 +1,10 @@
-import React, { useCallback } from 'react';
-import { useRouter } from 'expo-router';
-import BillpayWebviewScreen from '@/screens/BillpayWebviewScreen';
 import type { BillpayRedirectTo } from '@/api/billpay';
 import { getSetuCategoryName } from '@/constants/billpayCategories';
+import BillpayWebviewScreen from '@/screens/BillpayWebviewScreen';
 import { setGlobalLastActiveTab } from '@/utils/activeTabState';
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
+import { useRouter } from 'expo-router';
+import React, { useCallback } from 'react';
 
 export interface BillpayWebviewRouteProps {
   /** App category name as used by the Pay tab tiles (e.g. "Electricity"); mapped to Setu's name */
@@ -34,7 +34,9 @@ export default function BillpayWebviewRoute({ category, title, billerId, redirec
 
   const handleNavigate = useCallback(
     (screen: string, data?: any) => {
-      if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
+      if (screen === 'auth') {
+        router.replace('/(auth)/mobile' as any);
+      } else if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
         setGlobalLastActiveTab(screen);
         router.replace(`/(main)/(tabs)/${screen}` as any);
       } else {

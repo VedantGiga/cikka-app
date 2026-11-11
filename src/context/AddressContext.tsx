@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 
 export interface UserAddressItem {
   id: string;
@@ -44,8 +45,6 @@ interface AddressContextType {
   deleteAddress: (id: string) => Promise<void>;
   setDefaultAddress: (id: string) => Promise<void>;
 }
-
-const STORAGE_KEY_ADDRESSES = '@cikka_saved_user_addresses_v2';
 
 const AddressContext = createContext<AddressContextType>({
   addresses: [],
@@ -99,12 +98,74 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [addresses, setAddresses] = useState<UserAddressItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
-  // Load from local AsyncStorage cache first for instant 0ms mount
+  const activeUserId = token && user?.id ? user.id : null;
+  const storageKey = getUserScopedKey(STORAGE_BASE_KEYS.ADDRESSES, activeUserId);
+  const activeUserIdRef = useRef<string | null>(activeUserId);
+  activeUserIdRef.current = activeUserId;
+  const activeStorageKeyRef = useRef<string | null>(storageKey);
+  activeStorageKeyRef.current = storageKey;
+
+  const persistAddresses = useCallback((items: UserAddressItem[], targetKey = activeStorageKeyRef.current) => {
+    if (!targetKey) return;
+    AsyncStorage.setItem(targetKey, JSON.stringify(items)).catch(() => {});
+  }, []);
+
+  // Fetch addresses from authoritative server API
+  const refreshAddresses = useCallback(async () => {
+    const requestUserId = activeUserId;
+    const reqStorageKey = getUserScopedKey(STORAGE_BASE_KEYS.ADDRESSES, requestUserId);
+    if (!token || !requestUserId) {
+      setAddresses([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const userPhone = user?.phone || '';
+      const queryParam = userPhone ? `?phone=${encodeURIComponent(userPhone)}` : '';
+      const res = await apiRequest<{
+        success: boolean;
+        addresses?: any[];
+        address?: any;
+      }>(`/user/address${queryParam}`);
+
+      if (activeUserIdRef.current !== requestUserId) {
+        return;
+      }
+
+      if (res && res.success && Array.isArray(res.addresses)) {
+        // Exclude mock Sujal addresses from backend if any exist in dev
+        const clean = res.addresses.filter(
+          (a) => !String(a?.name || '').toLowerCase().includes('sujal')
+        );
+        const mapped = clean.map(mapBackendToAddressItem);
+        setAddresses(mapped);
+        persistAddresses(mapped, reqStorageKey);
+      }
+    } catch (err: any) {
+      console.warn('[AddressContext] Fetch addresses error:', err.message);
+    } finally {
+      if (activeUserIdRef.current === requestUserId) {
+        setLoading(false);
+      }
+    }
+  }, [token, activeUserId, user?.phone, persistAddresses]);
+
+  // Reset on sign-out / account switch, hydrate user-scoped cache, and sync with server
   useEffect(() => {
+    setAddresses([]);
+
+    if (!token || !activeUserId || !storageKey) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
     (async () => {
       try {
-        const cached = await AsyncStorage.getItem(STORAGE_KEY_ADDRESSES);
-        if (cached) {
+        const cached = await AsyncStorage.getItem(storageKey);
+        if (cached && isMounted && activeStorageKeyRef.current === storageKey) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
             // Filter out any stale mock Sujal addresses
@@ -118,42 +179,13 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         console.warn('[AddressContext] Cache load error:', e);
       }
     })();
-  }, []);
 
-  // Fetch addresses from authoritative server API
-  const refreshAddresses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const userPhone = user?.phone || '';
-      const queryParam = userPhone ? `?phone=${encodeURIComponent(userPhone)}` : '';
-      const res = await apiRequest<{
-        success: boolean;
-        addresses?: any[];
-        address?: any;
-      }>(`/user/address${queryParam}`);
+    refreshAddresses();
 
-      if (res && res.success && Array.isArray(res.addresses)) {
-        // Exclude mock Sujal addresses from backend if any exist in dev
-        const clean = res.addresses.filter(
-          (a) => !String(a?.name || '').toLowerCase().includes('sujal')
-        );
-        const mapped = clean.map(mapBackendToAddressItem);
-        setAddresses(mapped);
-        await AsyncStorage.setItem(STORAGE_KEY_ADDRESSES, JSON.stringify(mapped));
-      }
-    } catch (err: any) {
-      console.warn('[AddressContext] Fetch addresses error:', err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.phone]);
-
-  // Sync with server whenever user auth changes
-  useEffect(() => {
-    if (token || user?.phone) {
-      refreshAddresses();
-    }
-  }, [token, user?.phone, refreshAddresses]);
+    return () => {
+      isMounted = false;
+    };
+  }, [token, activeUserId, storageKey, refreshAddresses]);
 
   // Save (create or update) address
   const saveAddress = useCallback(
@@ -204,7 +236,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
             if (savedItem.isDefault) {
               next = next.map((a) => (a.id === savedItem.id ? a : { ...a, isDefault: false }));
             }
-            AsyncStorage.setItem(STORAGE_KEY_ADDRESSES, JSON.stringify(next)).catch(() => {});
+            persistAddresses(next);
             return next;
           });
 
@@ -245,7 +277,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (localItem.isDefault) {
             next = next.map((a) => (a.id === localItem.id ? a : { ...a, isDefault: false }));
           }
-          AsyncStorage.setItem(STORAGE_KEY_ADDRESSES, JSON.stringify(next)).catch(() => {});
+          persistAddresses(next);
           return next;
         });
 
@@ -254,7 +286,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setLoading(false);
       }
     },
-    [user?.phone, addresses.length]
+    [user?.phone, addresses.length, persistAddresses]
   );
 
   // Delete address
@@ -271,10 +303,10 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
         remaining[0].isDefault = true;
       }
-      AsyncStorage.setItem(STORAGE_KEY_ADDRESSES, JSON.stringify(remaining)).catch(() => {});
+      persistAddresses(remaining);
       return remaining;
     });
-  }, []);
+  }, [persistAddresses]);
 
   // Set default address
   const setDefaultAddress = useCallback(
@@ -287,7 +319,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...a,
           isDefault: a.id === id,
         }));
-        AsyncStorage.setItem(STORAGE_KEY_ADDRESSES, JSON.stringify(next)).catch(() => {});
+        persistAddresses(next);
         return next;
       });
 
@@ -313,7 +345,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
     },
-    [addresses]
+    [addresses, persistAddresses]
   );
 
   const defaultAddress = useMemo(() => {

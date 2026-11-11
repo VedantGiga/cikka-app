@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 
 export interface NotificationItem {
   id: string;
@@ -33,10 +34,6 @@ export interface NotificationContextType {
   markNotificationsViewed: () => void;
   refreshNotifications?: () => Promise<void>;
 }
-
-const STORAGE_KEY_NOTIFS = '@cikka_notifications_v1';
-const STORAGE_KEY_PREFS = '@cikka_notif_prefs_v1';
-const STORAGE_KEY_NOTIFS_VIEWED = '@cikka_notifs_viewed';
 
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
@@ -105,98 +102,134 @@ const defaultContext: NotificationContextType = {
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token } = useAuth();
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const { token, user } = useAuth();
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
   const [isNotifsViewed, setIsNotifsViewed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
+  const activeUserId = token && user?.id ? user.id : null;
+  const activeUserIdRef = useRef<string | null>(activeUserId);
+  activeUserIdRef.current = activeUserId;
+
+  const notifsKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIFICATIONS, activeUserId);
+  const prefsKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIF_PREFS, activeUserId);
+  const viewedKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIFS_VIEWED, activeUserId);
+
+  const notifsKeyRef = useRef<string | null>(notifsKey);
+  notifsKeyRef.current = notifsKey;
+  const prefsKeyRef = useRef<string | null>(prefsKey);
+  prefsKeyRef.current = prefsKey;
+  const viewedKeyRef = useRef<string | null>(viewedKey);
+  viewedKeyRef.current = viewedKey;
+
+  const saveNotifications = useCallback(async (items: NotificationItem[], targetKey = notifsKeyRef.current) => {
+    if (!targetKey) return;
+    try {
+      await AsyncStorage.setItem(targetKey, JSON.stringify(items));
+    } catch (err) {
+      console.warn('Failed to save notifications:', err);
+    }
+  }, []);
+
+  const savePreferences = useCallback(async (prefs: NotificationPreferences, targetKey = prefsKeyRef.current) => {
+    if (!targetKey) return;
+    try {
+      await AsyncStorage.setItem(targetKey, JSON.stringify(prefs));
+    } catch (err) {
+      console.warn('Failed to save notification preferences:', err);
+    }
+  }, []);
+
   // Sync notifications from authoritative server API
   const fetchServerNotifications = useCallback(async () => {
-    if (!token) return;
+    const requestUserId = activeUserId;
+    if (!token || !requestUserId) return;
+
+    const reqNotifsKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIFICATIONS, requestUserId);
     try {
       const res = await apiRequest<{ success: boolean; data: NotificationItem[]; meta: { unreadCount: number } }>('/user-notifications');
+      if (activeUserIdRef.current !== requestUserId) {
+        return;
+      }
       if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
         setNotifications(res.data);
-        saveNotifications(res.data);
+        saveNotifications(res.data, reqNotifsKey);
       }
     } catch (err) {
       if (!String(err).includes('token') && !String(err).includes('seller') && !String(err).includes('401')) {
         console.warn('[NotificationContext] Failed to fetch server notifications:', err);
       }
     }
-  }, [token]);
+  }, [token, activeUserId, saveNotifications]);
 
+  // Reset on sign-out / account switch, load user-scoped cache, and fetch server notifications
   useEffect(() => {
-    if (token) {
-      fetchServerNotifications();
+    setNotifications([]);
+    setPreferences(INITIAL_PREFERENCES);
+    setIsNotifsViewed(false);
+
+    if (!token || !activeUserId || !notifsKey || !prefsKey || !viewedKey) {
+      setIsLoaded(true);
+      return;
     }
-  }, [token, fetchServerNotifications]);
 
-  // Load persisted notifications and preferences
-  useEffect(() => {
     let isMounted = true;
+    setIsLoaded(false);
+
     (async () => {
       try {
         const [savedNotifs, savedPrefs, savedViewed] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEY_NOTIFS),
-          AsyncStorage.getItem(STORAGE_KEY_PREFS),
-          AsyncStorage.getItem(STORAGE_KEY_NOTIFS_VIEWED),
+          AsyncStorage.getItem(notifsKey),
+          AsyncStorage.getItem(prefsKey),
+          AsyncStorage.getItem(viewedKey),
         ]);
 
-        if (isMounted) {
+        if (isMounted && activeUserIdRef.current === activeUserId) {
           if (savedNotifs) {
             const parsed = JSON.parse(savedNotifs);
-            if (Array.isArray(parsed)) {
-              setNotifications(parsed);
-            }
+            setNotifications(Array.isArray(parsed) ? parsed : INITIAL_NOTIFICATIONS);
+          } else {
+            setNotifications(INITIAL_NOTIFICATIONS);
           }
           if (savedPrefs) {
             const parsedPrefs = JSON.parse(savedPrefs);
             if (parsedPrefs && typeof parsedPrefs === 'object') {
-              setPreferences((prev) => ({ ...prev, ...parsedPrefs }));
+              setPreferences({ ...INITIAL_PREFERENCES, ...parsedPrefs });
             }
           }
-          if (savedViewed === 'true') {
-            setIsNotifsViewed(true);
-          }
+          setIsNotifsViewed(savedViewed === 'true');
           setIsLoaded(true);
         }
       } catch (err) {
         console.warn('Failed to load notifications from storage:', err);
-        if (isMounted) setIsLoaded(true);
+        if (isMounted && activeUserIdRef.current === activeUserId) {
+          setIsLoaded(true);
+        }
       }
     })();
+
+    fetchServerNotifications();
 
     return () => {
       isMounted = false;
     };
-  }, []);
-
-  const saveNotifications = async (items: NotificationItem[]) => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY_NOTIFS, JSON.stringify(items));
-    } catch (err) {
-      console.warn('Failed to save notifications:', err);
-    }
-  };
-
-  const savePreferences = async (prefs: NotificationPreferences) => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(prefs));
-    } catch (err) {
-      console.warn('Failed to save notification preferences:', err);
-    }
-  };
+  }, [token, activeUserId, notifsKey, prefsKey, viewedKey, fetchServerNotifications]);
 
   const markNotificationsViewed = useCallback(() => {
     setIsNotifsViewed(true);
-    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'true').catch(() => {});
+    const targetKey = viewedKeyRef.current;
+    if (targetKey) {
+      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+    }
   }, []);
 
   const markAllRead = useCallback(() => {
     setIsNotifsViewed(true);
-    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'true').catch(() => {});
+    const targetKey = viewedKeyRef.current;
+    if (targetKey) {
+      AsyncStorage.setItem(targetKey, 'true').catch(() => {});
+    }
     setNotifications((prev) => {
       const updated = prev.map((item) => ({ ...item, read: true }));
       saveNotifications(updated);
@@ -205,7 +238,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (token) {
       apiRequest('/user-notifications/read-all', { method: 'POST' }).catch(() => {});
     }
-  }, [token]);
+  }, [token, saveNotifications]);
 
   const markAsRead = useCallback((id: string) => {
     if (!id) return;
@@ -217,7 +250,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (token) {
       apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
     }
-  }, [token]);
+  }, [token, saveNotifications]);
 
   const deleteNotification = useCallback((id: string) => {
     if (!id) return;
@@ -229,11 +262,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (token) {
       apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => {});
     }
-  }, [token]);
+  }, [token, saveNotifications]);
 
   const addNotification = useCallback((item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => {
     setIsNotifsViewed(false);
-    AsyncStorage.setItem(STORAGE_KEY_NOTIFS_VIEWED, 'false').catch(() => {});
+    const targetKey = viewedKeyRef.current;
+    if (targetKey) {
+      AsyncStorage.setItem(targetKey, 'false').catch(() => {});
+    }
     const newItem: NotificationItem = {
       ...item,
       id: `n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -245,7 +281,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-  }, []);
+  }, [saveNotifications]);
 
   const updatePreferences = useCallback((updates: Partial<NotificationPreferences>) => {
     setPreferences((prev) => {
@@ -253,12 +289,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       savePreferences(next);
       return next;
     });
-  }, []);
+  }, [savePreferences]);
 
   const resetNotifications = useCallback(() => {
     setNotifications(INITIAL_NOTIFICATIONS);
     saveNotifications(INITIAL_NOTIFICATIONS);
-  }, []);
+  }, [saveNotifications]);
 
   const unreadCount = useMemo(() => {
     return notifications.filter((item) => !item.read).length;

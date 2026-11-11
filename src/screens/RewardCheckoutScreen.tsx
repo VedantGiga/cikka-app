@@ -28,6 +28,7 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
@@ -209,35 +210,38 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         console.warn(`[Rewards Addresses Fetch Notice] ${err.message}`);
       }
 
-      // Fallback: Check local storage
-      try {
-        const localSaved = await AsyncStorage.getItem('@cikka_saved_user_address');
-        if (localSaved && isMounted) {
-          const parsed = JSON.parse(localSaved);
-          if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
-            await AsyncStorage.removeItem('@cikka_saved_user_address');
-          } else if (parsed && parsed.fullAddr) {
-            setAddressesList([
-              {
-                name: parsed.name
-                  ? parsed.name.startsWith('Home')
-                    ? parsed.name
-                    : `Home · ${parsed.name}`
-                  : `Home · ${panName || 'User'}`,
-                fullAddr: parsed.fullAddr,
-                flatNo: parsed.flatNo,
-                street: parsed.street,
-                landmark: parsed.landmark,
-                pincode: parsed.pincode || '',
-                city: parsed.city || '',
-                phone: parsed.phone || welcomePhone || '',
-                isDefault: true,
-              },
-            ]);
-            return;
+      // Fallback: Check user-scoped local storage
+      const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
+      if (checkoutAddrKey) {
+        try {
+          const localSaved = await AsyncStorage.getItem(checkoutAddrKey);
+          if (localSaved && isMounted) {
+            const parsed = JSON.parse(localSaved);
+            if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
+              await AsyncStorage.removeItem(checkoutAddrKey);
+            } else if (parsed && parsed.fullAddr) {
+              setAddressesList([
+                {
+                  name: parsed.name
+                    ? parsed.name.startsWith('Home')
+                      ? parsed.name
+                      : `Home · ${parsed.name}`
+                    : `Home · ${panName || 'User'}`,
+                  fullAddr: parsed.fullAddr,
+                  flatNo: parsed.flatNo,
+                  street: parsed.street,
+                  landmark: parsed.landmark,
+                  pincode: parsed.pincode || '',
+                  city: parsed.city || '',
+                  phone: parsed.phone || welcomePhone || '',
+                  isDefault: true,
+                },
+              ]);
+              return;
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       if (isMounted) {
         setAddressesList([]);
@@ -394,7 +398,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       console.warn(`[Address Post Notice]: ${err.message}`);
     }
 
-    AsyncStorage.setItem('@cikka_saved_user_address', JSON.stringify(newAddrObj)).catch(() => {});
+    const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
+    if (checkoutAddrKey) {
+      AsyncStorage.setItem(checkoutAddrKey, JSON.stringify(newAddrObj)).catch(() => {});
+    }
 
     setAddressesList((prev) => [newAddrObj, ...prev]);
     setSelectedAddressIdx(0);
