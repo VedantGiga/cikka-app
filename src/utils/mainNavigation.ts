@@ -1,0 +1,118 @@
+import type { useRouter } from 'expo-router';
+import {
+  isTabsLayoutMounted,
+  MainTabName,
+  normalizeMainTab,
+  setGlobalLastActiveTab,
+} from './activeTabState';
+
+export type MainRouter = ReturnType<typeof useRouter>;
+
+interface HandleMainNavigateOptions {
+  /** Additional route params merged for non-tab stack screens (e.g. `{ from: 'profile' }`). */
+  extraParams?: Record<string, any>;
+  /** Replace current stack route instead of pushing when opening a stack screen. */
+  replace?: boolean;
+}
+
+const buildTabUrl = (tab: MainTabName, data?: any) => {
+  if (!data || typeof data !== 'object') {
+    return `/(main)/(tabs)/${tab}` as any;
+  }
+  const primitiveParams: Record<string, string> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
+      primitiveParams[key] = String(value);
+    }
+  }
+  if (Object.keys(primitiveParams).length === 0) {
+    return `/(main)/(tabs)/${tab}` as any;
+  }
+  return { pathname: `/(main)/(tabs)/${tab}` as any, params: primitiveParams } as any;
+};
+
+const normalizeScreenRoute = (screen: string): string => {
+  if (screen === 'history') return 'payment-history';
+  return screen;
+};
+
+/**
+ * Navigates to one of the 5 virtual `(tabs)` screens (`home`, `pay`, `mall`, `rewards`, `profile`)
+ * without creating duplicate `(tabs)` entries on the `(main)` stack.
+ */
+export const navigateToMainTab = (
+  router: MainRouter,
+  tab: MainTabName | string,
+  data?: any
+) => {
+  const normalizedTab = normalizeMainTab(tab) || 'home';
+  setGlobalLastActiveTab(normalizedTab, data);
+
+  if (isTabsLayoutMounted()) {
+    if (typeof router.canDismiss === 'function' && router.canDismiss()) {
+      router.dismissAll();
+    }
+    return;
+  }
+
+  router.replace(buildTabUrl(normalizedTab, data));
+};
+
+/**
+ * Unified `onNavigate(screen, data)` handler for `(main)` stack screens and tabs.
+ */
+export const handleMainNavigate = (
+  router: MainRouter,
+  screen: string,
+  data?: any,
+  options?: HandleMainNavigateOptions
+) => {
+  if (!screen) return;
+
+  if (screen === 'auth') {
+    router.replace('/(auth)/onboarding' as any);
+    return;
+  }
+
+  const targetTab = normalizeMainTab(screen);
+  if (targetTab) {
+    navigateToMainTab(router, targetTab, data);
+    return;
+  }
+
+  const targetScreen = normalizeScreenRoute(screen);
+  const mergedParams = options?.extraParams
+    ? { ...(data && typeof data === 'object' ? data : {}), ...options.extraParams }
+    : data;
+
+  const target = mergedParams
+    ? ({ pathname: `/(main)/${targetScreen}` as any, params: mergedParams } as any)
+    : (`/(main)/${targetScreen}` as any);
+
+  if (options?.replace) {
+    router.replace(target);
+  } else {
+    router.push(target);
+  }
+};
+
+/**
+ * Pops back to the exact previous stack screen or `(tabs)` layer without overwriting
+ * `activeTabState`. Falls back to `navigateToMainTab` when there is no back stack (cold start).
+ */
+export const goBackOrToTab = (
+  router: MainRouter,
+  fallbackTab: MainTabName = 'home',
+  fallbackData?: any
+) => {
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  navigateToMainTab(router, fallbackTab, fallbackData);
+};
+

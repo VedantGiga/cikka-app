@@ -10,7 +10,13 @@ const one = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) || undefine
  * billerId?, redirectTo? ('transactions' | 'disputes'), title?.
  */
 export default function BillPayRoute() {
-  const params = useLocalSearchParams<{ category?: string; billerId?: string; redirectTo?: string; title?: string }>();
+  const params = useLocalSearchParams<{
+    category?: string;
+    billerId?: string;
+    redirectTo?: string;
+    title?: string;
+    transactionRef?: string;
+  }>();
   const redirect = one(params.redirectTo);
   const redirectTo: BillpayRedirectTo | undefined =
     redirect === 'transactions' || redirect === 'disputes' ? redirect : undefined;
@@ -20,7 +26,8 @@ export default function BillPayRoute() {
       category={one(params.category)}
       billerId={one(params.billerId)}
       redirectTo={redirectTo}
-      title={one(params.title) || (redirectTo === 'disputes' ? 'Complaints' : redirectTo === 'transactions' ? 'Bill payments' : 'Pay bills')}
+      transactionRef={one(params.transactionRef)}
+      title={one(params.title) || (redirectTo === 'disputes' ? 'Dispute Center' : redirectTo === 'transactions' ? 'Bill payments' : 'Pay bills')}
     />
   );
 }

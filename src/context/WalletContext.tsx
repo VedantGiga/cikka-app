@@ -207,7 +207,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           body: JSON.stringify({
             type,
             amount,
-            description: `Withdrawal of ${type === 'cashback' ? `₹${amount.toFixed(2)}` : `${amount} pts`} to Cikka Account`,
+            description: type === 'cashback' ? 'Cashback Withdrawal' : 'CI Points Redemption',
           }),
         });
 

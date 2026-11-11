@@ -1,36 +1,34 @@
-import React, { useEffect } from 'react';
+import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import CartScreen from '../../screens/CartScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function CartScreenRoute() {
   const router = useRouter();
+  const segments = useSegments();
   const params = useLocalSearchParams<{ from?: string }>();
   const ScreenComponent = CartScreen as any;
 
-  const handleBack = () => {
-    setGlobalLastActiveTab('mall');
-    router.replace({ pathname: '/(main)/(tabs)/mall', params: { tab: 'mall' } } as any);
-  };
+  const isTopRoute = Array.isArray(segments) && segments[segments.length - 1] === 'cart';
+
+  const handleBack = useCallback(() => {
+    goBackOrToTab(router, 'mall');
+  }, [router]);
 
   useEffect(() => {
+    if (!isTopRoute) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       handleBack();
       return true;
     });
     return () => subscription.remove();
-  }, []);
+  }, [isTopRoute, handleBack]);
 
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace({ pathname: ('/(main)/(tabs)/' + screen) as any, params: { tab: screen } });
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
       onBack={handleBack}
       data={params}

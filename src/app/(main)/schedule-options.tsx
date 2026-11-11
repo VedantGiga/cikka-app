@@ -1,7 +1,8 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import ScheduleOptionsScreen from '../../screens/ScheduleOptionsScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { normalizeMainTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function ScheduleOptionsScreenRoute() {
   const router = useRouter();
@@ -10,17 +11,11 @@ export default function ScheduleOptionsScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace(('/(main)/(tabs)/' + screen) as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
       onBack={() => {
-        const origin = params?.from === 'home' ? 'home' : 'pay';
-        setGlobalLastActiveTab(origin);
-        router.replace(`/(main)/(tabs)/${origin}` as any);
+        const origin = normalizeMainTab(params?.from) || 'pay';
+        goBackOrToTab(router, origin);
       }}
       data={params}
     />

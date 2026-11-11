@@ -1,16 +1,20 @@
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useCallback } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import MallScreen from '../../../screens/MallScreen';
-import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
+import { isMainTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
+import { navigateToMainTab } from '../../../utils/mainNavigation';
 
 interface MallRouteProps {
   onSelectTab?: (tab: string) => void;
   isActive?: boolean;
+  routeData?: any;
+  onClearRouteData?: () => void;
 }
 
 function MallRoute({
   onSelectTab,
   isActive = true,
+  routeData,
 }: MallRouteProps) {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -21,13 +25,18 @@ function MallRoute({
     }
   }, [isActive]);
 
+  const mergedData = useMemo(
+    () => (routeData && typeof routeData === 'object' ? { ...params, ...routeData } : params),
+    [params, routeData]
+  );
+
   const handleNavigate = useCallback((screen: string, data?: any) => {
-    if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
-      setGlobalLastActiveTab(screen);
+    if (isMainTab(screen)) {
+      setGlobalLastActiveTab(screen, data);
       if (onSelectTab) {
         onSelectTab(screen);
       } else {
-        router.replace(`/(main)/(tabs)/${screen}` as any);
+        navigateToMainTab(router, screen, data);
       }
       return;
     }
@@ -66,7 +75,7 @@ function MallRoute({
     if (onSelectTab) {
       onSelectTab('home');
     } else {
-      router.back();
+      navigateToMainTab(router, 'home');
     }
   }, [onSelectTab, router]);
 
@@ -76,7 +85,7 @@ function MallRoute({
       onSelectTab={onSelectTab}
       onBack={handleBack}
       isActive={isActive}
-      data={params}
+      data={mergedData}
     />
   );
 }

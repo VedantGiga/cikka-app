@@ -2,7 +2,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { SECURITY_STORAGE_KEYS } from '../utils/sessionStorage';
 
 const LOCK_TYPE_KEY = SECURITY_STORAGE_KEYS.LOCK_TYPE;
@@ -171,7 +171,7 @@ export const SecurityService = {
         }
       }
 
-      const hasDeviceLock = enrolledLevel !== LocalAuthentication.SecurityLevel.NONE;
+      const hasDeviceLock = enrolledLevel !== LocalAuthentication.SecurityLevel.NONE || isEnrolled;
 
       return {
         hasDeviceLock,
@@ -182,10 +182,10 @@ export const SecurityService = {
     } catch (err) {
       console.warn('[SecurityService] getDeviceSecurityStatus error:', err);
       return {
-        hasDeviceLock: true,
+        hasDeviceLock: false,
         hasBiometrics: false,
         biometricType: 'NONE',
-        securityLevel: LocalAuthentication.SecurityLevel.SECRET,
+        securityLevel: LocalAuthentication.SecurityLevel.NONE,
       };
     }
   },
@@ -195,18 +195,27 @@ export const SecurityService = {
    */
   async promptNativeDeviceUnlock(
     title = 'Unlock Cikka',
-    subtitle = 'Confirm your fingerprint, face, or phone PIN/Pattern'
-  ): Promise<{ success: boolean; error?: string }> {
+    subtitle = 'Confirm your fingerprint, face, or phone PIN'
+  ): Promise<{ success: boolean; error?: string; notEnrolled?: boolean }> {
     try {
       if (Platform.OS === 'web') {
         return { success: true };
+      }
+
+      const status = await this.getDeviceSecurityStatus();
+      if (!status.hasDeviceLock) {
+        return {
+          success: false,
+          notEnrolled: true,
+          error: 'No device lock found',
+        };
       }
 
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: title,
         promptSubtitle: subtitle,
         cancelLabel: 'Cancel',
-        disableDeviceFallback: false, // Enables native Android PIN / Pattern / Password fallback
+        disableDeviceFallback: false,
         requireConfirmation: false,
       });
 
@@ -214,8 +223,12 @@ export const SecurityService = {
         return { success: true };
       }
 
+      const errCode = String((result as any).error || '').toLowerCase();
+      const notEnrolled = ['not_enrolled', 'passcode_not_set', 'not_available', 'no_biometrics'].includes(errCode);
+
       return {
         success: false,
+        notEnrolled,
         error: result.error || 'Authentication canceled',
       };
     } catch (err: any) {
@@ -224,6 +237,34 @@ export const SecurityService = {
         success: false,
         error: err?.message || 'Authentication failed',
       };
+    }
+  },
+
+  /**
+   * Open OS Security Settings so the user can configure a phone lock (PIN/pattern/biometric).
+   */
+  async openDeviceSecuritySettings(): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
+    try {
+      if (Platform.OS === 'android') {
+        try {
+          await Linking.sendIntent('android.settings.SECURITY_SETTINGS');
+          return true;
+        } catch {
+          try {
+            await Linking.sendIntent('android.settings.SETTINGS');
+            return true;
+          } catch {
+            await Linking.openSettings();
+            return true;
+          }
+        }
+      }
+      await Linking.openSettings();
+      return true;
+    } catch (err) {
+      console.warn('[SecurityService] openDeviceSecuritySettings error:', err);
+      return false;
     }
   },
 };

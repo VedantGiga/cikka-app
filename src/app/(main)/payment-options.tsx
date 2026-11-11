@@ -1,38 +1,36 @@
-import React, { useEffect, useCallback } from 'react';
+import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import React, { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import PaymentOptionsScreen from '../../screens/PaymentOptionsScreen';
-import { getGlobalLastActiveTab, setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { getGlobalLastActiveTab, normalizeMainTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function PaymentOptionsScreenRoute() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ from?: string; [key: string]: any }>();
+  const segments = useSegments();
+  const params = useLocalSearchParams<{ from?: string;[key: string]: any }>();
   const ScreenComponent = PaymentOptionsScreen as any;
 
+  const isTopRoute =
+    Array.isArray(segments) && segments[segments.length - 1] === 'payment-options';
+
   const handleBack = useCallback(() => {
-    const fromParam = params?.from;
-    const origin = (fromParam === 'pay' || fromParam === 'home' || fromParam === 'mall' || fromParam === 'rewards')
-      ? fromParam
-      : (getGlobalLastActiveTab() === 'pay' ? 'pay' : 'home');
-    setGlobalLastActiveTab(origin);
-    router.replace({ pathname: `/(main)/(tabs)/${origin}`, params: { tab: origin } } as any);
+    const fallbackOrigin =
+      normalizeMainTab(params?.from) || getGlobalLastActiveTab() || 'home';
+    goBackOrToTab(router, fallbackOrigin);
     return true;
   }, [params?.from, router]);
 
   useEffect(() => {
+    if (!isTopRoute) return;
     const backHandler = BackHandler.addEventListener('hardwareBackPress', handleBack);
     return () => backHandler.remove();
-  }, [handleBack]);
+  }, [isTopRoute, handleBack]);
 
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace({ pathname: ('/(main)/(tabs)/' + screen) as any, params: { tab: screen } } as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
       onBack={handleBack}
       data={params}

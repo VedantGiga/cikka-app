@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useCallback } from 'react';
 import HomeScreen from '../../../screens/HomeScreen';
 import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
+import { navigateToMainTab } from '../../../utils/mainNavigation';
 
 interface HomeRouteProps {
   onSelectTab?: (tab: string) => void;
@@ -23,28 +24,17 @@ function HomeRoute({
       case 'notifications':
         router.push('/(main)/notifications');
         break;
+      case 'home':
       case 'profile':
-        setGlobalLastActiveTab('profile');
-        if (onSelectTab) onSelectTab('profile');
-        router.push({ pathname: '/(main)/(tabs)/profile', params: data } as any);
+      case 'pay':
+      case 'mall':
+      case 'rewards':
+        setGlobalLastActiveTab(screen, data);
+        if (onSelectTab) onSelectTab(screen);
+        else navigateToMainTab(router, screen, data);
         break;
       case 'wallet':
         router.push('/(main)/wallet');
-        break;
-      case 'pay':
-        setGlobalLastActiveTab('pay');
-        if (onSelectTab) onSelectTab('pay');
-        else router.push('/(main)/(tabs)/pay');
-        break;
-      case 'mall':
-        setGlobalLastActiveTab('mall');
-        if (onSelectTab) onSelectTab('mall');
-        else router.push('/(main)/(tabs)/mall');
-        break;
-      case 'rewards':
-        setGlobalLastActiveTab('rewards');
-        if (onSelectTab) onSelectTab('rewards');
-        else router.push('/(main)/(tabs)/rewards');
         break;
       case 'add-card':
         if (onToggleAddCard) {

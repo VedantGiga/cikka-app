@@ -1,7 +1,8 @@
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
 import RewardsScreen from '../../../screens/RewardsScreen';
-import { setGlobalLastActiveTab } from '../../../utils/activeTabState';
+import { isMainTab, setGlobalLastActiveTab } from '../../../utils/activeTabState';
+import { navigateToMainTab } from '../../../utils/mainNavigation';
 
 interface RewardsRouteProps {
   onSelectTab?: (tab: string) => void;
@@ -62,10 +63,10 @@ function RewardsRoute({
         router.push('/(main)/reward-cart');
         break;
       default:
-        if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(screen)) {
-          setGlobalLastActiveTab(screen);
+        if (isMainTab(screen)) {
+          setGlobalLastActiveTab(screen, data);
           if (onSelectTab) onSelectTab(screen);
-          else router.replace(`/(main)/(tabs)/${screen}` as any);
+          else navigateToMainTab(router, screen, data);
         } else {
           router.push({ pathname: `/(main)/${screen}` as any, params: data } as any);
         }
@@ -76,7 +77,7 @@ function RewardsRoute({
   const handleBack = useCallback(() => {
     setGlobalLastActiveTab('home');
     if (onSelectTab) onSelectTab('home');
-    else router.back();
+    else navigateToMainTab(router, 'home');
   }, [onSelectTab, router]);
 
   const screenData = useMemo(() => ({ tab: currentTab }), [currentTab]);

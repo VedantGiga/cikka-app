@@ -86,8 +86,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
         errMsg.includes('PAN') ||
         errMsg.includes('PAN_VERIFICATION_REQUIRED') ||
         errMsg.includes('403') ||
-        errMsg.includes('Authentication required') ||
-        !user?.panVerified
+        errMsg.includes('Authentication required')
       ) {
         setPanRequired(true);
       }

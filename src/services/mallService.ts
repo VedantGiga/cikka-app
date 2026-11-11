@@ -254,9 +254,26 @@ export const fetchActiveProductsFromApi = async (
     queryParams.set('limit', '50');
   }
 
-  const endpoint = `/products?${queryParams.toString()}`;
+  const queryStr = queryParams.toString();
+  const primaryEndpoint = `/products?${queryStr}`;
+  const fallbackEndpoint = `/mall/products?${queryStr}`;
   try {
-    const response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint);
+    let response: { data: BackendProduct[]; meta?: any };
+    try {
+      response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(primaryEndpoint);
+    } catch (primaryErr: any) {
+      const msg = String(primaryErr?.message || '');
+      const status = Number(primaryErr?.status || primaryErr?.statusCode || 0);
+      const shouldFallbackToPublicCatalog =
+        status === 401 ||
+        status === 403 ||
+        status === 404 ||
+        /Authentication required|Missing or malformed Authorization|401|403|404|Cannot GET/i.test(msg);
+      if (!shouldFallbackToPublicCatalog) {
+        throw primaryErr;
+      }
+      response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(fallbackEndpoint);
+    }
     const rawList = Array.isArray(response?.data)
       ? response.data
       : Array.isArray(response)
@@ -275,7 +292,14 @@ export const fetchActiveProductsFromApi = async (
     );
     return mapped;
   } catch (err: any) {
-    console.warn('[MallService] fetchActiveProductsFromApi error:', err?.message || err);
+    const rawMsg = String(err?.message || err || 'Unable to load Cikka Mall products');
+    const cleanMsg = /<!doctype|<html\b/i.test(rawMsg)
+      ? 'Cikka Mall catalog service is temporarily unavailable'
+      : rawMsg;
+    console.warn('[MallService] fetchActiveProductsFromApi error:', cleanMsg);
+    if (cleanMsg !== rawMsg) {
+      throw new Error(cleanMsg);
+    }
     throw err;
   }
 };

@@ -1,253 +1,409 @@
-import React, { useEffect, useState } from 'react';
+import '@/utils/applyGlobalFont';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Animated,
+  StatusBar,
   StyleSheet,
-  View,
   Text,
   TouchableOpacity,
-  StatusBar,
-  Image,
-  TextInput,
-  Modal,
-  ActivityIndicator,
+  View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSecurity } from '../context/SecurityContext';
+import { Delete, Fingerprint, Lock, ScanFace, Settings } from 'lucide-react-native';
+import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { useSecurity } from '@/context/SecurityContext';
 
 export interface AppLockScreenProps {
   onUnlockSuccess?: () => void;
 }
 
+const KEYPAD_ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['', '0', 'DEL'],
+];
+
 export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   const insets = useSafeAreaInsets();
   const {
-    unlockApp,
-    unlockWithPin,
     lockType,
     hasDeviceLock,
+    biometricType,
     isPrompting,
+    unlockApp,
+    unlockWithPin,
+    refreshDeviceCapabilities,
+    openDeviceSecuritySettings,
   } = useSecurity();
 
-  const [pinModalVisible, setPinModalVisible] = useState(false);
-  const [enteredPin, setEnteredPin] = useState('');
+  const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
+  const [deviceNotice, setDeviceNotice] = useState('');
+  const [needsOsSetup, setNeedsOsSetup] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
 
-  // Auto-trigger Android popup on mount if using DEVICE_LOCK
+  const shakeAnim = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
-    let isMounted = true;
     if (lockType === 'DEVICE_LOCK' && hasDeviceLock) {
-      const timer = setTimeout(async () => {
-        if (!isMounted) return;
-        const success = await unlockApp();
-        if (success && isMounted) {
-          onUnlockSuccess?.();
-        }
-      }, 300);
-      return () => clearTimeout(timer);
+      setNeedsOsSetup(false);
     }
-  }, [lockType, hasDeviceLock, unlockApp, onUnlockSuccess]);
+  }, [lockType, hasDeviceLock]);
 
-  const handleUnlockPress = async () => {
-    if (lockType === 'CIKKA_PIN') {
-      setEnteredPin('');
-      setPinError('');
-      setPinModalVisible(true);
-      return;
-    }
-
-    // Default: native Android Device Lock
-    if (isPrompting) return;
-    const success = await unlockApp();
-    if (success) {
-      onUnlockSuccess?.();
-    }
+  const triggerShake = () => {
+    shakeAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 10, duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -10, duration: 55, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 45, useNativeDriver: true }),
+    ]).start();
   };
 
-  const handlePinSubmit = async (pin: string) => {
-    if (pin.length !== 4) return;
+  const handleDeviceUnlock = async () => {
+    if (isPrompting || isVerifying) return;
+    setDeviceNotice('');
     setIsVerifying(true);
-    setPinError('');
     try {
-      const res = await unlockWithPin(pin);
+      const status = await refreshDeviceCapabilities();
+      if (!status.hasDeviceLock) {
+        setNeedsOsSetup(true);
+        setDeviceNotice('No phone lock found. Enable one in OS Settings first.');
+        return;
+      }
+
+      const res = await unlockApp();
       if (res.success) {
-        setPinModalVisible(false);
         onUnlockSuccess?.();
-      } else {
-        setPinError(res.error || 'Incorrect PIN');
-        setEnteredPin('');
+      } else if (res.notEnrolled) {
+        setNeedsOsSetup(true);
+        setDeviceNotice('No phone lock found. Enable one in OS Settings first.');
+      } else if (res.error && res.error.toLowerCase().includes('cancel')) {
+        setDeviceNotice('Canceled. Tap Unlock to try again.');
+      } else if (res.error) {
+        setDeviceNotice('Could not verify. Try again.');
       }
     } finally {
       setIsVerifying(false);
     }
   };
 
+  const handleKeyPress = async (key: string) => {
+    if (isVerifying) return;
+    setPinError('');
+
+    if (key === 'DEL') {
+      setPin((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (!key || pin.length >= 4) return;
+
+    const nextPin = pin + key;
+    setPin(nextPin);
+
+    if (nextPin.length < 4) return;
+
+    setIsVerifying(true);
+    try {
+      const res = await unlockWithPin(nextPin);
+      if (res.success) {
+        setPin('');
+        onUnlockSuccess?.();
+      } else {
+        setPinError(res.error || 'Incorrect PIN');
+        triggerShake();
+        setTimeout(() => {
+          setPin('');
+        }, 380);
+      }
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const renderDeviceBadgeIcon = () => {
+    if (biometricType === 'FACE_ID') return <ScanFace size={26} color="#FFFFFF" strokeWidth={1.8} />;
+    if (biometricType === 'FINGERPRINT') return <Fingerprint size={26} color="#FFFFFF" strokeWidth={1.8} />;
+    return <Lock size={24} color="#FFFFFF" strokeWidth={1.8} />;
+  };
+
+  const unlockMethodLabel =
+    biometricType === 'FACE_ID'
+      ? 'Face ID or phone PIN'
+      : biometricType === 'FINGERPRINT'
+        ? 'Fingerprint or phone PIN'
+        : 'Device lock';
+
+  const topPad = Math.max(insets.top, 24);
+  const bottomPad = Math.max(insets.bottom, 28);
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#09070c" />
+    <View style={[styles.overlay, { paddingTop: topPad, paddingBottom: bottomPad }]}>
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
 
-      {/* Main Centered Content: Large Cikka Logo & Frosted Unlock Button Below It */}
-      <View
-        style={[
-          styles.contentWrap,
-          {
-            paddingTop: Math.max(insets.top, 36),
-            paddingBottom: Math.max(insets.bottom, 24),
-          },
-        ]}
-      >
-        <View style={styles.centerSection}>
-          <Image
-            source={require('../../assets/images/image.png')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-
-          <TouchableOpacity
-            style={styles.frostedUnlockButton}
-            onPress={handleUnlockPress}
-            activeOpacity={0.7}
-            disabled={isPrompting}
-          >
-            <BlurView intensity={25} tint="dark" style={styles.frostedInner}>
-              <Text style={styles.unlockButtonText}>Unlock Cikka</Text>
-            </BlurView>
-          </TouchableOpacity>
-        </View>
+      <View style={styles.logoHeader}>
+        <CikkaLogo size={38} variant="solidWhite" />
       </View>
 
-      {/* Cikka PIN Modal if user chose Cikka PIN */}
-      {pinModalVisible && (
-        <Modal
-          visible={pinModalVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setPinModalVisible(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.pinCard}>
-              <Text style={styles.pinCardTitle}>Enter 4-digit PIN</Text>
-              <TextInput
-                style={styles.pinInput}
-                keyboardType="numeric"
-                maxLength={4}
-                secureTextEntry
-                autoFocus
-                value={enteredPin}
-                onChangeText={(val) => {
-                  setEnteredPin(val);
-                  setPinError('');
-                  if (val.length === 4) {
-                    handlePinSubmit(val);
-                  }
-                }}
-              />
-              {pinError ? <Text style={styles.pinErrorText}>{pinError}</Text> : null}
-              {isVerifying ? (
-                <ActivityIndicator size="small" color="#7C3AED" style={{ marginTop: 12 }} />
-              ) : null}
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setPinModalVisible(false)}
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
+      {lockType === 'CIKKA_PIN' ? (
+        <View style={styles.pinCenter}>
+          <Text style={styles.title}>Enter PIN</Text>
+          <Text style={styles.subtitle}>Unlock Cikka</Text>
+
+          <Animated.View style={[styles.dotsRow, { transform: [{ translateX: shakeAnim }] }]}>
+            {[0, 1, 2, 3].map((idx) => (
+              <View key={idx} style={[styles.dot, idx < pin.length && styles.dotFilled]} />
+            ))}
+          </Animated.View>
+
+          <View style={styles.feedbackSlot}>
+            {isVerifying ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : pinError ? (
+              <Text style={styles.feedbackText}>{pinError}</Text>
+            ) : null}
           </View>
-        </Modal>
+
+          <View style={styles.keypadWrap}>
+            {KEYPAD_ROWS.map((row, rIdx) => (
+              <View key={rIdx} style={styles.keypadRow}>
+                {row.map((key, kIdx) => {
+                  if (!key) return <View key={`empty-${kIdx}`} style={styles.keyEmpty} />;
+                  if (key === 'DEL') {
+                    return (
+                      <TouchableOpacity
+                        key="del"
+                        style={styles.keyAction}
+                        activeOpacity={0.6}
+                        onPress={() => handleKeyPress('DEL')}
+                        disabled={isVerifying}
+                        accessibilityLabel="Delete digit"
+                      >
+                        <Delete size={22} color="#A1A1AA" strokeWidth={1.8} />
+                      </TouchableOpacity>
+                    );
+                  }
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={styles.keyButton}
+                      activeOpacity={0.65}
+                      onPress={() => handleKeyPress(key)}
+                      disabled={isVerifying}
+                    >
+                      <Text style={styles.keyDigit}>{key}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : (
+        <View style={styles.deviceCenter}>
+          <View style={styles.badgeCircle}>{renderDeviceBadgeIcon()}</View>
+          <Text style={styles.title}>
+            {needsOsSetup || !hasDeviceLock ? 'No device lock found' : 'Cikka is locked'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {needsOsSetup || !hasDeviceLock
+              ? deviceNotice || 'Enable a phone lock in OS Settings first.'
+              : deviceNotice || unlockMethodLabel}
+          </Text>
+        </View>
+      )}
+
+      {lockType !== 'CIKKA_PIN' && (
+        <View style={styles.bottomActions}>
+          {needsOsSetup || !hasDeviceLock ? (
+            <>
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                activeOpacity={0.85}
+                onPress={() => openDeviceSecuritySettings()}
+              >
+                <Settings size={16} color="#000000" strokeWidth={2.2} />
+                <Text style={styles.primaryBtnText}>Open OS Settings</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                activeOpacity={0.8}
+                onPress={handleDeviceUnlock}
+                disabled={isPrompting || isVerifying}
+              >
+                <Text style={styles.secondaryBtnText}>Try again</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              activeOpacity={0.85}
+              onPress={handleDeviceUnlock}
+              disabled={isPrompting || isVerifying}
+            >
+              {isPrompting || isVerifying ? (
+                <ActivityIndicator size="small" color="#000000" />
+              ) : (
+                <Text style={styles.primaryBtnText}>Unlock</Text>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#09070c',
-    zIndex: 99999,
-  },
-  contentWrap: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: '#000000',
+    zIndex: 999998,
     paddingHorizontal: 24,
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  centerSection: {
+  logoHeader: {
+    paddingTop: 12,
+    alignItems: 'center',
+  },
+  deviceCenter: {
+    alignItems: 'center',
+    maxWidth: 320,
+  },
+  badgeCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#111114',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 22,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#8E8E93',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  bottomActions: {
+    width: '100%',
+    maxWidth: 360,
+    gap: 10,
+  },
+  primaryBtn: {
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  secondaryBtn: {
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#111114',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logo: {
-    width: 220,
-    height: 110,
+  secondaryBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#E4E4E7',
   },
-  frostedUnlockButton: {
-    marginTop: 32,
-    borderRadius: 24,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 0,
-    borderColor: 'transparent',
-  },
-  frostedInner: {
-    paddingVertical: 14,
-    paddingHorizontal: 36,
-    justifyContent: 'center',
+
+  /* PIN layout */
+  pinCenter: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 340,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    marginTop: 28,
+    marginBottom: 14,
+  },
+  dot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.28)',
     backgroundColor: 'transparent',
   },
-  unlockButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    letterSpacing: 0.3,
+  dotFilled: {
+    borderColor: '#FFFFFF',
+    backgroundColor: '#FFFFFF',
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+  feedbackSlot: {
+    height: 22,
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
+    marginBottom: 24,
   },
-  pinCard: {
-    width: '100%',
-    maxWidth: 320,
-    backgroundColor: '#13101C',
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  pinCardTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginBottom: 20,
-  },
-  pinInput: {
-    width: 160,
-    height: 50,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#7C3AED',
-    color: '#FFFFFF',
-    fontSize: 24,
-    textAlign: 'center',
-    letterSpacing: 12,
-  },
-  pinErrorText: {
+  feedbackText: {
     fontSize: 13,
-    color: '#EF4444',
-    marginTop: 10,
+    color: '#D4D4D8',
+    fontWeight: '500',
   },
-  cancelBtn: {
-    marginTop: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+  keypadWrap: {
+    width: '100%',
+    gap: 14,
   },
-  cancelText: {
-    fontSize: 14,
-    color: '#9CA3AF',
+  keypadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  keyButton: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#111114',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyAction: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyEmpty: {
+    width: 72,
+    height: 72,
+  },
+  keyDigit: {
+    fontSize: 25,
+    fontWeight: '500',
+    color: '#FFFFFF',
   },
 });

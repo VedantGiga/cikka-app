@@ -186,7 +186,7 @@ const resolveApiImageUrl = (url?: string): string | null => {
   let fullUrl = trimmed;
   if (trimmed.startsWith('/')) {
     const active = getActiveBaseUrl();
-    const baseOrigin = active ? active.replace(/\/api\/?$/, '') : (__DEV__ ? 'http://localhost:4000' : 'https://api.cikka.club');
+    const baseOrigin = active ? active.replace(/\/api\/?$/, '') : 'https://api.cikka.club';
     fullUrl = `${baseOrigin}${trimmed}`;
   }
 
@@ -1106,6 +1106,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return pool;
   }, []);
 
+  const sanitizeHubbleError = (err: unknown): string => {
+    const raw = String((err as any)?.message || err || 'Request failed');
+    return /<!doctype|<html\b/i.test(raw)
+      ? 'Upstream coupon service temporarily unavailable (HTTP 502)'
+      : raw;
+  };
+
   // Fetch category brands
   const fetchCategoryBrands = async (categoryName: string) => {
     try {
@@ -1125,12 +1132,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         }
       }
     } catch (err: any) {
-      console.warn('[HubbleCoupons] Failed to fetch category brands:', err.message);
+      console.warn('[HubbleCoupons] Failed to fetch category brands:', sanitizeHubbleError(err));
       const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
       const local = filterLocalCategory(pool, categoryName);
-      if (local.length > 0) {
-        setBrands(local);
-      }
+      setBrands(local.length > 0 ? local : INITIAL_FEATURED_BRANDS);
     } finally {
       setLoading(false);
     }
@@ -1145,7 +1150,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         setAllCatalogBrands(mapped);
       }
     } catch (err: any) {
-      console.warn('[HubbleCoupons] Failed to fetch full catalog:', err.message);
+      console.warn('[HubbleCoupons] Failed to fetch full catalog:', sanitizeHubbleError(err));
     }
   };
 
@@ -1329,6 +1334,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
       const orderPayload = {
         productId: selectedBrand.id,
+        brandTitle: selectedBrand.title,
         denomination: denomination,
         amount: denomination,
         quantity: 1,

@@ -647,14 +647,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
+    backgroundColor: '#e4e4e7',
   },
   cashbackBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#059669',
+    color: '#09090b',
     letterSpacing: 0.5,
   },
   delOptionBox: {

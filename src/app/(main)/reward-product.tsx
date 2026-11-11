@@ -1,7 +1,7 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import RewardProductScreen from '../../screens/RewardProductScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function RewardProductScreenRoute() {
   const router = useRouter();
@@ -10,16 +10,10 @@ export default function RewardProductScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace(('/(main)/(tabs)/' + screen) as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
       onBack={() => {
-        setGlobalLastActiveTab('rewards');
-        router.replace('/(main)/(tabs)/rewards' as any);
+        goBackOrToTab(router, 'rewards');
       }}
       data={params}
     />

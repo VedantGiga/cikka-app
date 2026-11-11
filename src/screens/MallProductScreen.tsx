@@ -1,33 +1,32 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import {
-  Alert,
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  Image,
-  StatusBar,
-  Share,
-  Platform,
-  Modal,
-  Pressable,
-  Vibration,
-  useWindowDimensions,
-} from 'react-native';
-import Svg, { Path, Line, Circle, Polyline } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { apiRequest } from '@/api/client';
+import { AddReviewModal } from '@/components/mall/AddReviewModal';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
-import { apiRequest } from '@/api/client';
-import MallShareModal from '@/components/mall/MallShareModal';
-import { AddReviewModal } from '@/components/mall/AddReviewModal';
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
-import { useWishlist } from '@/context/WishlistContext';
-import { useCart } from '@/context/CartContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Dimensions,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+  useWindowDimensions
+} from 'react-native';
+import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -43,7 +42,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   let router: any = null;
   try {
     router = useRouter();
-  } catch (_) {}
+  } catch (_) { }
 
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -75,7 +74,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       if (typeof rawProduct === 'string') {
         try {
           return JSON.parse(rawProduct);
-        } catch (_) {}
+        } catch (_) { }
       } else {
         return rawProduct;
       }
@@ -339,7 +338,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const handleHelpfulVote = (type: 'yes' | 'no') => {
     try {
       Vibration.vibrate(10);
-    } catch (_) {}
+    } catch (_) { }
     setHelpfulVote((prev) => (prev === type ? null : type));
   };
 
@@ -444,7 +443,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           bounces={false}
           nestedScrollEnabled={true}
         >
-          
+
           {/* 1. 🖼️ Visual Hero Carousel & Top Bar (60% Screen Height Cover) */}
           <View style={[styles.heroSection, { height: heroImageHeight }]}>
             {/* Horizontal Swipeable Media Carousel (Swipe Left/Right) */}
@@ -496,7 +495,11 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   } else if (onNavigate) {
                     onNavigate('mall');
                   } else if (router) {
-                    router.replace('/(main)/(tabs)/mall' as any);
+                    if (router.canGoBack()) {
+                      router.back();
+                    } else {
+                      router.replace('/(main)/(tabs)/mall' as any);
+                    }
                   }
                 }}
                 accessibilityLabel="Back"
@@ -551,7 +554,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
           {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
           <View style={styles.bottomSheetCanvas}>
-            
+
             {/* 2. 🏷️ Core Product Info & Pricing */}
             <View style={styles.coreInfoSection}>
               {exchangeContext && (
@@ -576,8 +579,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                       {exchangeDiff > 0
                         ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
                         : exchangeDiff < 0
-                        ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
-                        : '₹0 (Even Exchange)'}
+                          ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
+                          : '₹0 (Even Exchange)'}
                     </Text>
                   </View>
                 </View>
@@ -968,8 +971,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 {exchangeDiff > 0
                   ? `Continue • ~₹${exchangeDiff.toLocaleString('en-IN')} extra (est.)`
                   : exchangeDiff < 0
-                  ? `Continue • ~₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} refund (est.)`
-                  : 'Continue • Even Swap (est.)'}
+                    ? `Continue • ~₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} refund (est.)`
+                    : 'Continue • Even Swap (est.)'}
               </Text>
               <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
                 <Path d="M5 12h14M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round" />

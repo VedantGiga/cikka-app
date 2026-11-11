@@ -1,7 +1,7 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import WalletScreen from '../../screens/WalletScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function WalletScreenRoute() {
   const router = useRouter();
@@ -10,20 +10,10 @@ export default function WalletScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace(('/(main)/(tabs)/' + screen) as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
       onBack={() => {
-        setGlobalLastActiveTab('home');
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(main)/(tabs)/home' as any);
-        }
+        goBackOrToTab(router, 'home');
       }}
       data={params}
     />

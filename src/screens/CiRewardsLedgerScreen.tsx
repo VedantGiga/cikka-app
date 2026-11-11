@@ -15,6 +15,7 @@ import {
 import Svg, { Path, Rect, Line, Polyline, Circle, Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '../context/WalletContext';
+import { formatLedgerEntry, maskLedgerRef } from '@/utils/ledgerDisplay';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -236,24 +237,31 @@ export default function CiRewardsLedgerScreen({ onBack, onNavigate }: CiRewardsL
   const allEntries = useMemo(() => {
     const defaultList = [...DEFAULT_LEDGER_ENTRIES];
     if (walletContext?.ledger && walletContext.ledger.length > 0) {
-      const serverEntries: CiLedgerEntry[] = walletContext.ledger.map((item, idx) => {
-        const isCredited = item.points_delta >= 0;
-        const absPoints = Math.abs(item.points_delta);
-        return {
-          id: item.id || `server-ledger-${idx}`,
-          title: item.description || (isCredited ? 'CI Points Grant' : 'Points Redemption'),
-          subtitle: item.tx_type ? `${item.tx_type.toUpperCase()} • System Node` : 'Ledger Verified',
-          category: isCredited ? 'Points Grant' : 'Redemption',
-          type: isCredited ? 'CREDITED' : 'DEBITED',
-          amount: absPoints,
-          balanceAfter: item.balance_after_points || currentBalance,
-          refId: item.order_id || `CI-SRV${idx + 100}`,
-          dateStr: item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Recent',
-          timeStr: item.created_at ? new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '12:00 PM',
-          monthGroup: 'RECENT ACTIVITY',
-          iconType: isCredited ? 'bill' : 'mall',
-        };
-      });
+      const serverEntries: CiLedgerEntry[] = walletContext.ledger
+        .filter((item) => item.points_delta !== 0)
+        .map((item, idx) => {
+          const isCredited = item.points_delta >= 0;
+          const absPoints = Math.abs(item.points_delta);
+          const { title, subtitleType } = formatLedgerEntry(
+            item.description,
+            item.tx_type,
+            isCredited
+          );
+          return {
+            id: item.id || `server-ledger-${idx}`,
+            title,
+            subtitle: `${subtitleType} • Cikka Ledger`,
+            category: isCredited ? 'Points Grant' : 'Redemption',
+            type: isCredited ? 'CREDITED' : 'DEBITED',
+            amount: absPoints,
+            balanceAfter: item.balance_after_points || currentBalance,
+            refId: maskLedgerRef(item.order_id),
+            dateStr: item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Recent',
+            timeStr: item.created_at ? new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '12:00 PM',
+            monthGroup: 'RECENT ACTIVITY',
+            iconType: isCredited ? 'bill' : 'mall',
+          };
+        });
       return [...serverEntries, ...defaultList];
     }
     return defaultList;
@@ -561,7 +569,7 @@ export default function CiRewardsLedgerScreen({ onBack, onNavigate }: CiRewardsL
                               {item.subtitle}
                             </Text>
                             <Text style={styles.txMetaText}>
-                              {item.timeStr} • Ref: {item.refId}
+                              {item.timeStr} • {item.refId}
                             </Text>
                           </View>
 
@@ -997,8 +1005,8 @@ const styles = StyleSheet.create({
   },
   txTitleText: {
     fontSize: 13.5,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontWeight: '600',
+    color: '#1e293b',
     marginBottom: 2,
   },
   txSubText: {

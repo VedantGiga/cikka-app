@@ -1,14 +1,24 @@
 import '../../../utils/applyGlobalFont';
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { usePathname, useRouter, useLocalSearchParams } from 'expo-router';
+import { BackHandler, View, StyleSheet } from 'react-native';
+import { useRouter, useLocalSearchParams, useSegments } from 'expo-router';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import HomeRoute from './home';
 import PayRoute from './pay';
 import MallRoute from './mall';
 import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
-import { getGlobalLastActiveTab, setGlobalLastActiveTab, subscribeGlobalActiveTab } from '../../../utils/activeTabState';
+import {
+  consumePendingTabData,
+  getGlobalLastActiveTab,
+  isMainTab,
+  MainTabName,
+  normalizeMainTab,
+  registerTabsLayoutMounted,
+  setGlobalLastActiveTab,
+  subscribeGlobalActiveTab,
+} from '../../../utils/activeTabState';
+import { handleMainNavigate } from '../../../utils/mainNavigation';
 export { getGlobalLastActiveTab, setGlobalLastActiveTab, subscribeGlobalActiveTab };
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
@@ -18,7 +28,7 @@ const TAB_INDEX_MAP: { [key: string]: number } = {
   rewards: 3,
 };
 
-const INDEX_TAB_MAP: { [key: number]: string } = {
+const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   0: 'home',
   1: 'pay',
   2: 'mall',
@@ -27,48 +37,40 @@ const INDEX_TAB_MAP: { [key: number]: string } = {
 
 import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
 
-const getTabFromPath = (path: string, paramTab?: string) => {
-  if (paramTab && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(paramTab)) {
-    return paramTab;
-  }
-  if (
-    path.includes('payment-options') ||
-    path.includes('payment-history') ||
-    path.includes('history') ||
-    path.includes('mall-product') ||
-    path.includes('mall-category') ||
-    path.includes('cart') ||
-    path.includes('orders') ||
-    path.includes('wallet') ||
-    path.includes('help-support') ||
-    path.includes('help-center')
-  ) {
+const getUrlTabFromSegments = (
+  segments: readonly string[],
+  paramTab?: string
+): MainTabName | null => {
+  if (!Array.isArray(segments) || !segments.includes('(tabs)')) {
     return null;
   }
-  if (path.includes('profile')) return 'profile';
-  if (path.includes('pay') || path.includes('upi')) return 'pay';
-  if (path.includes('mall')) return 'mall';
-  if (path.includes('rewards') || path.includes('reward') || path.includes('coupon')) return 'rewards';
-  if (path.includes('home')) return 'home';
-  return null;
+  const paramNormalized = normalizeMainTab(paramTab);
+  if (paramNormalized) {
+    return paramNormalized;
+  }
+  const tabsIdx = segments.indexOf('(tabs)');
+  const candidate = tabsIdx >= 0 ? segments[tabsIdx + 1] : undefined;
+  return normalizeMainTab(candidate) || 'home';
 };
 
 function TabsLayoutInner() {
-  const pathname = usePathname();
+  const segments = useSegments() as readonly string[];
   const router = useRouter();
   const localParams = useLocalSearchParams<{ tab?: string }>();
   const { isNavVisible, resetNavScroll } = useNavVisibility();
 
-  const [activeTab, setActiveTab] = useState(() => {
-    const fromPath = getTabFromPath(pathname, localParams?.tab);
-    return fromPath || getGlobalLastActiveTab() || 'home';
+  const isTabsFocused = Array.isArray(segments) && segments.includes('(tabs)');
+  const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
+
+  const [activeTab, setActiveTab] = useState<MainTabName>(() => {
+    return currentUrlTab || getGlobalLastActiveTab() || 'home';
   });
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
 
   // Lazy mounting: mount initial tab immediately, then warm up remaining tabs in background
   const [mountedTabs, setMountedTabs] = useState<Record<string, boolean>>(() => {
     const initialTab =
-      getTabFromPath(pathname, localParams?.tab) ??
+      currentUrlTab ??
       getGlobalLastActiveTab() ??
       'home';
 
@@ -100,11 +102,16 @@ function TabsLayoutInner() {
 
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
+  const [mallRouteData, setMallRouteData] = useState<any>(null);
 
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
-  const activeTabRef = React.useRef(activeTab);
+  const activeTabRef = React.useRef<MainTabName>(activeTab);
   const addCardOpenRef = React.useRef(isAddCardOpen);
-  const previousTabRef = React.useRef('home');
+  const previousTabRef = React.useRef<MainTabName>('home');
+  const isTabsFocusedRef = React.useRef(isTabsFocused);
+  isTabsFocusedRef.current = isTabsFocused;
+  const wasOnSubrouteRef = React.useRef(!isTabsFocused);
+  const prevUrlTabRef = React.useRef<MainTabName | null>(currentUrlTab);
 
   React.useEffect(() => {
     activeTabRef.current = activeTab;
@@ -114,56 +121,125 @@ function TabsLayoutInner() {
     addCardOpenRef.current = isAddCardOpen;
   }, [isAddCardOpen]);
 
-  // Global reactive tab listener: automatically reacts when ANY link, button, or card is clicked
+  const applyTabData = React.useCallback((tab: MainTabName, data?: any) => {
+    if (!data || typeof data !== 'object') return;
+    if (tab === 'pay') {
+      const act = data.action || data.tab;
+      if (typeof act === 'string') {
+        setPayInitialAction(act.toLowerCase());
+      }
+    } else if (tab === 'rewards') {
+      const act = data.action || data.tab;
+      if (typeof act === 'string') {
+        setRewardsInitialAction(act.toLowerCase());
+      }
+    } else if (tab === 'mall') {
+      if (Object.keys(data).length > 0) {
+        setMallRouteData(data);
+      }
+    }
+  }, []);
+
   React.useEffect(() => {
-    const unsubscribe = subscribeGlobalActiveTab((targetTab) => {
-      if (['home', 'pay', 'mall', 'rewards', 'profile'].includes(targetTab)) {
-        setMountedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
-        if (targetTab !== activeTabRef.current) {
-          activeTabRef.current = targetTab;
-          setActiveTab(targetTab);
-          resetNavScroll();
+    registerTabsLayoutMounted(true);
+    const initialTab = activeTabRef.current;
+    if (getGlobalLastActiveTab() !== initialTab) {
+      setGlobalLastActiveTab(initialTab);
+    }
+    const pending = consumePendingTabData(initialTab);
+    if (pending) {
+      applyTabData(initialTab, pending);
+    }
+    return () => {
+      registerTabsLayoutMounted(false);
+    };
+  }, [applyTabData]);
+
+  // Global reactive tab listener: automatically reacts when any route switches active tab
+  React.useEffect(() => {
+    const unsubscribe = subscribeGlobalActiveTab((targetTab, data) => {
+      if (!isMainTab(targetTab)) return;
+      setMountedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
+      const payload = data ?? consumePendingTabData(targetTab);
+      if (payload) {
+        consumePendingTabData(targetTab);
+        applyTabData(targetTab, payload);
+      }
+      if (targetTab !== activeTabRef.current) {
+        if (activeTabRef.current !== 'profile') {
+          previousTabRef.current = activeTabRef.current;
         }
+        activeTabRef.current = targetTab;
+        setActiveTab(targetTab);
+        resetNavScroll();
       }
     });
     return unsubscribe;
-  }, [resetNavScroll]);
+  }, [resetNavScroll, applyTabData]);
 
+  // Sync with Expo Router segments without misinterpreting sub-screens or stale return paths
   React.useEffect(() => {
-    const currentTab = getTabFromPath(pathname, localParams?.tab);
-    if (currentTab) {
-      setGlobalLastActiveTab(currentTab);
-      setMountedTabs((prev) => (prev[currentTab] ? prev : { ...prev, [currentTab]: true }));
-      if (currentTab !== activeTabRef.current) {
-        activeTabRef.current = currentTab;
-        setActiveTab(currentTab);
+    if (!isTabsFocused) {
+      wasOnSubrouteRef.current = true;
+      return;
+    }
+
+    const prevUrlTab = prevUrlTabRef.current;
+    prevUrlTabRef.current = currentUrlTab;
+
+    if (wasOnSubrouteRef.current) {
+      wasOnSubrouteRef.current = false;
+
+      const urlSegmentActuallyChanged =
+        Boolean(currentUrlTab && prevUrlTab && currentUrlTab !== prevUrlTab);
+      const targetTab: MainTabName = urlSegmentActuallyChanged
+        ? (currentUrlTab as MainTabName)
+        : getGlobalLastActiveTab();
+
+      if (urlSegmentActuallyChanged && getGlobalLastActiveTab() !== targetTab) {
+        setGlobalLastActiveTab(targetTab);
+      }
+      const pending = consumePendingTabData(targetTab);
+      if (pending) {
+        applyTabData(targetTab, pending);
+      }
+      setMountedTabs((prev) => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
+      if (targetTab !== activeTabRef.current) {
+        activeTabRef.current = targetTab;
+        setActiveTab(targetTab);
         resetNavScroll();
       }
-    } else {
-      // When returning from an excluded modal route like payment-options:
-      const rawTarget = getGlobalLastActiveTab();
-      const target = (rawTarget && ['home', 'pay', 'mall', 'rewards', 'profile'].includes(rawTarget)) ? rawTarget : 'home';
-      if (target !== activeTabRef.current) {
-        activeTabRef.current = target;
-        setMountedTabs((prev) => (prev[target] ? prev : { ...prev, [target]: true }));
-        setActiveTab(target);
-      }
+      return;
     }
-  }, [pathname, localParams?.tab, resetNavScroll]);
+
+    if (currentUrlTab && currentUrlTab !== prevUrlTab && currentUrlTab !== activeTabRef.current) {
+      if (activeTabRef.current !== 'profile') {
+        previousTabRef.current = activeTabRef.current;
+      }
+      activeTabRef.current = currentUrlTab;
+      setGlobalLastActiveTab(currentUrlTab);
+      setMountedTabs((prev) => (prev[currentUrlTab] ? prev : { ...prev, [currentUrlTab]: true }));
+      setActiveTab(currentUrlTab);
+      resetNavScroll();
+    }
+  }, [isTabsFocused, currentUrlTab, resetNavScroll, applyTabData]);
 
   const handleTabPress = React.useCallback((tabName: string) => {
-    resetNavScroll();
-    setMountedTabs((prev) => (prev[tabName] ? prev : { ...prev, [tabName]: true }));
+    const normalizedTab = normalizeMainTab(tabName);
+    if (!normalizedTab) return;
 
-    if (tabName !== 'rewards') {
+    resetNavScroll();
+    setMountedTabs((prev) => (prev[normalizedTab] ? prev : { ...prev, [normalizedTab]: true }));
+
+    if (normalizedTab !== 'rewards') {
       setRewardsInitialAction(null);
     }
-    if (tabName !== 'pay') {
+    if (normalizedTab !== 'pay') {
       setPayInitialAction(null);
     }
 
-    if (activeTabRef.current === tabName) {
-      if (tabName === 'home' && addCardOpenRef.current) {
+    if (activeTabRef.current === normalizedTab) {
+      if (normalizedTab === 'home' && addCardOpenRef.current) {
         addCardOpenRef.current = false;
         setIsAddCardOpen(false);
       }
@@ -174,9 +250,9 @@ function TabsLayoutInner() {
       previousTabRef.current = activeTabRef.current;
     }
 
-    activeTabRef.current = tabName;
-    setGlobalLastActiveTab(tabName);
-    setActiveTab(tabName);
+    activeTabRef.current = normalizedTab;
+    setGlobalLastActiveTab(normalizedTab);
+    setActiveTab(normalizedTab);
   }, [resetNavScroll]);
 
   const handleToggleAddCard = React.useCallback((isOpen: boolean) => {
@@ -192,23 +268,50 @@ function TabsLayoutInner() {
     setRewardsInitialAction(null);
   }, []);
 
+  const handleClearMallRouteData = React.useCallback(() => {
+    setMallRouteData(null);
+  }, []);
+
   const handleProfileNavigate = React.useCallback((screen: string, data?: any) => {
-    if (['home', 'pay', 'mall', 'rewards'].includes(screen)) {
-      handleTabPress(screen);
-      // e.g. Profile → "Exchange" opens Cikka Mall with the order to replace (exchangeContext)
-      if (screen === 'mall' && data && Object.keys(data).length > 0) {
-        router.setParams(data);
+    const targetTab = normalizeMainTab(screen);
+    if (targetTab) {
+      if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+        applyTabData(targetTab, data);
       }
-    } else if (screen === 'auth') {
-      router.replace('/(auth)/onboarding');
-    } else {
-      router.push({ pathname: `/(main)/${screen}` as any, params: { ...data, from: 'profile' } } as any);
+      handleTabPress(targetTab);
+      return;
     }
-  }, [handleTabPress, router]);
+    handleMainNavigate(router, screen, data, { extraParams: { from: 'profile' } });
+  }, [applyTabData, handleTabPress, router]);
 
   const handleProfileBack = React.useCallback(() => {
-    handleTabPress('home');
+    const prev = previousTabRef.current;
+    const target = prev && prev !== 'profile' ? prev : 'home';
+    handleTabPress(target);
   }, [handleTabPress]);
+
+  // Android hardware back handler when (tabs) is focused at stack root
+  React.useEffect(() => {
+    if (!isTabsFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!isTabsFocusedRef.current) return false;
+      if (activeTabRef.current === 'home' && addCardOpenRef.current) {
+        addCardOpenRef.current = false;
+        setIsAddCardOpen(false);
+        return true;
+      }
+      if (activeTabRef.current === 'profile') {
+        handleProfileBack();
+        return true;
+      }
+      if (activeTabRef.current !== 'home') {
+        handleTabPress('home');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [isTabsFocused, handleProfileBack, handleTabPress]);
 
   const handleNavTabPress = React.useCallback((idx: number) => {
     handleTabPress(INDEX_TAB_MAP[idx] || 'home');
@@ -230,7 +333,7 @@ function TabsLayoutInner() {
     } else if (act === 'help center' || act === 'help-center') {
       router.push('/(main)/help-center' as any);
     } else if (act === 'about cikka' || act === 'terms') {
-      router.push('/(main)/profile' as any);
+      handleTabPress('profile');
     } else if (act === 'history' || act === 'payment-history') {
       router.push('/(main)/payment-history' as any);
     } else if (act === 'track order' || act === 'track-order') {
@@ -316,6 +419,8 @@ function TabsLayoutInner() {
             <MallRoute
               onSelectTab={handleTabPress}
               isActive={activeTab === 'mall'}
+              routeData={mallRouteData}
+              onClearRouteData={handleClearMallRouteData}
             />
           </View>
         )}

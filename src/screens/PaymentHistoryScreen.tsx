@@ -1,11 +1,10 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   TouchableOpacity,
-  ScrollView,
   StatusBar,
   Platform,
   Animated,
@@ -95,9 +94,9 @@ const BILLPAY_STATUS_LABEL: Record<BillpayStatus, PaymentTransaction['status']> 
 
 const STATUS_STYLE: Record<PaymentTransaction['status'], { color: string; receiptText: string }> = {
   Successful: { color: '#16a34a', receiptText: 'Payment Completed & Settled' },
-  Pending: { color: '#d97706', receiptText: 'Payment Pending' },
+  Pending: { color: '#52525b', receiptText: 'Payment Pending' },
   Failed: { color: '#dc2626', receiptText: 'Payment Failed' },
-  Refunded: { color: '#2563eb', receiptText: 'Payment Refunded' },
+  Refunded: { color: '#334155', receiptText: 'Payment Refunded' },
 };
 
 const formatDateTime = (iso?: string | null): string => {
@@ -109,11 +108,11 @@ const formatDateTime = (iso?: string | null): string => {
 
 const billpayIcon = (category: string): Pick<PaymentTransaction, 'iconType' | 'iconBg' | 'iconColor'> => {
   const cat = category.toLowerCase();
-  if (cat.includes('card')) return { iconType: 'card', iconBg: '#f3e8ff', iconColor: '#7c3aed' };
-  if (cat.includes('mob') || cat.includes('recharge')) return { iconType: 'mobile', iconBg: '#e0f2fe', iconColor: '#0284c7' };
-  if (cat.includes('gas') || cat.includes('cylinder') || cat.includes('lpg')) return { iconType: 'gas', iconBg: '#ecfdf5', iconColor: '#059669' };
-  if (cat.includes('broadband')) return { iconType: 'broadband', iconBg: '#eff6ff', iconColor: '#2563eb' };
-  return { iconType: 'electricity', iconBg: '#fef3c7', iconColor: '#d97706' };
+  if (cat.includes('card')) return { iconType: 'card', iconBg: '#f1f5f9', iconColor: '#09090b' };
+  if (cat.includes('mob') || cat.includes('recharge')) return { iconType: 'mobile', iconBg: '#f1f5f9', iconColor: '#09090b' };
+  if (cat.includes('gas') || cat.includes('cylinder') || cat.includes('lpg')) return { iconType: 'gas', iconBg: '#f1f5f9', iconColor: '#09090b' };
+  if (cat.includes('broadband')) return { iconType: 'broadband', iconBg: '#f1f5f9', iconColor: '#09090b' };
+  return { iconType: 'electricity', iconBg: '#f1f5f9', iconColor: '#09090b' };
 };
 
 const toPaymentTransaction = (item: BillpayHistoryItem): PaymentTransaction => {
@@ -266,6 +265,23 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>(PAYMENT_HISTORY_DATA);
   const [isLoading, setIsLoading] = useState(false);
 
+  const allTransactions = useMemo(
+    () => historyData.flatMap((g) => g.transactions),
+    [historyData]
+  );
+
+  const summaryStats = useMemo(() => {
+    const completed = allTransactions.filter((t) => t.status === 'Successful');
+    const total = completed.reduce((sum, tx) => {
+      const numeric = parseFloat(tx.amount.replace(/[^0-9.]/g, ''));
+      return Number.isFinite(numeric) ? sum + numeric : sum;
+    }, 0);
+    return {
+      completedCount: completed.length,
+      totalFormatted: formatInr(total),
+    };
+  }, [allTransactions]);
+
   // Smooth entrance animation
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(24)).current;
@@ -331,11 +347,18 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     } catch (_e) {}
   };
 
-  const openSetu = (redirectTo: 'transactions' | 'disputes') => {
+  const getTxDisputeRef = (tx?: PaymentTransaction | null): string => {
+    if (!tx) return '';
+    return (tx.billpay?.bbpsTxnId || tx.billpay?.refId || tx.referenceId || '').trim();
+  };
+
+  const openSetu = (redirectTo: 'transactions' | 'disputes', transactionRef?: string) => {
     setSelectedTx(null);
+    const cleanRef = transactionRef?.trim();
     onNavigate?.('bill-pay', {
       redirectTo,
-      title: redirectTo === 'disputes' ? 'Complaints' : 'Bill payments',
+      ...(cleanRef ? { transactionRef: cleanRef } : {}),
+      title: redirectTo === 'disputes' ? 'Dispute Center' : 'Bill payments',
     });
   };
 
@@ -459,13 +482,15 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* ── TOTAL SPENT WIDGET CARD (Matching Screenshot) ── */}
+        {/* ── TOTAL SPENT WIDGET CARD ── */}
         <View style={styles.totalSpentWidget}>
           <View style={styles.totalSpentLeft}>
-            <Text style={styles.totalSpentTitle}>Total Spent this Month</Text>
-            <Text style={styles.totalSpentSub}>3 Transactions Completed</Text>
+            <Text style={styles.totalSpentTitle}>Total Settled</Text>
+            <Text style={styles.totalSpentSub}>
+              {summaryStats.completedCount} {summaryStats.completedCount === 1 ? 'Transaction' : 'Transactions'} Completed
+            </Text>
           </View>
-          <Text style={styles.totalSpentAmount}>₹49,649.00</Text>
+          <Text style={styles.totalSpentAmount}>{summaryStats.totalFormatted}</Text>
         </View>
 
         {/* Filter Pills */}
@@ -648,13 +673,6 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                   >
                     <Text style={styles.shareReceiptBtnText}>View on Setu</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.shareReceiptBtn}
-                    activeOpacity={0.8}
-                    onPress={() => openSetu('disputes')}
-                  >
-                    <Text style={styles.shareReceiptBtnText}>Raise / track complaint</Text>
-                  </TouchableOpacity>
                 </View>
               )}
 
@@ -689,6 +707,15 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                   <Text style={styles.closeReceiptBtnText}>Done</Text>
                 </TouchableOpacity>
               </View>
+
+              <TouchableOpacity
+                style={styles.havingIssueBtn}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+                onPress={() => openSetu('disputes', getTxDisputeRef(selectedTx))}
+              >
+                <Text style={styles.havingIssueText}>Having an issue?</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -1116,6 +1143,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#ffffff',
+  },
+  havingIssueBtn: {
+    marginTop: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    alignSelf: 'center',
+  },
+  havingIssueText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
   },
 
   /* ── Off-screen Capture Canvas for PNG Receipt Sharing ── */

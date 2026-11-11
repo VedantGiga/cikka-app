@@ -39,17 +39,24 @@ const extractHost = (str?: string | null): string | null => {
   return host || null;
 };
 
+const PRODUCTION_API_URL = 'https://api.cikka.club/api';
+
+const isLocalBackendEnabled = (): boolean =>
+  process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true';
+
+const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '');
+
 /**
  * Computes the default dynamic base URL depending on runtime environment:
- * - Development (__DEV__): localhost:4000/api (or dynamic Metro host IP for physical devices)
- * - Production (built): https://api.cikka.club/api
+ * - Production/default: https://api.cikka.club/api (or EXPO_PUBLIC_API_URL)
+ * - Local backend override (__DEV__ && EXPO_PUBLIC_USE_LOCAL_BACKEND=true): localhost:4000/api (or dynamic Metro host IP)
  */
 export const getDefaultBaseUrl = (): string => {
   if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
+    return normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL);
   }
 
-  if (__DEV__) {
+  if (__DEV__ && isLocalBackendEnabled()) {
     if (activeBaseUrl) {
       return activeBaseUrl;
     }
@@ -77,13 +84,12 @@ export const getDefaultBaseUrl = (): string => {
     return 'http://localhost:4000/api';
   }
 
-  return 'https://api.cikka.club/api';
+  return PRODUCTION_API_URL;
 };
 
 export const getActiveBaseUrl = (): string => activeBaseUrl || getDefaultBaseUrl();
 
 export const getCandidateBaseUrls = (): string[] => {
-  const isDev = __DEV__;
   const candidates: string[] = [];
 
   // Prioritize active working URL immediately if already discovered
@@ -92,10 +98,10 @@ export const getCandidateBaseUrls = (): string[] => {
   }
 
   if (process.env.EXPO_PUBLIC_API_URL) {
-    candidates.push(process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, ''));
+    candidates.push(normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL));
   }
 
-  if (isDev) {
+  if (__DEV__ && isLocalBackendEnabled()) {
     const hostUri =
       Constants.expoConfig?.hostUri ||
       Constants.linkingUri ||
@@ -142,16 +148,16 @@ export const getCandidateBaseUrls = (): string[] => {
     candidates.push('http://127.0.0.1:4000/api');
 
     // Cloud fallback in development if local backend is unreachable
-    candidates.push('https://api.cikka.club/api');
-  } else {
-    candidates.push('https://api.cikka.club/api');
+    candidates.push(PRODUCTION_API_URL);
+  } else if (candidates.length === 0) {
+    candidates.push(PRODUCTION_API_URL);
   }
 
   return Array.from(new Set(candidates));
 };
 
 export interface ApiRequestOptions extends RequestInit {
-  /** Overrides the per-candidate timeout (default 1.5s local / 4s remote), e.g. for payment verification. */
+  /** Overrides the per-candidate timeout (default 1.5s local / 12s remote), e.g. for payment verification. */
   timeoutMs?: number;
 }
 
@@ -186,7 +192,7 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
 
       // Local private IP candidates get a fast timeout (1500ms) so app doesn't hang if local backend is down
       const isLocalhost = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1') || baseUrl.includes('10.0.2.2') || baseUrl.includes('192.168.');
-      const timeoutMs = timeoutOverride ?? (isLocalhost ? 1500 : 4000);
+      const timeoutMs = timeoutOverride ?? (isLocalhost ? 1500 : 12000);
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {
@@ -211,7 +217,13 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
           // Keep a Cikka backend error body (e.g. 502 SETU_UNAVAILABLE, 404 not found) so it is not
           // lost as "unable to connect" when no other candidate URL answers.
           const retryData = await response.json().catch(() => null);
-          if (retryData && (typeof retryData.code === 'string' || retryData.success === false)) {
+          if (
+            retryData &&
+            (typeof retryData.code === 'string' ||
+              retryData.success === false ||
+              typeof retryData.error === 'string' ||
+              typeof retryData.message === 'string')
+          ) {
             lastHttpError = new ApiError(
               retryData.error || retryData.message || `HTTP error! status: ${response.status}`,
               response.status,
@@ -259,10 +271,13 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
     throw lastHttpError;
   }
 
-  const isDev = __DEV__;
-  const failureMessage = isDev
+  const primaryCandidate = candidates[0] || PRODUCTION_API_URL;
+  const targetsLocal =
+    isLocalBackendEnabled() &&
+    candidates.some((u) => /:4000\b|localhost|127\.0\.0\.1|10\.0\.2\.2/.test(u));
+  const failureMessage = targetsLocal
     ? `Unable to connect to Cikka backend. Please ensure your backend is running ('npm run backend').`
-    : `Unable to connect to Cikka API at https://api.cikka.club. Please check your internet connection.`;
+    : `Unable to connect to Cikka API at ${primaryCandidate}. Please check your internet connection.`;
 
   if (
     lastError?.name === 'AbortError' ||

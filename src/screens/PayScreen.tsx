@@ -829,7 +829,10 @@ export default function PayScreen({
       >
         <PaymentHistoryScreen
           onBack={() => setPaymentHistoryVisible(false)}
-          onNavigate={onNavigate}
+          onNavigate={(screen, data) => {
+            setPaymentHistoryVisible(false);
+            onNavigate?.(screen, data);
+          }}
         />
       </Modal>
 

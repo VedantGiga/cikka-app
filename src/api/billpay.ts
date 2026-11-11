@@ -25,6 +25,8 @@ export interface CreateBillpaySessionOptions {
   billerId?: string;
   /** Deep-link into Setu's transactions or complaints screen */
   redirectTo?: BillpayRedirectTo;
+  /** Optional transaction / BBPS reference ID for Dispute Center prefill */
+  transactionRef?: string;
 }
 
 export interface BillpaySession {
@@ -89,10 +91,15 @@ const toSessionError = (err: unknown): BillpaySessionError => {
 
 /** POST /bbps/session — returns a one-time Setu BillPay link for the logged-in user. */
 export async function createBillpaySession(opts: CreateBillpaySessionOptions = {}): Promise<BillpaySession> {
-  const body: CreateBillpaySessionOptions = {};
-  if (opts.categoryName) body.categoryName = opts.categoryName;
-  if (opts.billerId) body.billerId = opts.billerId;
-  if (opts.redirectTo) body.redirectTo = opts.redirectTo;
+  const baseBody: CreateBillpaySessionOptions = {};
+  if (opts.categoryName) baseBody.categoryName = opts.categoryName;
+  if (opts.billerId) baseBody.billerId = opts.billerId;
+  if (opts.redirectTo) baseBody.redirectTo = opts.redirectTo;
+
+  const cleanRef = opts.transactionRef?.trim();
+  const body: CreateBillpaySessionOptions = cleanRef
+    ? { ...baseBody, transactionRef: cleanRef }
+    : baseBody;
 
   let response: { success: boolean; link?: string; sessionId?: string; error?: string; code?: string };
   try {
@@ -101,7 +108,18 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
       body: JSON.stringify(body),
     });
   } catch (err) {
-    throw toSessionError(err);
+    if (cleanRef && isApiError(err) && err.status === 400) {
+      try {
+        response = await apiRequest('/bbps/session', {
+          method: 'POST',
+          body: JSON.stringify(baseBody),
+        });
+      } catch (retryErr) {
+        throw toSessionError(retryErr);
+      }
+    } else {
+      throw toSessionError(err);
+    }
   }
 
   if (!response?.success || !response.link) {

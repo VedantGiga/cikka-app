@@ -1,6 +1,7 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import AddCardScreen from '../../screens/AddCardScreen';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function AddCardScreenRoute() {
   const router = useRouter();
@@ -9,13 +10,9 @@ export default function AddCardScreenRoute() {
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          router.replace(('/(main)/(tabs)/' + screen) as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
-      onBack={() => router.back()}
+      onBack={() => goBackOrToTab(router, 'pay')}
       data={params}
     />
   );

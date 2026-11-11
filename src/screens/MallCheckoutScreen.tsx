@@ -1,12 +1,12 @@
 import { apiRequest, isApiError } from '@/api/client';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { getCIPointsForPrice } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
@@ -53,6 +53,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 export interface MallCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -952,7 +953,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         network: (addCardBank.network.toLowerCase() as any) || 'visa',
         gradient: [addCardBank.bgGradient[0], addCardBank.bgGradient[2]],
         color: addCardBank.bgGradient[1],
-      }).catch(() => {});
+      }).catch(() => { });
 
       setAddCardLast4('');
       setAddCardExpiry('');
@@ -1939,9 +1940,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         {/* Rewards Wallet Loyalty Accrual Banner */}
         <View style={styles.rewardsWalletBannerCard}>
           <View style={styles.rewardsWalletIconCircle}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7C3AED" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-            </Svg>
+            <Image
+              source={CI_COIN_IMAGE}
+              style={{ width: 28, height: 28 }}
+              resizeMode="contain"
+            />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.rewardsWalletBannerTitle}>

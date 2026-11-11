@@ -8,7 +8,6 @@ import {
   Inter_900Black,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
@@ -70,7 +69,7 @@ if (typeof document !== 'undefined') {
 }
 
 function RootSecurityWrapper() {
-  const { isLocked, isBackgrounded } = useSecurity();
+  const { isLocked, isBackgrounded, isPrompting } = useSecurity();
   const { token } = useAuth();
 
   const showLockScreen = Boolean(token && isLocked);
@@ -80,23 +79,18 @@ function RootSecurityWrapper() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#09070c', width: '100%', flex: 1 },
+          contentStyle: { backgroundColor: '#000000', width: '100%', flex: 1 },
         }}
       >
         <Stack.Screen name="index" />
       </Stack>
 
-      {/* Native Biometric & Android Lock Screen Overlay */}
+      {/* Cold-Launch Biometric / PIN Lock Overlay */}
       {showLockScreen && <AppLockScreen />}
 
-      {/* App Switcher Background Privacy Curtain */}
-      {isBackgrounded && (
-        <View style={layoutStyles.privacyShield}>
-          <LinearGradient
-            colors={['#080614', '#050408']}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
+      {/* App Switcher Privacy Curtain */}
+      {isBackgrounded && !showLockScreen && !isPrompting && (
+        <View style={layoutStyles.privacyShield} />
       )}
     </View>
   );
@@ -160,11 +154,11 @@ export default function RootLayout() {
 const layoutStyles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#09070c',
+    backgroundColor: '#000000',
   },
   privacyShield: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#050408',
+    backgroundColor: '#000000',
     zIndex: 999999,
   },
 });

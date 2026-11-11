@@ -1,24 +1,21 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import HelpSupportScreen from '../../screens/HelpSupportScreen';
-import { setGlobalLastActiveTab } from '../../utils/activeTabState';
+import { normalizeMainTab } from '../../utils/activeTabState';
+import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function HelpSupportScreenRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const ScreenComponent = HelpSupportScreen as any;
+  const fallbackTab = normalizeMainTab(params?.from) || 'home';
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {
-        if (['home', 'pay', 'mall', 'rewards'].indexOf(screen) !== -1) {
-          setGlobalLastActiveTab(screen);
-          router.replace(('/(main)/(tabs)/' + screen) as any);
-        } else {
-          router.push({ pathname: ('/(main)/' + screen) as any, params: data } as any);
-        }
+        handleMainNavigate(router, screen, data);
       }}
-      onBack={() => router.back()}
-      onClose={() => router.back()}
+      onBack={() => goBackOrToTab(router, fallbackTab)}
+      onClose={() => goBackOrToTab(router, fallbackTab)}
       data={params}
     />
   );

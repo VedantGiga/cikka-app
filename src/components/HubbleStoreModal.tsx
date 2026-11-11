@@ -56,8 +56,8 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
       });
       setSsoData(data);
     } catch (err: any) {
-      console.error('[HubbleStoreModal] Session load failed:', err);
-      setLoadError(err.message || 'Failed to connect to Hubble Gift Card Store');
+      console.error('[BrandVoucherModal] Session load failed:', err);
+      setLoadError(err.message || 'Failed to connect to Gift Card Store');
     } finally {
       setInitialLoading(false);
     }
@@ -117,7 +117,7 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
               <Text style={styles.headerTitle}>Gift Cards & Brand Offers</Text>
               <View style={styles.securityBadge}>
                 <ShieldCheck size={12} color="#10B981" />
-                <Text style={styles.securityText}>Powered by Hubble Money</Text>
+                <Text style={styles.securityText}>Verified Brand Vouchers</Text>
               </View>
             </View>
           </View>
@@ -138,7 +138,7 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
           {initialLoading && (
             <View style={styles.loadingOverlay}>
               <ActivityIndicator size="large" color="#FF5722" />
-              <Text style={styles.loadingText}>Connecting to Hubble Store...</Text>
+              <Text style={styles.loadingText}>Loading Brand Vouchers...</Text>
             </View>
           )}
 

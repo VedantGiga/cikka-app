@@ -37,7 +37,7 @@ config.resolver.blockList = [
 
 const originalEnhanceMiddleware = config.server.enhanceMiddleware;
 
-// Metro Reverse Proxy: Proxies all /api requests to api.cikka.club (or local backend if explicitly enabled)
+// Metro Reverse Proxy: Proxies all /api requests to api.cikka.club (or local backend if USE_LOCAL_BACKEND=true)
 config.server.enhanceMiddleware = (metroMiddleware, server) => {
   const enhanced = originalEnhanceMiddleware
     ? originalEnhanceMiddleware(metroMiddleware, server)
@@ -45,7 +45,7 @@ config.server.enhanceMiddleware = (metroMiddleware, server) => {
 
   return (req, res, next) => {
     if (req.url && req.url.startsWith('/api')) {
-      const useLocal = process.env.USE_LOCAL_BACKEND !== 'false';
+      const useLocal = process.env.USE_LOCAL_BACKEND === 'true';
       const targetHost = useLocal ? '127.0.0.1' : 'api.cikka.club';
       const targetPort = useLocal ? 4000 : 443;
       const client = useLocal ? http : https;

@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBackOrToTab } from '../../utils/mainNavigation';
 
 export default function HelpCenterScreenRoute() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function HelpCenterScreenRoute() {
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
         <TouchableOpacity
           style={styles.circleBtn}
-          onPress={() => router.back()}
+          onPress={() => goBackOrToTab(router, 'home')}
           activeOpacity={0.7}
           accessibilityLabel="Back"
         >

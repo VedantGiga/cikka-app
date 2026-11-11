@@ -5,6 +5,7 @@ import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { useSecurity } from '@/context/SecurityContext';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
@@ -316,6 +317,7 @@ function SmoothDrawerModal({
 function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, token, updateUserProfile, logout } = useAuth();
+  const { lockType, hasSecurityConfigured } = useSecurity();
   const activeUserIdRef = useRef<string | null>(token && user?.id ? user.id : null);
   activeUserIdRef.current = token && user?.id ? user.id : null;
 
@@ -927,15 +929,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Notifications') {
       onNavigate?.('notifications');
     } else if (itemKey === 'Security') {
-      openDetail(
-        'Security & App Lock',
-        'Your Cikka profile is protected by hardware biometric authentication (Face ID / Touch ID), 4-digit numeric PIN, and end-to-end 256-bit institutional encryption.',
-        'Configure Biometric Lock',
-        () => {
-          showToast('✓ Biometrics Verified & Active!');
-          setActiveDrawer('none');
-        }
-      );
+      onNavigate?.('security-settings', { from: 'profile' });
     } else if (itemKey === 'Addresses') {
       setActiveDrawer('addresses');
     } else if (itemKey === 'RateUs') {
@@ -1752,7 +1746,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 <Text style={styles.menuTitle}>Security &amp; App Lock</Text>
               </View>
               <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>Face ID / PIN</Text>
+                <Text style={styles.menuSubText}>
+                  {lockType === 'CIKKA_PIN'
+                    ? '4-digit PIN'
+                    : lockType === 'DEVICE_LOCK'
+                      ? 'Device Lock'
+                      : hasSecurityConfigured
+                        ? 'Configured'
+                        : 'Not set'}
+                </Text>
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="9 18 15 12 9 6" />
                 </Svg>

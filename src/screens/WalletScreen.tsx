@@ -23,6 +23,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '@/context/WalletContext';
 import {
@@ -719,28 +720,46 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                         )}
                       </View>
                       <View style={styles.historyInfo}>
-                        <Text style={styles.historyTitle} numberOfLines={1}>
-                          {item.description || (isCredit ? 'Credit' : 'Debit')}
-                        </Text>
-                        <Text style={styles.historySubtitle}>
-                          {formattedDate} • {item.tx_type.replace(/_/g, ' ')}
-                        </Text>
+                        {(() => {
+                          const { title, subtitleType } = formatLedgerEntry(
+                            item.description,
+                            item.tx_type,
+                            isCredit
+                          );
+                          return (
+                            <>
+                              <Text style={styles.historyTitle} numberOfLines={1}>
+                                {title}
+                              </Text>
+                              <Text style={styles.historySubtitle} numberOfLines={1}>
+                                {formattedDate} • {subtitleType}
+                              </Text>
+                            </>
+                          );
+                        })()}
                       </View>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text
                         style={[
                           styles.historyAmount,
-                          isPoints ? styles.historyAmountGold : styles.historyAmountWhite,
-                          { color: isCredit ? (isPoints ? '#FCD34D' : '#10B981') : '#EF4444' },
+                          {
+                            color: isPoints
+                              ? isCredit
+                                ? '#FCD34D'
+                                : '#FFFFFF'
+                              : isCredit
+                                ? '#10B981'
+                                : '#EF4444',
+                          },
                         ]}
                       >
-                        {isCredit ? '+' : ''}
+                        {isCredit ? '+' : !isPoints ? '-' : ''}
                         {isPoints
                           ? `${item.points_delta.toLocaleString()} pts`
                           : `₹${(Math.abs(item.cash_paise_delta) / 100).toFixed(2)}`}
                       </Text>
-                      <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
+                      <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.36)', marginTop: 2 }}>
                         Bal: {isPoints ? `${item.balance_after_points} pts` : `₹${(item.balance_after_paise / 100).toFixed(2)}`}
                       </Text>
                     </View>
@@ -1346,29 +1365,30 @@ const styles = StyleSheet.create({
     gap: 16,
     flex: 1,
     minWidth: 0,
+    marginRight: 12,
   },
   historyInfo: {
     flex: 1,
     minWidth: 0,
   },
   historyTitle: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontFamily: 'Inter_500Medium',
+    fontSize: 14,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.85)',
     letterSpacing: -0.1,
   },
   historySubtitle: {
     fontFamily: 'Inter_400Regular',
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '400',
-    color: 'rgba(255, 255, 255, 0.50)',
-    marginTop: 4,
+    color: 'rgba(255, 255, 255, 0.42)',
+    marginTop: 3,
   },
   historyAmount: {
-    fontFamily: 'Inter_800ExtraBold',
-    fontSize: 16,
-    fontWeight: '800',
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14.5,
+    fontWeight: '600',
     textAlign: 'right',
   },
   historyAmountWhite: {
