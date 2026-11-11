@@ -166,7 +166,7 @@ export default function HomeScreen({
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.31), 255), 275);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.348), 286), 308);
   const { user } = useAuth();
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
@@ -803,9 +803,9 @@ export default function HomeScreen({
 
               {/* Top Right Action Pills */}
               <View style={styles.topRightActions}>
-                {/* 1. Notification Bell Button (Squircle with purple box border & dot on update) */}
+                {/* 1. Notification Bell Button (Dot only on update) */}
                 <TouchableOpacity
-                  style={[styles.notifBtn, hasUnreadNotifs && styles.activeBoxBorder]}
+                  style={styles.notifBtn}
                   onPress={async () => {
                     setHasUnreadNotifs(false);
                     try {
@@ -824,9 +824,9 @@ export default function HomeScreen({
                   <NotificationDot hasUnread={hasUnreadNotifs} />
                 </TouchableOpacity>
 
-                {/* 2. Rewards Wallet Button (Squircle with purple box border & dot on update) */}
+                {/* 2. Rewards Wallet Button (Dot only on update) */}
                 <TouchableOpacity
-                  style={[styles.walletBtn, hasWalletUpdate && styles.activeBoxBorder]}
+                  style={styles.walletBtn}
                   onPress={async () => {
                     setHasWalletUpdate(false);
                     try {
@@ -1158,10 +1158,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                           <Rect x="2" y="5" width="20" height="14" rx="3" />
                           <Line x1="2" y1="10" x2="22" y2="10" />
-                          <Circle cx="6.5" cy="14.5" r="1.5" fill="#7c3aed" />
+                          <Circle cx="6.5" cy="14.5" r="1.75" fill="#363442" />
                           <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
                           <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
                         </Svg>
@@ -1172,7 +1172,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1186,10 +1186,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#db2777" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                           <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                          <Circle cx="12" cy="14" r="1.5" fill="#db2777" />
+                          <Circle cx="12" cy="14" r="1.75" fill="#363442" />
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
@@ -1198,7 +1198,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1212,7 +1212,7 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                           <Polyline points="20 12 20 22 4 22 4 12" />
                           <Rect x="2" y="7" width="20" height="5" />
                           <Line x1="12" y1="22" x2="12" y2="7" />
@@ -1226,7 +1226,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#71717a" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -2023,8 +2023,6 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.10)',
-    borderWidth: 2,
-    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -2051,8 +2049,6 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 2,
-    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -2093,7 +2089,8 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   duesInfoBlock: {
-    marginBottom: 8,
+    marginTop: -8,
+    marginBottom: 16,
   },
   duesLine1: {
     flexDirection: 'row',
@@ -2267,7 +2264,7 @@ const styles = StyleSheet.create({
   /* ── LOWER WHITE SHEET ── */
   whiteSheet: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f0f3f8',
     borderTopLeftRadius: 36,
     borderTopRightRadius: 36,
     overflow: 'hidden',
@@ -2303,7 +2300,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   serviceStack: {
-    gap: 10,
+    gap: 12,
   },
   serviceCard: {
     width: '100%',
@@ -2314,14 +2311,20 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     paddingHorizontal: 16,
     borderRadius: 22,
-    backgroundColor: '#D1D7E2',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    shadowColor: '#334155',
+    shadowOffset: { width: 5, height: 9 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 6,
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow:
+            '8px 12px 24px rgba(100, 116, 139, 0.22), -6px -6px 16px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1)',
+        } as any)
+      : {}),
   },
   serviceLeft: {
     flexDirection: 'row',
@@ -2329,22 +2332,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   serviceIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
   },
   serviceChevronBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

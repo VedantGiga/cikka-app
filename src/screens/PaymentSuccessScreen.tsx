@@ -30,8 +30,8 @@ export default function PaymentSuccessScreen({ onNavigate, data }: PaymentSucces
   const dotFloatAnim = useRef(new Animated.Value(0)).current;
 
   const paymentMethod = data?.paymentMethod || 'HDFC Regalia Credit card';
-  const cashbackVal = data?.cashback || '₹35';
-  const ciPointsVal = data?.ciPoints || '837';
+  const cashbackVal = data?.cashback || (data?.cashback_earned !== undefined ? `₹${data.cashback_earned}` : '₹10');
+  const ciPointsVal = data?.ciPoints || (data?.ci_points_earned !== undefined ? `${data.ci_points_earned}` : '68');
 
   useEffect(() => {
     // 1. Full-screen Gradient & Staggered Reveal Sequence
