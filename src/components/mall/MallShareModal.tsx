@@ -28,11 +28,8 @@ import Svg, {
 } from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
-
-function getCIPointsForPrice(price: number, qty: number = 1): number {
-  return Math.max(10, Math.round(price * qty * 0.05));
-}
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -110,8 +107,10 @@ export default function MallShareModal({
   const shareTitle = isRewardStore
     ? `${product.title} • Cikka Reward Store`
     : `${product.title} • Cikka Mall`;
+  const rewardPtsDisplay =
+    (product as any).pts || `${Number(product.price || 0).toLocaleString('en-IN')} Pts`;
   const shareText = isRewardStore
-    ? `🎁 Claim ${product.title} on Cikka Reward Store!\n⭐ Cost: ${(product.price * 12).toLocaleString('en-IN')} CI Points\n\n🔗 ${fullUrl}`
+    ? `🎁 Claim ${product.title} on Cikka Reward Store!\n⭐ Cost: ${rewardPtsDisplay}\n\n🔗 ${fullUrl}`
     : `🛍️ Check out ${product.title} on Cikka Mall!\n💰 Price: ₹${product.price.toLocaleString('en-IN')}\n🎁 Earn +${ciPts} CI Points!\n\n🔗 ${fullUrl}`;
 
   const copyLink = async () => {
@@ -258,7 +257,7 @@ export default function MallShareModal({
             {isRewardStore ? (
               <>
                 <Text style={[styles.productPriceVal, { color: '#8B5CF6' }]}>
-                  {(product as any).pts || `${(product.price * 12).toLocaleString('en-IN')} Pts`}
+                  {rewardPtsDisplay}
                 </Text>
                 <Text style={[styles.productPointsVal, { color: '#10B981', fontWeight: '800' }]}>
                   ● ₹0 CASH

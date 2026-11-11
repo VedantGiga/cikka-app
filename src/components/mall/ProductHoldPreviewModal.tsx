@@ -1,5 +1,6 @@
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
+import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -27,10 +28,6 @@ import Reanimated, {
 import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
-
-function getCIPointsForPrice(price: number, qty: number = 1): number {
-  return Math.max(10, Math.round(price * qty * 0.05));
-}
 
 export interface OriginLayout {
   x: number;

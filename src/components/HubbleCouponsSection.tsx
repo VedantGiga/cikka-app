@@ -24,6 +24,7 @@ import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useWallet } from '../context/WalletContext';
+import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
@@ -1214,10 +1215,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     setShowDenomPicker(false);
   };
 
-  // Coupon valuation matching backend POST /hubble/orders (6.5 CI Points = ₹1 face value)
-  const COUPON_CI_POINTS_PER_RUPEE = 6.5;
-  const COUPON_LIST_CI_POINTS_PER_RUPEE = 7.5;
-  const calculatedPts = Math.round(denomination * COUPON_CI_POINTS_PER_RUPEE);
+  // Coupon valuation matching backend POST /hubble/orders (6 CI Points = ₹1 face value)
+  const COUPON_LIST_CI_POINTS_PER_RUPEE = CI_POINTS_PER_RUPEE + 1;
+  const calculatedPts = rupeesToCiPoints(denomination);
   const originalPts = Math.round(denomination * COUPON_LIST_CI_POINTS_PER_RUPEE);
   const availableCiPoints = Number(wallet?.ciPoints ?? 0);
   const hasSufficientPoints = availableCiPoints >= calculatedPts;
