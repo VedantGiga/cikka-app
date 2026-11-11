@@ -107,8 +107,9 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
       transition: opacity 0.6s ease;
     }
 
-    /* Skip Sequence Quick Button */
+    /* Skip Sequence Quick Button (hidden) */
     .btn-skip-sequence {
+      display: none !important;
       position: absolute;
       top: 18px;
       right: 18px;
@@ -368,9 +369,6 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     <!-- Titanium Mobile UI Phone Frame -->
     <div class="mobile-frame">
       <div class="mobile-bg-bloom"></div>
-
-      <!-- Quick Skip Button -->
-      <button class="btn-skip-sequence" onclick="skipToSummary()">Skip →</button>
 
       <!-- STAGE 1: Frameless Floating Cashback Display -->
       <div id="cashback-card" class="reward-overlay-card">

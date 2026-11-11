@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -29,6 +29,8 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
+import { useWallet } from '../context/WalletContext';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -121,9 +123,11 @@ export default function PaymentOptionsScreen({
   const rewardCard2Scale = useRef(new Animated.Value(0.65)).current;
   const rewardCard2Rotate = useRef(new Animated.Value(0)).current;
 
-  // Count-up display numbers
+  // Count-up display numbers & Cikka Pay 11-Slab Rewards
+  const walletContext = useWallet();
   const [displayCashback, setDisplayCashback] = useState(0);
   const [displayCiPoints, setDisplayCiPoints] = useState(0);
+  const [awardedRewards, setAwardedRewards] = useState({ cashback: 10, ciPoints: 68 });
 
   const startAuroraDrift = () => {
     Animated.loop(
@@ -275,18 +279,13 @@ export default function PaymentOptionsScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points (Tiered Cikka Pay Rewards)
+    // Silky slow count-up animation for cashback & CI points (11-Slab Cikka Pay Rewards)
     const currentNum = parseFloat(amountInput.replace(/,/g, '')) || 28450;
-    let targetCashback = 2;
-    if (currentNum < 100) targetCashback = 2;
-    else if (currentNum <= 500) targetCashback = 5;
-    else if (currentNum <= 3500) targetCashback = 10;
-    else if (currentNum <= 10000) targetCashback = 15;
-    else if (currentNum <= 50000) targetCashback = 17;
-    else if (currentNum <= 100000) targetCashback = 19;
-    else targetCashback = 22;
+    const clientCalc = calculateClientCikkaPayRewards(currentNum);
+    const targetCashback = clientCalc.cashback;
+    const targetCiPoints = clientCalc.ciPoints;
+    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints });
 
-    const targetCiPoints = Math.round(currentNum / 10);
     const countDuration = 1800; // ms
     const startTime = Date.now();
 
@@ -306,8 +305,24 @@ export default function PaymentOptionsScreen({
     }, 16);
   };
 
-  const handleFinishRewards = () => {
+  const handleFinishRewards = (rewardData?: { cashback?: number; ciPoints?: number }) => {
     setIsOverlayVisible(false);
+    const finalCashback = rewardData?.cashback ?? (awardedRewards.cashback || displayCashback);
+    const finalPoints = rewardData?.ciPoints ?? (awardedRewards.ciPoints || displayCiPoints);
+
+    // Synchronize local wallet
+    try {
+      if (finalPoints > 0 && walletContext?.creditPoints) {
+        walletContext.creditPoints(finalPoints, undefined, `CI Points for Bill Payment (₹${amountInput})`);
+      }
+      if (finalCashback > 0 && walletContext?.creditCashback) {
+        walletContext.creditCashback(finalCashback, undefined, `Cashback for Bill Payment (₹${amountInput})`);
+      }
+      walletContext?.refreshWallet?.();
+    } catch (e) {
+      // safe fallback
+    }
+
     if (onNavigate) {
       onNavigate('rewards');
     } else {
@@ -891,13 +906,16 @@ export default function PaymentOptionsScreen({
           {overlayStage === 'rewards' && (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408' }]}>
               <Reward3DCanvas
-                cashbackAmount={2347}
-                ciPointsAmount={2347}
-                billTitle={selectedBank ? `${selectedBank} Bill Payment` : 'HDFC Regalia Bill Payment'}
-                subtitleCashback={`Instant Cash Credit for ${selectedBank ? `${selectedBank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
-                subtitleCiPoints={`Rewards Credited for ${selectedBank ? `${selectedBank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
+                cashbackAmount={awardedRewards.cashback || displayCashback || 10}
+                ciPointsAmount={awardedRewards.ciPoints || displayCiPoints || 68}
+                billTitle={selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}
+                subtitleCashback={`Instant Cash Credit for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}`}
+                subtitleCiPoints={`Rewards Credited for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}`}
                 onExploreStore={handleFinishRewards}
-                onClose={handleFinishRewards}
+                onClose={() => {
+                  setIsOverlayVisible(false);
+                  handleCloseButton();
+                }}
               />
             </View>
           )}
