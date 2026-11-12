@@ -58,9 +58,11 @@ export interface MyCouponsScreenProps {
   data?: any;
 }
 
-export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenProps) {
+export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
-  const [filterTab, setFilterTab] = useState<'active' | 'used'>('active');
+  const [filterTab, setFilterTab] = useState<'active' | 'used'>(
+    data?.tab === 'used' ? 'used' : 'active'
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [vouchers, setVouchers] = useState<UserVoucherItem[]>([]);
   const [selectedBrand, setSelectedBrand] = useState<BrandGroup | null>(null);
@@ -156,7 +158,7 @@ export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenP
     const map = new Map<string, BrandGroup>();
 
     for (const v of vouchers) {
-      const isTargetTab = filterTab === 'active' ? v.status === 'ACTIVE' : v.status !== 'ACTIVE';
+      const isTargetTab = filterTab === 'active' ? v.status !== 'REDEEMED' : v.status === 'REDEEMED';
       if (!isTargetTab) continue;
 
       const title = v.brandTitle || 'Brand Voucher';
@@ -185,6 +187,45 @@ export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenP
 
     return Array.from(map.values()).sort((a, b) => b.voucherCount - a.voucherCount);
   }, [vouchers, filterTab]);
+
+  useEffect(() => {
+    if (data?.tab === 'used' || data?.tab === 'active') {
+      setFilterTab(data.tab);
+    }
+  }, [data?.tab]);
+
+  const handledFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || vouchers.length === 0) return;
+    const targetVoucherId = typeof data?.voucherId === 'string' ? data.voucherId.trim() : '';
+    const targetBrandTitle = typeof data?.brandTitle === 'string' ? data.brandTitle.trim().toLowerCase() : '';
+    const focusKey = `${targetVoucherId}|${targetBrandTitle}`;
+    if (!targetVoucherId && !targetBrandTitle) return;
+    if (handledFocusRef.current === focusKey) return;
+
+    const matchingVoucher = vouchers.find(
+      (v) =>
+        (targetVoucherId && (v.id === targetVoucherId || v.orderReference === targetVoucherId)) ||
+        (targetBrandTitle && String(v.brandTitle || '').toLowerCase() === targetBrandTitle)
+    );
+    if (!matchingVoucher) return;
+
+    const desiredTab: 'active' | 'used' = matchingVoucher.status === 'REDEEMED' ? 'used' : 'active';
+    if (filterTab !== desiredTab) {
+      setFilterTab(desiredTab);
+      return;
+    }
+
+    const group = brandGroups.find(
+      (g) =>
+        g.vouchers.some((v) => v.id === matchingVoucher.id) ||
+        (targetBrandTitle && g.brandTitle.toLowerCase() === targetBrandTitle)
+    );
+    if (group) {
+      handledFocusRef.current = focusKey;
+      openBrandModal(group);
+    }
+  }, [loading, vouchers, brandGroups, filterTab, data?.voucherId, data?.brandTitle]);
 
   const activeVouchersCount = useMemo(() => {
     return vouchers.filter((v) => v.status === 'ACTIVE').length;
@@ -344,7 +385,7 @@ export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenP
           activeOpacity={0.8}
         >
           <Text style={[styles.filterTabText, filterTab === 'used' && styles.filterTabTextActive]}>
-            Used & Expired
+            Used
           </Text>
         </TouchableOpacity>
       </View>
@@ -593,20 +634,12 @@ export default function MyCouponsScreen({ onNavigate, onBack }: MyCouponsScreenP
                     {/* Voucher Expiry Footer */}
                     <View style={styles.voucherFooter}>
                       <CikkaIcon
-                        name="Calendar"
+                        name="Infinity"
                         size={12}
                         color="#94A3B8"
                         style={{ marginRight: 5 }}
                       />
-                      <Text style={styles.expiryText}>
-                        {v.validTill
-                          ? `Valid till ${new Date(v.validTill).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}`
-                          : 'Valid for 12 months from issue'}
-                      </Text>
+                      <Text style={styles.expiryText}>No Expiry · Valid Forever</Text>
                     </View>
                   </View>
                 );

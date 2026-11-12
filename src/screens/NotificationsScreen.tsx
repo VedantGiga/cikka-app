@@ -1,30 +1,34 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
   Animated,
+  BackHandler,
   Easing,
+  Image,
   Modal,
   Platform,
+  RefreshControl,
+  ScrollView,
   StatusBar,
-  Image,
-  BackHandler,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
   Vibration,
+  View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { useNotifications } from '@/context/NotificationContext';
+import { NotificationItem, useNotifications } from '@/context/NotificationContext';
+import { resolveNotificationTarget } from '@/utils/notificationRouting';
 
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   data?: any;
 }
+
+type CategoryFilter = 'all' | 'rewards' | 'bills' | 'security';
+type TimeBucket = 'TODAY' | 'THIS WEEK' | 'EARLIER';
 
 const BANK_LOGOS: Record<string, any> = {
   hdfc: require('../../assets/images/banks/hdfc.png'),
@@ -37,126 +41,11 @@ const BANK_LOGOS: Record<string, any> = {
 
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
-interface NotificationItem {
-  id: string;
-  category: 'bills' | 'rewards' | 'security';
-  title: string;
-  time: string;
-  desc: string;
-  read: boolean;
-  actionText?: string;
-  actionScreen?: string;
-  image?: any;
-  imageFit?: 'contain' | 'cover';
-  imageType?: 'bank' | 'coin' | 'product';
-}
-
-
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n1',
-    category: 'bills',
-    title: 'Upcoming Bill Due',
-    time: '10m ago',
-    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days. Pay today to unlock 450 CI coins.',
-    read: false,
-    actionText: 'Pay bill',
-    actionScreen: 'pay',
-    image: BANK_LOGOS.hdfc,
-    imageFit: 'contain',
-    imageType: 'bank',
-  },
-  {
-    id: 'n2',
-    category: 'rewards',
-    title: '1,250 CI Points Credited',
-    time: '2h ago',
-    desc: 'Your rewards from recent luxury dining transaction have been credited to your wallet.',
-    read: false,
-    actionText: 'View wallet',
-    actionScreen: 'rewards',
-    image: CI_COIN_IMAGE,
-    imageType: 'coin',
-  },
-  {
-    id: 'n3',
-    category: 'security',
-    title: 'Bank Verification Channel Active',
-    time: 'Yesterday',
-    desc: '256-bit bank encrypted card verification channel is active and protected.',
-    read: true,
-  },
-  {
-    id: 'n4',
-    category: 'rewards',
-    title: 'Exclusive Access: iPhone 16 Pro',
-    time: '1d ago',
-    desc: 'Pre-reserve on Cikka Mall with 0% EMI and 5X CI coin multipliers.',
-    read: true,
-    actionText: 'Explore',
-    actionScreen: 'mall',
-    image: { uri: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80' },
-    imageFit: 'cover',
-    imageType: 'product',
-  },
-  {
-    id: 'n5',
-    category: 'bills',
-    title: 'Payment Received: SBI Card',
-    time: '2d ago',
-    desc: '₹19,800.00 bill settlement successfully processed via UPI.',
-    read: true,
-    image: BANK_LOGOS.sbi,
-    imageFit: 'contain',
-    imageType: 'bank',
-  },
-  {
-    id: 'n6',
-    category: 'bills',
-    title: 'ICICI Coral Statement Ready',
-    time: '3d ago',
-    desc: 'Statement of ₹14,250.00 for billing cycle ending Oct 20 is ready for review.',
-    read: true,
-    actionText: 'Pay bill',
-    actionScreen: 'pay',
-    image: BANK_LOGOS.icici,
-    imageFit: 'contain',
-    imageType: 'bank',
-  },
-  {
-    id: 'n7',
-    category: 'rewards',
-    title: 'Bonus 500 CI Points Unlocked',
-    time: '4d ago',
-    desc: 'Weekly milestone achieved! 500 CI coins added to your reward balance.',
-    read: true,
-    actionText: 'View wallet',
-    actionScreen: 'rewards',
-    image: CI_COIN_IMAGE,
-    imageType: 'coin',
-  },
-  {
-    id: 'n8',
-    category: 'rewards',
-    title: 'Early Access: Sony WH-1000XM5',
-    time: '5d ago',
-    desc: 'Members get 12X CI points on premium audio gear this weekend.',
-    read: true,
-    actionText: 'Explore',
-    actionScreen: 'mall',
-    image: { uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80' },
-    imageFit: 'cover',
-    imageType: 'product',
-  },
-];
-
-/* ── Minimalist Monochromatic Switch ── */
-interface MinimalSwitchProps {
-  value: boolean;
-  onValueChange: (v: boolean) => void;
-}
-
-const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) => {
+/* ── Crisp Monochromatic Switch ── */
+const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => void }> = ({
+  value,
+  onValueChange,
+}) => {
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
@@ -166,7 +55,7 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
       easing: Easing.bezier(0.2, 0, 0, 1),
       useNativeDriver: true,
     }).start();
-  }, [value]);
+  }, [value, anim]);
 
   const thumbTranslateX = anim.interpolate({
     inputRange: [0, 1],
@@ -180,11 +69,11 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
       style={styles.switchTouchWrap}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
     >
-      <View style={[styles.switchTrack, { backgroundColor: '#E2E8F0', position: 'relative', overflow: 'hidden' }]}>
+      <View style={styles.switchTrack}>
         <Animated.View
           style={[
             StyleSheet.absoluteFillObject,
-            { backgroundColor: '#0F172A', borderRadius: 11, opacity: anim },
+            { backgroundColor: '#09090B', borderRadius: 12, opacity: anim },
           ]}
         />
         <Animated.View
@@ -200,180 +89,379 @@ const MinimalSwitch: React.FC<MinimalSwitchProps> = ({ value, onValueChange }) =
   );
 };
 
-export default function NotificationsScreen({
-  onNavigate,
-  onBack,
-}: NotificationsScreenProps) {
+function normalizeCategory(item: NotificationItem): Exclude<CategoryFilter, 'all'> {
+  const blob = `${item.category || ''} ${item.type || ''} ${item.title || ''} ${item.desc || ''}`.toLowerCase();
+  if (item.category === 'bills' || blob.includes('bill') || blob.includes('bbps') || blob.includes('payment')) {
+    return 'bills';
+  }
+  if (item.category === 'security' || blob.includes('security') || blob.includes('lock') || blob.includes('pin')) {
+    return 'security';
+  }
+  return 'rewards';
+}
+
+function getTimeBucket(item: NotificationItem): TimeBucket {
+  if (item.createdAt) {
+    const ts = Date.parse(item.createdAt);
+    if (Number.isFinite(ts)) {
+      const diffHours = (Date.now() - ts) / (1000 * 60 * 60);
+      if (diffHours <= 24) return 'TODAY';
+      if (diffHours <= 24 * 7) return 'THIS WEEK';
+      return 'EARLIER';
+    }
+  }
+  const t = (item.time || '').toLowerCase().trim();
+  if (
+    !t ||
+    t.includes('just now') ||
+    /\bm\b/.test(t) ||
+    t.includes('m ago') ||
+    t.includes('h ago') ||
+    t.includes('today')
+  ) {
+    return 'TODAY';
+  }
+  if (t.includes('yesterday') || /\b[1-6]d\b/.test(t) || /\b[1-6]d ago\b/.test(t)) {
+    return 'THIS WEEK';
+  }
+  return 'EARLIER';
+}
+
+function matchBankLogo(text: string): any | null {
+  const lower = text.toLowerCase();
+  for (const key of Object.keys(BANK_LOGOS)) {
+    if (lower.includes(key)) {
+      return BANK_LOGOS[key];
+    }
+  }
+  return null;
+}
+
+function getCategoryLabel(cat: Exclude<CategoryFilter, 'all'>): string {
+  switch (cat) {
+    case 'bills':
+      return 'BILL PAY';
+    case 'security':
+      return 'SECURITY';
+    default:
+      return 'DEALS';
+  }
+}
+
+function getCategoryIconName(item: NotificationItem): string {
+  const cat = normalizeCategory(item);
+  const blob = `${item.type || ''} ${item.title || ''} ${item.desc || ''}`.toLowerCase();
+  if (cat === 'bills') return 'Receipt';
+  if (cat === 'security') return 'ShieldCheck';
+  if (blob.includes('voucher') || blob.includes('coupon') || blob.includes('gift')) return 'Ticket';
+  return 'Sparkles';
+}
+
+export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
   const insets = useSafeAreaInsets();
-  const [selectedFilter, setSelectedFilter] = useState<'all' | 'bills' | 'rewards' | 'security'>('all');
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [billReminders, setBillReminders] = useState(true);
-  const [mallUpdates, setMallUpdates] = useState(true);
-  const [securityAlerts, setSecurityAlerts] = useState(true);
+  const {
+    notifications,
+    unreadCount,
+    preferences,
+    markAllRead: contextMarkAllRead,
+    markAsRead: contextMarkAsRead,
+    updatePreferences,
+    markNotificationsViewed,
+    refreshNotifications,
+  } = useNotifications();
+
+  const [selectedFilter, setSelectedFilter] = useState<CategoryFilter>('all');
+  const [refreshing, setRefreshing] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
 
-  const { markAllRead: contextMarkAllRead, markAsRead: contextMarkAsRead, markNotificationsViewed } = useNotifications();
-
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (onBack) {
       onBack();
     } else {
       onNavigate?.('home');
     }
-  };
+  }, [onBack, onNavigate]);
 
-  // Clear unread purple dot when entering notifications page
   useEffect(() => {
     markNotificationsViewed();
   }, [markNotificationsViewed]);
 
-  // Hardware back button routing back to Home
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
       handleBack();
       return true;
     });
     return () => backHandler.remove();
-  }, [onBack, onNavigate]);
+  }, [handleBack]);
 
-  const markAllRead = () => {
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshNotifications?.();
+    } catch {
+      // Ignore silent refresh error
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshNotifications]);
+
+  const handleMarkAllRead = useCallback(() => {
     try {
       Vibration.vibrate(12);
-    } catch (_) {}
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    try {
-      contextMarkAllRead?.();
-    } catch (_) {}
-  };
+    } catch {}
+    contextMarkAllRead();
+  }, [contextMarkAllRead]);
 
-  const handleNotificationClick = (item: NotificationItem) => {
-    try {
-      contextMarkAsRead?.(item.id);
-    } catch (_) {}
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+  const handleNotificationPress = useCallback(
+    (item: NotificationItem) => {
+      if (!item.read) {
+        contextMarkAsRead(item.id);
+      }
+      const target = resolveNotificationTarget(item);
+      onNavigate?.(target.screen, target.params);
+    },
+    [contextMarkAsRead, onNavigate]
+  );
+
+  const visibleNotifications = useMemo(() => {
+    return notifications.filter((item) => item.category !== 'orders');
+  }, [notifications]);
+
+  const filterCounts = useMemo(() => {
+    const counts: Record<CategoryFilter, number> = {
+      all: visibleNotifications.length,
+      rewards: 0,
+      bills: 0,
+      security: 0,
+    };
+    for (const item of visibleNotifications) {
+      counts[normalizeCategory(item)] += 1;
+    }
+    return counts;
+  }, [visibleNotifications]);
+
+  const filteredNotifications = useMemo(() => {
+    if (selectedFilter === 'all') return visibleNotifications;
+    return visibleNotifications.filter((item) => normalizeCategory(item) === selectedFilter);
+  }, [visibleNotifications, selectedFilter]);
+
+  const spotlightItem = useMemo(() => {
+    return filteredNotifications.find((item) => !item.read) || null;
+  }, [filteredNotifications]);
+
+  const groupedSections = useMemo(() => {
+    const listWithoutSpotlight = spotlightItem
+      ? filteredNotifications.filter((item) => item.id !== spotlightItem.id)
+      : filteredNotifications;
+
+    const buckets: Record<TimeBucket, NotificationItem[]> = {
+      TODAY: [],
+      'THIS WEEK': [],
+      EARLIER: [],
+    };
+    for (const item of listWithoutSpotlight) {
+      buckets[getTimeBucket(item)].push(item);
+    }
+
+    return (['TODAY', 'THIS WEEK', 'EARLIER'] as const)
+      .map((label) => ({ label, items: buckets[label] }))
+      .filter((section) => section.items.length > 0);
+  }, [filteredNotifications, spotlightItem]);
+
+  const renderMedallion = (item: NotificationItem, isSpotlight = false) => {
+    const cat = normalizeCategory(item);
+    const bankLogo = matchBankLogo(`${item.title} ${item.desc}`);
+    const isCoin =
+      cat === 'rewards' &&
+      (`${item.title} ${item.desc}`.toLowerCase().includes('ci ') ||
+        `${item.title} ${item.desc}`.toLowerCase().includes('point') ||
+        `${item.title} ${item.desc}`.toLowerCase().includes('coin') ||
+        `${item.title} ${item.desc}`.toLowerCase().includes('bonus'));
+
+    if (bankLogo) {
+      return (
+        <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
+          <Image
+            source={bankLogo}
+            style={isSpotlight ? styles.bankImgSpotlight : styles.bankImg}
+            resizeMode="contain"
+          />
+        </View>
+      );
+    }
+    if (isCoin) {
+      return (
+        <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
+          <Image
+            source={CI_COIN_IMAGE}
+            style={isSpotlight ? styles.coinImgSpotlight : styles.coinImg}
+            resizeMode="contain"
+          />
+        </View>
+      );
+    }
+    return (
+      <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
+        <CikkaIcon
+          name={getCategoryIconName(item)}
+          size={isSpotlight ? 22 : 20}
+          color={item.read ? '#64748B' : '#09090B'}
+        />
+      </View>
     );
-    if (item.actionScreen) {
-      onNavigate?.(item.actionScreen);
-    }
-  };
-
-  const filteredNotifications = notifications.filter((item) => {
-    if (selectedFilter === 'all') return true;
-    return item.category === selectedFilter;
-  });
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  const getCategoryIcon = (category: string) => {
-    switch (category) {
-      case 'bills':
-        return 'Receipt';
-      case 'rewards':
-        return 'Sparkles';
-      case 'security':
-        return 'ShieldCheck';
-      default:
-        return 'Bell';
-    }
   };
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {/* ── Fixed Clean Top Navigation Bar ── */}
+      {/* ── Crisp Porcelain Top Header ── */}
       <View
         style={[
           styles.headerBar,
-          { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 14) },
+          { paddingTop: Math.max(insets.top + 8, Platform.OS === 'android' ? 28 : 18) },
         ]}
       >
-        <View style={styles.headerInner}>
+        <View style={styles.headerTopRow}>
           <View style={styles.headerLeft}>
             <TouchableOpacity
               style={styles.backBtn}
               onPress={handleBack}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               accessibilityLabel="Back"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <CikkaIcon name="ArrowLeft" size={20} color="#0F172A" />
+              <CikkaIcon name="ArrowLeft" size={18} color="#09090B" />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Notifications</Text>
             {unreadCount > 0 && (
-              <View style={styles.unreadCountPill}>
-                <Text style={styles.unreadCountText}>{unreadCount}</Text>
+              <View style={styles.unreadPill}>
+                <Text style={styles.unreadPillText}>{unreadCount}</Text>
               </View>
             )}
           </View>
 
-          <View style={styles.headerRight}>
+          <View style={styles.headerActions}>
             {unreadCount > 0 && (
               <TouchableOpacity
-                onPress={markAllRead}
-                activeOpacity={0.7}
                 style={styles.markReadBtn}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={handleMarkAllRead}
+                activeOpacity={0.75}
               >
-                <Text style={styles.markReadText}>Mark all read</Text>
+                <Text style={styles.markReadText}>Mark read</Text>
               </TouchableOpacity>
             )}
-
             <TouchableOpacity
-              style={styles.prefIconBtn}
+              style={styles.prefBtn}
               onPress={() => setShowPreferences(true)}
-              activeOpacity={0.7}
-              accessibilityLabel="Settings"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              activeOpacity={0.75}
+              accessibilityLabel="Notification Preferences"
             >
-              <CikkaIcon name="Sliders" size={17} color="#475569" />
+              <CikkaIcon name="SlidersHorizontal" size={16} color="#0F172A" />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* ── Monochromatic Filter Tabs (No Loud Colors) ── */}
-        <View style={styles.filterBar}>
+        {/* ── Category Filter Strip ── */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterStrip}
+        >
           {(
             [
               { id: 'all', label: 'All' },
+              { id: 'rewards', label: 'Deals' },
               { id: 'bills', label: 'Bills' },
-              { id: 'rewards', label: 'Rewards' },
               { id: 'security', label: 'Security' },
             ] as const
           ).map((tab) => {
-            const isActive = selectedFilter === tab.id;
+            const active = selectedFilter === tab.id;
+            const count = filterCounts[tab.id];
             return (
               <TouchableOpacity
                 key={tab.id}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
-                activeOpacity={0.8}
+                style={[styles.filterChip, active && styles.filterChipActive]}
                 onPress={() => setSelectedFilter(tab.id)}
+                activeOpacity={0.8}
               >
-                <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
+                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
                   {tab.label}
+                  {tab.id !== 'all' && count > 0 ? ` · ${count}` : ''}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
-      {/* ── Minimalist Clean List (Zero Boxes) ── */}
       <ScrollView
         style={styles.scrollBody}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 36, 48) },
+        ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#09090B"
+            colors={['#09090B']}
+            progressBackgroundColor="#FFFFFF"
+          />
+        }
       >
+        {/* ── Featured Unread Spotlight Card ── */}
+        {spotlightItem && (
+          <TouchableOpacity
+            activeOpacity={0.86}
+            onPress={() => handleNotificationPress(spotlightItem)}
+            style={styles.spotlightCard}
+          >
+            <View style={styles.spotlightTopRow}>
+              <View style={styles.spotlightTag}>
+                <View style={styles.spotlightDot} />
+                <Text style={styles.spotlightTagText}>
+                  NEW · {getCategoryLabel(normalizeCategory(spotlightItem))}
+                </Text>
+              </View>
+              <Text style={styles.spotlightTime}>{spotlightItem.time}</Text>
+            </View>
+
+            <View style={styles.spotlightBody}>
+              {renderMedallion(spotlightItem, true)}
+              <View style={styles.spotlightTextCol}>
+                <Text style={styles.spotlightTitle} numberOfLines={2}>
+                  {spotlightItem.title}
+                </Text>
+                <Text style={styles.spotlightDesc} numberOfLines={3}>
+                  {spotlightItem.desc}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.spotlightFooter}>
+              <Text style={styles.spotlightActionText}>
+                {resolveNotificationTarget(spotlightItem).actionLabel}
+              </Text>
+              <View style={styles.spotlightArrowCircle}>
+                <CikkaIcon name="ArrowUpRight" size={14} color="#FFFFFF" />
+              </View>
+            </View>
+          </TouchableOpacity>
+        )}
+
+        {/* ── Empty State ── */}
         {filteredNotifications.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIconCircle}>
-              <CikkaIcon name="Inbox" size={24} color="#94A3B8" />
+              <CikkaIcon name="BellOff" size={22} color="#94A3B8" />
             </View>
-            <Text style={styles.emptyTitle}>No notifications</Text>
+            <Text style={styles.emptyTitle}>All caught up</Text>
             <Text style={styles.emptySubtitle}>
               {selectedFilter === 'all'
-                ? "You're all caught up with your updates."
+                ? 'No new notifications right now.'
                 : `No ${selectedFilter} notifications right now.`}
             </Text>
             {selectedFilter !== 'all' && (
@@ -382,100 +470,94 @@ export default function NotificationsScreen({
                 onPress={() => setSelectedFilter('all')}
                 activeOpacity={0.8}
               >
-                <Text style={styles.emptyResetText}>View all</Text>
+                <Text style={styles.emptyResetText}>View all notifications</Text>
               </TouchableOpacity>
             )}
           </View>
         ) : (
-          <View style={styles.feedList}>
-            {filteredNotifications.map((item, index) => (
-              <React.Fragment key={item.id}>
-                <TouchableOpacity
-                  style={[styles.notifRow, !item.read && styles.notifRowUnread]}
-                  activeOpacity={0.65}
-                  onPress={() => handleNotificationClick(item)}
-                >
-                  {/* Clean Monochromatic Avatar / Logo / Photo Badge */}
-                  <View style={styles.avatarWrap}>
-                    {item.image ? (
-                      <Image
-                        source={item.image}
-                        style={
-                          item.imageType === 'coin'
-                            ? styles.coinLogoImg
-                            : item.imageType === 'bank' || item.imageFit === 'contain'
-                            ? styles.bankLogoImg
-                            : styles.avatarCoverImg
-                        }
-                        resizeMode={
-                          item.imageType === 'coin' || item.imageType === 'bank' || item.imageFit === 'contain'
-                            ? 'contain'
-                            : 'cover'
-                        }
-                      />
-                    ) : (
-                      <View style={styles.neutralIconCircle}>
-                        <CikkaIcon
-                          name={getCategoryIcon(item.category)}
-                          size={16}
-                          color="#0F172A"
-                        />
-                      </View>
-                    )}
-                  </View>
+          groupedSections.map((section) => (
+            <View key={section.label} style={styles.sectionWrap}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>{section.label}</Text>
+                <Text style={styles.sectionCount}>{section.items.length}</Text>
+              </View>
 
-                  {/* Notification Content */}
-                  <View style={styles.notifContent}>
-                    <View style={styles.notifTopRow}>
-                      <View style={styles.titleGroup}>
-                        <Text
-                          style={[styles.notifTitle, !item.read && styles.notifTitleUnread]}
-                          numberOfLines={1}
-                        >
-                          {item.title}
-                        </Text>
-                        {!item.read && <View style={styles.unreadDot} />}
-                      </View>
-                      <Text style={styles.notifTime}>{item.time}</Text>
-                    </View>
+              <View style={styles.groupCard}>
+                {section.items.map((item, idx) => {
+                  const target = resolveNotificationTarget(item);
+                  const isLast = idx === section.items.length - 1;
+                  return (
+                    <React.Fragment key={item.id}>
+                      <TouchableOpacity
+                        style={[styles.rowCard, !item.read && styles.rowCardUnread]}
+                        activeOpacity={0.75}
+                        onPress={() => handleNotificationPress(item)}
+                      >
+                        <View style={styles.rowTimelineCol}>
+                          {renderMedallion(item)}
+                        </View>
 
-                    <Text style={styles.notifDesc} numberOfLines={2}>
-                      {item.desc}
-                    </Text>
+                        <View style={styles.rowMainCol}>
+                          <View style={styles.rowTopLine}>
+                            <View style={styles.rowTitleWrap}>
+                              {!item.read && <View style={styles.rowUnreadDot} />}
+                              <Text
+                                style={[
+                                  styles.rowTitle,
+                                  !item.read && styles.rowTitleUnread,
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {item.title}
+                              </Text>
+                            </View>
+                            <Text style={styles.rowTime}>{item.time}</Text>
+                          </View>
 
-                    {item.actionText ? (
-                      <View style={styles.actionRow}>
-                        <Text style={styles.actionText}>{item.actionText}</Text>
-                        <CikkaIcon name="ChevronRight" size={13} color="#0F172A" />
-                      </View>
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
+                          {Boolean(item.desc) && (
+                            <Text style={styles.rowDesc} numberOfLines={2}>
+                              {item.desc}
+                            </Text>
+                          )}
 
-                {index < filteredNotifications.length - 1 && <View style={styles.rowDivider} />}
-              </React.Fragment>
-            ))}
-          </View>
+                          <View style={styles.rowActionLine}>
+                            <Text style={styles.rowCatText}>
+                              {getCategoryLabel(normalizeCategory(item))}
+                            </Text>
+                            <View style={styles.rowRoutePill}>
+                              <Text style={styles.rowRouteText}>{target.actionLabel}</Text>
+                              <CikkaIcon name="ChevronRight" size={12} color="#0F172A" />
+                            </View>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+
+                      {!isLast && <View style={styles.rowDivider} />}
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            </View>
+          ))
         )}
 
-        {/* Minimal Footer Preferences Link */}
-        <View style={styles.footerWrap}>
-          <TouchableOpacity
-            style={styles.footerLink}
-            onPress={() => setShowPreferences(true)}
-            activeOpacity={0.7}
-          >
-            <CikkaIcon name="Sliders" size={13} color="#94A3B8" />
-            <Text style={styles.footerLinkText}>Notification preferences</Text>
-          </TouchableOpacity>
-        </View>
+        {/* ── Minimal Preferences Footer ── */}
+        <TouchableOpacity
+          style={styles.footerPrefs}
+          onPress={() => setShowPreferences(true)}
+          activeOpacity={0.75}
+        >
+          <CikkaIcon name="SlidersHorizontal" size={13} color="#64748B" />
+          <Text style={styles.footerPrefsText}>Notification preferences</Text>
+        </TouchableOpacity>
       </ScrollView>
 
-      {/* ── Discreet Preferences Sheet ── */}
+      {/* ── Crisp White Preferences Sheet ── */}
       <Modal
         visible={showPreferences}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setShowPreferences(false)}
       >
         <View style={styles.prefOverlay}>
@@ -487,57 +569,59 @@ export default function NotificationsScreen({
             <View style={styles.prefBackdrop} />
           </TouchableOpacity>
 
-          <View style={styles.prefSheet}>
+          <View
+            style={[
+              styles.prefSheet,
+              { paddingBottom: Math.max(insets.bottom + 18, 28) },
+            ]}
+          >
+            <View style={styles.prefHandle} />
             <View style={styles.prefHeader}>
               <View>
-                <Text style={styles.prefTitle}>Preferences</Text>
-                <Text style={styles.prefSubtitle}>Manage your notifications</Text>
+                <Text style={styles.prefTitle}>Alert Preferences</Text>
+                <Text style={styles.prefSubtitle}>Choose which updates appear here</Text>
               </View>
               <TouchableOpacity
                 style={styles.prefCloseBtn}
                 onPress={() => setShowPreferences(false)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
               >
-                <CikkaIcon name="X" size={16} color="#0F172A" />
+                <CikkaIcon name="X" size={15} color="#09090B" />
               </TouchableOpacity>
             </View>
 
             <View style={styles.prefList}>
               <View style={styles.prefItem}>
                 <View style={styles.prefTextCol}>
-                  <Text style={styles.prefItemTitle}>Bill Due Reminders</Text>
-                  <Text style={styles.prefItemDesc}>Settlement deadlines and payment updates</Text>
+                  <Text style={styles.prefItemTitle}>Bill & BBPS Updates</Text>
+                  <Text style={styles.prefItemDesc}>Payment receipts and settlement status</Text>
                 </View>
-                <MinimalSwitch value={billReminders} onValueChange={setBillReminders} />
+                <MinimalSwitch
+                  value={preferences.billReminders}
+                  onValueChange={(v) => updatePreferences({ billReminders: v })}
+                />
               </View>
 
               <View style={styles.prefDivider} />
 
               <View style={styles.prefItem}>
                 <View style={styles.prefTextCol}>
-                  <Text style={styles.prefItemTitle}>Rewards & Offers</Text>
-                  <Text style={styles.prefItemDesc}>Points multipliers and exclusive drops</Text>
+                  <Text style={styles.prefItemTitle}>Deals &amp; Drops</Text>
+                  <Text style={styles.prefItemDesc}>Exclusive Cikka Mall deals &amp; vouchers</Text>
                 </View>
-                <MinimalSwitch value={mallUpdates} onValueChange={setMallUpdates} />
-              </View>
-
-              <View style={styles.prefDivider} />
-
-              <View style={styles.prefItem}>
-                <View style={styles.prefTextCol}>
-                  <Text style={styles.prefItemTitle}>Security Alerts</Text>
-                  <Text style={styles.prefItemDesc}>Login verifications and account protections</Text>
-                </View>
-                <MinimalSwitch value={securityAlerts} onValueChange={setSecurityAlerts} />
+                <MinimalSwitch
+                  value={preferences.campaignOffers}
+                  onValueChange={(v) => updatePreferences({ campaignOffers: v })}
+                />
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.prefSaveBtn}
+              style={styles.prefDoneBtn}
               onPress={() => setShowPreferences(false)}
               activeOpacity={0.85}
             >
-              <Text style={styles.prefSaveBtnText}>Done</Text>
+              <Text style={styles.prefDoneText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -549,303 +633,439 @@ export default function NotificationsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
-
-  /* ── Header ── */
   headerBar: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#E2E8F0',
     zIndex: 10,
   },
-  headerInner: {
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingHorizontal: 18,
+    paddingBottom: 14,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   backBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0F172A',
-    letterSpacing: -0.4,
-  },
-  unreadCountPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-    borderRadius: 10,
-    backgroundColor: '#F1F5F9',
-  },
-  unreadCountText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  markReadBtn: {
-    paddingVertical: 4,
-  },
-  markReadText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  prefIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  /* ── Monochromatic Filter Bar ── */
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 8,
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  filterPillActive: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#09090B',
+    letterSpacing: -0.4,
   },
-  filterPillText: {
+  unreadPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: '#09090B',
+  },
+  unreadPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  markReadBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  markReadText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  prefBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterStrip: {
+    paddingHorizontal: 18,
+    paddingBottom: 14,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterChipActive: {
+    backgroundColor: '#09090B',
+    borderColor: '#09090B',
+  },
+  filterChipText: {
     fontSize: 12,
     fontWeight: '600',
     color: '#475569',
+    letterSpacing: -0.1,
   },
-  filterPillTextActive: {
+  filterChipTextActive: {
     color: '#FFFFFF',
     fontWeight: '700',
   },
-
-  /* ── Body ── */
   scrollBody: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 40,
+    paddingHorizontal: 18,
+    paddingTop: 18,
   },
-  feedList: {},
-
-  /* ── Minimalist List Row (Zero Boxes) ── */
-  notifRow: {
+  spotlightCard: {
+    marginBottom: 22,
+    borderRadius: 22,
+    padding: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  spotlightTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  spotlightTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+  },
+  spotlightDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#09090B',
+  },
+  spotlightTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.7,
+  },
+  spotlightTime: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  spotlightBody: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: 16,
     gap: 14,
   },
-  notifRowUnread: {},
-  avatarWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    marginTop: 2,
-  },
-  bankLogoImg: {
-    width: 32,
-    height: 32,
-  },
-  coinLogoImg: {
-    width: 32,
-    height: 32,
-  },
-  avatarCoverImg: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-  },
-  neutralIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notifContent: {
+  spotlightTextCol: {
     flex: 1,
-    gap: 3,
   },
-  notifTopRow: {
+  spotlightTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090B',
+    letterSpacing: -0.3,
+    marginBottom: 5,
+  },
+  spotlightDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#475569',
+  },
+  spotlightFooter: {
+    marginTop: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  spotlightActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#09090B',
+    letterSpacing: -0.1,
+  },
+  spotlightArrowCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionWrap: {
+    marginBottom: 20,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.9,
+  },
+  sectionCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+  },
+  groupCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#E8EDF6',
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  rowCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 15,
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  rowCardUnread: {
+    backgroundColor: '#FAFBFD',
+  },
+  rowTimelineCol: {
+    paddingTop: 2,
+  },
+  medallion: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  medallionSpotlight: {
+    width: 44,
+    height: 44,
+  },
+  bankImg: {
+    width: 28,
+    height: 28,
+  },
+  bankImgSpotlight: {
+    width: 32,
+    height: 32,
+  },
+  coinImg: {
+    width: 28,
+    height: 28,
+  },
+  coinImgSpotlight: {
+    width: 32,
+    height: 32,
+  },
+  rowMainCol: {
+    flex: 1,
+  },
+  rowTopLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    marginBottom: 4,
   },
-  titleGroup: {
+  rowTitleWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  notifTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  notifTitleUnread: {
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  unreadDot: {
+  rowUnreadDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#09090B',
   },
-  notifTime: {
-    fontSize: 12,
+  rowTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#334155',
+    letterSpacing: -0.2,
+  },
+  rowTitleUnread: {
+    color: '#09090B',
+    fontWeight: '800',
+  },
+  rowTime: {
+    fontSize: 11,
     fontWeight: '500',
     color: '#94A3B8',
   },
-  notifDesc: {
-    fontSize: 13,
-    color: '#64748B',
+  rowDesc: {
+    fontSize: 12.5,
     lineHeight: 18,
-    fontWeight: '400',
-    marginTop: 2,
+    color: '#475569',
+    marginBottom: 10,
   },
-  actionRow: {
+  rowActionLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    marginTop: 6,
+    justifyContent: 'space-between',
   },
-  actionText: {
-    fontSize: 12.5,
-    fontWeight: '600',
+  rowCatText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#94A3B8',
+    letterSpacing: 0.7,
+  },
+  rowRoutePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+  },
+  rowRouteText: {
+    fontSize: 11,
+    fontWeight: '700',
     color: '#0F172A',
   },
   rowDivider: {
     height: 1,
     backgroundColor: '#F1F5F9',
+    marginLeft: 66,
   },
-
-  /* ── Empty State ── */
   emptyState: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 90,
-    gap: 8,
+    paddingVertical: 72,
+    paddingHorizontal: 24,
   },
   emptyIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#F8FAFC',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 14,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontWeight: '800',
+    color: '#09090B',
+    marginBottom: 5,
   },
   emptySubtitle: {
     fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
-    maxWidth: 240,
-    lineHeight: 18,
   },
   emptyResetBtn: {
-    marginTop: 8,
+    marginTop: 18,
     paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#F1F5F9',
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: '#09090B',
   },
   emptyResetText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0F172A',
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
-
-  /* ── Footer ── */
-  footerWrap: {
-    alignItems: 'center',
-    paddingVertical: 32,
-  },
-  footerLink: {
+  footerPrefs: {
+    marginTop: 6,
+    paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    justifyContent: 'center',
+    gap: 7,
   },
-  footerLinkText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#94A3B8',
+  footerPrefsText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748B',
   },
-
-  /* ── Preferences Modal ── */
+  /* ── White Preferences Sheet ── */
   prefOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'transparent',
   },
   prefBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.36)',
   },
   prefSheet: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: '#E2E8F0',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    paddingTop: 12,
+  },
+  prefHandle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
+    marginBottom: 16,
   },
   prefHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   prefTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontWeight: '800',
+    color: '#09090B',
+    letterSpacing: -0.3,
   },
   prefSubtitle: {
     fontSize: 12.5,
@@ -856,26 +1076,30 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   prefList: {
-    marginBottom: 24,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
   },
   prefItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    gap: 16,
+    paddingVertical: 15,
+    gap: 12,
   },
   prefTextCol: {
     flex: 1,
   },
   prefItemTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#0F172A',
   },
   prefItemDesc: {
@@ -885,39 +1109,41 @@ const styles = StyleSheet.create({
   },
   prefDivider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#E2E8F0',
   },
-  prefSaveBtn: {
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    paddingVertical: 14,
+  prefDoneBtn: {
+    marginTop: 18,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  prefSaveBtnText: {
+  prefDoneText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
-
-  /* ── Minimal Switch ── */
   switchTouchWrap: {
-    padding: 2,
+    justifyContent: 'center',
   },
   switchTrack: {
-    width: 38,
-    height: 22,
-    borderRadius: 11,
+    width: 40,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#E2E8F0',
+    position: 'relative',
+    overflow: 'hidden',
     justifyContent: 'center',
   },
   switchThumb: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
     elevation: 2,
   },

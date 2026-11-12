@@ -136,6 +136,13 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen
+        name="statements"
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#06060A', flex: 1 },
+        }}
+      />
+      <Stack.Screen
         name="security-settings"
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',

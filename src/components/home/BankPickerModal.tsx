@@ -248,10 +248,8 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
   const bottomNavPadding = Math.max(insets.bottom + 12, Platform.OS === 'android' ? 32 : 24);
 
-  const filteredBanks = CIKKA_BANKS.filter(
-    (b) =>
-      b.name.toLowerCase().includes(search.toLowerCase()) ||
-      b.network.toLowerCase().includes(search.toLowerCase())
+  const filteredBanks = CIKKA_BANKS.filter((b) =>
+    b.name.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -309,10 +307,9 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
                         resizeMode="contain"
                       />
                     </View>
-                    <View>
-                      <Text style={styles.bankName}>{bank.name}</Text>
-                      <Text style={styles.bankNetwork}>{bank.network} SUPPORTED</Text>
-                    </View>
+                    <Text style={styles.bankName} numberOfLines={1}>
+                      {bank.name}
+                    </Text>
                   </View>
 
                   <View
@@ -422,9 +419,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#f8fafc',
   },
   bankLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    marginRight: 12,
   },
   logoWrap: {
     width: 38,
@@ -438,15 +437,10 @@ const styles = StyleSheet.create({
     height: 36,
   },
   bankName: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#111',
-  },
-  bankNetwork: {
-    fontSize: 10,
-    color: '#888',
-    marginTop: 2,
-    fontWeight: '600',
   },
   radioCircle: {
     width: 22,

@@ -30,6 +30,8 @@ import QRCode from 'react-native-qrcode-svg';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
+import { copyToClipboard } from '@/utils/clipboard';
+import { buildProductShareMessage } from '@/utils/shareLinks';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -41,7 +43,7 @@ export interface MallShareModalProps {
   isDirectContent?: boolean;
 }
 
-export default function MallShareModal({
+export function MallShareModal({
   visible,
   product,
   onClose,
@@ -100,25 +102,29 @@ export default function MallShareModal({
   if (!product) return null;
 
   const ciPts = getCIPointsForPrice(product.price, 1);
-  const shareUrl = isRewardStore
-    ? `cikka.club/rewardstore/${product.id || 'p1'}`
-    : `cikka.club/cikkamall/${product.id || 'p1'}`;
-  const fullUrl = `https://${shareUrl}`;
+  const rewardPoints = Number((product as any).ptsNum ?? product.price ?? 0);
+  const rewardPtsDisplay = `${Math.round(rewardPoints).toLocaleString('en-IN')} CI Pts`;
+  const sharedPayload = buildProductShareMessage({
+    id: product.id || 'p1',
+    title: product.title,
+    brand: product.brand,
+    price: product.price,
+    points: rewardPoints,
+    isRewardStore,
+  });
+  const fullUrl = sharedPayload.url;
+  const shareUrl = fullUrl.replace(/^https?:\/\//, '');
   const shareTitle = isRewardStore
     ? `${product.title} • Cikka Reward Store`
     : `${product.title} • Cikka Mall`;
-  const rewardPtsDisplay =
-    (product as any).pts || `${Number(product.price || 0).toLocaleString('en-IN')} Pts`;
   const shareText = isRewardStore
-    ? `🎁 Claim ${product.title} on Cikka Reward Store!\n⭐ Cost: ${rewardPtsDisplay}\n\n🔗 ${fullUrl}`
-    : `🛍️ Check out ${product.title} on Cikka Mall!\n💰 Price: ₹${product.price.toLocaleString('en-IN')}\n🎁 Earn +${ciPts} CI Points!\n\n🔗 ${fullUrl}`;
+    ? sharedPayload.message
+    : `${sharedPayload.message}\nEarn +${ciPts} CI Points on Cikka Mall`;
 
   const copyLink = async () => {
     try {
       Vibration.vibrate(20);
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(fullUrl);
-      }
+      await copyToClipboard(fullUrl);
     } catch (_) {}
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -447,6 +453,8 @@ export default function MallShareModal({
     </Modal>
   );
 }
+
+export default MallShareModal;
 
 const styles = StyleSheet.create({
   modalOverlay: {

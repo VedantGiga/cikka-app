@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -23,6 +23,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 export interface OrdersScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  data?: any;
 }
 
 export interface TrackingStep {
@@ -96,7 +97,7 @@ function formatOrderDate(value?: string): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) {
+export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenProps) {
   const { user } = useAuth();
   const [filter, setFilter] = useState<'all' | 'delivered' | 'transit' | 'cancelled'>('all');
   const [orders, setOrders] = useState<OrderItem[]>([]);
@@ -160,6 +161,22 @@ export default function OrdersScreen({ onNavigate, onBack }: OrdersScreenProps) 
   useEffect(() => {
     fetchOrders(false);
   }, [fetchOrders]);
+
+  const handledHighlightRef = useRef<string | null>(null);
+  useEffect(() => {
+    const highlightId = typeof data?.highlightOrderId === 'string' ? data.highlightOrderId.trim() : '';
+    if (!highlightId || loading || handledHighlightRef.current === highlightId) return;
+    const match = orders.find(
+      (o) =>
+        o.id === highlightId ||
+        o.internalId === highlightId ||
+        o.id.toLowerCase() === highlightId.toLowerCase()
+    );
+    if (match) {
+      handledHighlightRef.current = highlightId;
+      openOrder(match);
+    }
+  }, [data?.highlightOrderId, loading, orders, openOrder]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {

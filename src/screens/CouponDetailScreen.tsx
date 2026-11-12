@@ -1,9 +1,10 @@
-import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
-
-const { width, height } = Dimensions.get('window');
+import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal';
+import { copyToClipboard } from '@/utils/clipboard';
+import { buildCouponBrandUrl } from '@/utils/shareLinks';
 
 export interface CouponDetailScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -12,34 +13,154 @@ export interface CouponDetailScreenProps {
 }
 
 export default function CouponDetailScreen({ onNavigate, onBack, data }: CouponDetailScreenProps) {
+  const [copiedKey, setCopiedKey] = useState<'code' | 'pin' | 'link' | null>(null);
+  const [shareVisible, setShareVisible] = useState(false);
+
+  const voucher = useMemo(() => {
+    if (data?.voucher && typeof data.voucher === 'object') return data.voucher;
+    if (data?.cardNumber || data?.code) {
+      return {
+        id: data?.voucherId || data?.id,
+        cardNumber: data?.cardNumber || data?.code,
+        cardPin: data?.cardPin || data?.pin,
+        amount: data?.amount ? Number(data.amount) : undefined,
+      };
+    }
+    return null;
+  }, [data]);
+
+  const brandId = String(
+    data?.brandId ||
+      data?.brand?.id ||
+      voucher?.brandId ||
+      data?.id ||
+      'gift-card'
+  );
+  const brandName = String(
+    data?.brandTitle ||
+      data?.brand?.title ||
+      data?.brand?.brandName ||
+      data?.title ||
+      'Brand Gift Card'
+  );
+  const voucherCode = String(voucher?.cardNumber || '');
+  const voucherPin = String(voucher?.cardPin || '');
+  const shareUrl = buildCouponBrandUrl(brandId);
+
+  const handleCopy = async (value: string, key: 'code' | 'pin' | 'link') => {
+    if (!value) return;
+    await copyToClipboard(value);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+  };
+
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />
-      
-      {/* Header */}
+      <LinearGradient colors={['#06060A', '#0D0B14', '#06060A']} style={StyleSheet.absoluteFill} />
+
       <View style={styles.header}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.8}>
-            <CikkaIcon name="ArrowLeft" color="#0F172A" size={20} />
+          <TouchableOpacity onPress={onBack} style={styles.headerBtn} activeOpacity={0.8}>
+            <CikkaIcon name="ArrowLeft" color="#FFFFFF" size={18} />
           </TouchableOpacity>
         ) : (
-          <View style={{ width: 40 }} />
+          <View style={styles.headerBtnSpacer} />
         )}
-        <Text style={styles.headerTitle}>Coupon Details</Text>
-        <View style={{ width: 40 }} />
+        <Text style={styles.headerTitle}>Gift Card Pass</Text>
+        <TouchableOpacity
+          onPress={() => setShareVisible(true)}
+          style={styles.headerBtn}
+          activeOpacity={0.8}
+          accessibilityLabel="Share gift card"
+        >
+          <CikkaIcon name="Share2" color="#FFFFFF" size={17} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-        <View style={styles.contentCard}>
-          <View style={styles.iconCircle}>
-            <CikkaIcon name="Sparkles" color="#7C3AED" size={32} />
+        <View style={styles.passCard}>
+          <Text style={styles.passEyebrow}>CIKKA REWARD STORE</Text>
+          <Text style={styles.passBrand}>{brandName}</Text>
+          {voucher?.amount ? (
+            <Text style={styles.passAmount}>₹{Number(voucher.amount).toLocaleString('en-IN')}</Text>
+          ) : null}
+          <View style={styles.validityPill}>
+            <CikkaIcon name="ShieldCheck" color="#A78BFA" size={14} />
+            <Text style={styles.validityText}>Never Expires · Valid Forever</Text>
           </View>
-          <Text style={styles.cardTitle}>Coupon Details</Text>
-          <Text style={styles.cardDesc}>
-            Screen ID: #coupon-detail - Complete Cikka luxury voucher details interface
-          </Text>
         </View>
+
+        {voucherCode ? (
+          <View style={styles.credentialsCard}>
+            <View style={styles.credRow}>
+              <View style={styles.credMeta}>
+                <Text style={styles.credLabel}>COUPON CODE</Text>
+                <Text style={styles.credValue} selectable>{voucherCode}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.copyChip}
+                activeOpacity={0.8}
+                onPress={() => handleCopy(voucherCode, 'code')}
+              >
+                <Text style={styles.copyChipText}>{copiedKey === 'code' ? 'Copied' : 'Copy'}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {voucherPin ? (
+              <View style={[styles.credRow, styles.credRowBorder]}>
+                <View style={styles.credMeta}>
+                  <Text style={styles.credLabel}>VOUCHER PIN</Text>
+                  <Text style={styles.credValue} selectable>{voucherPin}</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.copyChip}
+                  activeOpacity={0.8}
+                  onPress={() => handleCopy(voucherPin, 'pin')}
+                >
+                  <Text style={styles.copyChipText}>{copiedKey === 'pin' ? 'Copied' : 'Copy'}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.credentialsCard}>
+            <Text style={styles.credLabel}>DIRECT GIFT CARD LINK</Text>
+            <Text style={styles.linkValue} numberOfLines={1}>{shareUrl}</Text>
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              activeOpacity={0.85}
+              onPress={() => handleCopy(shareUrl, 'link')}
+            >
+              <CikkaIcon name="Copy" color="#FFFFFF" size={15} />
+              <Text style={styles.secondaryBtnText}>
+                {copiedKey === 'link' ? 'Copied Link' : 'Copy Share Link'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={styles.primaryBtn}
+          activeOpacity={0.88}
+          onPress={() => onNavigate?.('rewards', { tab: 'coupons', brandId })}
+        >
+          <Text style={styles.primaryBtnText}>
+            {voucherCode ? 'Redeem Another Coupon' : 'Open in Reward Store'}
+          </Text>
+          <CikkaIcon name="ArrowRight" color="#09090B" size={16} />
+        </TouchableOpacity>
       </ScrollView>
+
+      <BrandVoucherShareModal
+        visible={shareVisible}
+        onClose={() => setShareVisible(false)}
+        brand={{
+          id: brandId,
+          title: brandName,
+          ...(data?.brand && typeof data.brand === 'object' ? data.brand : {}),
+        }}
+        voucher={voucher || undefined}
+      />
     </View>
   );
 }
@@ -47,7 +168,7 @@ export default function CouponDetailScreen({ onNavigate, onBack, data }: CouponD
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#06060A',
   },
   header: {
     flexDirection: 'row',
@@ -56,64 +177,157 @@ const styles = StyleSheet.create({
     paddingTop: 52,
     paddingHorizontal: 20,
     paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
   },
-  backBtn: {
+  headerBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerBtnSpacer: {
+    width: 40,
+  },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.3,
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   scrollBody: {
     padding: 20,
     paddingBottom: 40,
+    gap: 16,
   },
-  contentCard: {
+  passCard: {
     padding: 24,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#12101A',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'flex-start',
   },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+  passEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: 1.4,
+    marginBottom: 10,
+  },
+  passBrand: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+  },
+  passAmount: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#D8B4FE',
+    marginTop: 6,
+  },
+  validityPill: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(167, 139, 250, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.2)',
+    borderColor: 'rgba(167, 139, 250, 0.25)',
+  },
+  validityText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#E9D5FF',
+  },
+  credentialsCard: {
+    padding: 20,
+    borderRadius: 22,
+    backgroundColor: '#100E17',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  credRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  credRowBorder: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  credMeta: {
+    flex: 1,
+  },
+  credLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.45)',
+    letterSpacing: 1.1,
+    marginBottom: 6,
+  },
+  credValue: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+  },
+  linkValue: {
+    fontSize: 13.5,
+    color: 'rgba(255, 255, 255, 0.85)',
+    marginBottom: 14,
+  },
+  copyChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  copyChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
-  cardTitle: {
-    fontSize: 22,
+  secondaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  primaryBtn: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+  },
+  primaryBtnText: {
+    fontSize: 14.5,
     fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  cardDesc: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 18,
+    color: '#09090B',
   },
 });

@@ -10,6 +10,7 @@ import {
   StatusBar,
   Platform,
   Animated,
+  ActivityIndicator,
   Modal,
   Share,
   Vibration,
@@ -20,20 +21,17 @@ import { FlashList } from '@shopify/flash-list';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
-  MALL_PRODUCTS,
   MallProduct,
   getCIPointsForPrice,
-  FASHION_ESSENTIALS,
-  BEAUTY_ESSENTIALS,
-  BAG_ESSENTIALS,
-  SHOES_ESSENTIALS,
-  PERFUME_ESSENTIALS,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
+import { isDbProductId } from '@/services/mallPricing';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { buildProductShareMessage } from '@/utils/shareLinks';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -57,6 +55,7 @@ interface MallCategoryProductCardProps {
   index: number;
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
+  onShare: (p: MallProduct) => void;
   onToggleWishlist: (id: string) => void;
 }
 
@@ -66,6 +65,7 @@ const MallCategoryProductCard = React.memo(({
   index,
   onPress,
   onHold,
+  onShare,
   onToggleWishlist,
 }: MallCategoryProductCardProps) => {
   const ciPts = getCIPointsForPrice(item.price, 1);
@@ -138,6 +138,24 @@ const MallCategoryProductCard = React.memo(({
         buttonSize={36}
         style={styles.cardHeartBtn}
       />
+
+      {/* Quick Share Pill directly beneath Wishlist */}
+      <TouchableOpacity
+        style={styles.cardShareBtn}
+        activeOpacity={0.85}
+        onPress={(e) => {
+          e.stopPropagation?.();
+          onShare(item);
+        }}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityLabel={`Share ${item.title}`}
+      >
+        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+          <Polyline points="16 6 12 2 8 6" />
+          <Line x1="12" y1="2" x2="12" y2="15" />
+        </Svg>
+      </TouchableOpacity>
     </View>
   );
 });
@@ -150,12 +168,13 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
-  const { products: catalogProducts, refreshing, refresh } = useMallProducts();
+  const { products: catalogProducts, loading, error, refreshing, refresh } = useMallProducts();
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
   const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
+  const [shareProduct, setShareProduct] = useState<MallProduct | null>(null);
 
   const isWishlistMode =
     selectedCategory.toLowerCase() === 'wishlist' ||
@@ -192,43 +211,50 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     return 'CIKKA MALL';
   }, [isWishlistMode, brandName, selectedCategory]);
 
-  // Combine standard catalog products with curated category essentials so all products of the category appear
-  const allCategoryCombined = useMemo(() => {
-    const essentialsAsProducts: MallProduct[] = [
-      ...FASHION_ESSENTIALS,
-      ...BEAUTY_ESSENTIALS,
-      ...BAG_ESSENTIALS,
-      ...SHOES_ESSENTIALS,
-      ...PERFUME_ESSENTIALS,
-    ].map((e) => ({
-      id: e.id,
-      brand: e.brand,
-      title: e.title,
-      price: e.price,
-      image: e.image,
-      rating: e.rating,
-      category: e.category,
-    }));
+  const matchesCategoryFilter = (product: MallProduct, cat: string, brand?: string): boolean => {
+    const pCat = (product.category || '').toLowerCase();
+    const pBrand = (product.brand || '').toLowerCase();
+    const pTitle = (product.title || '').toLowerCase();
 
-    const existingIds = new Set(MALL_PRODUCTS.map((p) => p.id));
-    const uniqueEssentials = essentialsAsProducts.filter((e) => !existingIds.has(e.id));
-    return [...MALL_PRODUCTS, ...uniqueEssentials];
-  }, []);
+    if (brand && brand.trim().length > 0) {
+      const bLower = brand.trim().toLowerCase();
+      const bAlt = bLower === 'zara' ? 'aeraa' : bLower;
+      if (!pBrand.includes(bLower) && !pBrand.includes(bAlt) && !pTitle.includes(bLower)) {
+        return false;
+      }
+    }
+
+    const catLower = (cat || 'all').trim().toLowerCase();
+    if (catLower === 'all') return true;
+    if (catLower === 'fashion') {
+      return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth') || pBrand.includes(catLower);
+    }
+    if (catLower === 'cosmetic' || catLower === 'beauty' || catLower === 'perfumes' || catLower === 'perfume') {
+      return (
+        pCat.includes('cosmetic') ||
+        pCat.includes('beauty') ||
+        pCat.includes('skin') ||
+        pCat.includes('perfume') ||
+        pCat.includes('fragrance') ||
+        pBrand.includes(catLower)
+      );
+    }
+    if (catLower === 'shoeswear' || catLower === 'shoes') {
+      return pCat.includes('shoe') || pCat.includes('footwear') || pBrand.includes(catLower);
+    }
+    if (catLower === 'bags') {
+      return pCat.includes('bag') || pBrand.includes(catLower);
+    }
+    return pCat.includes(catLower) || pBrand.includes(catLower);
+  };
 
   const filteredProducts = useMemo(() => {
-    const baseList = catalogProducts && catalogProducts.length > 0 ? catalogProducts : allCategoryCombined;
+    const baseList = (catalogProducts || []).filter((p) => isDbProductId(p?.id));
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
-    } else if (selectedCategory.toLowerCase() === 'all') {
-      list = [...baseList];
     } else {
-      const catLower = selectedCategory.toLowerCase();
-      list = baseList.filter(
-        (p) =>
-          (p.category && (p.category.toLowerCase() === catLower || (catLower === 'fashion' && p.category.toLowerCase() === 'fashion') || (catLower === 'cosmetic' && (p.category.toLowerCase() === 'cosmetic' || p.category.toLowerCase() === 'beauty' || p.category.toLowerCase() === 'perfume')))) ||
-          (p.brand && p.brand.toLowerCase().includes(catLower))
-      );
+      list = baseList.filter((p) => matchesCategoryFilter(p, selectedCategory, brandName));
     }
 
     if (selectedSort === 'low-high') {
@@ -241,7 +267,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       list.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
     }
     return list;
-  }, [selectedCategory, selectedSort, wishlist, isWishlistMode, catalogProducts, allCategoryCombined]);
+  }, [selectedCategory, brandName, selectedSort, wishlist, isWishlistMode, catalogProducts]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
@@ -260,9 +286,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
       const ciPts = getCIPointsForPrice(prod.price, 1);
+      const { url } = buildProductShareMessage({
+        id: prod.id,
+        title: prod.title,
+        brand: prod.brand,
+        price: prod.price,
+      });
       await Share.share({
         title: `${prod.title} • Cikka Mall`,
-        message: `🛍️ Check out ${prod.title} on Cikka Mall!\n💰 Price: ₹${prod.price.toLocaleString('en-IN')}\n🎁 Earn +${ciPts} CI Points!\n\n🔗 https://cikka.club/cikkamall/${prod.id}`,
+        message: `Check out ${prod.title} on Cikka Mall\nPrice: ₹${prod.price.toLocaleString('en-IN')} (+${ciPts} CI Points)\n${url}`,
       });
     } catch (_) {}
   };
@@ -275,6 +307,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         index={index}
         onPress={handleProductPress}
         onHold={handleProductHold}
+        onShare={setShareProduct}
         onToggleWishlist={toggleWishlist}
       />
     ),
@@ -323,30 +356,56 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     );
   }, [isWishlistMode, filteredProducts.length, selectedSort]);
 
-  const renderEmpty = useCallback(() => (
-    <View style={styles.emptyStateBox}>
-      <View style={styles.emptyIconCircle}>
-        <Svg width={28} height={28} fill="#7C3AED" viewBox="0 0 24 24">
-          <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-        </Svg>
+  const renderEmpty = useCallback(() => {
+    if (loading && !refreshing) {
+      return (
+        <View style={styles.emptyStateBox}>
+          <ActivityIndicator size="large" color="#7C3AED" style={{ marginBottom: 14 }} />
+          <Text style={styles.emptyTitle}>Loading Cikka Mall…</Text>
+          <Text style={styles.emptySub}>Fetching verified luxury products from our catalog.</Text>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.emptyStateBox}>
+        <View style={styles.emptyIconCircle}>
+          <Svg width={28} height={28} fill="#7C3AED" viewBox="0 0 24 24">
+            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </Svg>
+        </View>
+        <Text style={styles.emptyTitle}>
+          {isWishlistMode
+            ? 'Your Wishlist is Empty'
+            : error
+            ? 'Unable to Load Products'
+            : 'No Items Found'}
+        </Text>
+        <Text style={styles.emptySub}>
+          {isWishlistMode
+            ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
+            : error
+            ? error.message || 'Please check your connection and try again.'
+            : 'No products match this filter currently.'}
+        </Text>
+        <TouchableOpacity
+          style={styles.emptyCTA}
+          activeOpacity={0.88}
+          onPress={() => {
+            if (error) {
+              refresh();
+            } else {
+              setSelectedCategory('All');
+            }
+          }}
+        >
+          <Text style={styles.emptyCTAText}>
+            {error ? 'Retry Loading →' : 'Explore Luxury Mall →'}
+          </Text>
+        </TouchableOpacity>
       </View>
-      <Text style={styles.emptyTitle}>
-        {isWishlistMode ? 'Your Wishlist is Empty' : 'No Items Found'}
-      </Text>
-      <Text style={styles.emptySub}>
-        {isWishlistMode
-          ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
-          : 'No products match this filter currently.'}
-      </Text>
-      <TouchableOpacity
-        style={styles.emptyCTA}
-        activeOpacity={0.88}
-        onPress={() => setSelectedCategory('All')}
-      >
-        <Text style={styles.emptyCTAText}>Explore Luxury Mall →</Text>
-      </TouchableOpacity>
-    </View>
-  ), [isWishlistMode]);
+    );
+  }, [isWishlistMode, loading, refreshing, error, refresh]);
 
   return (
     <View style={[styles.container, { backgroundColor: pageBgColor }]}>
@@ -410,6 +469,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         onToggleWishlist={previewProduct ? () => toggleWishlist(previewProduct.id) : undefined}
         onPressProduct={handleProductPress}
       />
+
+      {/* ── DIRECT 1-TAP SHARE MODAL ── */}
+      {shareProduct && (
+        <MallShareModal
+          visible={!!shareProduct}
+          onClose={() => setShareProduct(null)}
+          product={shareProduct}
+        />
+      )}
     </View>
   );
 }
@@ -562,6 +630,25 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
+    zIndex: 25,
+  },
+  cardShareBtn: {
+    position: 'absolute',
+    top: 52,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
     zIndex: 25,
   },
   discountBadge: {

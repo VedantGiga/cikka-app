@@ -75,6 +75,9 @@ export function formatLedgerEntry(
     subtitleType = 'Reward Redeemed';
   } else if (/^withdrawal\s+of\s+/i.test(raw)) {
     title = normalizedType === 'CASHBACK_REDEEM' ? 'Cashback Withdrawal' : 'CI Points Redemption';
+  } else if (/rate\s+cikka/i.test(raw)) {
+    title = 'Rate Cikka Bonus';
+    subtitleType = 'App Rating Reward';
   } else if (raw) {
     title = raw
       .replace(/\bhubble\b/gi, 'Brand')

@@ -19,6 +19,7 @@ export const STORAGE_BASE_KEYS = {
   WALLET: '@cikka_wallet_cache_v1',
   WALLET_LEDGER: '@cikka_wallet_ledger_v1',
   WALLET_VIEWED: '@cikka_wallet_viewed',
+  WALLET_CAUTION_SEEN: '@cikka_wallet_caution_seen_v1',
   ADDRESSES: '@cikka_saved_user_addresses_v2',
   CHECKOUT_ADDRESS: '@cikka_saved_user_address',
   CARDS: '@cikka_saved_cards_v1',

@@ -1,15 +1,13 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
 import { SECURITY_STORAGE_KEYS } from '../utils/sessionStorage';
 
 const LOCK_TYPE_KEY = SECURITY_STORAGE_KEYS.LOCK_TYPE;
-const CIKKA_PIN_HASH_KEY = SECURITY_STORAGE_KEYS.PIN_HASH;
-const SALT = 'cikka_vault_security_salt_2026_#!';
+const LEGACY_PIN_HASH_KEY = SECURITY_STORAGE_KEYS.PIN_HASH;
 
-export type SecurityLockType = 'DEVICE_LOCK' | 'CIKKA_PIN';
+export type SecurityLockType = 'DEVICE_LOCK';
 export type BiometricType = 'FACE_ID' | 'FINGERPRINT' | 'BIOMETRICS' | 'NONE';
 
 export interface DeviceSecurityStatus {
@@ -17,34 +15,6 @@ export interface DeviceSecurityStatus {
   hasBiometrics: boolean; // Phone has fingerprint or face enrolled
   biometricType: BiometricType;
   securityLevel: LocalAuthentication.SecurityLevel;
-}
-
-async function setSecureItem(key: string, value: string): Promise<void> {
-  try {
-    const isAvailable = await SecureStore.isAvailableAsync();
-    if (isAvailable && Platform.OS !== 'web') {
-      await SecureStore.setItemAsync(key, value, {
-        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
-      });
-      return;
-    }
-  } catch (err) {
-    console.warn('[SecurityService] SecureStore write fallback:', err);
-  }
-  await AsyncStorage.setItem(key, value);
-}
-
-async function getSecureItem(key: string): Promise<string | null> {
-  try {
-    const isAvailable = await SecureStore.isAvailableAsync();
-    if (isAvailable && Platform.OS !== 'web') {
-      const val = await SecureStore.getItemAsync(key);
-      if (val !== null) return val;
-    }
-  } catch (err) {
-    console.warn('[SecurityService] SecureStore read fallback:', err);
-  }
-  return await AsyncStorage.getItem(key);
 }
 
 async function deleteSecureItem(key: string): Promise<void> {
@@ -63,22 +33,19 @@ async function deleteSecureItem(key: string): Promise<void> {
   }
 }
 
-async function hashPin(pin: string): Promise<string> {
-  return await Crypto.digestStringAsync(
-    Crypto.CryptoDigestAlgorithm.SHA256,
-    `${SALT}:${pin.trim()}`
-  );
-}
-
 export const SecurityService = {
   /**
-   * Get user's configured lock type ('DEVICE_LOCK' or 'CIKKA_PIN')
+   * Get user's configured lock type ('DEVICE_LOCK')
    */
   async getLockType(): Promise<SecurityLockType | null> {
     try {
       const val = await AsyncStorage.getItem(LOCK_TYPE_KEY);
-      if (val === 'DEVICE_LOCK' || val === 'CIKKA_PIN') {
+      if (val === 'DEVICE_LOCK') {
         return val;
+      }
+      if (val === 'CIKKA_PIN') {
+        // Clean up retired 4-digit Cikka PIN state so user confirms OS device lock
+        await this.clearSecurity();
       }
       return null;
     } catch {
@@ -98,44 +65,16 @@ export const SecurityService = {
    */
   async hasSecurityConfigured(): Promise<boolean> {
     const lockType = await this.getLockType();
-    if (!lockType) return false;
-    if (lockType === 'CIKKA_PIN') {
-      const pinHash = await getSecureItem(CIKKA_PIN_HASH_KEY);
-      return Boolean(pinHash);
-    }
-    return true; // DEVICE_LOCK is chosen
+    return lockType === 'DEVICE_LOCK';
   },
 
   /**
-   * Save 4-digit Cikka PIN securely
-   */
-  async saveCikkaPin(pin: string): Promise<void> {
-    const hashed = await hashPin(pin);
-    await setSecureItem(CIKKA_PIN_HASH_KEY, hashed);
-    await this.setLockType('CIKKA_PIN');
-  },
-
-  /**
-   * Verify entered 4-digit PIN against saved hash
-   */
-  async verifyCikkaPin(pin: string): Promise<boolean> {
-    try {
-      const savedHash = await getSecureItem(CIKKA_PIN_HASH_KEY);
-      if (!savedHash) return false;
-      const inputHash = await hashPin(pin);
-      return savedHash === inputHash;
-    } catch {
-      return false;
-    }
-  },
-
-  /**
-   * Clear persisted security lock settings and PIN hash on sign-out.
+   * Clear persisted security lock settings and any legacy PIN hash on sign-out.
    */
   async clearSecurity(): Promise<void> {
     await Promise.allSettled([
       deleteSecureItem(LOCK_TYPE_KEY),
-      deleteSecureItem(CIKKA_PIN_HASH_KEY),
+      deleteSecureItem(LEGACY_PIN_HASH_KEY),
     ]);
   },
 

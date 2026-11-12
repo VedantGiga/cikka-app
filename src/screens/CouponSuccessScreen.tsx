@@ -190,7 +190,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
           <View style={styles.infoBox}>
             <CikkaIcon name="Calendar" size={20} color="#8B5CF6" />
             <Text style={styles.infoLabel}>EXPIRY</Text>
-            <Text style={styles.infoValue}>1 year</Text>
+            <Text style={styles.infoValue}>Never Expires</Text>
           </View>
           <View style={styles.infoBox}>
             <CikkaIcon name="RefreshCw" size={20} color="#8B5CF6" />
@@ -294,7 +294,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
                 </View>
                 <View style={styles.bulletRow}>
                   <Text style={styles.bullet}>•</Text>
-                  <Text style={styles.bulletText}>Comes with 1-year validity and is only redeemable on the brand's iOS/android app.</Text>
+                  <Text style={styles.bulletText}>No expiry date — redeemable anytime on the brand's iOS/Android app or website.</Text>
                 </View>
                 <View style={styles.bulletRow}>
                   <Text style={styles.bullet}>•</Text>

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import MallCategoryScreen from '../../screens/MallCategoryScreen';
+import { normalizeMainTab } from '../../utils/activeTabState';
 import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function MallCategoryScreenRoute() {
@@ -13,7 +14,8 @@ export default function MallCategoryScreenRoute() {
         handleMainNavigate(router, screen, data);
       }}
       onBack={() => {
-        goBackOrToTab(router, 'mall');
+        const fallbackTab = normalizeMainTab(params?.from) || 'mall';
+        goBackOrToTab(router, fallbackTab);
       }}
       data={params}
     />

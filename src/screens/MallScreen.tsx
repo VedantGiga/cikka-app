@@ -41,6 +41,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { HoldableCard } from '@/components/mall/HoldableCard';
+import MallShareModal from '@/components/mall/MallShareModal';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { MallSkeleton } from '@/components/mall/MallSkeleton';
 import { useMallProducts } from '@/hooks/useMallProducts';
@@ -263,6 +264,7 @@ interface MemoizedMallProductCardProps {
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
+  onShare?: (p: MallProduct) => void;
 }
 
 const MemoizedMallProductCard = React.memo(({
@@ -271,6 +273,7 @@ const MemoizedMallProductCard = React.memo(({
   onPress,
   onHold,
   onToggleWishlist,
+  onShare,
 }: MemoizedMallProductCardProps) => {
   const ciPts = getCIPointsForPrice(product.price, 1);
 
@@ -326,6 +329,24 @@ const MemoizedMallProductCard = React.memo(({
         buttonSize={36}
         style={styles.cardHeartBtn}
       />
+      {onShare ? (
+        <TouchableOpacity
+          style={styles.cardShareBtn}
+          activeOpacity={0.85}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onShare(product);
+          }}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityLabel={`Share ${product.title}`}
+        >
+          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+            <Polyline points="16 6 12 2 8 6" />
+            <Line x1="12" y1="2" x2="12" y2="15" />
+          </Svg>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 });
@@ -337,6 +358,7 @@ interface MemoizedCuratedEssentialCardProps {
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
+  onShare?: (p: MallProduct) => void;
 }
 
 const MemoizedCuratedEssentialCard = React.memo(({
@@ -345,6 +367,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
   onPress,
   onHold,
   onToggleWishlist,
+  onShare,
 }: MemoizedCuratedEssentialCardProps) => {
   const rewardPts = getCIPointsForPrice(item.price, 1);
   const discount = getProductDiscount(item.id, item.title);
@@ -413,6 +436,24 @@ const MemoizedCuratedEssentialCard = React.memo(({
         buttonSize={36}
         style={styles.cardHeartBtn}
       />
+      {onShare ? (
+        <TouchableOpacity
+          style={styles.cardShareBtn}
+          activeOpacity={0.85}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onShare(item);
+          }}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityLabel={`Share ${item.title}`}
+        >
+          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+            <Polyline points="16 6 12 2 8 6" />
+            <Line x1="12" y1="2" x2="12" y2="15" />
+          </Svg>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 });
@@ -424,6 +465,7 @@ interface MemoizedTrendyPickCardProps {
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
+  onShare?: (p: MallProduct) => void;
 }
 
 const MemoizedTrendyPickCard = React.memo(({
@@ -432,6 +474,7 @@ const MemoizedTrendyPickCard = React.memo(({
   onPress,
   onHold,
   onToggleWishlist,
+  onShare,
 }: MemoizedTrendyPickCardProps) => {
   return (
     <View style={{ position: 'relative' }}>
@@ -462,6 +505,24 @@ const MemoizedTrendyPickCard = React.memo(({
         buttonSize={32}
         style={styles.cardHeartBtn}
       />
+      {onShare ? (
+        <TouchableOpacity
+          style={styles.trendyShareBtn}
+          activeOpacity={0.85}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onShare(item);
+          }}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityLabel={`Share ${item.title}`}
+        >
+          <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+            <Polyline points="16 6 12 2 8 6" />
+            <Line x1="12" y1="2" x2="12" y2="15" />
+          </Svg>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 });
@@ -478,6 +539,7 @@ interface CuratedCategoryGroupProps {
   onProductPress: (p: MallProduct) => void;
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
+  onProductShare?: (p: MallProduct) => void;
   onCategoryPress: (category: string, brand?: string, bgColor?: string) => void;
 }
 
@@ -492,6 +554,7 @@ const CuratedCategoryGroupSection = React.memo(({
   onProductPress,
   onProductHold,
   onToggleWishlist,
+  onProductShare,
   onCategoryPress,
 }: CuratedCategoryGroupProps) => {
   const sTitle = sectionTitle.toLowerCase();
@@ -588,6 +651,7 @@ const CuratedCategoryGroupSection = React.memo(({
                   onPress={onProductPress}
                   onHold={onProductHold}
                   onToggleWishlist={onToggleWishlist}
+                  onShare={onProductShare}
                 />
               ))}
               {pair.length === 1 && (
@@ -818,6 +882,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const {
     products: liveCatalogProducts,
     trendingProducts: liveTrendingProducts,
+    loading: isMallLoading,
+    error: mallCatalogError,
     refreshing: isMallRefreshing,
     refresh: refreshMallCatalog,
   } = useMallProducts({ autoFetch: true });
@@ -970,6 +1036,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
   const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
+  const [shareProduct, setShareProduct] = useState<MallProduct | null>(null);
+
+  const handleProductShare = useCallback((product: MallProduct) => {
+    setShareProduct(product);
+  }, []);
 
   // Open Product Details on normal tap
   const handleProductPress = useCallback((product: MallProduct) => {
@@ -1080,6 +1151,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 onPress={handleProductPress}
                 onHold={handleProductHold}
                 onToggleWishlist={toggleWishlist}
+                onShare={handleProductShare}
               />
             ))}
             {pair.length === 1 && (
@@ -1089,7 +1161,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         ))}
       </View>
     );
-  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist]);
+  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare]);
 
   const getLiveCategoryEssentials = useCallback(
     (catId: string, fallback: CuratedEssentialItem[]): CuratedEssentialItem[] => {
@@ -1125,8 +1197,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         category: p.category,
       }));
 
-      const liveIds = new Set(liveAsEssentials.map((e) => e.id));
-      const fallbackRemaining = fallback.filter((f) => !liveIds.has(f.id));
       return liveAsEssentials.slice(0, 8);
     },
     [liveCatalogProducts]
@@ -1134,7 +1204,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
 
       {/* Main Catalog View with smooth cross-fade transition */}
       <Animated.View style={{ flex: 1, opacity: isInitialLoading ? contentOpacity : 1 }}>
@@ -1445,7 +1515,33 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               </TouchableOpacity>
             </View>
 
-            {renderProductGrid(liveCatalogProducts.slice(0, 8))}
+            {liveCatalogProducts.length === 0 && !isMallLoading ? (
+              <View style={styles.emptySearchContainer}>
+                <Text style={styles.emptySearchTitle}>
+                  {mallCatalogError ? 'Unable to load Cikka Mall catalog' : 'No products available yet'}
+                </Text>
+                <Text style={styles.emptySearchSubtitle}>
+                  {mallCatalogError?.message || 'Pull down to refresh or tap retry to load approved store items.'}
+                </Text>
+                <TouchableOpacity
+                  style={{
+                    marginTop: 14,
+                    backgroundColor: '#09090b',
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                  }}
+                  activeOpacity={0.85}
+                  onPress={refreshMallCatalog}
+                >
+                  <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
+                    Retry Catalog
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              renderProductGrid(liveCatalogProducts.slice(0, 8))
+            )}
           </View>
         </Reanimated.View>
 
@@ -1490,6 +1586,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   onPress={handleProductPress}
                   onHold={handleProductHold}
                   onToggleWishlist={toggleWishlist}
+                  onShare={handleProductShare}
                 />
               ))}
             </ScrollView>
@@ -1511,6 +1608,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               onProductPress={handleProductPress}
               onProductHold={handleProductHold}
               onToggleWishlist={toggleWishlist}
+              onProductShare={handleProductShare}
               onCategoryPress={handleCategoryPress}
             />
 
@@ -1526,6 +1624,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               onProductPress={handleProductPress}
               onProductHold={handleProductHold}
               onToggleWishlist={toggleWishlist}
+              onProductShare={handleProductShare}
               onCategoryPress={handleCategoryPress}
             />
 
@@ -1541,6 +1640,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               onProductPress={handleProductPress}
               onProductHold={handleProductHold}
               onToggleWishlist={toggleWishlist}
+              onProductShare={handleProductShare}
               onCategoryPress={handleCategoryPress}
             />
 
@@ -1556,6 +1656,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               onProductPress={handleProductPress}
               onProductHold={handleProductHold}
               onToggleWishlist={toggleWishlist}
+              onProductShare={handleProductShare}
               onCategoryPress={handleCategoryPress}
             />
 
@@ -1571,6 +1672,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               onProductPress={handleProductPress}
               onProductHold={handleProductHold}
               onToggleWishlist={toggleWishlist}
+              onProductShare={handleProductShare}
               onCategoryPress={handleCategoryPress}
             />
           </Reanimated.View>
@@ -1592,7 +1694,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         ]}
         pointerEvents="none"
       >
-        <MallSkeleton topInset={insets.top || 24} />
+        <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
       </Animated.View>
     )}
 
@@ -1660,6 +1762,12 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         isFav={previewProduct ? isFavorite(previewProduct.id) : false}
         onToggleWishlist={previewProduct ? () => toggleWishlist(previewProduct.id) : undefined}
         onPressProduct={handleProductPress}
+      />
+
+      <MallShareModal
+        visible={!!shareProduct}
+        product={shareProduct}
+        onClose={() => setShareProduct(null)}
       />
     </View>
   );
@@ -2130,6 +2238,44 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
+    zIndex: 25,
+  },
+  cardShareBtn: {
+    position: 'absolute',
+    top: 52,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
+    zIndex: 25,
+  },
+  trendyShareBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
     zIndex: 25,
   },
   cardInfoWrap: {

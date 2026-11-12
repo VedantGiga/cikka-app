@@ -15,9 +15,10 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface MallSkeletonProps {
   topInset?: number;
+  isActive?: boolean;
 }
 
-export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset = 24 }) => {
+export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset = 24, isActive = true }) => {
   const pulseAnim = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset 
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
       <View style={[styles.safeAreaTop, { height: topInset }]} />
 
       <ScrollView

@@ -1,20 +1,18 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   TouchableOpacity,
-  Dimensions,
   Animated,
-  Platform,
+  Easing,
+  PanResponder,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cikka3DCanvas, Cikka3DCanvasRef } from '@/components/auth/Cikka3DCanvas';
 import { CikkaIcon } from '@/components/CikkaComponents';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface OnboardingPageConfig {
   id: number;
@@ -66,56 +64,151 @@ export interface OnboardingScreenProps {
 export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) {
   const insets = useSafeAreaInsets();
   const [currentPage, setCurrentPage] = useState(0);
+  const [renderedPage, setRenderedPage] = useState(0);
+  const currentPageRef = useRef(0);
   const canvasRef = useRef<Cikka3DCanvasRef>(null);
 
-  // Text animation interpolations matching Auth.html slide-content
+  // Text + pagination animations kept cleanly synced with the 720ms 3D cross-morph
   const textOpacity = useRef(new Animated.Value(1)).current;
+  const textTranslateX = useRef(new Animated.Value(0)).current;
   const textTranslateY = useRef(new Animated.Value(0)).current;
+  const dotAnims = useRef(
+    ONBOARDING_PAGES.map((_, idx) => new Animated.Value(idx === 0 ? 1 : 0))
+  ).current;
+  const transitionAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const dotAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
-  const animateTextTransition = useCallback((nextIndex: number) => {
-    Animated.sequence([
-      Animated.parallel([
-        Animated.timing(textOpacity, {
-          toValue: 0,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-        Animated.timing(textTranslateY, {
-          toValue: 10,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.parallel([
+  useEffect(() => {
+    return () => {
+      transitionAnimRef.current?.stop();
+      dotAnimRef.current?.stop();
+    };
+  }, []);
+
+  const animatePaginationDots = useCallback((nextIndex: number) => {
+    dotAnimRef.current?.stop();
+    dotAnimRef.current = Animated.parallel(
+      dotAnims.map((anim, idx) =>
+        Animated.timing(anim, {
+          toValue: idx === nextIndex ? 1 : 0,
+          duration: 320,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: false,
+        })
+      )
+    );
+    dotAnimRef.current.start();
+  }, [dotAnims]);
+
+  const animateTextTransition = useCallback((prevIndex: number, nextIndex: number, isForward?: boolean) => {
+    let isAdvancingForward: boolean;
+    if (typeof isForward === 'boolean') {
+      // In 3D scene convention, isForward === false corresponds to right-to-left forward advance (transitionDir = -1)
+      isAdvancingForward = !isForward;
+    } else if (prevIndex === ONBOARDING_PAGES.length - 1 && nextIndex === 0) {
+      isAdvancingForward = true;
+    } else if (prevIndex === 0 && nextIndex === ONBOARDING_PAGES.length - 1) {
+      isAdvancingForward = false;
+    } else {
+      isAdvancingForward = nextIndex > prevIndex;
+    }
+
+    const dir = isAdvancingForward ? 1 : -1;
+    transitionAnimRef.current?.stop();
+
+    const fadeOut = Animated.parallel([
+      Animated.timing(textOpacity, {
+        toValue: 0,
+        duration: 160,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(textTranslateX, {
+        toValue: -dir * 18,
+        duration: 160,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(textTranslateY, {
+        toValue: 4,
+        duration: 160,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+
+    transitionAnimRef.current = fadeOut;
+    fadeOut.start(({ finished }) => {
+      if (!finished) return;
+      setRenderedPage(nextIndex);
+      textTranslateX.setValue(dir * 20);
+      textTranslateY.setValue(6);
+
+      const fadeIn = Animated.parallel([
         Animated.timing(textOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(textTranslateX, {
+          toValue: 0,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(textTranslateY, {
           toValue: 0,
-          duration: 220,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]),
-    ]).start();
-  }, [textOpacity, textTranslateY]);
+      ]);
+      transitionAnimRef.current = fadeIn;
+      fadeIn.start();
+    });
+  }, [textOpacity, textTranslateX, textTranslateY]);
 
-  const goToPage = useCallback((index: number, triggeredByCanvas = false) => {
+  const goToPage = useCallback((index: number, triggeredByCanvas = false, isForward?: boolean) => {
     if (index < 0 || index >= ONBOARDING_PAGES.length) return;
-    if (index === currentPage && !triggeredByCanvas) return;
+    const prevIndex = currentPageRef.current;
+    if (index === prevIndex) return;
 
-    animateTextTransition(index);
+    currentPageRef.current = index;
     setCurrentPage(index);
+    animatePaginationDots(index);
+    animateTextTransition(prevIndex, index, isForward);
 
     if (!triggeredByCanvas) {
-      canvasRef.current?.goToPage(index);
+      canvasRef.current?.goToPage(index, isForward);
     }
-  }, [currentPage, animateTextTransition]);
+  }, [animatePaginationDots, animateTextTransition]);
 
-  const handleCanvasPageChange = useCallback((index: number) => {
-    goToPage(index, true);
+  const handleCanvasPageChange = useCallback((index: number, isForward?: boolean) => {
+    goToPage(index, true, isForward);
   }, [goToPage]);
+
+  // Allow swiping left/right across the lower copy & controls card as well as on the 3D viewport
+  const swipePanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_evt, gesture) =>
+        Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
+      onPanResponderRelease: (_evt, gesture) => {
+        const cur = currentPageRef.current;
+        if (gesture.dx < -34 || gesture.vx < -0.35) {
+          // Swiping right-to-left: advance to next slide (0 -> 1 -> 2 -> 3 -> 0)
+          // Uses isForward: false (transitionDir = -1) matching the 3 -> 0 transition
+          const next = (cur + 1) % ONBOARDING_PAGES.length;
+          goToPage(next, false, false);
+        } else if (gesture.dx > 34 || gesture.vx > 0.35) {
+          // Swiping left-to-right: go backward (0 -> 3 -> 2 -> 1 -> 0)
+          // Uses isForward: true (transitionDir = +1)
+          const prev = (cur - 1 + ONBOARDING_PAGES.length) % ONBOARDING_PAGES.length;
+          goToPage(prev, false, true);
+        }
+      },
+    })
+  ).current;
 
   const handleStartAuth = useCallback((isSignIn = false) => {
     onNavigate?.('auth-mobile', { isSignIn });
@@ -123,13 +216,14 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
 
   const handlePrimaryCta = useCallback(() => {
     if (currentPage < ONBOARDING_PAGES.length - 1) {
-      goToPage(currentPage + 1, false);
+      goToPage(currentPage + 1, false, false);
     } else {
       handleStartAuth(false);
     }
   }, [currentPage, goToPage, handleStartAuth]);
 
-  const page = ONBOARDING_PAGES[currentPage];
+  const activePageConfig = ONBOARDING_PAGES[currentPage];
+  const copyPage = ONBOARDING_PAGES[renderedPage];
 
   return (
     <View style={styles.container}>
@@ -154,37 +248,57 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
         />
       </View>
 
-      {/* Lower Content & Controls Block */}
-      <View style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, 32) }]}>
+      {/* Lower Content & Controls Block (also responds to horizontal swipe) */}
+      <View
+        {...swipePanResponder.panHandlers}
+        style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, 32) }]}
+      >
         {/* Headline & Description Block */}
         <Animated.View
           style={[
             styles.textBlock,
             {
               opacity: textOpacity,
-              transform: [{ translateY: textTranslateY }],
+              transform: [
+                { translateX: textTranslateX },
+                { translateY: textTranslateY },
+              ],
             },
           ]}
         >
-          <Text style={styles.headline}>{page.headline}</Text>
-          <Text style={styles.description}>{page.description}</Text>
+          <Text style={styles.headline}>{copyPage.headline}</Text>
+          <Text style={styles.description}>{copyPage.description}</Text>
         </Animated.View>
 
-        {/* Pagination Indicators (4 Dots with smooth width & glow animation) */}
+        {/* Pagination Indicators (4 Dots with smooth animated pill width & opacity) */}
         <View style={styles.paginationRow}>
-          {ONBOARDING_PAGES.map((p) => {
-            const isActive = p.id === currentPage;
+          {ONBOARDING_PAGES.map((p, idx) => {
+            const anim = dotAnims[idx];
+            const width = anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [6, 26],
+            });
+            const backgroundColor = anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: ['#272335', '#FFFFFF'],
+            });
             return (
               <TouchableOpacity
                 key={p.id}
                 onPress={() => goToPage(p.id, false)}
                 activeOpacity={0.7}
                 hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-                style={[
-                  styles.dot,
-                  isActive ? styles.dotActive : styles.dotInactive,
-                ]}
-              />
+              >
+                <Animated.View
+                  style={[
+                    styles.dot,
+                    {
+                      width,
+                      backgroundColor,
+                    },
+                  ]}
+                />
+              </TouchableOpacity>
             );
           })}
         </View>
@@ -196,7 +310,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
             onPress={handlePrimaryCta}
             activeOpacity={0.85}
           >
-            <Text style={styles.primaryCtaText}>{page.cta}</Text>
+            <Text style={styles.primaryCtaText}>{activePageConfig.cta}</Text>
             <CikkaIcon name="ArrowRight" size={18} color="#0b0914" />
           </TouchableOpacity>
 

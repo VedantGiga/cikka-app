@@ -39,7 +39,7 @@ const extractHost = (str?: string | null): string | null => {
   return host || null;
 };
 
-const PRODUCTION_API_URL = 'https://api.cikka.club/api';
+export const PRODUCTION_API_URL = 'https://api.cikka.club/api';
 
 const isLocalBackendEnabled = (): boolean =>
   process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true';
@@ -159,10 +159,12 @@ export const getCandidateBaseUrls = (): string[] => {
 export interface ApiRequestOptions extends RequestInit {
   /** Overrides the per-candidate timeout (default 1.5s local / 12s remote), e.g. for payment verification. */
   timeoutMs?: number;
+  /** Pin this request to a specific API base URL without mutating global activeBaseUrl discovery. */
+  baseUrlOverride?: string;
 }
 
 export const apiRequest = async <T = any>(path: string, requestOptions: ApiRequestOptions = {}): Promise<T> => {
-  const { timeoutMs: timeoutOverride, ...options } = requestOptions;
+  const { timeoutMs: timeoutOverride, baseUrlOverride, ...options } = requestOptions;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Bypass-Tunnel-Reminder': 'true',
@@ -171,7 +173,9 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
     ...((options.headers as Record<string, string>) || {}),
   };
 
-  const candidates = getCandidateBaseUrls();
+  const candidates = baseUrlOverride
+    ? [normalizeBaseUrl(baseUrlOverride)]
+    : getCandidateBaseUrls();
   let lastError: any = null;
   // Last coded backend error seen on a 404/5xx (those still fall through to the next candidate URL)
   let lastHttpError: ApiError | null = null;
@@ -235,7 +239,9 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
         }
         const errorData = await response.json().catch(() => ({}));
         const errMessage = errorData.error || errorData.message || `HTTP error! status: ${response.status}`;
-        activeBaseUrl = baseUrl;
+        if (!baseUrlOverride) {
+          activeBaseUrl = baseUrl;
+        }
         throw new ApiError(
           errMessage,
           response.status,
@@ -245,7 +251,9 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
       }
 
       const data = await response.json();
-      activeBaseUrl = baseUrl;
+      if (!baseUrlOverride) {
+        activeBaseUrl = baseUrl;
+      }
       return data;
     } catch (err: any) {
       if (err instanceof ApiError) {
@@ -273,6 +281,7 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
 
   const primaryCandidate = candidates[0] || PRODUCTION_API_URL;
   const targetsLocal =
+    !baseUrlOverride &&
     isLocalBackendEnabled() &&
     candidates.some((u) => /:4000\b|localhost|127\.0\.0\.1|10\.0\.2\.2/.test(u));
   const failureMessage = targetsLocal

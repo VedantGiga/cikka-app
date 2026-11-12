@@ -25,9 +25,7 @@ interface SecurityContextType {
   isBackgrounded: boolean;
   isPrompting: boolean;
   setDeviceLockChoice: () => Promise<DeviceLockChoiceResult>;
-  setCikkaPinChoice: (pin: string) => Promise<void>;
   unlockApp: () => Promise<{ success: boolean; notEnrolled?: boolean; error?: string }>;
-  unlockWithPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
   lockApp: () => void;
   refreshSecurityStatus: () => Promise<void>;
   refreshDeviceCapabilities: () => Promise<DeviceSecurityStatus>;
@@ -166,15 +164,6 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const unlockWithPin = useCallback(async (pin: string): Promise<{ success: boolean; error?: string }> => {
-    const isValid = await SecurityService.verifyCikkaPin(pin);
-    if (isValid) {
-      setIsLocked(false);
-      return { success: true };
-    }
-    return { success: false, error: 'Incorrect PIN' };
-  }, []);
-
   const setDeviceLockChoice = useCallback(async (): Promise<DeviceLockChoiceResult> => {
     if (isPromptingRef.current) return { success: false };
     try {
@@ -220,13 +209,6 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       isPromptingRef.current = false;
       setIsPrompting(false);
     }
-  }, []);
-
-  const setCikkaPinChoice = useCallback(async (pin: string): Promise<void> => {
-    await SecurityService.saveCikkaPin(pin);
-    setLockType('CIKKA_PIN');
-    setHasSecurityConfigured(true);
-    setIsLocked(false);
   }, []);
 
   // Auto-prompt once on cold start if locked with DEVICE_LOCK and phone lock exists
@@ -281,9 +263,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         isBackgrounded,
         isPrompting,
         setDeviceLockChoice,
-        setCikkaPinChoice,
         unlockApp,
-        unlockWithPin,
         lockApp,
         refreshSecurityStatus,
         refreshDeviceCapabilities,

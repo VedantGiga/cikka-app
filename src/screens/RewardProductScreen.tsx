@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   Alert,
   StyleSheet,
@@ -15,7 +15,9 @@ import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
+import { type MallProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
+import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -49,49 +51,124 @@ const DEFAULT_ITEM = {
   isRealProduct: true,
 };
 
+const mapMallProductToRewardItem = (p: MallProduct) => {
+  const points = Math.round(Number(p.price || 0));
+  return {
+    ...DEFAULT_ITEM,
+    id: p.id,
+    cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),
+    brand: p.brand || 'Cikka Mall',
+    title: p.title,
+    pts: `${points.toLocaleString('en-IN')} Pts`,
+    ptsNum: points,
+    cash: '₹0 CASH',
+    rating: p.rating || 5,
+    desc: p.description || DEFAULT_ITEM.desc,
+    images: p.images && p.images.length > 0 ? p.images : [p.image || DEFAULT_ITEM.images[0]],
+    colors:
+      p.colors && p.colors.length > 0
+        ? p.colors.map((c) => ({ name: c, hex: '#18181B' }))
+        : [{ name: 'Default', hex: '#000000' }],
+    sizes: p.sizes && p.sizes.length > 0 ? p.sizes : ['Standard'],
+    variants: p.variants,
+    isRealProduct: true,
+  };
+};
+
 export default function RewardProductScreen({ onNavigate, onBack, data }: RewardProductScreenProps) {
   const insets = useSafeAreaInsets();
   const { addToCart } = useRewardCart();
-  let item = DEFAULT_ITEM;
+  const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
+  const [fetchedItem, setFetchedItem] = useState<any | null>(null);
 
-  if (data?.item) {
-    try {
-      const parsed = typeof data.item === 'string' ? JSON.parse(data.item) : data.item;
-      if (parsed && typeof parsed === 'object') {
-        item = {
-          ...DEFAULT_ITEM,
-          ...parsed,
-          cat: parsed.cat || parsed.brand || DEFAULT_ITEM.cat,
-          brand: parsed.brand || parsed.cat || DEFAULT_ITEM.brand,
-          images: parsed.images && parsed.images.length > 0 ? parsed.images : [parsed.image || DEFAULT_ITEM.images[0]],
-        };
-      }
-    } catch (_e) {}
-  }
-
-  const normalizedColors = (item.colors && Array.isArray(item.colors) && item.colors.length > 0 ? item.colors : DEFAULT_ITEM.colors).map((c: any, index: number) => {
-    if (typeof c === 'string') {
-      const lower = c.toLowerCase();
-      const hex = lower.includes('indigo') ? '#3B3670'
-        : lower.includes('white') ? '#FFFFFF'
-        : lower.includes('gold') ? '#EAB308'
-        : lower.includes('silver') || lower.includes('platinum') ? '#CBD5E1'
-        : lower.includes('stone') ? '#94A3B8'
-        : lower.includes('purple') ? '#7C3AED'
-        : '#000000';
-      return { name: c, hex, id: `color_${index}_${c}` };
+  useEffect(() => {
+    let active = true;
+    const idStr = rawRouteId ? String(rawRouteId).trim() : '';
+    if (data?.item || !idStr) {
+      setFetchedItem(null);
+      return;
     }
-    return {
-      name: c?.name || `Color ${index + 1}`,
-      hex: c?.hex || '#000000',
-      id: `color_${index}_${c?.name || index}`,
+
+    const memMatch = getInMemoryCatalog().find((p) => p.id === idStr);
+    if (memMatch) {
+      setFetchedItem(mapMallProductToRewardItem(memMatch));
+      return;
+    }
+
+    setFetchedItem(null);
+    fetchProductById(idStr)
+      .then((prod) => {
+        if (active && prod) {
+          setFetchedItem(mapMallProductToRewardItem(prod));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
     };
-  });
+  }, [data?.item, rawRouteId]);
+
+  const item = useMemo(() => {
+    if (data?.item) {
+      try {
+        const parsed = typeof data.item === 'string' ? JSON.parse(data.item) : data.item;
+        if (parsed && typeof parsed === 'object') {
+          return {
+            ...DEFAULT_ITEM,
+            ...parsed,
+            cat: parsed.cat || parsed.brand || DEFAULT_ITEM.cat,
+            brand: parsed.brand || parsed.cat || DEFAULT_ITEM.brand,
+            images: parsed.images && parsed.images.length > 0 ? parsed.images : [parsed.image || DEFAULT_ITEM.images[0]],
+          };
+        }
+      } catch (_e) {}
+    }
+    if (fetchedItem) return fetchedItem;
+    return DEFAULT_ITEM;
+  }, [data?.item, fetchedItem]);
+
+  const normalizedColors = useMemo(
+    () =>
+      (item.colors && Array.isArray(item.colors) && item.colors.length > 0 ? item.colors : DEFAULT_ITEM.colors).map(
+        (c: any, index: number) => {
+          if (typeof c === 'string') {
+            const lower = c.toLowerCase();
+            const hex = lower.includes('indigo')
+              ? '#3B3670'
+              : lower.includes('white')
+              ? '#FFFFFF'
+              : lower.includes('gold')
+              ? '#EAB308'
+              : lower.includes('silver') || lower.includes('platinum')
+              ? '#CBD5E1'
+              : lower.includes('stone')
+              ? '#94A3B8'
+              : lower.includes('purple')
+              ? '#7C3AED'
+              : '#000000';
+            return { name: c, hex, id: `color_${index}_${c}` };
+          }
+          return {
+            name: c?.name || `Color ${index + 1}`,
+            hex: c?.hex || '#000000',
+            id: `color_${index}_${c?.name || index}`,
+          };
+        }
+      ),
+    [item.colors]
+  );
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState(normalizedColors[0]?.name || 'Midnight Black');
   const [selectedSize, setSelectedSize] = useState((item.sizes && item.sizes[0]) || 'XS');
   const [shareModalVisible, setShareModalVisible] = useState(false);
+
+  useEffect(() => {
+    setSelectedColor(normalizedColors[0]?.name || 'Midnight Black');
+    setSelectedSize((item.sizes && item.sizes[0]) || 'Standard');
+    setActiveImageIdx(0);
+  }, [item.id, normalizedColors, item.sizes]);
 
   const handleOpenShare = () => {
     setShareModalVisible(true);
@@ -178,7 +255,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         {/* Pill Carousel Indicator: [ ━  •  • ] */}
         <View style={styles.carouselPillContainer}>
           <View style={styles.carouselPill}>
-            {item.images.map((_, idx) => {
+            {item.images.map((_: any, idx: number) => {
               const isActive = idx === activeImageIdx;
               return (
                 <View
@@ -214,7 +291,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           </Text>
 
           <View style={styles.colorsRow}>
-            {normalizedColors.map((colorObj, idx) => {
+            {normalizedColors.map((colorObj: any, idx: number) => {
               const isSelected = selectedColor === colorObj.name;
               return (
                 <TouchableOpacity

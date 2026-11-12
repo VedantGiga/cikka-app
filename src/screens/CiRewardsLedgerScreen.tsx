@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -213,6 +213,11 @@ export interface CiRewardsLedgerScreenProps {
 export default function CiRewardsLedgerScreen({ onBack, onNavigate }: CiRewardsLedgerScreenProps) {
   const insets = useSafeAreaInsets();
   const walletContext = useWallet();
+  const refreshWallet = walletContext?.refreshWallet;
+
+  useEffect(() => {
+    refreshWallet?.();
+  }, [refreshWallet]);
 
   // Search & Filters
   const [filterType, setFilterType] = useState<'ALL' | 'CREDITED' | 'DEBITED'>('ALL');
@@ -259,7 +264,11 @@ export default function CiRewardsLedgerScreen({ onBack, onNavigate }: CiRewardsL
             dateStr: item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Recent',
             timeStr: item.created_at ? new Date(item.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '12:00 PM',
             monthGroup: 'RECENT ACTIVITY',
-            iconType: isCredited ? 'bill' : 'mall',
+            iconType: /rate\s+cikka|bonus|welcome|referral/i.test(`${item.description || ''} ${item.tx_type || ''}`)
+              ? 'bonus'
+              : isCredited
+                ? 'bill'
+                : 'mall',
           };
         });
       return [...serverEntries, ...defaultList];

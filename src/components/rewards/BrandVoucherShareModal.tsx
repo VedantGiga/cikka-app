@@ -29,6 +29,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { getActiveBaseUrl } from '@/api/client';
+import { copyToClipboard } from '@/utils/clipboard';
+import { buildCouponDiscoveryShareMessage } from '@/utils/shareLinks';
 
 export interface BrandShareData {
   id?: string;
@@ -154,20 +156,34 @@ export default function BrandVoucherShareModal({
       brand.brandLogo
   );
 
-  const shareUrl = voucher?.id
-    ? `cikka.club/v/${voucher.id}`
-    : `cikka.club/gift-cards/${encodeURIComponent(brandName.toLowerCase().replace(/\s+/g, '-'))}`;
-  const fullUrl = `https://${shareUrl}`;
+  const brandKey = String(
+    brand.id ||
+      (brand as any).brandId ||
+      (brand as any).productId ||
+      brandName.toLowerCase().replace(/\s+/g, '-')
+  );
+  const hasOwnedVoucher = Boolean(voucher?.id || voucherCode);
+  const discoveryShare = buildCouponDiscoveryShareMessage({
+    brandId: brandKey,
+    brandTitle: brandName,
+    discountPercent: Number((brand as any).discountPercent || (brand as any).discount || 0) || undefined,
+  });
+  const fullUrl = discoveryShare.url;
+  const shareUrl = fullUrl.replace(/^https?:\/\//, '');
 
-  const companionText = `Redeem the ${brandName} coupon with Cikka\n\nCoupon Code: ${voucherCode || 'CKV-REWARD'}\nPIN: ${voucherPin || 'N/A'}`;
-  const shareTitle = `Redeem the ${brandName} coupon with Cikka`;
+  const companionText = hasOwnedVoucher
+    ? `Redeem the ${brandName} coupon with Cikka\n\nCoupon Code: ${voucherCode}${
+        voucherPin ? `\nPIN: ${voucherPin}` : ''
+      }\n${fullUrl}`
+    : discoveryShare.message;
+  const shareTitle = hasOwnedVoucher
+    ? `Redeem the ${brandName} coupon with Cikka`
+    : `${brandName} Gift Card • Cikka Reward Store`;
 
   const copyLink = async () => {
     try {
       Vibration.vibrate(20);
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(companionText);
-      }
+      await copyToClipboard(fullUrl);
     } catch (_) {}
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -193,12 +209,7 @@ export default function BrandVoucherShareModal({
     setSharingPass(true);
     try {
       const uri = await captureVoucherPass();
-
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(companionText);
-        }
-      } catch (_) {}
+      await copyToClipboard(companionText);
 
       if (Platform.OS === 'ios' && uri) {
         await Share.share({
@@ -230,11 +241,7 @@ export default function BrandVoucherShareModal({
     setSharingPass(true);
     try {
       const uri = await captureVoucherPass();
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(companionText);
-        }
-      } catch (_) {}
+      await copyToClipboard(companionText);
 
       if (uri && (await Sharing.isAvailableAsync())) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
@@ -256,11 +263,7 @@ export default function BrandVoucherShareModal({
     setSharingPass(true);
     try {
       const uri = await captureVoucherPass();
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(companionText);
-        }
-      } catch (_) {}
+      await copyToClipboard(companionText);
 
       if (uri && (await Sharing.isAvailableAsync())) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
@@ -279,11 +282,7 @@ export default function BrandVoucherShareModal({
     setSharingPass(true);
     try {
       const uri = await captureVoucherPass();
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(companionText);
-        }
-      } catch (_) {}
+      await copyToClipboard(companionText);
 
       if (Platform.OS === 'ios' && uri) {
         await Share.share({
@@ -508,7 +507,9 @@ export default function BrandVoucherShareModal({
             </View>
 
             <Text style={styles.qrSubtitle}>
-              Scan with phone camera or brand scanner at checkout
+              {hasOwnedVoucher
+                ? 'Scan with phone camera or brand scanner at checkout'
+                : 'Scan with phone camera to open this brand on Cikka'}
             </Text>
           </View>
 
@@ -519,7 +520,7 @@ export default function BrandVoucherShareModal({
             onPress={copyLink}
           >
             <Text style={styles.qrCopyFullBtnText}>
-              {copied ? 'Copied to Clipboard! ✓' : 'Copy Voucher Link'}
+              {copied ? 'Copied to Clipboard! ✓' : 'Copy Gift Card Link'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -596,22 +597,38 @@ export default function BrandVoucherShareModal({
           ) : null}
         </View>
 
-        {/* Details Box: Coupon Code and PIN (Minimal, Clean, Premium) */}
-        <View style={styles.voucherShotDetailsBox}>
-          <View style={styles.voucherShotDetailRow}>
-            <Text style={styles.voucherShotDetailLabel}>COUPON CODE</Text>
-            <Text style={styles.voucherShotDetailValue}>
-              {voucherCode || 'CKV-REWARD'}
-            </Text>
+        {/* Details Box: Coupon Code & PIN when owned, or Link & Lifetime Validity for brand discovery */}
+        {hasOwnedVoucher ? (
+          <View style={styles.voucherShotDetailsBox}>
+            <View style={styles.voucherShotDetailRow}>
+              <Text style={styles.voucherShotDetailLabel}>COUPON CODE</Text>
+              <Text style={styles.voucherShotDetailValue}>
+                {voucherCode}
+              </Text>
+            </View>
+            <View style={styles.voucherShotDetailLine} />
+            <View style={styles.voucherShotDetailRow}>
+              <Text style={styles.voucherShotDetailLabel}>PIN</Text>
+              <Text style={styles.voucherShotDetailValue}>
+                {voucherPin || 'Not Required'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.voucherShotDetailLine} />
-          <View style={styles.voucherShotDetailRow}>
-            <Text style={styles.voucherShotDetailLabel}>PIN</Text>
-            <Text style={styles.voucherShotDetailValue}>
-              {voucherPin || 'N/A'}
-            </Text>
+        ) : (
+          <View style={styles.voucherShotDetailsBox}>
+            <View style={styles.voucherShotDetailRow}>
+              <Text style={styles.voucherShotDetailLabel}>VALIDITY</Text>
+              <Text style={styles.voucherShotDetailValue}>Never Expires</Text>
+            </View>
+            <View style={styles.voucherShotDetailLine} />
+            <View style={styles.voucherShotDetailRow}>
+              <Text style={styles.voucherShotDetailLabel}>CIKKA LINK</Text>
+              <Text style={styles.voucherShotDetailValue} numberOfLines={1}>
+                {shareUrl}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Footer: Official Authenticity Tag */}
         <View style={styles.voucherShotFooter}>

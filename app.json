@@ -12,6 +12,10 @@
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.cikka.app",
       "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:cikka.club",
+        "applinks:www.cikka.club"
+      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Cikka requires your location to secure transactions in accordance with NPCI guidelines and auto-detect delivery addresses.",
@@ -24,6 +28,21 @@
     "android": {
       "package": "com.cikka.app",
       "icon": "./assets/images/icon.png",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/invite" },
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/mall" },
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/cikkamall" },
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewards" },
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewardstore" },
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/gift-cards" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",

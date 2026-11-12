@@ -23,7 +23,7 @@ export interface CinematicTransitionProps {
 }
 
 export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
-  userName = 'Sujal',
+  userName = 'Member',
   onComplete,
 }) => {
   const [phase, setPhase] = useState<'cinematic' | 'welcome' | 'docking'>('cinematic');

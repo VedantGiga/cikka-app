@@ -1,5 +1,6 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
+import MallShareModal from '@/components/mall/MallShareModal';
 import { useAuth } from '@/context/AuthContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useWallet } from '@/context/WalletContext';
@@ -50,27 +51,29 @@ export interface RewardsScreenProps {
 interface RewardProductCardProps {
   item: any;
   onPress: (item: any) => void;
+  onShare: (item: any) => void;
   index: number;
 }
 
-const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCardProps) => {
+const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardProductCardProps) => {
   const isLeft = index % 2 === 0;
   return (
     <View style={{ flex: 1, paddingLeft: isLeft ? 0 : 6, paddingRight: isLeft ? 6 : 0, marginBottom: 12 }}>
-      <TouchableOpacity
-        style={styles.referenceProductCard}
-        activeOpacity={0.88}
-        onPress={() => onPress(item)}
-      >
-        <View style={styles.cardImageArea}>
-          <Image
-            source={{ uri: item.image }}
-            style={StyleSheet.absoluteFillObject}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={150}
-          />
-        </View>
+      <View style={{ position: 'relative' }}>
+        <TouchableOpacity
+          style={styles.referenceProductCard}
+          activeOpacity={0.88}
+          onPress={() => onPress(item)}
+        >
+          <View style={styles.cardImageArea}>
+            <Image
+              source={{ uri: item.image }}
+              style={StyleSheet.absoluteFillObject}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={150}
+            />
+          </View>
 
         <View style={styles.cardBottomMeta}>
           <View style={styles.cardMetaTopRow}>
@@ -95,6 +98,19 @@ const RewardProductCard = React.memo(({ item, onPress, index }: RewardProductCar
           </View>
         </View>
       </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.cardShareBtn}
+        activeOpacity={0.85}
+        onPress={(e) => {
+          e.stopPropagation?.();
+          onShare(item);
+        }}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityLabel={`Share ${item.title}`}
+      >
+        <CikkaIcon name="Share2" color="#FFFFFF" size={14} />
+      </TouchableOpacity>
+      </View>
     </View>
   );
 });
@@ -107,6 +123,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
+  const [shareItem, setShareItem] = useState<any | null>(null);
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const { products: mallProducts, refreshing, refresh } = useMallProducts();
 
@@ -165,11 +182,15 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
     [onNavigate]
   );
 
+  const handleProductShare = useCallback((item: any) => {
+    setShareItem(item);
+  }, []);
+
   const renderProductItem = useCallback(
     ({ item, index }: { item: any; index: number }) => (
-      <RewardProductCard item={item} onPress={handleProductPress} index={index} />
+      <RewardProductCard item={item} onPress={handleProductPress} onShare={handleProductShare} index={index} />
     ),
-    [handleProductPress]
+    [handleProductPress, handleProductShare]
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
@@ -330,6 +351,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             userEmail={user?.email || ''}
             onNavigate={onNavigate}
             isActive={isActive && tab === 'coupons'}
+            initialBrandId={data?.brandId ? String(data.brandId) : undefined}
             onSearchOpenChange={setIsCouponsSearchOpen}
             onOrderSuccess={() => {
               refreshWallet().catch(() => { });
@@ -337,6 +359,25 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
           />
         </View>
       )}
+
+      <MallShareModal
+        visible={!!shareItem}
+        product={
+          shareItem
+            ? ({
+                id: shareItem.id,
+                title: shareItem.title,
+                brand: shareItem.brand || shareItem.cat,
+                price: shareItem.ptsNum || 0,
+                image: shareItem.image || shareItem.images?.[0],
+                pts: shareItem.pts,
+                ptsNum: shareItem.ptsNum,
+              } as any)
+            : null
+        }
+        isRewardStore={true}
+        onClose={() => setShareItem(null)}
+      />
     </View>
   );
 }
@@ -717,6 +758,20 @@ const styles = StyleSheet.create({
     height: 165,
     backgroundColor: '#1C152B',
     position: 'relative',
+  },
+  cardShareBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 12, 22, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 25,
   },
   cardBottomMeta: {
     paddingHorizontal: 12,

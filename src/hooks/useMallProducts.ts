@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import {
-  MallProduct,
-  MALL_PRODUCTS,
-} from '@/data/mallCatalog';
+import { MallProduct } from '@/data/mallCatalog';
+import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
   getCachedLiveProducts,
@@ -40,10 +38,12 @@ export interface UseMallProductsResult {
  */
 export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallProductsResult => {
   const { category, searchQuery, autoFetch = true } = options;
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   // Initialize with in-memory catalog for instant synchronous 0ms render
-  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => getInMemoryCatalog());
+  const [allProducts, setAllProducts] = useState<MallProduct[]>(() =>
+    getInMemoryCatalog().filter((p) => isDbProductId(p?.id))
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
@@ -67,7 +67,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
         }
       }
 
-      // Step 2: Fetch latest approved products from backend (GET /api/products?status=ACTIVE)
+      // Step 2: Fetch latest approved products from backend
       const liveProducts = await fetchActiveProductsFromApi();
 
       if (liveProducts && liveProducts.length > 0) {
@@ -76,9 +76,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
         const merged = mergeCatalog(liveProducts);
         setAllProducts(merged);
       } else {
-        // No live products from backend yet — ensure curated fallback is active
-        const fallback = mergeCatalog([]);
-        setAllProducts(fallback);
+        setAllProducts([]);
       }
     } catch (err: any) {
       const errMsg = String(err?.message || '');
@@ -92,19 +90,18 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       }
       console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
       setError(err);
-      // Ensure we still have the fallback catalog active
-      setAllProducts(getInMemoryCatalog());
+      setAllProducts(getInMemoryCatalog().filter((p) => isDbProductId(p?.id)));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.panVerified]);
+  }, [user?.id, user?.panVerified, token]);
 
   useEffect(() => {
     if (autoFetch) {
       loadLiveProducts(false);
     }
-  }, [autoFetch, loadLiveProducts, user?.panVerified]);
+  }, [autoFetch, loadLiveProducts, user?.id, user?.panVerified, token]);
 
   const refresh = useCallback(async () => {
     await loadLiveProducts(true);
@@ -142,9 +139,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
 
   const getProductById = useCallback(
     (id: string): MallProduct | undefined => {
-      const found = allProducts.find((p) => p.id === id);
-      if (found) return found;
-      return MALL_PRODUCTS.find((p) => p.id === id);
+      return allProducts.find((p) => p.id === id);
     },
     [allProducts]
   );

@@ -53,6 +53,7 @@ export interface HubbleCouponsSectionProps {
   onNavigate?: (screen: string, data?: any) => void;
   isActive?: boolean;
   onSearchOpenChange?: (open: boolean) => void;
+  initialBrandId?: string;
 }
 
 interface BrandItem {
@@ -270,9 +271,8 @@ const getBrandTerms = (brand: BrandItem | null): string[] => {
   }
 
   // 3. Fallback terms based on brand details
-  const months = brand.voucherExpiryInMonths || 12;
   return [
-    `Comes with ${months} months validity from the date of issue.`,
+    `No expiry date — Reward Store coupons never expire and stay valid until redeemed.`,
     `Can be redeemed multiple times until the balance is exhausted.`,
     `Non-refundable and cannot be exchanged for cash.`,
     `In case order amount exceeds voucher balance, the remaining amount can be paid via UPI, Net Banking or Card.`,
@@ -300,7 +300,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     termsAndConditions: [
       'Valid for domestic and international flight, hotel, and holiday bookings.',
       'Up to 3 gift cards can be clubbed in a single transaction on MakeMyTrip.',
-      'Valid for 12 months from the date of issuance.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Gift cards cannot be refunded or exchanged for cash.',
     ],
   },
@@ -348,7 +348,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     termsAndConditions: [
       'Valid for purchases at apple.com and the App Store in India.',
       'Redeemable into your Apple Account balance.',
-      'Validity is 12 months from issuance.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Cannot be redeemed for cash or refunded.',
     ],
   },
@@ -370,7 +370,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
       'The amount of the gift card can now be used at checkout',
     ],
     termsAndConditions: [
-      'Valid for 12 months from the date of issuance.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Applicable across Food Delivery, Instamart, and Dineout.',
       'Multiple gift cards can be added to your Swiggy Money wallet.',
       'Non-refundable and non-transferable.',
@@ -394,7 +394,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
       'Select Myntra Credit at checkout to pay with your voucher balance.',
     ],
     termsAndConditions: [
-      'Valid for 12 months from the date of issuance.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Up to 15 gift cards can be clubbed in a single order.',
       'Can be used multiple times as long as there is an available balance.',
       'Gift cards cannot be cancelled or refunded.',
@@ -419,7 +419,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     termsAndConditions: [
       'Valid at all participating Starbucks outlets across India and Starbucks India app.',
       'Can be added to your Starbucks Rewards card balance.',
-      'Valid for 12 months from issuance.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Cannot be exchanged for cash.',
     ],
   },
@@ -441,7 +441,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
       'The amount of the gift card can now be used at checkout',
     ],
     termsAndConditions: [
-      'Comes with 1 year validity from activation date.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Eligible for physical products across Amazon.in.',
       'Can be combined with credit/debit card or UPI for remaining balance.',
       'Cannot be transferred or exchanged for cash.',
@@ -465,7 +465,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
       'The amount of the gift card can now be used at checkout',
     ],
     termsAndConditions: [
-      'Comes with 1 year validity from date of purchase.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
       'Multiple gift cards can be loaded into Zomato Money at once.',
       'The gift card can be used multiple times until balance is exhausted.',
       'Cannot be refunded or exchanged for cash.',
@@ -582,7 +582,7 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     ],
     termsAndConditions: [
       'Applicable on all products across BigBasket and BB Daily.',
-      'Validity is 12 months from redemption.',
+      'No expiry date — Cikka Reward Store coupons never expire.',
     ],
   },
   {
@@ -614,6 +614,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   userName = '',
   userEmail = '',
   searchQuery: externalSearch = '',
+  initialBrandId,
   onOrderSuccess,
   onNavigate,
   isActive = true,
@@ -848,6 +849,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [allCatalogBrands, setAllCatalogBrands] = useState<BrandItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [cardShareBrand, setCardShareBrand] = useState<BrandItem | null>(null);
+  const handledDeepLinkBrandRef = useRef<string | null>(null);
   const searchDebounceRef = useRef<any>(null);
 
   // Helper: Map raw Hubble API item into BrandItem format
@@ -1160,6 +1163,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     fetchFullCatalog();
   }, []);
 
+  // Auto-open brand when launched from a universal / deep link (/rewards/coupon/:id)
+  useEffect(() => {
+    const rawTarget = String(initialBrandId || '').trim();
+    if (!rawTarget || handledDeepLinkBrandRef.current === rawTarget) return;
+    const pool = [...allCatalogBrands, ...brands, ...INITIAL_FEATURED_BRANDS];
+    const targetLower = rawTarget.toLowerCase();
+    const matched = pool.find(
+      (b) =>
+        b.id.toLowerCase() === targetLower ||
+        b.title.toLowerCase() === targetLower ||
+        b.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetLower
+    );
+    if (matched) {
+      handledDeepLinkBrandRef.current = rawTarget;
+      handleSelectBrand(matched);
+    }
+  }, [initialBrandId, allCatalogBrands, brands]);
+
   // When active category changes, fetch brands for that category
   useEffect(() => {
     fetchCategoryBrands(activeCategory);
@@ -1374,7 +1395,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         const successData = {
           cardNumber: v.cardNumber || randomCard,
           cardPin: v.cardPin || (v.pin ? String(v.pin) : randomPin),
-          validTill: v.validTill || '12 Months',
+          validTill: 'Never Expires',
           amount: denomination,
           timestamp: formattedDate,
           brand: selectedBrand,
@@ -2051,6 +2072,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           >
             <View style={styles.tileImageContainer}>
               {renderBrandLogo(brand)}
+              <TouchableOpacity
+                style={styles.tileShareBtn}
+                activeOpacity={0.85}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  setCardShareBrand(brand);
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel={`Share ${brand.title} coupon`}
+              >
+                <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
+              </TouchableOpacity>
             </View>
             <Text style={styles.tileTitle} numberOfLines={1}>
               {brand.title}
@@ -2121,6 +2154,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 <View style={styles.tileImageContainer}>
                   {renderBrandLogo(brand)}
+                  <TouchableOpacity
+                    style={styles.tileShareBtn}
+                    activeOpacity={0.85}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      setCardShareBrand(brand);
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel={`Share ${brand.title} coupon`}
+                  >
+                    <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
                 <Text style={styles.tileTitle} numberOfLines={1}>
                   {brand.title}
@@ -2773,6 +2818,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       >
                         <View style={styles.tileImageContainer}>
                           {renderBrandLogo(brand)}
+                          <TouchableOpacity
+                            style={styles.tileShareBtn}
+                            activeOpacity={0.85}
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              setCardShareBrand(brand);
+                            }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            accessibilityLabel={`Share ${brand.title} coupon`}
+                          >
+                            <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
+                          </TouchableOpacity>
                         </View>
                         <Text style={styles.tileTitle} numberOfLines={1}>
                           {brand.title}
@@ -3002,10 +3059,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 <View style={styles.infoTile}>
                   <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Calendar" size={18} color="#A78BFA" />
+                    <CikkaIcon name="Infinity" size={18} color="#A78BFA" />
                   </View>
-                  <Text style={styles.infoTileLabel}>EXPIRY</Text>
-                  <Text style={styles.infoTileValue}>1 year</Text>
+                  <Text style={styles.infoTileLabel}>VALIDITY</Text>
+                  <Text style={styles.infoTileValue}>Never Expires</Text>
                 </View>
 
                 <View style={styles.infoTile}>
@@ -3307,10 +3364,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 <View style={styles.infoTile}>
                   <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Calendar" size={18} color="#A78BFA" />
+                    <CikkaIcon name="Infinity" size={18} color="#A78BFA" />
                   </View>
-                  <Text style={styles.infoTileLabel}>EXPIRY</Text>
-                  <Text style={styles.infoTileValue}>1 year</Text>
+                  <Text style={styles.infoTileLabel}>VALIDITY</Text>
+                  <Text style={styles.infoTileValue}>Never Expires</Text>
                 </View>
 
                 <View style={styles.infoTile}>
@@ -3460,7 +3517,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         />
       </Modal>
 
-
+      {/* QUICK COUPON DISCOVERY SHARE MODAL (Direct from Grid Cards) */}
+      {cardShareBrand && (
+        <BrandVoucherShareModal
+          visible={!!cardShareBrand}
+          onClose={() => setCardShareBrand(null)}
+          brand={cardShareBrand}
+          voucher={null}
+        />
+      )}
     </View>
   );
 };
@@ -4061,6 +4126,21 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#161424',
     marginBottom: 8,
+    position: 'relative',
+  },
+  tileShareBtn: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(9, 8, 16, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 12,
   },
   tileImage: {
     width: '100%',

@@ -1,8 +1,7 @@
 import '@/utils/applyGlobalFont';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   Platform,
   StatusBar,
   StyleSheet,
@@ -15,9 +14,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Delete,
   Fingerprint,
-  KeyRound,
   Lock,
   ScanFace,
   Settings,
@@ -32,15 +29,6 @@ export interface SecurityChoiceScreenProps {
   mode?: 'onboarding' | 'settings';
 }
 
-type PinStep = 'none' | 'create' | 'confirm';
-
-const KEYPAD_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['', '0', 'DEL'],
-];
-
 export default function SecurityChoiceScreen({
   onSuccess,
   onBack,
@@ -52,20 +40,13 @@ export default function SecurityChoiceScreen({
     hasDeviceLock,
     biometricType,
     setDeviceLockChoice,
-    setCikkaPinChoice,
     refreshDeviceCapabilities,
     openDeviceSecuritySettings,
   } = useSecurity();
 
-  const [pinStep, setPinStep] = useState<PinStep>('none');
-  const [firstPin, setFirstPin] = useState('');
-  const [activePin, setActivePin] = useState('');
-  const [pinError, setPinError] = useState('');
   const [deviceError, setDeviceError] = useState('');
   const [showNoDeviceLockPrompt, setShowNoDeviceLockPrompt] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-
-  const shakeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     refreshDeviceCapabilities().catch(() => {});
@@ -77,17 +58,6 @@ export default function SecurityChoiceScreen({
       setDeviceError('');
     }
   }, [hasDeviceLock]);
-
-  const triggerShake = () => {
-    shakeAnim.setValue(0);
-    Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: 10, duration: 55, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: -10, duration: 55, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 7, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: -7, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 45, useNativeDriver: true }),
-    ]).start();
-  };
 
   const handleDeviceLockPress = async () => {
     if (isBusy) return;
@@ -136,69 +106,6 @@ export default function SecurityChoiceScreen({
     await openDeviceSecuritySettings();
   };
 
-  const openPinSetup = () => {
-    setDeviceError('');
-    setFirstPin('');
-    setActivePin('');
-    setPinError('');
-    setPinStep('create');
-  };
-
-  const closePinSetup = () => {
-    if (isBusy) return;
-    setFirstPin('');
-    setActivePin('');
-    setPinError('');
-    setPinStep('none');
-  };
-
-  const handlePinKey = async (key: string) => {
-    if (isBusy) return;
-    setPinError('');
-
-    if (key === 'DEL') {
-      setActivePin((prev) => prev.slice(0, -1));
-      return;
-    }
-    if (!key || activePin.length >= 4) return;
-
-    const next = activePin + key;
-    setActivePin(next);
-
-    if (next.length < 4) return;
-
-    if (pinStep === 'create') {
-      setTimeout(() => {
-        setFirstPin(next);
-        setActivePin('');
-        setPinStep('confirm');
-      }, 110);
-      return;
-    }
-
-    if (pinStep === 'confirm') {
-      if (next !== firstPin) {
-        setPinError('PINs didn’t match');
-        triggerShake();
-        setTimeout(() => {
-          setActivePin('');
-        }, 380);
-        return;
-      }
-
-      setIsBusy(true);
-      try {
-        await setCikkaPinChoice(next);
-        setPinStep('none');
-        setFirstPin('');
-        setActivePin('');
-        onSuccess?.();
-      } finally {
-        setIsBusy(false);
-      }
-    }
-  };
-
   const renderDeviceIcon = () => {
     if (biometricType === 'FACE_ID') return <ScanFace size={20} color="#FFFFFF" strokeWidth={1.9} />;
     if (biometricType === 'FINGERPRINT') return <Fingerprint size={20} color="#FFFFFF" strokeWidth={1.9} />;
@@ -210,98 +117,11 @@ export default function SecurityChoiceScreen({
       ? 'OS Face ID, fingerprint, or phone PIN'
       : biometricType === 'FINGERPRINT'
         ? 'OS fingerprint, face, or phone PIN'
-        : 'Phone fingerprint, face, PIN, or pattern';
+        : 'Default Android PIN, pattern, or biometrics';
 
   const needsOsLockPrompt = !hasDeviceLock || showNoDeviceLockPrompt;
   const topPad = Math.max(insets.top, Platform.OS === 'android' ? 16 : 12);
   const bottomPad = Math.max(insets.bottom, 24);
-
-  if (pinStep !== 'none') {
-    return (
-      <View style={[styles.container, { paddingTop: topPad, paddingBottom: bottomPad }]}>
-        <StatusBar barStyle="light-content" backgroundColor="#000000" />
-
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            activeOpacity={0.75}
-            onPress={closePinSetup}
-            accessibilityLabel="Back"
-          >
-            <ChevronLeft size={20} color="#FFFFFF" strokeWidth={2.2} />
-          </TouchableOpacity>
-          <Text style={styles.topBarLabel}>Cikka PIN</Text>
-          <View style={styles.topBarSpacer} />
-        </View>
-
-        <View style={styles.pinBody}>
-          <View style={styles.pinHeaderBlock}>
-            <View style={styles.emblemBox}>
-              <KeyRound size={20} color="#FFFFFF" strokeWidth={1.9} />
-            </View>
-            <Text style={styles.pinTitle}>
-              {pinStep === 'create' ? 'Set 4-digit PIN' : 'Confirm PIN'}
-            </Text>
-            <Text style={styles.pinSub}>
-              {pinStep === 'create' ? 'Enter a PIN for Cikka.' : 'Re-enter your 4-digit PIN.'}
-            </Text>
-          </View>
-
-          <Animated.View style={[styles.dotsRow, { transform: [{ translateX: shakeAnim }] }]}>
-            {[0, 1, 2, 3].map((idx) => {
-              const filled = idx < activePin.length;
-              return <View key={idx} style={[styles.dot, filled && styles.dotFilled]} />;
-            })}
-          </Animated.View>
-
-          <View style={styles.feedbackSlot}>
-            {isBusy ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : pinError ? (
-              <Text style={styles.feedbackText}>{pinError}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.keypadWrap}>
-            {KEYPAD_ROWS.map((row, rIdx) => (
-              <View key={rIdx} style={styles.keypadRow}>
-                {row.map((key, kIdx) => {
-                  if (!key) {
-                    return <View key={`empty-${kIdx}`} style={styles.keyEmpty} />;
-                  }
-                  if (key === 'DEL') {
-                    return (
-                      <TouchableOpacity
-                        key="del"
-                        style={styles.keyAction}
-                        activeOpacity={0.6}
-                        onPress={() => handlePinKey('DEL')}
-                        disabled={isBusy}
-                        accessibilityLabel="Delete digit"
-                      >
-                        <Delete size={22} color="#A1A1AA" strokeWidth={1.8} />
-                      </TouchableOpacity>
-                    );
-                  }
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      style={styles.keyButton}
-                      activeOpacity={0.65}
-                      onPress={() => handlePinKey(key)}
-                      disabled={isBusy}
-                    >
-                      <Text style={styles.keyDigit}>{key}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.container, { paddingTop: topPad, paddingBottom: bottomPad }]}>
@@ -333,12 +153,12 @@ export default function SecurityChoiceScreen({
           </View>
           <Text style={styles.title}>App Lock</Text>
           <Text style={styles.subtitle}>
-            Choose Device Lock or a 4-digit Cikka PIN.
+            Unlock Cikka using your default phone lock (PIN, pattern, or biometrics).
           </Text>
         </View>
 
         <View style={styles.optionsList}>
-          {/* Option 1: OS Device Lock */}
+          {/* OS System Device Lock */}
           <View style={styles.optionGroup}>
             <TouchableOpacity
               style={[
@@ -399,38 +219,6 @@ export default function SecurityChoiceScreen({
               <Text style={styles.inlineError}>{deviceError}</Text>
             )}
           </View>
-
-          {/* Option 2: 4-Digit Cikka PIN */}
-          <TouchableOpacity
-            style={[
-              styles.optionCard,
-              mode === 'settings' && lockType === 'CIKKA_PIN' && styles.optionCardActive,
-            ]}
-            activeOpacity={0.8}
-            onPress={openPinSetup}
-            disabled={isBusy}
-          >
-            <View style={styles.optionIconWrap}>
-              <KeyRound size={20} color="#FFFFFF" strokeWidth={1.9} />
-            </View>
-            <View style={styles.optionTextCol}>
-              <View style={styles.optionTitleRow}>
-                <Text style={styles.optionTitle}>4-digit Cikka PIN</Text>
-                {mode === 'settings' && lockType === 'CIKKA_PIN' && (
-                  <View style={styles.activePill}>
-                    <Check size={11} color="#000000" strokeWidth={2.6} />
-                    <Text style={styles.activePillText}>Active</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={styles.optionSub}>
-                {mode === 'settings' && lockType === 'CIKKA_PIN'
-                  ? 'Change your 4-digit PIN'
-                  : 'Create a 4-digit numeric PIN'}
-              </Text>
-            </View>
-            <ChevronRight size={18} color="#71717A" strokeWidth={2} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -636,93 +424,5 @@ const styles = StyleSheet.create({
     color: '#52525B',
     textAlign: 'center',
     paddingBottom: 6,
-  },
-
-  /* PIN Keypad */
-  pinBody: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    maxWidth: 340,
-    alignSelf: 'center',
-  },
-  pinHeaderBlock: {
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  pinTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -0.4,
-    marginBottom: 6,
-  },
-  pinSub: {
-    fontSize: 14,
-    color: '#8E8E93',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-    marginBottom: 14,
-  },
-  dot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.28)',
-    backgroundColor: 'transparent',
-  },
-  dotFilled: {
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
-  },
-  feedbackSlot: {
-    height: 22,
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  feedbackText: {
-    fontSize: 13,
-    color: '#D4D4D8',
-    fontWeight: '500',
-  },
-  keypadWrap: {
-    width: '100%',
-    gap: 14,
-  },
-  keypadRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-  },
-  keyButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#111114',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyAction: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyEmpty: {
-    width: 72,
-    height: 72,
-  },
-  keyDigit: {
-    fontSize: 25,
-    fontWeight: '500',
-    color: '#FFFFFF',
   },
 });

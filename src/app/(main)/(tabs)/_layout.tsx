@@ -1,12 +1,7 @@
-import '../../../utils/applyGlobalFont';
-import React, { useState, useEffect } from 'react';
-import { BackHandler, View, StyleSheet } from 'react-native';
-import { useRouter, useLocalSearchParams, useSegments } from 'expo-router';
+import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+import React, { useState } from 'react';
+import { BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
-import HomeRoute from './home';
-import PayRoute from './pay';
-import MallRoute from './mall';
-import RewardsRoute from './rewards';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
   consumePendingTabData,
@@ -18,7 +13,12 @@ import {
   setGlobalLastActiveTab,
   subscribeGlobalActiveTab,
 } from '../../../utils/activeTabState';
+import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
+import HomeRoute from './home';
+import MallRoute from './mall';
+import PayRoute from './pay';
+import RewardsRoute from './rewards';
 export { getGlobalLastActiveTab, setGlobalLastActiveTab, subscribeGlobalActiveTab };
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
@@ -38,7 +38,7 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
 import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 const getUrlTabFromSegments = (
-  segments: readonly string[],
+  segments: string[],
   paramTab?: string
 ): MainTabName | null => {
   if (!Array.isArray(segments) || !segments.includes('(tabs)')) {
@@ -54,12 +54,12 @@ const getUrlTabFromSegments = (
 };
 
 function TabsLayoutInner() {
-  const segments = useSegments() as readonly string[];
+  const segments = useSegments();
   const router = useRouter();
   const localParams = useLocalSearchParams<{ tab?: string }>();
   const { isNavVisible, resetNavScroll } = useNavVisibility();
 
-  const isTabsFocused = Array.isArray(segments) && segments.includes('(tabs)');
+  const isTabsFocused = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
   const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
 
   const [activeTab, setActiveTab] = useState<MainTabName>(() => {
@@ -103,6 +103,8 @@ function TabsLayoutInner() {
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
   const [rewardsInitialAction, setRewardsInitialAction] = useState<string | null>(null);
   const [mallRouteData, setMallRouteData] = useState<any>(null);
+  const [rewardsRouteData, setRewardsRouteData] = useState<any>(null);
+  const [profileRouteData, setProfileRouteData] = useState<any>(null);
 
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
   const activeTabRef = React.useRef<MainTabName>(activeTab);
@@ -133,9 +135,16 @@ function TabsLayoutInner() {
       if (typeof act === 'string') {
         setRewardsInitialAction(act.toLowerCase());
       }
+      if (Object.keys(data).length > 0) {
+        setRewardsRouteData({ ...data, _ts: Date.now() });
+      }
     } else if (tab === 'mall') {
       if (Object.keys(data).length > 0) {
-        setMallRouteData(data);
+        setMallRouteData({ ...data, _ts: Date.now() });
+      }
+    } else if (tab === 'profile') {
+      if (Object.keys(data).length > 0) {
+        setProfileRouteData({ ...data, _ts: Date.now() });
       }
     }
   }, []);
@@ -233,9 +242,16 @@ function TabsLayoutInner() {
 
     if (normalizedTab !== 'rewards') {
       setRewardsInitialAction(null);
+      setRewardsRouteData(null);
+    }
+    if (normalizedTab !== 'mall') {
+      setMallRouteData(null);
     }
     if (normalizedTab !== 'pay') {
       setPayInitialAction(null);
+    }
+    if (normalizedTab !== 'profile') {
+      setProfileRouteData(null);
     }
 
     if (activeTabRef.current === normalizedTab) {
@@ -266,6 +282,10 @@ function TabsLayoutInner() {
 
   const handleClearRewardsAction = React.useCallback(() => {
     setRewardsInitialAction(null);
+  }, []);
+
+  const handleClearRewardsRouteData = React.useCallback(() => {
+    setRewardsRouteData(null);
   }, []);
 
   const handleClearMallRouteData = React.useCallback(() => {
@@ -354,9 +374,26 @@ function TabsLayoutInner() {
   }, [handleTabPress, router]);
 
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
+  const isLightTab = activeTab === 'mall' || activeTab === 'profile';
+  const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
+
+  React.useEffect(() => {
+    if (!isTabsFocused || Platform.OS === 'web') return;
+    StatusBar.setBarStyle(tabStatusBarStyle, true);
+    if (Platform.OS === 'android') {
+      StatusBar.setTranslucent(true);
+    }
+  }, [isTabsFocused, tabStatusBarStyle]);
 
   return (
     <View style={styles.container}>
+      {isTabsFocused && (
+        <StatusBar
+          barStyle={tabStatusBarStyle}
+          backgroundColor={isLightTab ? '#ffffff' : 'transparent'}
+          translucent
+        />
+      )}
       {/* Active Screen Container — Zero Flicker Coordinated Stages */}
       <View style={styles.screenContainer}>
         {/* Layer 0: Home Screen */}
@@ -443,6 +480,8 @@ function TabsLayoutInner() {
               isActive={activeTab === 'rewards'}
               action={rewardsInitialAction}
               onClearAction={handleClearRewardsAction}
+              routeData={rewardsRouteData}
+              onClearRouteData={handleClearRewardsRouteData}
             />
           </View>
         )}
@@ -462,6 +501,7 @@ function TabsLayoutInner() {
           >
             <ProfileScreen
               isActive={activeTab === 'profile'}
+              data={profileRouteData}
               onNavigate={handleProfileNavigate}
               onBack={handleProfileBack}
             />

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
-import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
+import { MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
+import { isDbProductId } from '@/services/mallPricing';
 
 const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
 const CACHE_TIMESTAMP_KEY = '@cikka_mall_cache_timestamp_v3';
@@ -190,7 +191,7 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const clean = parsed.filter((p) => !isTestProductTitle(p.title));
+      const clean = parsed.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
       return clean.length > 0 ? clean : null;
     }
   } catch (err) {
@@ -204,7 +205,8 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
  */
 export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<void> => {
   try {
-    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(products));
+    const buyable = (products || []).filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
+    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(buyable));
     await AsyncStorage.setItem(CACHE_TIMESTAMP_KEY, String(Date.now()));
   } catch (err) {
     console.warn('[MallService] Error saving cached products:', err);
@@ -212,13 +214,13 @@ export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<v
 };
 
 /**
- * Merges live approved products with the curated fallback mock catalog (MALL_PRODUCTS).
- * Live seller products are prepended, and any duplicate IDs are filtered out.
+ * Normalizes and caches verified purchasable catalog products (strictly DB UUID products).
  */
 export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
   if (Array.isArray(liveProducts) && liveProducts.length > 0) {
-    setInMemoryCatalog(liveProducts);
-    return liveProducts;
+    const buyable = liveProducts.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
+    setInMemoryCatalog(buyable);
+    return buyable;
   }
   return [];
 };
@@ -255,24 +257,36 @@ export const fetchActiveProductsFromApi = async (
   }
 
   const queryStr = queryParams.toString();
-  const primaryEndpoint = `/products?${queryStr}`;
-  const fallbackEndpoint = `/mall/products?${queryStr}`;
+  const candidateEndpoints = [
+    `/products?${queryStr}`,
+    `/mall/products?${queryStr}`,
+    `/products/mall?${queryStr}`,
+  ];
   try {
-    let response: { data: BackendProduct[]; meta?: any };
-    try {
-      response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(primaryEndpoint);
-    } catch (primaryErr: any) {
-      const msg = String(primaryErr?.message || '');
-      const status = Number(primaryErr?.status || primaryErr?.statusCode || 0);
-      const shouldFallbackToPublicCatalog =
-        status === 401 ||
-        status === 403 ||
-        status === 404 ||
-        /Authentication required|Missing or malformed Authorization|401|403|404|Cannot GET/i.test(msg);
-      if (!shouldFallbackToPublicCatalog) {
-        throw primaryErr;
+    let response: { data: BackendProduct[]; meta?: any } | null = null;
+    let lastEndpointErr: any = null;
+    for (const endpoint of candidateEndpoints) {
+      try {
+        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint);
+        lastEndpointErr = null;
+        break;
+      } catch (err: any) {
+        lastEndpointErr = err;
+        const msg = String(err?.message || '');
+        const status = Number(err?.status || err?.statusCode || 0);
+        const shouldTryNextEndpoint =
+          status === 401 ||
+          status === 403 ||
+          status === 404 ||
+          status >= 500 ||
+          /Authentication required|Missing or malformed Authorization|401|403|404|500|Internal server error|Cannot GET/i.test(msg);
+        if (!shouldTryNextEndpoint) {
+          throw err;
+        }
       }
-      response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(fallbackEndpoint);
+    }
+    if (lastEndpointErr || !response) {
+      throw lastEndpointErr || new Error('Unable to load Cikka Mall products');
     }
     const rawList = Array.isArray(response?.data)
       ? response.data
@@ -284,7 +298,9 @@ export const fetchActiveProductsFromApi = async (
       return [];
     }
 
-    const cleanRawList = rawList.filter((item) => !isTestProductTitle(item.name));
+    const cleanRawList = rawList.filter(
+      (item) => isDbProductId(item?.id) && !isTestProductTitle(item?.name)
+    );
     const mapped = cleanRawList.map(mapBackendProductToMallProduct);
     console.log(
       `[MallService] Loaded ${mapped.length} approved seller products:`,
@@ -305,29 +321,37 @@ export const fetchActiveProductsFromApi = async (
 };
 
 /**
- * Fetches a single product by ID (checks in-memory catalog, then remote API, with fallback).
+ * Fetches a single live product by ID (checks in-memory catalog, then remote API).
  */
 export const fetchProductById = async (id: string): Promise<MallProduct | undefined> => {
   // 1. Search in-memory catalog first
-  const existing = memoryCatalogCache.find((p) => p.id === id);
+  const existing = memoryCatalogCache.find((p) => p.id === id && isDbProductId(p.id));
   if (existing) return existing;
 
-  // 2. Search fallback mock catalog
-  const mockFound = MALL_PRODUCTS.find((p) => p.id === id);
-  if (mockFound) return mockFound;
-
-  // 3. Query backend directly
-  try {
-    const raw = await apiRequest<BackendProduct>(`/products/${id}`);
-    if (raw && raw.id) {
-      const mapped = mapBackendProductToMallProduct(raw);
-      // Cache it
-      setInMemoryCatalog([mapped, ...memoryCatalogCache]);
-      return mapped;
+  // 2. Query backend directly for UUID products
+  if (isDbProductId(id)) {
+    try {
+      const rawResp = await apiRequest<BackendProduct | { data?: BackendProduct }>(`/products/${encodeURIComponent(id)}`);
+      const raw = (rawResp as any)?.id ? (rawResp as BackendProduct) : (rawResp as any)?.data;
+      if (raw && isDbProductId(raw.id)) {
+        const mapped = mapBackendProductToMallProduct(raw);
+        setInMemoryCatalog([mapped, ...memoryCatalogCache.filter((p) => p.id !== mapped.id)]);
+        return mapped;
+      }
+    } catch (err) {
+      console.warn(`[MallService] Could not fetch product ${id}:`, err);
     }
-  } catch (err) {
-    console.warn(`[MallService] Could not fetch product ${id}:`, err);
   }
+
+  // 3. Fallback to active catalog endpoints if single-product query failed
+  try {
+    const publicList = await fetchActiveProductsFromApi();
+    const matched = publicList.find((p) => p.id === id);
+    if (matched) {
+      setInMemoryCatalog(mergeCatalog(publicList));
+      return matched;
+    }
+  } catch {}
 
   return undefined;
 };

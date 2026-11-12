@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { Image } from 'expo-image';
 import '@/utils/applyGlobalFont';
@@ -24,8 +25,12 @@ import { BlurView } from 'expo-blur';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { formatLedgerEntry } from '@/utils/ledgerDisplay';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWallet } from '@/context/WalletContext';
+import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/api/client';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import {
   buildWithdrawalPresets,
   formatWithdrawalValue,
@@ -302,8 +307,22 @@ function PhoneLogoIcon({ size = 48 }: { size?: number }) {
 
 export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { wallet, ledger, isRefreshing, refreshWallet, withdraw } = useWallet();
-  const [activeTab, setActiveTab] = useState<TabType>(data?.initialTab || 'cashback');
+
+  useEffect(() => {
+    refreshWallet();
+  }, [refreshWallet]);
+  const initialTabFromRoute: TabType =
+    data?.tab === 'points' || data?.initialTab === 'points' ? 'points' : 'cashback';
+  const [activeTab, setActiveTab] = useState<TabType>(initialTabFromRoute);
+  const cautionCheckedUserRef = useRef<string | null>(null);
+  const [inTransitOrder, setInTransitOrder] = useState<{
+    orderNumber: string;
+    productName: string;
+    statusLabel: string;
+    imageUrl?: string;
+  } | null>(null);
 
   // Hero Card 700ms dynamic color & gradient bloom crossfade
   const fadeAnim = useRef(new Animated.Value(activeTab === 'points' ? 1 : 0)).current;
@@ -337,13 +356,71 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
     });
   }, [cautionTranslateY]);
 
-  // Emerge smoothly after a gentle delay so it does not pop up suddenly on screen load
+  // Sync tab when navigated via notification or deep link
   useEffect(() => {
-    const timer = setTimeout(() => {
-      openCautionSheet();
-    }, 450);
-    return () => clearTimeout(timer);
-  }, [openCautionSheet]);
+    const requested = data?.tab || data?.initialTab;
+    if (requested === 'points' || requested === 'cashback') {
+      setActiveTab(requested);
+    }
+  }, [data?.tab, data?.initialTab]);
+
+  // Show the in-transit caution sheet strictly once per user after opening the Rewards Wallet
+  useEffect(() => {
+    let isMounted = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    if (!user?.id || cautionCheckedUserRef.current === user.id) return;
+    cautionCheckedUserRef.current = user.id;
+
+    (async () => {
+      try {
+        const scopedKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_CAUTION_SEEN, user.id);
+        if (!scopedKey) return;
+        const seen = await AsyncStorage.getItem(scopedKey);
+        if (seen === 'true' || !isMounted) return;
+
+        // Fetch any live in-transit order (non-blocking) for accurate caution context
+        try {
+          const ordRes = await apiRequest<{ orders?: any[]; data?: any[] }>('/user/orders/my-orders?limit=10');
+          const list = ordRes?.orders || ordRes?.data || [];
+          const activeOrder = Array.isArray(list)
+            ? list.find((o: any) =>
+                ['PENDING', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT'].includes(
+                  String(o?.status || '').toUpperCase()
+                )
+              )
+            : null;
+          if (activeOrder && isMounted) {
+            const firstItem = Array.isArray(activeOrder.items) ? activeOrder.items[0] : null;
+            setInTransitOrder({
+              orderNumber: `#${String(activeOrder.orderNumber || activeOrder.id || '').replace(/^#/, '')}`,
+              productName:
+                activeOrder.title ||
+                firstItem?.name ||
+                firstItem?.product?.name ||
+                activeOrder.productName ||
+                'Recent Cikka Order',
+              statusLabel: String(activeOrder.statusText || activeOrder.status || 'IN TRANSIT')
+                .replace(/_/g, ' ')
+                .toUpperCase(),
+              imageUrl: activeOrder.image || firstItem?.product?.imageUrl || undefined,
+            });
+          }
+        } catch {}
+
+        if (!isMounted) return;
+        timer = setTimeout(() => {
+          if (!isMounted) return;
+          AsyncStorage.setItem(scopedKey, 'true').catch(() => {});
+          openCautionSheet();
+        }, 450);
+      } catch {}
+    })();
+
+    return () => {
+      isMounted = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [user?.id, openCautionSheet]);
 
   // Withdraw Sheet Modal State & Step
   const [withdrawVisible, setWithdrawVisible] = useState(false);
@@ -513,6 +590,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -653,13 +731,6 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                   : `${wallet.ciPoints.toLocaleString('en-IN')} pts`}
               </Animated.Text>
             </View>
-
-            {/* 3. Bottom Date Update Note */}
-            <View style={styles.dateUpdateWrap}>
-              <Text style={styles.dateUpdateText}>
-                {ledger.length > 0 ? `Authoritative DB Balance · ${ledger.length} events` : 'Double-Entry Server Ledger Active'}
-              </Text>
-            </View>
           </View>
         </View>
 
@@ -667,7 +738,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         <View style={styles.withdrawButtonWrap}>
           <TouchableOpacity
             style={styles.withdrawMainBtn}
-            onPress={openCautionSheet}
+            onPress={openWithdrawSheet}
             activeOpacity={0.88}
           >
             <UpArrowIcon size={20} color="#09090b" />
@@ -678,7 +749,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
         {/* ─── LOWER SECTION: RECENT REWARDS & DOUBLE-ENTRY LEDGER ─── */}
         <View style={styles.historySection}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <Text style={styles.historySectionTitle}>Activity &amp; Loyalty Ledger</Text>
+            <Text style={styles.historySectionTitle}>Recent Activity</Text>
             {isRefreshing && (
               <ActivityIndicator size="small" color="#A78BFA" />
             )}
@@ -705,18 +776,14 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                         style={{
                           width: 44,
                           height: 44,
-                          borderRadius: 22,
-                          backgroundColor: isPoints ? 'rgba(167, 139, 250, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                          borderWidth: 1,
-                          borderColor: isPoints ? 'rgba(167, 139, 250, 0.3)' : 'rgba(16, 185, 129, 0.3)',
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
                       >
                         {isPoints ? (
-                          <CiCoinIcon size={22} />
+                          <CiCoinIcon size={30} />
                         ) : (
-                          <CashIcon size={20} color="#10B981" />
+                          <CashIcon size={26} color="#10B981" />
                         )}
                       </View>
                       <View style={styles.historyInfo}>
@@ -745,9 +812,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                           styles.historyAmount,
                           {
                             color: isPoints
-                              ? isCredit
-                                ? '#FCD34D'
-                                : '#FFFFFF'
+                              ? '#FFFFFF'
                               : isCredit
                                 ? '#10B981'
                                 : '#EF4444',
@@ -839,65 +904,53 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               </TouchableOpacity>
             </View>
 
-            {/* Product Item Row */}
-            <View style={styles.cautionProductRow}>
-              <View style={styles.cautionProductImgWrap}>
-                <Image
-                  source={{ uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&q=80' }}
-                  style={styles.cautionProductImg}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={150}
-                />
-              </View>
-              <View style={styles.cautionProductInfo}>
-                <View style={styles.cautionStatusRow}>
-                  <Text style={styles.cautionStatusText}>IN TRANSIT</Text>
-                  <View style={styles.orderIdBadge}>
-                    <Text style={styles.orderIdBadgeText}>#CK-89421</Text>
+            {/* Active In-Transit Order Row (shown when an order is in flight) */}
+            {inTransitOrder && (
+              <View style={styles.cautionProductRow}>
+                {inTransitOrder.imageUrl ? (
+                  <View style={styles.cautionProductImgWrap}>
+                    <Image
+                      source={{ uri: inTransitOrder.imageUrl }}
+                      style={styles.cautionProductImg}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                      transition={150}
+                    />
                   </View>
+                ) : null}
+                <View style={styles.cautionProductInfo}>
+                  <View style={styles.cautionStatusRow}>
+                    <Text style={styles.cautionStatusText}>{inTransitOrder.statusLabel}</Text>
+                    <View style={styles.orderIdBadge}>
+                      <Text style={styles.orderIdBadgeText}>{inTransitOrder.orderNumber}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.cautionItemName} numberOfLines={1}>
+                    {inTransitOrder.productName}
+                  </Text>
                 </View>
-                <Text style={styles.cautionItemName} numberOfLines={1}>
-                  Sony WH-1000XM5 Headphones
-                </Text>
-                <Text style={styles.cautionDeliveryDate}>
-                  Estimated delivery 28 Sep
-                </Text>
               </View>
-            </View>
+            )}
 
             {/* Warm Cream Caution Card */}
             <View style={styles.creamCautionCard}>
               <Text style={styles.creamCautionTitle}>Rewards &amp; withdrawal caution</Text>
               <Text style={styles.creamCautionBody}>
-                Withdrawing rewards early while your item is in transit or within the return window will lock your return &amp; cancellation rights for this item.
+                Withdrawing rewards early while your item is in transit or within the return window will lock your return &amp; cancellation rights for that order.
               </Text>
               <Text style={styles.creamCautionBodyLast}>
-                Item exchange window remains active. Alternatively, wait for the return window to expire to withdraw freely.
+                Exchange remains active. Wait until the return window closes to keep returns unlocked.
               </Text>
             </View>
 
-            {/* Buttons */}
+            {/* Primary Acknowledge CTA */}
             <View style={styles.cautionBtnStack}>
               <TouchableOpacity
                 style={styles.cautionPrimaryBtn}
                 activeOpacity={0.88}
-                onPress={() => closeCautionSheet(() => openWithdrawSheet())}
-              >
-                <Text style={styles.cautionPrimaryBtnText}>Understood &amp; Continue</Text>
-                <View style={styles.cautionArrowWrap}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Line x1="5" y1="12" x2="19" y2="12" />
-                    <Polyline points="12 5 19 12 12 19" />
-                  </Svg>
-                </View>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cautionDismissBtn}
-                activeOpacity={0.75}
                 onPress={() => closeCautionSheet()}
               >
-                <Text style={styles.cautionDismissBtnText}>Dismiss</Text>
+                <Text style={styles.cautionPrimaryBtnText}>Got It</Text>
               </TouchableOpacity>
             </View>
           </Animated.View>
@@ -1259,7 +1312,8 @@ const styles = StyleSheet.create({
   balanceDisplayWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    paddingTop: 14,
+    paddingBottom: 24,
     zIndex: 10,
   },
   balanceSubtitle: {
@@ -1283,20 +1337,6 @@ const styles = StyleSheet.create({
   },
   balanceHeroValuePoints: {
     textShadowColor: 'rgba(192, 132, 252, 0.50)',
-  },
-
-  /* Date Update Note */
-  dateUpdateWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 4,
-    zIndex: 10,
-  },
-  dateUpdateText: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 12,
-    fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.50)',
   },
 
   /* ── Middle Section: Withdraw Button ── */

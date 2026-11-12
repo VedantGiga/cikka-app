@@ -1,4 +1,13 @@
-import { apiRequest, isApiError } from './client';
+import { apiRequest, ApiRequestOptions, isApiError, PRODUCTION_API_URL } from './client';
+
+/** Dedicated base URL for Cikka Pay BBPS (Setu) endpoints. */
+const BBPS_API_BASE_URL = PRODUCTION_API_URL;
+
+const bbpsRequest = <T = any>(path: string, options: ApiRequestOptions = {}) =>
+  apiRequest<T>(path, {
+    ...options,
+    baseUrlOverride: BBPS_API_BASE_URL,
+  });
 
 /**
  * BBPS bill pay via Setu's pre-built screens (backend spec 002).
@@ -103,14 +112,14 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
 
   let response: { success: boolean; link?: string; sessionId?: string; error?: string; code?: string };
   try {
-    response = await apiRequest('/bbps/session', {
+    response = await bbpsRequest('/bbps/session', {
       method: 'POST',
       body: JSON.stringify(body),
     });
   } catch (err) {
     if (cleanRef && isApiError(err) && err.status === 400) {
       try {
-        response = await apiRequest('/bbps/session', {
+        response = await bbpsRequest('/bbps/session', {
           method: 'POST',
           body: JSON.stringify(baseBody),
         });
@@ -130,14 +139,14 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
 
 /** GET /bbps/history — the caller's last 50 bill payments, newest first. */
 export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {
-  const response = await apiRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
+  const response = await bbpsRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
   return response?.history || [];
 }
 
 /** GET /bbps/history/:id — one of the caller's bill payments, or null if not found. */
 export async function getBillpayPayment(id: string): Promise<BillpayHistoryItem | null> {
   try {
-    const response = await apiRequest<{ success: boolean; payment: BillpayHistoryItem }>(
+    const response = await bbpsRequest<{ success: boolean; payment: BillpayHistoryItem }>(
       `/bbps/history/${encodeURIComponent(id)}`
     );
     return response?.payment || null;

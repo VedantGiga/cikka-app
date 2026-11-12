@@ -110,42 +110,42 @@ export const INITIAL_CLOSED_TICKETS: ClosedTicket[] = [
   {
     id: '3',
     ticketId: '#114666579',
-    title: 'Gift card expired',
-    subtitle: 'Testing ticket',
+    title: 'Voucher balance verification',
+    subtitle: 'Resolved ticket',
     date: '9 Sept',
     icon: 'Tag',
     ticketType: 'Ticket for Customer',
-    description: 'Brand gift card expired before 1 year validity period was reached.',
+    description: 'Verified brand gift card activation status — Cikka Reward Store coupons never expire.',
     category: 'Voucher Validity',
     transactionId: '01KWVGNR99341108BNLVMK122A',
-    email: 'mock@hubble.money',
+    email: 'support@cikka.club',
     status: 'resolved',
   },
   {
     id: '4',
     ticketId: '#114666580',
     title: 'Change Profile name or Email',
-    subtitle: 'Testing ticket',
+    subtitle: 'Resolved ticket',
     date: '9 Sept',
     icon: 'User',
     ticketType: 'Ticket for Customer',
     description: 'Requesting to update registered email address and name on Cikka account.',
     category: 'Account',
-    email: 'mock@hubble.money',
+    email: 'support@cikka.club',
     status: 'resolved',
   },
   {
     id: '5',
     ticketId: '#114666581',
-    title: 'Gift card expired',
-    subtitle: 'Testing ticket',
+    title: 'Voucher balance activation check',
+    subtitle: 'Resolved ticket',
     date: '6 Jul',
     icon: 'Tag',
     ticketType: 'Ticket for Customer',
-    description: 'Voucher showing inactive on partner merchant app.',
+    description: 'Assisted member with redeeming voucher code inside partner merchant checkout.',
     category: 'Voucher Validity',
     transactionId: '01KWVGNR55112007XPLVTR441P',
-    email: 'mock@hubble.money',
+    email: 'support@cikka.club',
     status: 'resolved',
   },
   {
@@ -203,9 +203,9 @@ export const GIFT_CARD_FAQS: FaqItem[] = [
   },
   {
     id: 5,
-    question: 'Is there an expiration date for the gift cards?',
+    question: 'Do Reward Store gift cards or coupons expire?',
     answer:
-      'Yes, gift cards typically have a validity period between 6 to 12 months from the date of purchase. The exact expiration date is clearly displayed on your voucher card and credentials summary.',
+      'No — coupons and gift cards redeemed on Cikka Reward Store never expire. Your voucher remains active in My Coupons with lifetime validity until you redeem the full balance.',
   },
   {
     id: 6,
@@ -254,7 +254,7 @@ export const GIFT_CARD_FAQS: FaqItem[] = [
 export const ISSUE_TOPICS = [
   'Gift card code not working',
   'Balance not updating',
-  'Gift card expired prematurely',
+  'Voucher balance or PIN query',
   'Wrong brand or denomination',
   'Account & Profile update',
   'Payment & billing enquiry',
@@ -286,7 +286,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
   const [isDetailsFocused, setIsDetailsFocused] = useState<boolean>(false);
   const [selectedTopic, setSelectedTopic] = useState<string>('');
   const [showTopicPicker, setShowTopicPicker] = useState<boolean>(false);
-  const [emailInput, setEmailInput] = useState<string>('sujal.p@cikka.luxury');
+  const [emailInput, setEmailInput] = useState<string>('');
   const [detailsInput, setDetailsInput] = useState<string>('');
   const [attachedImages, setAttachedImages] = useState<string[]>([]);
   const [ticketSuccessModal, setTicketSuccessModal] = useState<boolean>(false);
@@ -355,7 +355,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       ticketType: 'Ticket for Customer',
       description: detailsInput,
       category: selectedTopic,
-      email: emailInput || 'sujal.p@cikka.luxury',
+      email: emailInput || 'support@cikka.club',
       transactionId: `01KWVGNR${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
       status: 'submitted',
     };
@@ -367,7 +367,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     setAttachedImages([]);
     setSuccessTicketData({
       id: generatedId,
-      email: emailInput || 'sujal@cikka.club',
+      email: emailInput || 'support@cikka.club',
       topic: selectedTopic || 'Support Request',
     });
     setTicketSuccessModal(true);

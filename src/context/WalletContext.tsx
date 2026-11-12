@@ -27,6 +27,7 @@ export interface WalletState {
   lifetimeRedeemedPoints: number;
   lifetimeEarnedRupees: number;
   lifetimeRedeemedRupees: number;
+  appRatingClaimed: boolean;
 }
 
 interface WalletContextType {
@@ -36,6 +37,14 @@ interface WalletContextType {
   isRefreshing: boolean;
   refreshWallet: () => Promise<void>;
   withdraw: (type: 'cashback' | 'points', amount: number) => Promise<{ success: boolean; error?: string; data?: any }>;
+  claimAppRatingReward: (rating?: number, feedback?: string) => Promise<{
+    success: boolean;
+    alreadyClaimed?: boolean;
+    pointsAwarded?: number;
+    balance_after_points?: number;
+    ledgerEntryId?: string;
+    error?: string;
+  }>;
   creditPoints: (points: number, orderId?: string, description?: string) => Promise<boolean>;
   creditCashback: (amountRupees: number, orderId?: string, description?: string) => Promise<boolean>;
 }
@@ -48,6 +57,7 @@ const DEFAULT_WALLET: WalletState = {
   lifetimeRedeemedPoints: 0,
   lifetimeEarnedRupees: 0,
   lifetimeRedeemedRupees: 0,
+  appRatingClaimed: false,
 };
 
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
@@ -84,13 +94,13 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       setIsRefreshing(true);
       const [balRes, ledgerRes] = await Promise.all([
-        apiRequest<{ success: boolean; balance: any }>('/wallet/balance').catch((err) => {
+        apiRequest<{ success: boolean; balance: any }>('/wallet/balance', { timeoutMs: 8000 }).catch((err) => {
           if (!err?.message?.includes('token') && !err?.message?.includes('401')) {
             console.warn('[WalletContext] /wallet/balance failed:', err.message);
           }
           return null;
         }),
-        apiRequest<{ success: boolean; entries: LedgerItem[] }>('/wallet/ledger?limit=30').catch((err) => {
+        apiRequest<{ success: boolean; entries: LedgerItem[] }>('/wallet/ledger?limit=30', { timeoutMs: 8000 }).catch((err) => {
           if (!err?.message?.includes('token') && !err?.message?.includes('401')) {
             console.warn('[WalletContext] /wallet/ledger failed:', err.message);
           }
@@ -113,6 +123,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           lifetimeRedeemedPoints: b.lifetime_redeemed_points ?? 0,
           lifetimeEarnedRupees: b.lifetime_earned_rupees ?? 0,
           lifetimeRedeemedRupees: b.lifetime_redeemed_rupees ?? 0,
+          appRatingClaimed: Boolean(b.app_rating_claimed ?? (balRes as any)?.app_rating_claimed),
         };
         setWallet(newWallet);
         if (reqWalletKey) {
@@ -204,6 +215,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           balance_after_points?: number;
         }>('/wallet/withdraw', {
           method: 'POST',
+          timeoutMs: 8000,
           body: JSON.stringify({
             type,
             amount,
@@ -267,6 +279,91 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [token, walletViewedKey, fetchWallet]
   );
 
+  const claimAppRatingReward = useCallback(
+    async (rating = 5, feedback?: string) => {
+      if (!token || !activeUserId) {
+        return { success: false, error: 'Please sign in to earn 150 CI Points.' };
+      }
+      const reqWalletKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET, activeUserId);
+      const reqLedgerKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_LEDGER, activeUserId);
+      try {
+        const res = await apiRequest<{
+          success: boolean;
+          alreadyClaimed?: boolean;
+          app_rating_claimed?: boolean;
+          pointsAwarded?: number;
+          balance_after_points?: number;
+          balance_after_cash_rupees?: number;
+          ledgerEntryId?: string;
+          error?: string;
+        }>('/wallet/rate-app-reward', {
+          method: 'POST',
+          timeoutMs: 8000,
+          body: JSON.stringify({
+            rating,
+            ...(feedback && feedback.trim() ? { feedback: feedback.trim() } : {}),
+          }),
+        });
+
+        if (!res?.success) {
+          return { success: false, error: res?.error || 'Failed to claim rating reward' };
+        }
+
+        const awarded = res.alreadyClaimed ? 0 : (res.pointsAwarded ?? 150);
+
+        setWallet((prev) => {
+          const updated: WalletState = {
+            ...prev,
+            ciPoints: typeof res.balance_after_points === 'number' ? res.balance_after_points : prev.ciPoints + awarded,
+            cashRupees: typeof res.balance_after_cash_rupees === 'number' ? res.balance_after_cash_rupees : prev.cashRupees,
+            cashPaise:
+              typeof res.balance_after_cash_rupees === 'number'
+                ? Math.round(res.balance_after_cash_rupees * 100)
+                : prev.cashPaise,
+            lifetimeEarnedPoints: prev.lifetimeEarnedPoints + awarded,
+            appRatingClaimed: true,
+          };
+          if (reqWalletKey) {
+            AsyncStorage.setItem(reqWalletKey, JSON.stringify(updated)).catch(() => {});
+          }
+          return updated;
+        });
+
+        if (awarded > 0) {
+          const optimisticEntry: LedgerItem = {
+            id: res.ledgerEntryId || `app-rating-${activeUserId}`,
+            tx_type: 'EARN_ADMIN',
+            points_delta: awarded,
+            cash_paise_delta: 0,
+            cash_rupees_delta: 0,
+            balance_after_points:
+              typeof res.balance_after_points === 'number' ? res.balance_after_points : wallet.ciPoints + awarded,
+            balance_after_paise: wallet.cashPaise,
+            balance_after_rupees: wallet.cashRupees,
+            description: 'Rate Cikka & Earn 150 CI Points',
+            created_at: new Date().toISOString(),
+          };
+          setLedger((prev) => {
+            const exists = prev.some(
+              (entry) => entry.id === optimisticEntry.id || /rate\s+cikka/i.test(entry.description || '')
+            );
+            const next = exists ? prev : [optimisticEntry, ...prev];
+            if (reqLedgerKey) {
+              AsyncStorage.setItem(reqLedgerKey, JSON.stringify(next)).catch(() => {});
+            }
+            return next;
+          });
+        }
+
+        await fetchWallet();
+        return res;
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Failed to claim rating reward' };
+      }
+    },
+    [token, activeUserId, wallet.ciPoints, wallet.cashPaise, wallet.cashRupees, fetchWallet]
+  );
+
   return (
     <WalletContext.Provider
       value={{
@@ -276,6 +373,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isRefreshing,
         refreshWallet: fetchWallet,
         withdraw,
+        claimAppRatingReward,
         creditPoints,
         creditCashback,
       }}

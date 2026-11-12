@@ -6,11 +6,17 @@ import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 
 export interface NotificationItem {
   id: string;
-  category: 'bills' | 'rewards' | 'security';
+  category: 'bills' | 'rewards' | 'security' | 'orders';
+  type?: string;
   title: string;
   time: string;
   desc: string;
   read: boolean;
+  createdAt?: string;
+  metadata?: Record<string, any>;
+  actionScreen?: string;
+  actionParams?: Record<string, any>;
+  actionText?: string;
 }
 
 export interface NotificationPreferences {
@@ -35,21 +41,61 @@ export interface NotificationContextType {
   refreshNotifications?: () => Promise<void>;
 }
 
+const WALLET_CREDIT_OR_CASHBACK_TX_TYPES = new Set([
+  'EARN_ORDER',
+  'EARN_CASHBACK',
+  'EARN_BBPS',
+  'EARN_SIGNUP',
+  'EARN_REFERRAL',
+  'EARN_ADMIN',
+  'REDEEM_REWARD',
+  'CASHBACK_REDEEM',
+  'DEBIT_BBPS',
+  'DEBIT_EXPIRY',
+  'DEBIT_REFUND',
+  'DEBIT_ADMIN',
+]);
+
+function isExcludedWalletNotification(item: {
+  category?: string | null;
+  title?: string | null;
+  desc?: string | null;
+  metadata?: Record<string, any>;
+}): boolean {
+  const category = String(item?.category || '').trim().toLowerCase();
+  if (category === 'orders' || category === 'order') {
+    return true;
+  }
+  const screen = String(item?.metadata?.screen || '').trim().toLowerCase();
+  if (screen === 'orders') {
+    return true;
+  }
+  const txType = typeof item?.metadata?.txType === 'string' ? item.metadata.txType.toUpperCase() : '';
+  if (txType && WALLET_CREDIT_OR_CASHBACK_TX_TYPES.has(txType)) {
+    return true;
+  }
+  if (item?.metadata?.source === 'APP_RATING') {
+    return true;
+  }
+  const title = String(item?.title || '').trim();
+  const desc = String(item?.desc || '').trim();
+  return (
+    /^(?:reward\s+)?order\s+(?:confirmed|dispatched|shipped|delivered|cancelled)|^out\s+for\s+delivery/i.test(title) ||
+    /ci\s*points?\s*(?:credited|earned|added|redeemed|restored)/i.test(title) ||
+    /^\s*\+?[\d,]+\s*ci\s*points?\b/i.test(title) ||
+    /cashback\s*(?:credited|earned|applied|withdrawal)/i.test(title) ||
+    /^\s*₹[\d,.]+\s*(?:cashback|cash\s*applied)\b/i.test(title) ||
+    /^cikka\s+(?:mall|pay)\s+(?:ci\s+points|cashback)/i.test(desc)
+  );
+}
+
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'n1',
     category: 'bills',
     title: 'Upcoming Bill Due',
     time: '10m ago',
-    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days (19 Sep). Pay today to unlock 450 CI coins.',
-    read: false,
-  },
-  {
-    id: 'n2',
-    category: 'rewards',
-    title: '1,250 CI Points Credited',
-    time: '2h ago',
-    desc: 'Your rewards from the recent luxury dining transaction have been credited to your wallet.',
+    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days (19 Sep). Tap to settle on time.',
     read: false,
   },
   {
@@ -65,7 +111,7 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     category: 'rewards',
     title: 'Exclusive Access: iPhone 16 Pro',
     time: '1d ago',
-    desc: 'Pre-reserve on Cikka Mall with 0% EMI and 5X CI coin multipliers.',
+    desc: 'Pre-reserve on Cikka Mall with 0% EMI and exclusive member pricing.',
     read: true,
   },
   {
@@ -86,7 +132,7 @@ const INITIAL_PREFERENCES: NotificationPreferences = {
 
 const defaultContext: NotificationContextType = {
   notifications: INITIAL_NOTIFICATIONS,
-  unreadCount: 2,
+  unreadCount: 1,
   hasUnread: true,
   hasUnreadNotifsBadge: true,
   preferences: INITIAL_PREFERENCES,
@@ -97,9 +143,51 @@ const defaultContext: NotificationContextType = {
   updatePreferences: () => {},
   resetNotifications: () => {},
   markNotificationsViewed: () => {},
+  refreshNotifications: async () => {},
 };
 
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
+
+function formatRelativeTimeFromIso(iso?: string): string {
+  if (!iso) return 'Recently';
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return 'Recently';
+  const diffSec = Math.max(0, Math.floor((Date.now() - parsed) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  const days = Math.floor(diffSec / 86400);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days}d ago`;
+  return new Date(parsed).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+function normalizeServerNotification(raw: any): NotificationItem {
+  const rawCat = String(raw?.category || raw?.type || 'rewards').toLowerCase();
+  const category: NotificationItem['category'] =
+    rawCat.includes('bill') || rawCat.includes('payment')
+      ? 'bills'
+      : rawCat.includes('order') || rawCat.includes('ship') || rawCat.includes('deliver')
+      ? 'orders'
+      : rawCat.includes('sec') || rawCat.includes('lock') || rawCat.includes('auth')
+      ? 'security'
+      : 'rewards';
+
+  return {
+    id: String(raw?.id || `n_${Date.now()}`),
+    category,
+    type: typeof raw?.type === 'string' ? raw.type : undefined,
+    title: String(raw?.title || 'Cikka Update'),
+    desc: String(raw?.desc || raw?.message || raw?.body || ''),
+    time: typeof raw?.time === 'string' && raw.time ? raw.time : formatRelativeTimeFromIso(raw?.createdAt),
+    read: Boolean(raw?.read ?? raw?.isRead),
+    createdAt: typeof raw?.createdAt === 'string' ? raw.createdAt : undefined,
+    metadata: raw?.metadata && typeof raw.metadata === 'object' ? raw.metadata : undefined,
+    actionScreen: typeof raw?.actionScreen === 'string' ? raw.actionScreen : undefined,
+    actionParams: raw?.actionParams && typeof raw.actionParams === 'object' ? raw.actionParams : undefined,
+    actionText: typeof raw?.actionText === 'string' ? raw.actionText : undefined,
+  };
+}
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
@@ -152,9 +240,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (activeUserIdRef.current !== requestUserId) {
         return;
       }
-      if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
-        setNotifications(res.data);
-        saveNotifications(res.data, reqNotifsKey);
+      if (res && res.success && Array.isArray(res.data)) {
+        const normalized = res.data
+          .map(normalizeServerNotification)
+          .filter((item) => !isExcludedWalletNotification(item));
+        if (normalized.length > 0) {
+          setNotifications(normalized);
+          saveNotifications(normalized, reqNotifsKey);
+        } else if (res.data.length > 0) {
+          // Server only had wallet points/cashback rows; keep non-wallet defaults instead
+          setNotifications(INITIAL_NOTIFICATIONS);
+          saveNotifications(INITIAL_NOTIFICATIONS, reqNotifsKey);
+        }
       }
     } catch (err) {
       if (!String(err).includes('token') && !String(err).includes('seller') && !String(err).includes('401')) {
@@ -188,7 +285,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         if (isMounted && activeUserIdRef.current === activeUserId) {
           if (savedNotifs) {
             const parsed = JSON.parse(savedNotifs);
-            setNotifications(Array.isArray(parsed) ? parsed : INITIAL_NOTIFICATIONS);
+            const filtered = Array.isArray(parsed)
+              ? parsed.filter((item) => !isExcludedWalletNotification(item))
+              : INITIAL_NOTIFICATIONS;
+            setNotifications(filtered.length > 0 ? filtered : INITIAL_NOTIFICATIONS);
           } else {
             setNotifications(INITIAL_NOTIFICATIONS);
           }
@@ -265,6 +365,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [token, saveNotifications]);
 
   const addNotification = useCallback((item: Omit<NotificationItem, 'id' | 'read' | 'time'>) => {
+    if (isExcludedWalletNotification(item)) {
+      return;
+    }
     setIsNotifsViewed(false);
     const targetKey = viewedKeyRef.current;
     if (targetKey) {

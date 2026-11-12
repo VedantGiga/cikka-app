@@ -8,11 +8,13 @@ import {
   Inter_900Black,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack } from 'expo-router';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StatusBar, StyleSheet, View } from 'react-native';
 import '../utils/applyGlobalFont';
+import { parseCikkaDeepLink, ParsedDeepLink, savePendingInviteCode } from '../utils/deepLinks';
 
 import { AddressProvider } from '../context/AddressContext';
 import { AuthProvider, useAuth } from '../context/AuthContext';
@@ -71,11 +73,63 @@ if (typeof document !== 'undefined') {
 function RootSecurityWrapper() {
   const { isLocked, isBackgrounded, isPrompting } = useSecurity();
   const { token } = useAuth();
+  const router = useRouter();
+  const segments = useSegments();
+  const rootNavigationState = useRootNavigationState();
+  const [pendingDeepLink, setPendingDeepLink] = useState<ParsedDeepLink | null>(null);
+  const lastHandledUrlRef = useRef<string | null>(null);
+
+  const handleIncomingUrl = useCallback((rawUrl?: string | null) => {
+    if (!rawUrl || rawUrl === lastHandledUrlRef.current) return;
+    const parsed = parseCikkaDeepLink(rawUrl);
+    if (!parsed) return;
+    lastHandledUrlRef.current = rawUrl;
+    if (parsed.inviteCode) {
+      savePendingInviteCode(parsed.inviteCode).catch(() => {});
+    }
+    setPendingDeepLink(parsed);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    Linking.getInitialURL()
+      .then((initialUrl) => {
+        if (mounted && initialUrl) {
+          handleIncomingUrl(initialUrl);
+        }
+      })
+      .catch(() => {});
+
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      if (url) {
+        handleIncomingUrl(url);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, [handleIncomingUrl]);
+
+  useEffect(() => {
+    const inMainStack = Array.isArray(segments) && segments[0] === '(main)';
+    if (!pendingDeepLink || !rootNavigationState?.key || !token || isLocked || !inMainStack) {
+      return;
+    }
+    const target = pendingDeepLink;
+    setPendingDeepLink(null);
+    router.push({
+      pathname: target.pathname as any,
+      params: target.params,
+    });
+  }, [pendingDeepLink, rootNavigationState?.key, token, isLocked, segments, router]);
 
   const showLockScreen = Boolean(token && isLocked);
 
   return (
     <View style={layoutStyles.rootContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
       <Stack
         screenOptions={{
           headerShown: false,

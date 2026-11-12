@@ -261,14 +261,56 @@ export interface PaymentHistoryScreenProps {
 export default function PaymentHistoryScreen({ onNavigate, onBack, data }: PaymentHistoryScreenProps) {
   const insets = useSafeAreaInsets();
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities'>('all');
+  const initialFilterParam: 'all' | 'cards' | 'utilities' | 'failed' =
+    data?.initialFilter === 'cards' ||
+    data?.initialFilter === 'utilities' ||
+    data?.initialFilter === 'failed'
+      ? data.initialFilter
+      : 'all';
+  const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities' | 'failed'>(initialFilterParam);
   const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>(PAYMENT_HISTORY_DATA);
   const [isLoading, setIsLoading] = useState(false);
+  const highlightedOnceRef = useRef<string | null>(null);
 
   const allTransactions = useMemo(
     () => historyData.flatMap((g) => g.transactions),
     [historyData]
   );
+
+  const failedCount = useMemo(
+    () => allTransactions.filter((t) => t.status === 'Failed').length,
+    [allTransactions]
+  );
+
+  useEffect(() => {
+    if (
+      data?.initialFilter === 'all' ||
+      data?.initialFilter === 'cards' ||
+      data?.initialFilter === 'utilities' ||
+      data?.initialFilter === 'failed'
+    ) {
+      setActiveFilter(data.initialFilter);
+    }
+  }, [data?.initialFilter]);
+
+  useEffect(() => {
+    const targetId = data?.highlightTxId ? String(data.highlightTxId) : null;
+    if (!targetId || highlightedOnceRef.current === targetId) return;
+    const match = allTransactions.find(
+      (t) =>
+        t.id === targetId ||
+        t.referenceId === targetId ||
+        t.billpay?.bbpsTxnId === targetId ||
+        t.billpay?.refId === targetId
+    );
+    if (match) {
+      highlightedOnceRef.current = targetId;
+      setSelectedTx(match);
+      if (match.status === 'Failed') {
+        setActiveFilter('failed');
+      }
+    }
+  }, [data?.highlightTxId, allTransactions]);
 
   const summaryStats = useMemo(() => {
     const completed = allTransactions.filter((t) => t.status === 'Successful');
@@ -449,6 +491,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       txs = txs.filter((t) => t.iconType === 'card');
     } else if (activeFilter === 'utilities') {
       txs = txs.filter((t) => t.iconType !== 'card');
+    } else if (activeFilter === 'failed') {
+      txs = txs.filter((t) => t.status === 'Failed');
     }
     return {
       month: group.month,
@@ -522,6 +566,27 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               Bills &amp; Utilities
             </Text>
           </TouchableOpacity>
+          {failedCount > 0 && (
+            <TouchableOpacity
+              style={[
+                styles.filterPill,
+                styles.filterPillFailed,
+                activeFilter === 'failed' && styles.filterPillFailedActive,
+              ]}
+              activeOpacity={0.8}
+              onPress={() => setActiveFilter('failed')}
+            >
+              <View style={styles.failedFilterDot} />
+              <Text
+                style={[
+                  styles.filterPillFailedText,
+                  activeFilter === 'failed' && styles.filterPillFailedTextActive,
+                ]}
+              >
+                Failed ({failedCount})
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* ── TRANSACTION MONTH SECTIONS ── */}
@@ -529,44 +594,74 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
           <View key={group.month} style={styles.monthSection}>
             <Text style={styles.monthSectionTitle}>{group.month}</Text>
 
-            {group.transactions.map((tx) => (
-              <TouchableOpacity
-                key={tx.id}
-                style={styles.txRowCard}
-                activeOpacity={0.82}
-                onPress={() => handleOpenReceipt(tx)}
-              >
-                <View style={styles.txRowLeft}>
-                  <View style={styles.txIconBox}>
-                    {getBankOrBillerLogo(tx.name) ? (
-                      <Image
-                        source={getBankOrBillerLogo(tx.name)}
-                        style={{ width: 26, height: 26 }}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      renderIcon(tx.iconType, 20)
+            {group.transactions.map((tx) => {
+              const isFailed = tx.status === 'Failed';
+              const showStatusIndicator = tx.status !== 'Successful';
+              return (
+                <TouchableOpacity
+                  key={tx.id}
+                  style={[styles.txRowCard, isFailed && styles.txRowCardFailed]}
+                  activeOpacity={0.82}
+                  onPress={() => handleOpenReceipt(tx)}
+                >
+                  <View style={styles.txRowLeft}>
+                    <View style={styles.txIconBox}>
+                      {getBankOrBillerLogo(tx.name) ? (
+                        <Image
+                          source={getBankOrBillerLogo(tx.name)}
+                          style={{ width: 26, height: 26 }}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        renderIcon(tx.iconType, 20)
+                      )}
+                    </View>
+                    <View style={styles.txInfoWrap}>
+                      <Text style={styles.txNameText} numberOfLines={1}>
+                        {tx.name}
+                      </Text>
+                      <Text style={styles.txMetaText} numberOfLines={1}>
+                        {tx.dateStr} · {tx.category}
+                      </Text>
+                      {isFailed && tx.billpay?.errorMessage ? (
+                        <Text style={styles.txFailedReasonText} numberOfLines={1}>
+                          {tx.billpay.errorMessage}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View style={styles.txRowRight}>
+                    <Text style={[styles.txAmountText, isFailed && styles.txAmountFailedText]}>
+                      {tx.amount}
+                    </Text>
+                    {showStatusIndicator && (
+                      <View
+                        style={[
+                          styles.successBadgeRow,
+                          isFailed && styles.failedBadgePill,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.greenDot,
+                            { backgroundColor: STATUS_STYLE[tx.status].color },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.txSuccessBadge,
+                            { color: STATUS_STYLE[tx.status].color },
+                          ]}
+                        >
+                          {tx.status}
+                        </Text>
+                      </View>
                     )}
                   </View>
-                  <View style={styles.txInfoWrap}>
-                    <Text style={styles.txNameText} numberOfLines={1}>
-                      {tx.name}
-                    </Text>
-                    <Text style={styles.txMetaText} numberOfLines={1}>
-                      {tx.dateStr} · {tx.category}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.txRowRight}>
-                  <Text style={styles.txAmountText}>{tx.amount}</Text>
-                  <View style={styles.successBadgeRow}>
-                    <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[tx.status].color }]} />
-                    <Text style={[styles.txSuccessBadge, { color: STATUS_STYLE[tx.status].color }]}>{tx.status}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ))}
 
@@ -604,12 +699,19 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
               <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
 
-              <View style={styles.receiptBadgeSuccess}>
-                <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
-                <Text style={[styles.receiptBadgeSuccessText, { color: STATUS_STYLE[selectedTx.status].color }]}>
-                  {STATUS_STYLE[selectedTx.status].receiptText}
-                </Text>
-              </View>
+              {selectedTx.status !== 'Successful' && (
+                <View
+                  style={[
+                    styles.receiptBadgeSuccess,
+                    selectedTx.status === 'Failed' && styles.receiptBadgeFailed,
+                  ]}
+                >
+                  <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
+                  <Text style={[styles.receiptBadgeSuccessText, { color: STATUS_STYLE[selectedTx.status].color }]}>
+                    {STATUS_STYLE[selectedTx.status].receiptText}
+                  </Text>
+                </View>
+              )}
 
               {selectedTx.billpay ? (
                 <View style={styles.receiptDetailsBox}>
@@ -993,6 +1095,57 @@ const styles = StyleSheet.create({
   },
   txRowRight: {
     alignItems: 'flex-end',
+  },
+  txRowCardFailed: {
+    borderColor: 'rgba(220, 38, 38, 0.24)',
+    backgroundColor: '#FFFBFB',
+  },
+  txAmountFailedText: {
+    color: '#b91c1c',
+  },
+  txFailedReasonText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#dc2626',
+    marginTop: 2,
+  },
+  failedBadgePill: {
+    backgroundColor: '#fef2f2',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(220,38,38,0.18)',
+  },
+  filterPillFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderColor: 'rgba(220, 38, 38, 0.24)',
+    backgroundColor: '#fff5f5',
+  },
+  filterPillFailedActive: {
+    backgroundColor: '#dc2626',
+    borderColor: '#dc2626',
+  },
+  failedFilterDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#dc2626',
+  },
+  filterPillFailedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#b91c1c',
+  },
+  filterPillFailedTextActive: {
+    color: '#ffffff',
+  },
+  receiptBadgeFailed: {
+    backgroundColor: '#fef2f2',
+    borderColor: 'rgba(220,38,38,0.2)',
+    borderWidth: 1,
   },
   txAmountText: {
     fontSize: 14.5,

@@ -4,9 +4,9 @@ import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
-import { MALL_PRODUCTS, MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
-import { getInMemoryCatalog } from '@/services/mallService';
+import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,16 +58,45 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const { addToCart, cartCount, isInCart } = useCart();
   const [justAdded, setJustAdded] = useState(false);
   const [helpfulVote, setHelpfulVote] = useState<'yes' | 'no' | null>(null);
+  const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
+  const [resolvedLiveProduct, setResolvedLiveProduct] = useState<MallProduct | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const idStr = rawRouteId ? String(rawRouteId).trim() : '';
+    if (!idStr) {
+      setResolvedLiveProduct(null);
+      return;
+    }
+
+    const inMem = getInMemoryCatalog().find((p) => p.id === idStr);
+    if (inMem) {
+      setResolvedLiveProduct(inMem);
+      return;
+    }
+
+    setResolvedLiveProduct(null);
+    fetchProductById(idStr)
+      .then((fetched) => {
+        if (active && fetched) {
+          setResolvedLiveProduct(fetched);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [rawRouteId]);
 
   // Resolve Product Data
   const product: MallProduct = useMemo(() => {
-    const rawId = Array.isArray(data?.id) ? data.id[0] : data?.id;
+    const rawId = rawRouteId ? String(rawRouteId).trim() : '';
     if (rawId) {
+      if (resolvedLiveProduct && resolvedLiveProduct.id === rawId) return resolvedLiveProduct;
       const liveCatalog = getInMemoryCatalog();
       const foundInLive = liveCatalog.find((p) => p.id === rawId);
       if (foundInLive) return foundInLive;
-      const found = MALL_PRODUCTS.find((p) => p.id === rawId);
-      if (found) return found;
     }
     const rawProduct = Array.isArray(data?.product) ? data.product[0] : data?.product;
     if (rawProduct) {
@@ -80,8 +109,16 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       }
     }
     const catalog = getInMemoryCatalog();
-    return catalog[0] || MALL_PRODUCTS[0];
-  }, [data]);
+    return catalog[0] || ({
+      id: rawId || '',
+      title: 'Loading product...',
+      brand: 'Cikka Mall',
+      category: 'Curated',
+      price: 0,
+      rating: 4.9,
+      image: '',
+    } as MallProduct);
+  }, [data, rawRouteId, resolvedLiveProduct]);
 
   const heroScrollRef = useRef<ScrollView>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -427,8 +464,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
 
   const similarProducts = useMemo(() => {
     const catalog = getInMemoryCatalog();
-    const source = catalog && catalog.length > 0 ? catalog : MALL_PRODUCTS;
-    return source.filter((item) => item.id !== product.id).slice(0, 5);
+    return (catalog || [])
+      .filter((item) => item.id !== product.id && isDbProductId(item.id))
+      .slice(0, 5);
   }, [product.id]);
 
   return (

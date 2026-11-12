@@ -9,6 +9,8 @@ interface RewardsRouteProps {
   isActive?: boolean;
   action?: string | null;
   onClearAction?: () => void;
+  routeData?: any;
+  onClearRouteData?: () => void;
 }
 
 function RewardsRoute({
@@ -16,9 +18,11 @@ function RewardsRoute({
   isActive = true,
   action,
   onClearAction,
+  routeData,
+  onClearRouteData: _onClearRouteData,
 }: RewardsRouteProps) {
   const router = useRouter();
-  const { tab: paramTab } = useLocalSearchParams<{ tab?: string }>();
+  const { tab: paramTab, brandId: paramBrandId } = useLocalSearchParams<{ tab?: string; brandId?: string }>();
 
   const normalizeTab = (raw?: string | null): 'real' | 'coupons' | undefined => {
     if (!raw) return undefined;
@@ -50,13 +54,15 @@ function RewardsRoute({
       case 'coupon-detail':
         router.push({
           pathname: '/(main)/coupon-detail',
-          params: data ? { brand: data.brand, value: data.value, pts: data.pts } : {},
+          params: data ? { ...data } : {},
         });
         break;
       case 'reward-product':
         router.push({
           pathname: '/(main)/reward-product',
-          params: data?.item ? { item: JSON.stringify(data.item) } : {},
+          params: data?.item
+            ? { ...data, item: typeof data.item === 'string' ? data.item : JSON.stringify(data.item) }
+            : (data || {}),
         });
         break;
       case 'reward-cart':
@@ -80,7 +86,16 @@ function RewardsRoute({
     else navigateToMainTab(router, 'home');
   }, [onSelectTab, router]);
 
-  const screenData = useMemo(() => ({ tab: currentTab }), [currentTab]);
+  const routeTab = typeof routeData?.tab === 'string' && routeData.tab ? routeData.tab : undefined;
+  const routeBrandId = typeof routeData?.brandId === 'string' && routeData.brandId ? routeData.brandId : undefined;
+  const screenData = useMemo(
+    () => ({
+      ...(routeData || {}),
+      tab: routeTab || currentTab,
+      ...(routeBrandId || paramBrandId ? { brandId: routeBrandId || paramBrandId } : {}),
+    }),
+    [routeData, routeTab, currentTab, routeBrandId, paramBrandId]
+  );
 
   return (
     <RewardsScreen
