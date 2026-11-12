@@ -1847,6 +1847,7 @@ const styles = StyleSheet.create({
   duesInfoBlock: {
     marginTop: 0,
     marginBottom: 16,
+    transform: [{ translateY: -15 }],
   },
   duesLine1: {
     flexDirection: 'row',

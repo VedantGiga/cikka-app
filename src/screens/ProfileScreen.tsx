@@ -42,7 +42,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import AddAddressScreen, { AddAddressScreenData } from './AddAddressScreen';
-import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
 import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
 import SupportConciergeScreen from './SupportConciergeScreen';
 
@@ -829,32 +828,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     });
   };
 
-  // Dedicated slide animation for full-screen CI Rewards Ledger Page
-  const ciLedgerSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
-  const [isCiLedgerPageOpen, setIsCiLedgerPageOpen] = useState(false);
-
-  const openCiLedgerPage = () => {
-    setIsCiLedgerPageOpen(true);
-    ciLedgerSlideAnim.setValue(SCREEN_WIDTH);
-    Animated.timing(ciLedgerSlideAnim, {
-      toValue: 0,
-      duration: 320,
-      easing: CUBIC_BEZIER,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const closeCiLedgerPage = () => {
-    Animated.timing(ciLedgerSlideAnim, {
-      toValue: SCREEN_WIDTH,
-      duration: 260,
-      easing: Easing.bezier(0.25, 1, 0.5, 1),
-      useNativeDriver: true,
-    }).start(() => {
-      setIsCiLedgerPageOpen(false);
-    });
-  };
-
   // Dedicated slide animation for full-screen 24/7 Support & Concierge Page
   const supportSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
   const [isSupportPageOpen, setIsSupportPageOpen] = useState(false);
@@ -998,8 +971,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
       openStatementsPage();
-    } else if (itemKey === 'Rewards' || itemKey === 'CiLedger') {
-      openCiLedgerPage();
     } else if (itemKey === 'Orders') {
       fetchBackendOrders();
       setActiveDrawer('orders');
@@ -1639,32 +1610,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.sectionLabel}>REWARDS &amp; PRIVILEGES</Text>
           </View>
           <View style={styles.menuGroup}>
-            {/* 1. Rewards */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('Rewards')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="8" width="18" height="4" rx="1" />
-                  <Path d="M12 8v13" />
-                  <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-                  <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
-                </Svg>
-                <Text style={styles.menuTitle}>CI Rewards Ledger</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.rewardCoinsText}>14,850 CI</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 2. Orders */}
+            {/* 1. Orders */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -4401,28 +4347,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           </Animated.View>
         )}
 
-        {/* ── CI REWARDS LEDGER FULL-SCREEN PAGE ── */}
-        {isCiLedgerPageOpen && (
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: '#ffffff',
-                zIndex: 70,
-                transform: [{ translateX: ciLedgerSlideAnim }],
-              },
-            ]}
-          >
-            <CiRewardsLedgerScreen
-              onBack={closeCiLedgerPage}
-              onNavigate={(screen, data) => {
-                closeCiLedgerPage();
-                onNavigate?.(screen, data);
-              }}
-            />
-          </Animated.View>
-        )}
-
         {/* ── CARD REMOVAL BLURRED WARNING POPUP ── */}
         {renderConfirmModal({
           visible: !!cardToRemove,
@@ -4872,11 +4796,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     fontWeight: '500',
-  },
-  rewardCoinsText: {
-    fontSize: 12,
-    color: '#d97706',
-    fontWeight: '700',
   },
   earnBadge: {
     backgroundColor: '#f1f5f9',
