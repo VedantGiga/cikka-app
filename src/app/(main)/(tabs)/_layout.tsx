@@ -1,6 +1,6 @@
 import '../../../utils/applyGlobalFont';
 import React, { useState, useEffect } from 'react';
-import { BackHandler, View, StyleSheet } from 'react-native';
+import { BackHandler, Platform, View, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams, useSegments } from 'expo-router';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import HomeRoute from './home';
@@ -229,14 +229,6 @@ function TabsLayoutInner() {
     if (!normalizedTab) return;
 
     resetNavScroll();
-    setMountedTabs((prev) => (prev[normalizedTab] ? prev : { ...prev, [normalizedTab]: true }));
-
-    if (normalizedTab !== 'rewards') {
-      setRewardsInitialAction(null);
-    }
-    if (normalizedTab !== 'pay') {
-      setPayInitialAction(null);
-    }
 
     if (activeTabRef.current === normalizedTab) {
       if (normalizedTab === 'home' && addCardOpenRef.current) {
@@ -244,6 +236,15 @@ function TabsLayoutInner() {
         setIsAddCardOpen(false);
       }
       return;
+    }
+
+    setMountedTabs((prev) => (prev[normalizedTab] ? prev : { ...prev, [normalizedTab]: true }));
+
+    if (normalizedTab !== 'rewards') {
+      setRewardsInitialAction((prev) => (prev === null ? prev : null));
+    }
+    if (normalizedTab !== 'pay') {
+      setPayInitialAction((prev) => (prev === null ? prev : null));
     }
 
     if (activeTabRef.current !== 'profile') {
@@ -354,6 +355,11 @@ function TabsLayoutInner() {
   }, [handleTabPress, router]);
 
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
+  const getLayerVisibilityStyle = (isVisible: boolean, zIndex: number): any => ({
+    zIndex,
+    opacity: isVisible ? 1 : 0,
+    ...(Platform.OS === 'web' ? { visibility: isVisible ? 'visible' : 'hidden' } : null),
+  });
 
   return (
     <View style={styles.container}>
@@ -364,13 +370,14 @@ function TabsLayoutInner() {
           <View
             style={[
               styles.stageLayer,
-              {
-                zIndex: activeTab === 'home' ? 10 : activeTab === 'profile' ? 1 : 0,
-                opacity: isHomeVisible ? 1 : 0,
-                display: isHomeVisible ? 'flex' : 'none',
-              },
+              getLayerVisibilityStyle(
+                isHomeVisible,
+                activeTab === 'home' ? 10 : activeTab === 'profile' ? 1 : 0
+              ),
             ]}
             pointerEvents={activeTab === 'home' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'home'}
+            importantForAccessibility={activeTab === 'home' ? 'auto' : 'no-hide-descendants'}
           >
             <HomeRoute
               onSelectTab={handleTabPress}
@@ -386,13 +393,11 @@ function TabsLayoutInner() {
           <View
             style={[
               styles.stageLayer,
-              {
-                zIndex: activeTab === 'pay' ? 10 : 0,
-                opacity: activeTab === 'pay' ? 1 : 0,
-                display: activeTab === 'pay' ? 'flex' : 'none',
-              },
+              getLayerVisibilityStyle(activeTab === 'pay', activeTab === 'pay' ? 10 : 0),
             ]}
             pointerEvents={activeTab === 'pay' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'pay'}
+            importantForAccessibility={activeTab === 'pay' ? 'auto' : 'no-hide-descendants'}
           >
             <PayRoute
               onSelectTab={handleTabPress}
@@ -408,13 +413,11 @@ function TabsLayoutInner() {
           <View
             style={[
               styles.stageLayer,
-              {
-                zIndex: activeTab === 'mall' ? 10 : 0,
-                opacity: activeTab === 'mall' ? 1 : 0,
-                display: activeTab === 'mall' ? 'flex' : 'none',
-              },
+              getLayerVisibilityStyle(activeTab === 'mall', activeTab === 'mall' ? 10 : 0),
             ]}
             pointerEvents={activeTab === 'mall' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'mall'}
+            importantForAccessibility={activeTab === 'mall' ? 'auto' : 'no-hide-descendants'}
           >
             <MallRoute
               onSelectTab={handleTabPress}
@@ -430,13 +433,11 @@ function TabsLayoutInner() {
           <View
             style={[
               styles.stageLayer,
-              {
-                zIndex: activeTab === 'rewards' ? 10 : 0,
-                opacity: activeTab === 'rewards' ? 1 : 0,
-                display: activeTab === 'rewards' ? 'flex' : 'none',
-              },
+              getLayerVisibilityStyle(activeTab === 'rewards', activeTab === 'rewards' ? 10 : 0),
             ]}
             pointerEvents={activeTab === 'rewards' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'rewards'}
+            importantForAccessibility={activeTab === 'rewards' ? 'auto' : 'no-hide-descendants'}
           >
             <RewardsRoute
               onSelectTab={handleTabPress}
@@ -452,13 +453,11 @@ function TabsLayoutInner() {
           <View
             style={[
               styles.stageLayer,
-              {
-                zIndex: activeTab === 'profile' ? 10 : 0,
-                opacity: activeTab === 'profile' ? 1 : 0,
-                display: activeTab === 'profile' ? 'flex' : 'none',
-              },
+              getLayerVisibilityStyle(activeTab === 'profile', activeTab === 'profile' ? 10 : 0),
             ]}
             pointerEvents={activeTab === 'profile' ? 'auto' : 'none'}
+            accessibilityElementsHidden={activeTab !== 'profile'}
+            importantForAccessibility={activeTab === 'profile' ? 'auto' : 'no-hide-descendants'}
           >
             <ProfileScreen
               isActive={activeTab === 'profile'}

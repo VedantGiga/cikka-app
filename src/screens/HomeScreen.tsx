@@ -74,7 +74,7 @@ export default function HomeScreen({
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const cardWidth = Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.348), 286), 308);
+  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.386), 316), 342);
   const { user } = useAuth();
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
@@ -1365,7 +1365,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#09090B',
     paddingHorizontal: 20,
-    paddingBottom: 14,
+    paddingBottom: 18,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1743,14 +1743,14 @@ const styles = StyleSheet.create({
     width: '100%',
     flex: 1,
     justifyContent: 'space-between',
-    paddingBottom: 4,
+    paddingBottom: 8,
   },
   headerRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 14,
+    paddingTop: 22,
     marginBottom: 0,
   },
   greetingWrap: {
@@ -1845,7 +1845,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   duesInfoBlock: {
-    marginTop: -8,
+    marginTop: 0,
     marginBottom: 16,
   },
   duesLine1: {
@@ -1912,7 +1912,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 8,
-    transform: [{ translateY: -12 }],
+    transform: [{ translateY: -8 }],
   },
   payNowBtn: {
     flex: 1.15,

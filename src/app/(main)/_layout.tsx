@@ -142,6 +142,14 @@ export default function MainLayout() {
           contentStyle: { backgroundColor: '#000000', flex: 1 },
         }}
       />
+      <Stack.Screen
+        name="add-address"
+        options={{
+          animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'slide_from_right' : 'fade'),
+          animationDuration: isWeb ? 0 : 200,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
+        }}
+      />
     </Stack>
   );
 }
