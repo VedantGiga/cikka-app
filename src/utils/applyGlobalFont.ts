@@ -9,6 +9,39 @@ import * as jsxRuntime from 'react/jsx-runtime';
  * are completely eliminated and mapped to their exact Inter font weight counterpart.
  */
 export const resolveInterFont = (fontWeight?: string | number, currentFont?: string): string => {
+  if (fontWeight !== undefined && fontWeight !== null && String(fontWeight).trim() !== '') {
+    const weight = String(fontWeight).toLowerCase().trim();
+    switch (weight) {
+      case '100':
+      case '200':
+      case '300':
+      case 'light':
+      case 'ultralight':
+      case 'thin':
+        return 'Inter_300Light';
+      case '500':
+      case 'medium':
+        return 'Inter_500Medium';
+      case '600':
+      case 'semibold':
+      case 'semi-bold':
+        return 'Inter_600SemiBold';
+      case '700':
+      case 'bold':
+        return 'Inter_700Bold';
+      case '800':
+      case 'extrabold':
+      case 'extra-bold':
+      case 'heavy':
+        return 'Inter_800ExtraBold';
+      case '900':
+      case 'black':
+        return 'Inter_900Black';
+      default:
+        return 'Inter_400Regular';
+    }
+  }
+
   if (currentFont) {
     const fontLower = currentFont.toLowerCase();
     if (fontLower.includes('300') || fontLower.includes('light')) return 'Inter_300Light';
@@ -20,42 +53,46 @@ export const resolveInterFont = (fontWeight?: string | number, currentFont?: str
     if (fontLower.includes('regular') || fontLower.includes('400')) return 'Inter_400Regular';
   }
 
-  const weight = String(fontWeight || '400').toLowerCase().trim();
-  switch (weight) {
-    case '100':
-    case '200':
-    case '300':
-    case 'light':
-    case 'ultralight':
-    case 'thin':
-      return 'Inter_300Light';
-    case '500':
-    case 'medium':
-      return 'Inter_500Medium';
-    case '600':
-    case 'semibold':
-    case 'semi-bold':
-      return 'Inter_600SemiBold';
-    case '700':
-    case 'bold':
-      return 'Inter_700Bold';
-    case '800':
-    case 'extrabold':
-    case 'extra-bold':
-    case 'heavy':
-      return 'Inter_800ExtraBold';
-    case '900':
-    case 'black':
-      return 'Inter_900Black';
-    default:
-      return 'Inter_400Regular';
-  }
+  return 'Inter_400Regular';
 };
 
 /**
  * Resolves standard CSS numeric/keyword font-weight for Web rendering.
  */
 export const resolveWebFontWeight = (fontWeight?: string | number, currentFont?: string): any => {
+  if (fontWeight !== undefined && fontWeight !== null && String(fontWeight).trim() !== '') {
+    const weight = String(fontWeight).toLowerCase().trim();
+    switch (weight) {
+      case '100':
+      case '200':
+      case '300':
+      case 'light':
+      case 'ultralight':
+      case 'thin':
+        return '300';
+      case '500':
+      case 'medium':
+        return '500';
+      case '600':
+      case 'semibold':
+      case 'semi-bold':
+        return '600';
+      case '700':
+      case 'bold':
+        return '700';
+      case '800':
+      case 'extrabold':
+      case 'extra-bold':
+      case 'heavy':
+        return '800';
+      case '900':
+      case 'black':
+        return '900';
+      default:
+        return '400';
+    }
+  }
+
   if (currentFont) {
     const fontLower = currentFont.toLowerCase();
     if (fontLower.includes('300') || fontLower.includes('light')) return '300';
@@ -67,36 +104,7 @@ export const resolveWebFontWeight = (fontWeight?: string | number, currentFont?:
     if (fontLower.includes('regular') || fontLower.includes('400')) return '400';
   }
 
-  const weight = String(fontWeight || '400').toLowerCase().trim();
-  switch (weight) {
-    case '100':
-    case '200':
-    case '300':
-    case 'light':
-    case 'ultralight':
-    case 'thin':
-      return '300';
-    case '500':
-    case 'medium':
-      return '500';
-    case '600':
-    case 'semibold':
-    case 'semi-bold':
-      return '600';
-    case '700':
-    case 'bold':
-      return '700';
-    case '800':
-    case 'extrabold':
-    case 'extra-bold':
-    case 'heavy':
-      return '800';
-    case '900':
-    case 'black':
-      return '900';
-    default:
-      return '400';
-  }
+  return '400';
 };
 
 /**
@@ -146,19 +154,13 @@ const originalStyleSheetCreate = StyleSheet.create;
     if (Object.prototype.hasOwnProperty.call(styles, key)) {
       const rule = (styles as any)[key];
       if (rule && typeof rule === 'object') {
-        const hasTextProp =
-          rule.fontSize !== undefined ||
-          rule.color !== undefined ||
-          rule.lineHeight !== undefined ||
-          rule.letterSpacing !== undefined ||
-          rule.textAlign !== undefined ||
-          rule.fontWeight !== undefined ||
-          rule.fontFamily !== undefined ||
-          rule.fontStyle !== undefined ||
-          rule.textTransform !== undefined ||
-          rule.textDecorationLine !== undefined;
+        // Only bind fontFamily/fontWeight when the rule explicitly declares font properties.
+        // Color-only or spacing modifier rules (e.g. [styles.boldText, styles.redColor]) must not
+        // overwrite the base style's fontFamily/fontWeight with Inter_400Regular.
+        const hasExplicitFontProp =
+          rule.fontWeight !== undefined || rule.fontFamily !== undefined;
 
-        if (hasTextProp) {
+        if (hasExplicitFontProp) {
           if (Platform.OS === 'web') {
             const webWeight = resolveWebFontWeight(rule.fontWeight, rule.fontFamily);
             modifiedStyles[key] = {

@@ -24,6 +24,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import InTransitCardStack from '@/components/wallet/InTransitCardStack';
 import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -333,6 +334,18 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   // Caution Sheet Modal State & Animation (Smooth Spring Slide-Up)
   const [cautionModalVisible, setCautionModalVisible] = useState(false);
   const cautionTranslateY = useRef(new Animated.Value(600)).current;
+
+  // In-Transit Order Scenario ('single' = 1 product, 'multiple' = 3-4 products)
+  const initialTransitScenario =
+    data?.inTransitScenario === 'single' || data?.inTransitCount === 1
+      ? 'single'
+      : 'multiple';
+  const [transitScenario, setTransitScenario] = useState<'single' | 'multiple'>(initialTransitScenario);
+  const isMultipleTransit = transitScenario === 'multiple';
+
+  const toggleTransitScenario = useCallback(() => {
+    setTransitScenario((prev) => (prev === 'multiple' ? 'single' : 'multiple'));
+  }, []);
 
   const openCautionSheet = useCallback(() => {
     setCautionModalVisible(true);
@@ -889,7 +902,11 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             <View style={styles.cautionHeaderRow}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={styles.cautionHeaderTitle}>In-Transit Order Caution</Text>
-                <Text style={styles.cautionHeaderSubtitle}>Please review the important information below.</Text>
+                <Text style={styles.cautionHeaderSubtitle}>
+                  {isMultipleTransit
+                    ? 'Your multiple products are in transit & exchange window'
+                    : 'Your product is in transit / in exchange window'}
+                </Text>
               </View>
               <TouchableOpacity
                 onPress={() => closeCautionSheet()}
@@ -904,39 +921,79 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               </TouchableOpacity>
             </View>
 
-            {/* Active In-Transit Order Row (shown when an order is in flight) */}
-            {inTransitOrder && (
-              <View style={styles.cautionProductRow}>
-                {inTransitOrder.imageUrl ? (
+            {/* Product Item Row */}
+            <View style={styles.cautionProductRow}>
+              {isMultipleTransit ? (
+                <>
+                  {/* Multiple Products: Card Stacking Animation (Pure Product Photos) */}
+                  <InTransitCardStack cardSize={52} width={56} height={66} />
+                  <View style={styles.cautionProductInfo}>
+                    <View style={styles.cautionStatusRow}>
+                      <View style={styles.cautionLiveBadgeWrap}>
+                        <View style={styles.cautionPulseGreenDot} />
+                        <Text style={styles.cautionStatusText}>IN TRANSIT</Text>
+                      </View>
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={toggleTransitScenario}
+                        style={styles.orderIdBadge}
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle transit scenario view"
+                      >
+                        <Text style={styles.orderIdBadgeText}>4 Items</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.cautionItemName} numberOfLines={1}>
+                      Multiple Orders in Transit
+                    </Text>
+                    <Text style={styles.cautionDeliveryDate} numberOfLines={1}>
+                      Active in delivery &amp; exchange window
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {/* Single Product: Exact Original Image & Details */}
                   <View style={styles.cautionProductImgWrap}>
                     <Image
-                      source={{ uri: inTransitOrder.imageUrl }}
+                      source={{ uri: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&q=80' }}
                       style={styles.cautionProductImg}
                       contentFit="cover"
                       cachePolicy="memory-disk"
                       transition={150}
                     />
                   </View>
-                ) : null}
-                <View style={styles.cautionProductInfo}>
-                  <View style={styles.cautionStatusRow}>
-                    <Text style={styles.cautionStatusText}>{inTransitOrder.statusLabel}</Text>
-                    <View style={styles.orderIdBadge}>
-                      <Text style={styles.orderIdBadgeText}>{inTransitOrder.orderNumber}</Text>
+                  <View style={styles.cautionProductInfo}>
+                    <View style={styles.cautionStatusRow}>
+                      <Text style={styles.cautionStatusText}>IN TRANSIT</Text>
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={toggleTransitScenario}
+                        style={styles.orderIdBadge}
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle transit scenario view"
+                      >
+                        <Text style={styles.orderIdBadgeText}>#CK-89421</Text>
+                      </TouchableOpacity>
                     </View>
+                    <Text style={styles.cautionItemName} numberOfLines={1}>
+                      Sony WH-1000XM5 Headphones
+                    </Text>
+                    <Text style={styles.cautionDeliveryDate}>
+                      Estimated delivery 28 Sep
+                    </Text>
                   </View>
-                  <Text style={styles.cautionItemName} numberOfLines={1}>
-                    {inTransitOrder.productName}
-                  </Text>
-                </View>
-              </View>
-            )}
+                </>
+              )}
+            </View>
 
             {/* Warm Cream Caution Card */}
             <View style={styles.creamCautionCard}>
               <Text style={styles.creamCautionTitle}>Rewards &amp; withdrawal caution</Text>
               <Text style={styles.creamCautionBody}>
-                Withdrawing rewards early while your item is in transit or within the return window will lock your return &amp; cancellation rights for that order.
+                {isMultipleTransit
+                  ? 'Withdrawing rewards early while your items are in transit or within the return window will lock your return & cancellation rights for these items.'
+                  : 'Withdrawing rewards early while your item is in transit or within the return window will lock your return & cancellation rights for this item.'}
               </Text>
               <Text style={styles.creamCautionBodyLast}>
                 Exchange remains active. Wait until the return window closes to keep returns unlocked.
@@ -1493,6 +1550,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 20,
+    minHeight: 66,
+    overflow: 'visible',
   },
   cautionProductImgWrap: {
     width: 52,
@@ -1517,6 +1576,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 2,
+  },
+  cautionLiveBadgeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  cautionPulseGreenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
   },
   cautionStatusText: {
     fontSize: 11,

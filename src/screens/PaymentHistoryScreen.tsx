@@ -24,9 +24,24 @@ import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+export const formatCikkaTxId = (
+  dateInput?: string | number | Date | null,
+  daySequenceIndex: number = 0
+): string => {
+  const parsed = dateInput instanceof Date ? dateInput : dateInput ? new Date(dateInput) : new Date();
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const xx = String(validDate.getDate()).padStart(2, '0');
+  const yy = String(validDate.getMonth() + 1).padStart(2, '0');
+  const zzz = String(validDate.getFullYear() % 1000).padStart(3, '0');
+  const seqNum = 1 + Math.max(0, daySequenceIndex) * 7;
+  const ddd = String(seqNum).padStart(3, '0');
+  return `CKA-029${xx}${yy}${zzz}${ddd}`;
+};
+
 export const maskTxId = (id?: string) => {
-  if (!id) return 'CK-•••••••';
+  if (!id) return formatCikkaTxId(new Date(), 0);
   const clean = id.trim();
+  if (/^CKA-029/i.test(clean)) return clean;
   const last3 = clean.slice(-3);
   return `CK-••••${last3}`;
 };
@@ -115,7 +130,32 @@ const billpayIcon = (category: string): Pick<PaymentTransaction, 'iconType' | 'i
   return { iconType: 'electricity', iconBg: '#f1f5f9', iconColor: '#09090b' };
 };
 
-const toPaymentTransaction = (item: BillpayHistoryItem): PaymentTransaction => {
+const getDayBucketKey = (when?: string | null): string => {
+  const d = when ? new Date(when) : new Date();
+  const validDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  return `${String(validDate.getDate()).padStart(2, '0')}${String(validDate.getMonth() + 1).padStart(2, '0')}${String(validDate.getFullYear() % 1000).padStart(3, '0')}`;
+};
+
+const assignBillpayCikkaIds = (items: BillpayHistoryItem[]): Map<string, string> => {
+  const idMap = new Map<string, string>();
+  const dayCounts = new Map<string, number>();
+  const chronological = [...items].sort((a, b) => {
+    const tA = new Date(a.paidOn || a.createdAt || 0).getTime() || 0;
+    const tB = new Date(b.paidOn || b.createdAt || 0).getTime() || 0;
+    return tA - tB;
+  });
+
+  for (const item of chronological) {
+    const when = item.paidOn || item.createdAt;
+    const dayKey = getDayBucketKey(when);
+    const dayIdx = dayCounts.get(dayKey) ?? 0;
+    dayCounts.set(dayKey, dayIdx + 1);
+    idMap.set(item.id, formatCikkaTxId(when, dayIdx));
+  }
+  return idMap;
+};
+
+const toPaymentTransaction = (item: BillpayHistoryItem, cikkaTxId?: string): PaymentTransaction => {
   const when = item.paidOn || item.createdAt;
   const d = new Date(when);
   const category = item.category || 'Bill Payment';
@@ -128,7 +168,7 @@ const toPaymentTransaction = (item: BillpayHistoryItem): PaymentTransaction => {
     status: BILLPAY_STATUS_LABEL[item.status] || 'Pending',
     ...billpayIcon(category),
     paymentMethod: 'UPI · Bharat BillPay',
-    referenceId: item.bbpsTxnId || item.refId || item.id,
+    referenceId: cikkaTxId || formatCikkaTxId(when, 0),
     monthGroup: Number.isNaN(d.getTime())
       ? 'RECENT'
       : d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
@@ -151,7 +191,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#f3e8ff',
         iconColor: '#7c3aed',
         paymentMethod: 'UPI (Axis Bank ••4821)',
-        referenceId: 'CK-9948218942',
+        referenceId: 'CKA-0291409026001',
         monthGroup: 'SEPTEMBER 2026',
       },
       {
@@ -165,7 +205,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#fef3c7',
         iconColor: '#d97706',
         paymentMethod: 'Cikka Instant Pay',
-        referenceId: 'CK-8832014521',
+        referenceId: 'CKA-0291009026001',
         monthGroup: 'SEPTEMBER 2026',
       },
       {
@@ -179,7 +219,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#e0f2fe',
         iconColor: '#0284c7',
         paymentMethod: 'UPI AutoPay',
-        referenceId: 'CK-7719230018',
+        referenceId: 'CKA-0290209026001',
         monthGroup: 'SEPTEMBER 2026',
       },
     ],
@@ -198,7 +238,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#fee2e2',
         iconColor: '#dc2626',
         paymentMethod: 'HDFC NetBanking',
-        referenceId: 'CK-6623190412',
+        referenceId: 'CKA-0291208026001',
         monthGroup: 'AUGUST 2026',
       },
       {
@@ -212,7 +252,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#ecfdf5',
         iconColor: '#059669',
         paymentMethod: 'Cikka Wallet Balance',
-        referenceId: 'CK-5510294821',
+        referenceId: 'CKA-0290408026001',
         monthGroup: 'AUGUST 2026',
       },
     ],
@@ -231,7 +271,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#f5f3ff',
         iconColor: '#9333ea',
         paymentMethod: 'UPI (ICICI Bank ••9012)',
-        referenceId: 'CK-4419208491',
+        referenceId: 'CKA-0291807026001',
         monthGroup: 'JULY 2026',
       },
       {
@@ -245,7 +285,7 @@ const PAYMENT_HISTORY_DATA: { month: string; transactions: PaymentTransaction[] 
         iconBg: '#eff6ff',
         iconColor: '#2563eb',
         paymentMethod: 'AutoPay Debit',
-        referenceId: 'CK-3301984201',
+        referenceId: 'CKA-0290507026001',
         monthGroup: 'JULY 2026',
       },
     ],
@@ -352,9 +392,10 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       setIsLoading(true);
       const history = await getBillpayHistory();
       if (history.length > 0) {
+        const cikkaIdMap = assignBillpayCikkaIds(history);
         const groupsMap = new Map<string, PaymentTransaction[]>();
         for (const item of history) {
-          const tx = toPaymentTransaction(item);
+          const tx = toPaymentTransaction(item, cikkaIdMap.get(item.id));
           if (!groupsMap.has(tx.monthGroup)) {
             groupsMap.set(tx.monthGroup, []);
           }
@@ -383,7 +424,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     try {
       const payment = await getBillpayPayment(tx.billpay.id);
       if (payment) {
-        const fresh = toPaymentTransaction(payment);
+        const fresh = toPaymentTransaction(payment, tx.referenceId);
         setSelectedTx((prev) => (prev && prev.id === fresh.id ? fresh : prev));
       }
     } catch (_e) {}
@@ -716,6 +757,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               {selectedTx.billpay ? (
                 <View style={styles.receiptDetailsBox}>
                   {[
+                    ['Transaction ID', selectedTx.referenceId],
                     ['BBPS Txn ID', selectedTx.billpay.bbpsTxnId],
                     ['Ref ID', selectedTx.billpay.refId],
                     ['Paid on', selectedTx.billpay.paidOn ? formatDateTime(selectedTx.billpay.paidOn) : null],
@@ -746,7 +788,9 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 <View style={styles.receiptDetailsBox}>
                   <View style={styles.detailRow}>
                     <Text style={styles.detailLabel}>Transaction ID</Text>
-                    <Text style={styles.detailValue}>{maskTxId(selectedTx.referenceId)}</Text>
+                    <Text style={[styles.detailValue, styles.detailValueWrap, { fontVariant: ['tabular-nums'] }]} selectable>
+                      {selectedTx.referenceId || formatCikkaTxId(undefined, 0)}
+                    </Text>
                   </View>
                   <View style={styles.detailDivider} />
                   <View style={styles.detailRow}>
@@ -896,7 +940,9 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             <View style={styles.shareCanvasTable}>
               <View style={styles.shareTableRow}>
                 <Text style={styles.shareTableLabel}>Transaction ID</Text>
-                <Text style={styles.shareTableValue}>{maskTxId(selectedTx.referenceId)}</Text>
+                <Text style={[styles.shareTableValue, { fontVariant: ['tabular-nums'] }]}>
+                  {selectedTx.referenceId || formatCikkaTxId(undefined, 0)}
+                </Text>
               </View>
               <View style={styles.shareTableDivider} />
               <View style={styles.shareTableRow}>

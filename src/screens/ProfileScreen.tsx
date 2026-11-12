@@ -21,12 +21,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import {
   Alert,
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
   Keyboard,
@@ -48,7 +51,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
-import CiRewardsLedgerScreen from './CiRewardsLedgerScreen';
+import AddAddressScreen, { AddAddressScreenData } from './AddAddressScreen';
+import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
+import SupportConciergeScreen from './SupportConciergeScreen';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -127,55 +132,6 @@ interface UserOrderItem {
   withdrawalDestination?: string;
 }
 
-interface SupportFaqItem {
-  id: number;
-  q: string;
-  a: string;
-}
-
-interface ClosedTicketItem {
-  id: number;
-  title: string;
-  sub: string;
-  date: string;
-  type: 'bank' | 'person' | 'card' | 'chat';
-  brand: string;
-  txId: string;
-  orderId: string;
-  amount: number;
-  dateFull: string;
-}
-
-const FAQS_DATA: SupportFaqItem[] = [
-  { id: 1, q: "How do I buy a gift card?", a: "To buy a gift card, simply go to the brand whose gift card you want to purchase, select the desired amount, and complete the payment using UPI or a credit/debit card." },
-  { id: 2, q: "Where can I find my purchased gift cards?", a: "To find your purchased gift cards, tap on the top-right menu from the Home page and click on “My brand cards.”" },
-  { id: 3, q: "What types of gift cards are available on the platform?", a: "A diverse range of gift cards are available, including popular retailers, restaurants, and entertainment options. Explore the available options by browsing a particular category and scrolling through the listed brands." },
-  { id: 4, q: "How do I check the balance of my gift card?", a: "To check the remaining balance of your gift card, please check directly with the brand the card belongs to." },
-  { id: 5, q: "Is there an expiration date for the gift cards?", a: "Yes, all gift cards have expiration dates. You can find this information in the terms and conditions of a brand card before purchase. After purchase, check the “My brand cards” section for the exact expiry date." },
-  { id: 6, q: "Can I transfer a gift card to someone else?", a: "Yes, you can share a gift card with anyone after it's generated. Please note that gift cards are like cash—once shared, there’s no way to stop the other person from using it. Share with caution." },
-  { id: 7, q: "Are there any fees associated with using or generating gift cards?", a: "There are no fees for generating gift cards. However, if you pay using a debit or credit card, a small transaction fee is added to cover the payment provider’s processing charges." },
-  { id: 8, q: "Can I get a refund for a purchased gift card?", a: "Unfortunately, brands do not offer refunds or cancellations for purchased gift cards. Please review your selection carefully before completing the purchase." },
-  { id: 9, q: "Are there restrictions on where I can use the gift cards?", a: "Gift card usage restrictions depend on the brand. Please check the specific terms and conditions of the gift card to know where and how it can be used." },
-  { id: 10, q: "How do I redeem a gift card?", a: "Different brands have different redemption processes. Check the “How to use” section under the brand you want to redeem the card for, and you’ll find detailed instructions there." },
-  { id: 11, q: "What security measures are in place to protect my gift card information?", a: "We prioritize the security of your gift card information. Gift cards are generated automatically and only shared with you. Our platform uses encryption and industry-standard security measures to protect your data and transactions." },
-  { id: 12, q: "How do I contact customer support for gift card-related issues?", a: "If you face any issues with your gift cards, please reach out to our support team. Share the exact issue you’re facing, along with screenshots if possible, and we’ll assist you in resolving it quickly." },
-];
-
-const CLOSED_TICKETS_DATA: ClosedTicketItem[] = [
-  { id: 1, title: "When will I get the refund?", sub: "Testing ticket", date: "5d", type: "bank", brand: "Zomato", txId: "01KWVGNR6RXKN19YKVR3Q5TZBH", orderId: "01KWVGNRBQ273JK4PG48TZXQHE", amount: 1000, dateFull: "23 Sep 4:18 PM" },
-  { id: 2, title: "Unable to make payments", sub: "Testing ticket", date: "9 Sept", type: "person", brand: "HDFC Regalia", txId: "01KWVGNM9RXKN19YKVR3Q5TZAA", orderId: "01KWVGNM9273JK4PG48TZXQAA", amount: 2450, dateFull: "9 Sep 2:15 PM" },
-  { id: 3, title: "Gift card expired", sub: "Testing ticket", date: "9 Sept", type: "card", brand: "Amazon", txId: "01KWVGNR6RXKN19YKVR3Q5TZBH", orderId: "01KWVGNRBQ273JK4PG48TZXQHE", amount: 1000, dateFull: "9 Sep 11:30 AM" },
-  { id: 4, title: "Change Profile name or Email", sub: "Testing ticket", date: "9 Sept", type: "person", brand: "Account Services", txId: "01KWVGNR6RXKN19YKVR3Q5TZ99", orderId: "01KWVGNRBQ273JK4PG48TZXQ99", amount: 0, dateFull: "9 Sep 10:00 AM" },
-  { id: 5, title: "Gift card expired", sub: "Testing ticket", date: "6 Jul", type: "card", brand: "Swiggy", txId: "01KWVGNR6RXKN19YKVR3Q5TZBH", orderId: "01KWVGNRBQ273JK4PG48TZXQHE", amount: 1000, dateFull: "6 Jul 4:18 PM" },
-  { id: 6, title: "test ticket", sub: "test ticket", date: "6 Jul", type: "chat", brand: "Cikka Support", txId: "01KWVGNR6RXKN19YKVR3Q5TZ11", orderId: "01KWVGNRBQ273JK4PG48TZXQ11", amount: 500, dateFull: "6 Jul 3:45 PM" },
-  { id: 7, title: "test ticket 2", sub: "ignore , from priyanshu", date: "6 Jul", type: "chat", brand: "Cikka Support", txId: "01KWVGNR6RXKN19YKVR3Q5TZ22", orderId: "01KWVGNRBQ273JK4PG48TZXQ22", amount: 500, dateFull: "6 Jul 2:10 PM" },
-  { id: 8, title: "My account is blocked", sub: "test ticket by priyanshu", date: "6 Jul", type: "chat", brand: "Account Security", txId: "01KWVGNR6RXKN19YKVR3Q5TZ33", orderId: "01KWVGNRBQ273JK4PG48TZXQ33", amount: 0, dateFull: "6 Jul 1:00 PM" },
-  { id: 9, title: "Amount deducted but transaction failed", sub: "Testing ticket", date: "29 Jun", type: "bank", brand: "Myntra", txId: "01KWVGNR6RXKN19YKVR3Q5TZ44", orderId: "01KWVGNRBQ273JK4PG48TZXQ44", amount: 1500, dateFull: "29 Jun 6:20 PM" },
-  { id: 10, title: "Store refusing to accept gift card", sub: "test ticket", date: "29 Jun", type: "card", brand: "Starbucks", txId: "01KWVGNR6RXKN19YKVR3Q5TZ55", orderId: "01KWVGNRBQ273JK4PG48TZXQ55", amount: 750, dateFull: "29 Jun 5:12 PM" },
-  { id: 11, title: "Delete my account", sub: "test ticket", date: "29 Jun", type: "person", brand: "Account Services", txId: "01KWVGNR6RXKN19YKVR3Q5TZ66", orderId: "01KWVGNRBQ273JK4PG48TZXQ66", amount: 0, dateFull: "29 Jun 3:00 PM" },
-  { id: 12, title: "Issue with Terms & Conditions", sub: "Attachments: Transaction ID: 01K...", date: "29 Jun", type: "card", brand: "MakeMyTrip", txId: "01KWVGNR6RXKN19YKVR3Q5TZ77", orderId: "01KWVGNRBQ273JK4PG48TZXQ77", amount: 3000, dateFull: "29 Jun 11:45 AM" },
-];
-
 const ProfileToastContext = React.createContext<{
   toastMsg: string | null;
 }>({
@@ -188,12 +144,14 @@ function SmoothDrawerModal({
   children,
   containerStyle,
   toastMsg: propToastMsg,
+  instantHide = false,
 }: {
   visible: boolean;
   onClose: () => void;
   children: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
   toastMsg?: string | null;
+  instantHide?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const context = useContext(ProfileToastContext);
@@ -260,6 +218,12 @@ function SmoothDrawerModal({
         }),
       ]).start();
     } else if (rendered) {
+      if (instantHide) {
+        backdropAnim.setValue(0);
+        sheetAnim.setValue(SCREEN_HEIGHT || 750);
+        setRendered(false);
+        return;
+      }
       Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 0,
@@ -277,7 +241,7 @@ function SmoothDrawerModal({
         setRendered(false);
       });
     }
-  }, [visible]);
+  }, [visible, instantHide]);
 
   if (!visible && !rendered) return null;
 
@@ -326,6 +290,7 @@ function SmoothDrawerModal({
 
 function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScreenProps) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user, token, updateUserProfile, logout } = useAuth();
   const { lockType, hasSecurityConfigured } = useSecurity();
   const { refreshNotifications } = useNotifications();
@@ -535,7 +500,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   // Delivery Addresses State
   const {
     addresses: savedAddressesRaw,
-    saveAddress: contextSaveAddress,
     deleteAddress: contextDeleteAddress,
     setDefaultAddress: contextSetDefaultAddress,
     refreshAddresses,
@@ -571,11 +535,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     | 'statements'
     | 'orders'
     | 'referrals'
-    | 'addresses'
-    | 'addAddress'
-    | 'support'
-    | 'ticketDetail'
-    | 'closedConversations'
     | 'detail'
     | 'emailStatement'
     | 'statementDispatched'
@@ -587,14 +546,16 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     | 'rateCikka'
     | 'editExchangeAddress'
     | 'rewardLockInfo'
-  >(() => (data?.openDrawer && data.openDrawer !== 'statements' ? data.openDrawer : 'none'));
+  >(() => (data?.openDrawer && data.openDrawer !== 'statements' && data.openDrawer !== 'support' && data.openDrawer !== 'addresses' ? data.openDrawer : 'none'));
 
   useEffect(() => {
     if (data?.openDrawer === 'statements') {
       openStatementsPage();
-      return;
-    }
-    if (data?.openDrawer) {
+    } else if (data?.openDrawer === 'support') {
+      openSupportPage();
+    } else if (data?.openDrawer === 'addresses') {
+      openAddressesPage();
+    } else if (data?.openDrawer) {
       setActiveDrawer(data.openDrawer);
     }
   }, [data?.openDrawer]);
@@ -605,8 +566,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [stmtFilterCategory, setStmtFilterCategory] = useState<'all' | 'monthly' | 'card' | 'annual'>('all');
   const [autoEmailStmt, setAutoEmailStmt] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<UserOrderItem | null>(null);
-  const [selectedTicket, setSelectedTicket] = useState<ClosedTicketItem>(CLOSED_TICKETS_DATA[0]);
-  const [expandedFaqId, setExpandedFaqId] = useState<number | null>(null);
   const [starRating, setStarRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
   const [cancelReason, setCancelReason] = useState('mistake');
@@ -686,33 +645,56 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.id, user?.phone]);
 
+  const lastAuthUserIdRef = useRef<string | null>(token && user?.id ? user.id : null);
   useEffect(() => {
-    setSelectedOrder(null);
-    setActiveDrawer('none');
-    setUserOrders([]);
+    const currentAuthId = token && user?.id ? user.id : null;
+    if (lastAuthUserIdRef.current !== currentAuthId) {
+      lastAuthUserIdRef.current = currentAuthId;
+      setSelectedOrder(null);
+      setActiveDrawer('none');
+      setAddAddressFormData(null);
+      setIsAddressesPageOpen(false);
+      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+    }
     if (token && user?.id) {
       fetchBackendOrders();
     }
   }, [token, user?.id, fetchBackendOrders]);
 
-  // Address form & editing state
-  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
-  const [newAddrTag, setNewAddrTag] = useState<'HOME' | 'OFFICE' | 'OTHER'>('HOME');
-  const [newAddrName, setNewAddrName] = useState(userName !== 'Cikka Member' ? userName : '');
-  const [newAddrPhone, setNewAddrPhone] = useState('+91 98765 43210');
-  const [newAddrFlat, setNewAddrFlat] = useState('');
-  const [newAddrStreet, setNewAddrStreet] = useState('');
-  const [newAddrCity, setNewAddrCity] = useState('Mumbai');
-  const [newAddrState, setNewAddrState] = useState('Maharashtra');
-  const [newAddrPincode, setNewAddrPincode] = useState('400050');
-  const [newAddrDefault, setNewAddrDefault] = useState(true);
 
   // Toast / feedback banner
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const showToast = (msg: string) => {
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 2500);
-  };
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isActive) return;
+      const returnState = consumePendingAddressReturn();
+      if (!returnState) return;
+      if (returnState.reopenAddressesDrawer) {
+        addressesSlideAnim.setValue(0);
+        setIsAddressesPageOpen(true);
+      }
+      if (returnState.toastMessage) {
+        showToast(returnState.toastMessage);
+      }
+    }, [isActive, showToast])
+  );
 
   // Detail drawer modal state
   const [detailModal, setDetailModal] = useState<{
@@ -755,14 +737,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     });
   };
 
-  // Dedicated slide animation for full-screen CI Rewards Ledger Page
-  const ciLedgerSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
-  const [isCiLedgerPageOpen, setIsCiLedgerPageOpen] = useState(false);
+  // Dedicated slide animation for full-screen 24/7 Support & Concierge Page
+  const supportSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [isSupportPageOpen, setIsSupportPageOpen] = useState(false);
 
-  const openCiLedgerPage = () => {
-    setIsCiLedgerPageOpen(true);
-    ciLedgerSlideAnim.setValue(SCREEN_WIDTH);
-    Animated.timing(ciLedgerSlideAnim, {
+  const openSupportPage = () => {
+    setIsSupportPageOpen(true);
+    supportSlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(supportSlideAnim, {
       toValue: 0,
       duration: 320,
       easing: CUBIC_BEZIER,
@@ -770,16 +752,97 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start();
   };
 
-  const closeCiLedgerPage = () => {
-    Animated.timing(ciLedgerSlideAnim, {
+  const closeSupportPage = () => {
+    Animated.timing(supportSlideAnim, {
       toValue: SCREEN_WIDTH,
       duration: 260,
       easing: Easing.bezier(0.25, 1, 0.5, 1),
       useNativeDriver: true,
     }).start(() => {
-      setIsCiLedgerPageOpen(false);
+      setIsSupportPageOpen(false);
     });
   };
+
+  useEffect(() => {
+    if (!isSupportPageOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeSupportPage();
+      return true;
+    });
+    return () => sub.remove();
+  }, [isSupportPageOpen]);
+
+  // Dedicated slide animation for full-screen Saved Delivery Addresses Page
+  const addressesSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [isAddressesPageOpen, setIsAddressesPageOpen] = useState(false);
+
+  // Dedicated slide animation for full-screen Add / Edit Delivery Address Page
+  const addAddressSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [addAddressFormData, setAddAddressFormData] = useState<AddAddressScreenData | null>(null);
+  const addAddressClosingRef = useRef(false);
+
+  const openAddressesPage = () => {
+    setIsAddressesPageOpen(true);
+    addressesSlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(addressesSlideAnim, {
+      toValue: 0,
+      duration: 320,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeAddressesPage = useCallback(() => {
+    Animated.timing(addressesSlideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 260,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setIsAddressesPageOpen(false);
+    });
+  }, [addressesSlideAnim]);
+
+  const openAddAddressPage = (formData: AddAddressScreenData) => {
+    addAddressClosingRef.current = false;
+    setAddAddressFormData(formData);
+    addAddressSlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(addAddressSlideAnim, {
+      toValue: 0,
+      duration: 280,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeAddAddressPage = useCallback((toastMessage?: string) => {
+    if (addAddressClosingRef.current) return;
+    addAddressClosingRef.current = true;
+    Keyboard.dismiss();
+    Animated.timing(addAddressSlideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 240,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      addAddressClosingRef.current = false;
+      setAddAddressFormData(null);
+      if (toastMessage) {
+        showToast(toastMessage);
+      }
+    });
+  }, [addAddressSlideAnim, showToast]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAddressesPageOpen || !isActive || addAddressFormData !== null) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        closeAddressesPage();
+        return true;
+      });
+      return () => sub.remove();
+    }, [isAddressesPageOpen, isActive, addAddressFormData, closeAddressesPage])
+  );
 
   useEffect(() => {
     slideAnim.setValue(0);
@@ -817,8 +880,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
       openStatementsPage();
-    } else if (itemKey === 'Rewards' || itemKey === 'CiLedger') {
-      openCiLedgerPage();
     } else if (itemKey === 'Orders') {
       fetchBackendOrders();
       setActiveDrawer('orders');
@@ -834,13 +895,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Security') {
       onNavigate?.('security-settings', { from: 'profile' });
     } else if (itemKey === 'Addresses') {
-      setActiveDrawer('addresses');
+      openAddressesPage();
     } else if (itemKey === 'RateUs') {
       setAppRatingStars(5);
       setAppRatingFeedback('');
       setActiveDrawer('rateCikka');
     } else if (itemKey === 'Support') {
-      setActiveDrawer('support');
+      openSupportPage();
     } else if (itemKey === 'About') {
       openDetail(
         'About Cikka',
@@ -866,6 +927,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     try {
       setSelectedOrder(null);
       setActiveDrawer('none');
+      setAddAddressFormData(null);
+      setIsAddressesPageOpen(false);
       setUserOrders((prev) => prev.filter((o) => !o.isLive));
       await logout();
       setConfirmSignOutVisible(false);
@@ -961,65 +1024,29 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     showToast('✓ Card removed from saved cards');
   };
 
-  const openAddAddressModal = () => {
-    setEditingAddressId(null);
-    setNewAddrTag('HOME');
-    setNewAddrName(userName || user?.name || '');
-    setNewAddrPhone(userPhone || user?.phone || '');
-    setNewAddrFlat('');
-    setNewAddrStreet('');
-    setNewAddrCity('Mumbai');
-    setNewAddrState('Maharashtra');
-    setNewAddrPincode('');
-    setNewAddrDefault(savedAddresses.length === 0);
-    setActiveDrawer('addAddress');
+  const openAddAddressScreen = () => {
+    openAddAddressPage({
+      mode: 'add',
+      isDefault: savedAddresses.length === 0 ? 'true' : 'false',
+      returnToDrawer: 'addresses',
+    });
   };
 
-  const openEditAddressModal = (addr: DeliveryAddressItem) => {
-    setEditingAddressId(addr.id);
-    setNewAddrTag(addr.tag);
-    setNewAddrName(addr.name);
-    setNewAddrPhone(addr.phone);
-    setNewAddrFlat(addr.flatNo);
-    setNewAddrStreet(addr.street);
-    setNewAddrCity(addr.city);
-    setNewAddrState(addr.state);
-    setNewAddrPincode(addr.pincode);
-    setNewAddrDefault(addr.isDefault);
-    setActiveDrawer('addAddress');
-  };
-
-  const handleSaveNewAddress = async () => {
-    if (!newAddrFlat.trim() || !newAddrStreet.trim()) {
-      showToast('⚠️ Please enter flat and street address');
-      return;
-    }
-    if (!newAddrPincode.trim() || newAddrPincode.trim().length < 6) {
-      showToast('⚠️ Please enter a valid 6-digit pincode');
-      return;
-    }
-
-    try {
-      await contextSaveAddress({
-        id: editingAddressId || undefined,
-        name: newAddrName.trim() || userName || 'User',
-        phone: newAddrPhone.trim() || userPhone || '',
-        flatNo: newAddrFlat.trim(),
-        houseNo: newAddrFlat.trim(),
-        street: newAddrStreet.trim(),
-        city: newAddrCity.trim() || 'Mumbai',
-        state: newAddrState.trim() || 'Maharashtra',
-        pincode: newAddrPincode.trim(),
-        tag: newAddrTag,
-        isDefault: newAddrDefault,
-      });
-      showToast(editingAddressId ? '✓ Delivery address updated!' : `✓ Address saved as "${newAddrTag}"`);
-      setEditingAddressId(null);
-      setActiveDrawer('addresses');
-    } catch (e: any) {
-      showToast(`⚠️ ${e.message || 'Failed to save address'}`);
-    }
-    return;
+  const openEditAddressScreen = (addr: SavedAddressItem) => {
+    openAddAddressPage({
+      mode: 'edit',
+      addressId: addr.id,
+      tag: addr.tag,
+      name: addr.name,
+      phone: addr.phone,
+      flatNo: addr.flatNo,
+      street: addr.street,
+      city: addr.city,
+      state: addr.state,
+      pincode: addr.pincode,
+      isDefault: addr.isDefault ? 'true' : 'false',
+      returnToDrawer: 'addresses',
+    });
   };
 
 
@@ -1036,9 +1063,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           onPress: async () => {
             try {
               await contextDeleteAddress(id);
-              showToast('✓ Address removed');
+              showToast('Address removed');
             } catch (e: any) {
-              showToast('⚠️ Failed to remove address');
+              showToast('Failed to remove address');
             }
           },
         },
@@ -1052,9 +1079,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const handleSetDefaultAddress = async (id: string) => {
     try {
       await contextSetDefaultAddress(id);
-      showToast('✓ Set as default delivery address');
+      showToast('Set as default delivery address');
     } catch (e: any) {
-      showToast('⚠️ Failed to set default address');
+      showToast('Failed to set default address');
     }
     return;
   };
@@ -1485,32 +1512,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.sectionLabel}>REWARDS &amp; PRIVILEGES</Text>
           </View>
           <View style={styles.menuGroup}>
-            {/* 1. Rewards */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('Rewards')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="8" width="18" height="4" rx="1" />
-                  <Path d="M12 8v13" />
-                  <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-                  <Path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
-                </Svg>
-                <Text style={styles.menuTitle}>CI Rewards Ledger</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.rewardCoinsText}>14,850 CI</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 2. Orders */}
+            {/* 1. Orders */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -3781,520 +3783,70 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </View>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── DELIVERY ADDRESSES MODAL DRAWER (Exact match to Reference Screenshot & Profile Menu.html) ── */}
+        {/* ── SAVED DELIVERY ADDRESSES FULL-SCREEN PAGE ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'addresses'}
-          onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.78, 620) }}
-        >
-          <View style={styles.addressSheetHeader}>
-            <Text style={styles.addressSheetTitle}>Saved Delivery Addresses ({savedAddresses.length})</Text>
-            <TouchableOpacity
-              style={styles.addressCloseBtn}
-              activeOpacity={0.75}
-              onPress={() => setActiveDrawer('none')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.addressSheetSub}>
-            Manage shipping destinations for your Cikka Mall orders, complimentary gift rewards, and welcome metal cards.
-          </Text>
-
-          <ScrollView
-            style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.52, 420) }}
-            contentContainerStyle={{ paddingBottom: 10 }}
-            showsVerticalScrollIndicator={false}
+        {isAddressesPageOpen && (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#F8FAFC',
+                zIndex: 75,
+                transform: [{ translateX: addressesSlideAnim }],
+              },
+            ]}
           >
-            {savedAddresses.length === 0 ? (
-              <View style={styles.emptyAddressBox}>
-                <View style={styles.emptyAddressIconCircle}>
-                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.8}>
-                    <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <Circle cx="12" cy="10" r="3" />
-                  </Svg>
-                </View>
-                <Text style={styles.emptyAddressTitle}>No Saved Delivery Addresses</Text>
-                <Text style={styles.emptyAddressSub}>
-                  Add your shipping destination for Cikka Mall boutique purchases and welcome metal card courier dispatches.
-                </Text>
-              </View>
-            ) : (
-              <View style={{ gap: 12 }}>
-                {savedAddresses.map((a) => (
-                  <View
-                    key={a.id}
-                    style={[
-                      styles.exactAddressCard,
-                      a.isDefault && styles.exactAddressCardDefault,
-                    ]}
-                  >
-                    {/* Top Row: Badges & Remove Button */}
-                    <View style={styles.exactAddressTopRow}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        {/* Tag Badge */}
-                        <View style={styles.exactTagPill}>
-                          {a.tag === 'HOME' ? (
-                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                            </Svg>
-                          ) : a.tag === 'OFFICE' ? (
-                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                              <Rect x="4" y="2" width="16" height="20" rx="2" />
-                              <Line x1="9" y1="6" x2="9" y2="6" />
-                              <Line x1="15" y1="6" x2="15" y2="6" />
-                              <Line x1="9" y1="10" x2="9" y2="10" />
-                              <Line x1="15" y1="10" x2="15" y2="10" />
-                            </Svg>
-                          ) : (
-                            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                              <Circle cx="12" cy="10" r="3" />
-                            </Svg>
-                          )}
-                          <Text style={styles.exactTagText}>{a.tag}</Text>
-                        </View>
+            <SavedAddressesScreen
+              addresses={savedAddresses}
+              onBack={closeAddressesPage}
+              onAddAddress={openAddAddressScreen}
+              onEditAddress={openEditAddressScreen}
+              onRemoveAddress={handleRemoveAddress}
+              onSetDefaultAddress={handleSetDefaultAddress}
+              toastMessage={toastMsg}
+            />
+          </Animated.View>
+        )}
 
-                        {/* Default Badge */}
-                        {a.isDefault && (
-                          <View style={styles.exactDefaultPill}>
-                            <Text style={styles.exactDefaultText}>DEFAULT ADDRESS</Text>
-                          </View>
-                        )}
-                      </View>
-
-                      {/* Actions: Edit & Remove */}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <TouchableOpacity
-                          style={styles.exactEditPill}
-                          activeOpacity={0.7}
-                          onPress={() => openEditAddressModal(a)}
-                        >
-                          <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                            <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                          </Svg>
-                          <Text style={styles.exactEditText}>Edit</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.exactRemovePill}
-                          activeOpacity={0.7}
-                          onPress={() => handleRemoveAddress(a.id)}
-                        >
-                          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                            <Polyline points="3 6 5 6 21 6" />
-                            <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          </Svg>
-                          <Text style={styles.exactRemoveText}>Remove</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-
-                    {/* Name & Phone */}
-                    <Text style={styles.exactAddressName}>
-                      {a.name} <Text style={styles.exactAddressPhone}>({a.phone})</Text>
-                    </Text>
-
-                    {/* Address Line 1 (Flat & Street) */}
-                    <Text style={styles.exactAddressLine}>
-                      {a.flatNo}{a.street ? `, ${a.street}` : ''}
-                    </Text>
-
-                    {/* Address Line 2 (City, State & Monospace Pincode) */}
-                    <Text style={styles.exactAddressCity}>
-                      {a.city}, {a.state} – <Text style={styles.exactAddressPincode}>{a.pincode}</Text>
-                    </Text>
-
-                    {/* Set as Default Address Button */}
-                    {!a.isDefault && (
-                      <View style={styles.exactSetDefaultWrap}>
-                        <TouchableOpacity
-                          style={styles.exactSetDefaultBtn}
-                          activeOpacity={0.7}
-                          onPress={() => handleSetDefaultAddress(a.id)}
-                        >
-                          <Text style={styles.exactSetDefaultText}>Set as Default Address</Text>
-                          <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                            <Polyline points="9 18 15 12 9 6" />
-                          </Svg>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                ))}
-              </View>
-            )}
-          </ScrollView>
-
-          <TouchableOpacity
-            style={[styles.primaryCtaBtn, { marginTop: 14 }]}
-            activeOpacity={0.88}
-            onPress={openAddAddressModal}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* ── ADD / EDIT DELIVERY ADDRESS FULL-SCREEN PAGE ── */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {addAddressFormData && (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#FFFFFF',
+                zIndex: 85,
+                transform: [{ translateX: addAddressSlideAnim }],
+              },
+            ]}
           >
-            <Text style={styles.primaryCtaBtnText}>+ Add Address</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
+            <AddAddressScreen
+              data={addAddressFormData}
+              onBack={() => closeAddAddressPage()}
+              onSaveSuccess={(msg) => closeAddAddressPage(msg)}
+            />
+          </Animated.View>
+        )}
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── ADD NEW / EDIT DELIVERY ADDRESS FORM MODAL ── */}
+        {/* ── 24/7 SUPPORT & CONCIERGE FULL-SCREEN PAGE ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'addAddress'}
-          onClose={() => setActiveDrawer('addresses')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.78, 620) }}
-        >
-          <View style={styles.addAddressHeader}>
-            <Text style={styles.addAddressTitle}>
-              {editingAddressId ? 'Edit Delivery Address' : 'Add New Delivery Address'}
-            </Text>
-            <TouchableOpacity
-              style={styles.addressCloseBtn}
-              activeOpacity={0.75}
-              onPress={() => setActiveDrawer('addresses')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.52, 430) }}
-            contentContainerStyle={{ paddingBottom: 20 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+        {isSupportPageOpen && (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#F8FAFC',
+                zIndex: 75,
+                transform: [{ translateX: supportSlideAnim }],
+              },
+            ]}
           >
-            <View style={{ gap: 14, paddingTop: 4 }}>
-              {/* Save Address As */}
-              <View style={styles.addAddressTagRow}>
-                <Text style={styles.addInputLabel}>SAVE ADDRESS AS</Text>
-                <View style={styles.addAddressTagPills}>
-                  {(['HOME', 'OFFICE', 'OTHER'] as const).map((tag) => (
-                    <TouchableOpacity
-                      key={tag}
-                      style={[
-                        styles.addTagPill,
-                        newAddrTag === tag && styles.addTagPillActive,
-                      ]}
-                      activeOpacity={0.8}
-                      onPress={() => setNewAddrTag(tag)}
-                    >
-                      <Text
-                        style={[
-                          styles.addTagPillText,
-                          newAddrTag === tag && styles.addTagPillTextActive,
-                        ]}
-                      >
-                        {tag === 'HOME' ? 'Home' : tag === 'OFFICE' ? 'Office' : 'Other'}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              {/* Full Name */}
-              <View>
-                <Text style={styles.addInputLabel}>FULL NAME</Text>
-                <TextInput
-                  style={styles.addTextInput}
-                  value={newAddrName}
-                  onChangeText={setNewAddrName}
-                  placeholder="Receiver Name"
-                  placeholderTextColor="#94a3b8"
-                />
-              </View>
-
-              {/* Mobile Number */}
-              <View>
-                <Text style={styles.addInputLabel}>MOBILE NUMBER</Text>
-                <TextInput
-                  style={styles.addTextInput}
-                  value={newAddrPhone}
-                  onChangeText={setNewAddrPhone}
-                  placeholder="+91 98765 43210"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="phone-pad"
-                />
-              </View>
-
-              {/* Flat / House / Building */}
-              <View>
-                <Text style={styles.addInputLabel}>FLAT / HOUSE / BUILDING NO.</Text>
-                <TextInput
-                  style={styles.addTextInput}
-                  value={newAddrFlat}
-                  onChangeText={setNewAddrFlat}
-                  placeholder="e.g. Flat 402, B Wing, Sky Tower"
-                  placeholderTextColor="#94a3b8"
-                />
-              </View>
-
-              {/* Street / Area / Locality */}
-              <View>
-                <Text style={styles.addInputLabel}>STREET / AREA / LOCALITY</Text>
-                <TextInput
-                  style={styles.addTextInput}
-                  value={newAddrStreet}
-                  onChangeText={setNewAddrStreet}
-                  placeholder="e.g. Bandra West, Near St. Andrews"
-                  placeholderTextColor="#94a3b8"
-                />
-              </View>
-
-              {/* City & State (2 columns) */}
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.addInputLabel}>CITY</Text>
-                  <TextInput
-                    style={styles.addTextInput}
-                    value={newAddrCity}
-                    onChangeText={setNewAddrCity}
-                    placeholder="Mumbai"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.addInputLabel}>STATE</Text>
-                  <TextInput
-                    style={styles.addTextInput}
-                    value={newAddrState}
-                    onChangeText={setNewAddrState}
-                    placeholder="Maharashtra"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-              </View>
-
-              {/* Pincode */}
-              <View>
-                <Text style={styles.addInputLabel}>PINCODE</Text>
-                <TextInput
-                  style={styles.addTextInput}
-                  value={newAddrPincode}
-                  onChangeText={setNewAddrPincode}
-                  placeholder="400050"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  maxLength={6}
-                />
-              </View>
-
-              {/* Default Address Checkbox */}
-              <TouchableOpacity
-                style={styles.defaultCheckboxRow}
-                activeOpacity={0.8}
-                onPress={() => setNewAddrDefault(!newAddrDefault)}
-              >
-                <View style={[styles.defaultCheckbox, newAddrDefault && styles.defaultCheckboxChecked]}>
-                  {newAddrDefault && (
-                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="20 6 9 17 4 12" />
-                    </Svg>
-                  )}
-                </View>
-                <Text style={styles.defaultCheckboxText}>Set as Default Delivery Address</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-
-          <TouchableOpacity
-            style={[styles.primaryCtaBtn, { marginTop: 14 }]}
-            activeOpacity={0.88}
-            onPress={handleSaveNewAddress}
-          >
-            <Text style={styles.primaryCtaBtnText}>
-              {editingAddressId ? 'Update Delivery Address' : 'Save Delivery Address'}
-            </Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
-
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── 24/7 SUPPORT & CONCIERGE SUBPAGE MODAL ── */}
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'support'}
-          onClose={() => setActiveDrawer('none')}
-        >
-          <View style={styles.drawerHeader}>
-            <Text style={styles.sheetTitle}>24/7 Support &amp; Concierge</Text>
-            <TouchableOpacity
-              onPress={() => setActiveDrawer('none')}
-              style={styles.modalCloseBtn}
-              activeOpacity={0.7}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 10, paddingVertical: 8 }}>
-              <Text style={styles.sectionHeaderLabel}>POPULAR QUESTIONS</Text>
-
-              {/* 12 FAQ Accordions */}
-              {FAQS_DATA.map((faq) => {
-                const isExpanded = expandedFaqId === faq.id;
-                return (
-                  <View key={faq.id} style={styles.faqCard}>
-                    <TouchableOpacity
-                      style={styles.faqHeaderRow}
-                      onPress={() => setExpandedFaqId(isExpanded ? null : faq.id)}
-                    >
-                      <View style={styles.faqNumBadge}><Text style={styles.faqNumText}>{faq.id}</Text></View>
-                      <Text style={styles.faqQuestionText}>{faq.q}</Text>
-                      <Text style={styles.faqExpandIcon}>{isExpanded ? '−' : '+'}</Text>
-                    </TouchableOpacity>
-                    {isExpanded && <Text style={styles.faqAnswerText}>{faq.a}</Text>}
-                  </View>
-                );
-              })}
-
-              {/* Closed conversations row */}
-              <TouchableOpacity
-                style={styles.closedConversationsRow}
-                activeOpacity={0.8}
-                onPress={() => setActiveDrawer('closedConversations')}
-              >
-                <Text style={styles.closedConvText}>Closed conversations ({CLOSED_TICKETS_DATA.length})</Text>
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-
-          <TouchableOpacity
-            style={styles.primaryCtaBtn}
-            activeOpacity={0.88}
-            onPress={() => {
-              showToast('✓ Support ticket created (Ref: CIK-SUP-79485)');
-              setActiveDrawer('none');
-            }}
-          >
-            <Text style={styles.primaryCtaBtnText}>Contact Support</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
-
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── CLOSED CONVERSATIONS LIST MODAL ── */}
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'closedConversations'}
-          onClose={() => setActiveDrawer('support')}
-        >
-          <View style={styles.drawerHeader}>
-            <Text style={styles.sheetTitle}>Closed Conversations</Text>
-            <TouchableOpacity
-              onPress={() => setActiveDrawer('support')}
-              style={styles.modalCloseBtn}
-              activeOpacity={0.7}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 8, paddingVertical: 6 }}>
-              {CLOSED_TICKETS_DATA.map((t) => (
-                <TouchableOpacity
-                  key={t.id}
-                  style={styles.ticketRow}
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    setSelectedTicket(t);
-                    setActiveDrawer('ticketDetail');
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.ticketTitle}>{t.title}</Text>
-                    <Text style={styles.ticketSub}>{t.sub}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    <Text style={styles.ticketDate}>{t.date}</Text>
-                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
-                      <Polyline points="9 18 15 12 9 6" />
-                    </Svg>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
-
-          <TouchableOpacity
-            style={styles.primaryCtaBtn}
-            activeOpacity={0.88}
-            onPress={() => setActiveDrawer('support')}
-          >
-            <Text style={styles.primaryCtaBtnText}>Back</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
-
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── TICKET DETAIL MODAL ── */}
-        {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'ticketDetail'}
-          onClose={() => setActiveDrawer('closedConversations')}
-        >
-          <View style={styles.drawerHeader}>
-            <Text style={styles.sheetTitle}>Ticket #{selectedTicket.id}</Text>
-            <TouchableOpacity
-              onPress={() => setActiveDrawer('closedConversations')}
-              style={styles.modalCloseBtn}
-              activeOpacity={0.7}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 12, paddingVertical: 6 }}>
-              <View style={styles.ticketStatusBox}>
-                <Text style={styles.ticketStatusTitle}>Submitted • {selectedTicket.date}</Text>
-                <Text style={styles.ticketStatusSub}>We'll pick this up soon</Text>
-              </View>
-
-              <View style={styles.detailDataRow}>
-                <Text style={styles.detailDataLabel}>Title</Text>
-                <Text style={styles.detailDataVal}>{selectedTicket.title}</Text>
-              </View>
-              <View style={styles.detailDataRow}>
-                <Text style={styles.detailDataLabel}>Transaction ID</Text>
-                <Text style={styles.detailDataVal}>{selectedTicket.txId}</Text>
-              </View>
-              <View style={styles.detailDataRow}>
-                <Text style={styles.detailDataLabel}>Brand &amp; Amount</Text>
-                <Text style={styles.detailDataVal}>{selectedTicket.brand} • ₹{selectedTicket.amount.toLocaleString('en-IN')}</Text>
-              </View>
-            </View>
-          </ScrollView>
-
-          <TouchableOpacity
-            style={styles.primaryCtaBtn}
-            activeOpacity={0.88}
-            onPress={() => setActiveDrawer('closedConversations')}
-          >
-            <Text style={styles.primaryCtaBtnText}>Back</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
+            <SupportConciergeScreen onBack={closeSupportPage} />
+          </Animated.View>
+        )}
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── GENERIC DETAIL DRAWER MODAL ── */}
@@ -4723,28 +4275,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </TouchableOpacity>
               </View>
             </ScrollView>
-          </Animated.View>
-        )}
-
-        {/* ── CI REWARDS LEDGER FULL-SCREEN PAGE ── */}
-        {isCiLedgerPageOpen && (
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: '#ffffff',
-                zIndex: 70,
-                transform: [{ translateX: ciLedgerSlideAnim }],
-              },
-            ]}
-          >
-            <CiRewardsLedgerScreen
-              onBack={closeCiLedgerPage}
-              onNavigate={(screen, data) => {
-                closeCiLedgerPage();
-                onNavigate?.(screen, data);
-              }}
-            />
           </Animated.View>
         )}
 
@@ -5197,11 +4727,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     fontWeight: '500',
-  },
-  rewardCoinsText: {
-    fontSize: 12,
-    color: '#d97706',
-    fontWeight: '700',
   },
   earnBadge: {
     backgroundColor: '#f1f5f9',
@@ -7400,72 +6925,7 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
 
-  /* ── Add New Address Form ── */
-  addAddressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 16,
-  },
-  addAddressBackBtn: {
-    paddingVertical: 6.5,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: '#e2e8f0',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addAddressBackText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  addAddressTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.3,
-  },
-  addAddressTagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  addAddressTagPills: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  addTagPill: {
-    paddingHorizontal: 15,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#e2e8f0',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  addTagPillActive: {
-    backgroundColor: '#09090b',
-    borderColor: '#09090b',
-  },
-  addTagPillText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#1e293b',
-  },
-  addTagPillTextActive: {
-    color: '#ffffff',
-  },
-  addInputLabel: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#334155',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 7,
-  },
+  /* ── Address Text Input ── */
   addTextInput: {
     height: 50,
     borderRadius: 14,
@@ -7474,34 +6934,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     paddingHorizontal: 15,
     fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  defaultCheckboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingTop: 6,
-    paddingBottom: 4,
-  },
-  defaultCheckbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: '#94a3b8',
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  defaultCheckboxChecked: {
-    backgroundColor: '#0284c7',
-    borderColor: '#0284c7',
-  },
-  defaultCheckboxText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0f172a',
+    fontWeight: '400',
+    color: '#6b7280',
   },
 
   /* ── FAQs ── */
