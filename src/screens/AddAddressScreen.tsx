@@ -164,9 +164,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
   );
   const [saving, setSaving] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<
-    Partial<Record<'name' | 'phone' | 'flatNo' | 'street' | 'city' | 'stateVal' | 'pincode', string>>
-  >({});
   const hydratedEditRef = useRef<string | null>(existingAddress?.id || null);
 
   const scrollViewRef = useRef<ScrollView>(null);
@@ -425,66 +422,39 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
     return () => sub.remove();
   }, [handleBack]);
 
-  const clearFieldError = (
-    field: 'name' | 'phone' | 'flatNo' | 'street' | 'city' | 'stateVal' | 'pincode'
-  ) => {
-    setFieldErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
-
-  const handleSave = async () => {
-    if (saving) return;
-    Keyboard.dismiss();
-
+  const isFormComplete = useMemo(() => {
     const cleanName = name.trim();
-    const cleanPhone = phone.trim();
-    const phoneDigits = cleanPhone.replace(/\D/g, '');
+    const phoneDigits = phone.trim().replace(/\D/g, '');
     const cleanFlat = flatNo.trim();
     const cleanStreet = street.trim();
     const cleanCity = city.trim();
     const cleanState = stateVal.trim();
     const cleanPin = pincode.replace(/\D/g, '');
 
-    const nextErrors: Partial<
-      Record<'name' | 'phone' | 'flatNo' | 'street' | 'city' | 'stateVal' | 'pincode', string>
-    > = {};
+    return (
+      cleanName.length > 0 &&
+      phoneDigits.length >= 10 &&
+      cleanFlat.length > 0 &&
+      cleanStreet.length > 0 &&
+      cleanCity.length > 0 &&
+      cleanState.length > 0 &&
+      cleanPin.length === 6 &&
+      /^[1-9]\d{5}$/.test(cleanPin)
+    );
+  }, [name, phone, flatNo, street, city, stateVal, pincode]);
 
-    if (!cleanName) {
-      nextErrors.name = 'Full name is required.';
-    }
-    if (!cleanPhone) {
-      nextErrors.phone = 'Mobile number is required.';
-    } else if (phoneDigits.length < 10) {
-      nextErrors.phone = 'Enter a valid 10-digit mobile number.';
-    }
-    if (!cleanFlat) {
-      nextErrors.flatNo = 'Flat, house, or building number is required.';
-    }
-    if (!cleanStreet) {
-      nextErrors.street = 'Street, area, or locality is required.';
-    }
-    if (!cleanCity) {
-      nextErrors.city = 'City is required.';
-    }
-    if (!cleanState) {
-      nextErrors.stateVal = 'State is required.';
-    }
-    if (!cleanPin) {
-      nextErrors.pincode = 'Pincode is mandatory for delivery serviceability.';
-    } else if (cleanPin.length !== 6 || !/^[1-9]\d{5}$/.test(cleanPin)) {
-      nextErrors.pincode = 'Enter a valid 6-digit pincode.';
-    }
+  const handleSave = async () => {
+    if (saving || !isFormComplete) return;
+    Keyboard.dismiss();
 
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors);
-      return;
-    }
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    const cleanFlat = flatNo.trim();
+    const cleanStreet = street.trim();
+    const cleanCity = city.trim();
+    const cleanState = stateVal.trim();
+    const cleanPin = pincode.replace(/\D/g, '');
 
-    setFieldErrors({});
     setSaving(true);
     try {
       await saveAddress({
@@ -680,10 +650,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             ref={nameRef}
             style={styles.textInput}
             value={name}
-            onChangeText={(t) => {
-              setName(t);
-              clearFieldError('name');
-            }}
+            onChangeText={setName}
             onFocus={handleFieldFocus('name')}
             placeholder="Receiver Name"
             placeholderTextColor="#9ca3af"
@@ -691,7 +658,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             returnKeyType="next"
             onSubmitEditing={() => phoneRef.current?.focus()}
           />
-          {fieldErrors.name && <Text style={styles.errorText}>{fieldErrors.name}</Text>}
         </View>
 
         {/* Mobile Number */}
@@ -701,10 +667,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             ref={phoneRef}
             style={styles.textInput}
             value={phone}
-            onChangeText={(t) => {
-              setPhone(t);
-              clearFieldError('phone');
-            }}
+            onChangeText={setPhone}
             onFocus={handleFieldFocus('phone')}
             placeholder="+91 98765 43210"
             placeholderTextColor="#9ca3af"
@@ -712,7 +675,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             returnKeyType="next"
             onSubmitEditing={() => flatRef.current?.focus()}
           />
-          {fieldErrors.phone && <Text style={styles.errorText}>{fieldErrors.phone}</Text>}
         </View>
 
         {/* Flat / House / Building No. */}
@@ -722,17 +684,13 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             ref={flatRef}
             style={styles.textInput}
             value={flatNo}
-            onChangeText={(t) => {
-              setFlatNo(t);
-              clearFieldError('flatNo');
-            }}
+            onChangeText={setFlatNo}
             onFocus={handleFieldFocus('flatNo')}
             placeholder="e.g. Flat 402, B Wing, Sky Tower"
             placeholderTextColor="#9ca3af"
             returnKeyType="next"
             onSubmitEditing={() => streetRef.current?.focus()}
           />
-          {fieldErrors.flatNo && <Text style={styles.errorText}>{fieldErrors.flatNo}</Text>}
         </View>
 
         {/* Street / Area / Locality */}
@@ -742,17 +700,13 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             ref={streetRef}
             style={styles.textInput}
             value={street}
-            onChangeText={(t) => {
-              setStreet(t);
-              clearFieldError('street');
-            }}
+            onChangeText={setStreet}
             onFocus={handleFieldFocus('street')}
             placeholder="e.g. Bandra West, Near St. Andrews"
             placeholderTextColor="#9ca3af"
             returnKeyType="next"
             onSubmitEditing={() => cityRef.current?.focus()}
           />
-          {fieldErrors.street && <Text style={styles.errorText}>{fieldErrors.street}</Text>}
         </View>
 
         {/* City & State (2 columns) */}
@@ -763,10 +717,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
               ref={cityRef}
               style={styles.textInput}
               value={city}
-              onChangeText={(t) => {
-                setCity(t);
-                clearFieldError('city');
-              }}
+              onChangeText={setCity}
               onFocus={handleFieldFocus('city')}
               placeholder="Mumbai"
               placeholderTextColor="#9ca3af"
@@ -774,7 +725,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
               returnKeyType="next"
               onSubmitEditing={() => stateRef.current?.focus()}
             />
-            {fieldErrors.city && <Text style={styles.errorText}>{fieldErrors.city}</Text>}
           </View>
           <View style={styles.twoColItem}>
             <Text style={styles.inputLabel}>STATE *</Text>
@@ -782,10 +732,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
               ref={stateRef}
               style={styles.textInput}
               value={stateVal}
-              onChangeText={(t) => {
-                setStateVal(t);
-                clearFieldError('stateVal');
-              }}
+              onChangeText={setStateVal}
               onFocus={handleFieldFocus('stateVal')}
               placeholder="Maharashtra"
               placeholderTextColor="#9ca3af"
@@ -793,7 +740,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
               returnKeyType="next"
               onSubmitEditing={() => pincodeRef.current?.focus()}
             />
-            {fieldErrors.stateVal && <Text style={styles.errorText}>{fieldErrors.stateVal}</Text>}
           </View>
         </View>
 
@@ -806,7 +752,6 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             value={pincode}
             onChangeText={(t) => {
               setPincode(t.replace(/\D/g, '').slice(0, 6));
-              clearFieldError('pincode');
             }}
             onFocus={handleFieldFocus('pincode')}
             placeholder="400050"
@@ -814,9 +759,14 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
             keyboardType="numeric"
             maxLength={6}
             returnKeyType="done"
-            onSubmitEditing={handleSave}
+            onSubmitEditing={() => {
+              if (isFormComplete) {
+                handleSave();
+              } else {
+                Keyboard.dismiss();
+              }
+            }}
           />
-          {fieldErrors.pincode && <Text style={styles.errorText}>{fieldErrors.pincode}</Text>}
         </View>
 
         {/* Default Address Checkbox */}
@@ -863,12 +813,21 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
         ]}
       >
         <TouchableOpacity
-          style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-          activeOpacity={0.88}
-          disabled={saving}
+          style={[
+            styles.saveBtn,
+            !isFormComplete && styles.saveBtnDisabled,
+            saving && { opacity: 0.7 },
+          ]}
+          activeOpacity={isFormComplete ? 0.88 : 1}
+          disabled={!isFormComplete || saving}
           onPress={handleSave}
         >
-          <Text style={styles.saveBtnText}>
+          <Text
+            style={[
+              styles.saveBtnText,
+              !isFormComplete && styles.saveBtnTextDisabled,
+            ]}
+          >
             {saving
               ? 'Saving...'
               : isEditMode
@@ -1004,12 +963,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '400',
     color: '#6b7280',
-  },
-  errorText: {
-    marginTop: 5,
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#dc2626',
+    ...(Platform.OS === 'web'
+      ? ({ outlineStyle: 'none', outlineWidth: 0, outlineColor: 'transparent' } as any)
+      : {}),
   },
   twoColRow: {
     flexDirection: 'row',
@@ -1064,10 +1020,18 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 3,
   },
+  saveBtnDisabled: {
+    backgroundColor: '#e2e8f0',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   saveBtnText: {
     fontSize: 14.5,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  saveBtnTextDisabled: {
+    color: '#94a3b8',
   },
 });
 
