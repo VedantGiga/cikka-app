@@ -210,15 +210,15 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
     })
   ).current;
 
-  const handleStartAuth = useCallback((isSignIn = false) => {
-    onNavigate?.('auth-mobile', { isSignIn });
+  const handleStartAuth = useCallback(() => {
+    onNavigate?.('auth-mobile');
   }, [onNavigate]);
 
   const handlePrimaryCta = useCallback(() => {
     if (currentPage < ONBOARDING_PAGES.length - 1) {
       goToPage(currentPage + 1, false, false);
     } else {
-      handleStartAuth(false);
+      handleStartAuth();
     }
   }, [currentPage, goToPage, handleStartAuth]);
 
@@ -316,7 +316,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
 
           <TouchableOpacity
             style={styles.signInRow}
-            onPress={() => handleStartAuth(true)}
+            onPress={() => handleStartAuth()}
             activeOpacity={0.7}
           >
             <Text style={styles.signInText}>

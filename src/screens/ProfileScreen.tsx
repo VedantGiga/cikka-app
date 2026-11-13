@@ -930,9 +930,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
       setUserOrders((prev) => prev.filter((o) => !o.isLive));
-      await logout();
       setConfirmSignOutVisible(false);
       onNavigate?.('auth');
+      await logout();
+    } catch (err) {
+      console.warn('[ProfileScreen] Sign out note:', err);
     } finally {
       setSigningOut(false);
     }

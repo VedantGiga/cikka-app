@@ -9,10 +9,9 @@ export default function CardSuccessRoute() {
 
   const handleComplete = () => {
     router.replace({
-      pathname: '/(auth)/security-choice',
+      pathname: '/(auth)/welcome-film',
       params: {
         registeredName,
-        fromOnboarding: 'true',
       },
     });
   };

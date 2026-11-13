@@ -26,74 +26,7 @@ export interface AppCardItem {
   bankType?: 'hdfc' | 'icici' | 'axis' | 'sbi' | 'kotak' | 'other';
 }
 
-const DEFAULT_INITIAL_CARDS: AppCardItem[] = [
-  {
-    id: 'hdfc-regalia',
-    name: 'HDFC Regalia',
-    bankName: 'HDFC Bank',
-    last4: '4821',
-    expiry: '12/28',
-    cardholder: 'CIKKA MEMBER',
-    dueText: 'in 4 days',
-    balance: '₹28,450.00',
-    dueAmount: '₹28,450.00',
-    minDue: '₹2,500.00',
-    dueDate: '28 Sep 2026',
-    dueDay: 28,
-    dueMonthIdx: 8,
-    dueYear: 2026,
-    gradient: ['#1e1b4b', '#0f172a'],
-    color: '#093a74',
-    network: 'mastercard',
-    limit: '1,50,000',
-    used: '28,450',
-    bankType: 'hdfc',
-  },
-  {
-    id: 'icici-sapphiro',
-    name: 'ICICI Sapphiro',
-    bankName: 'ICICI Bank',
-    last4: '9012',
-    expiry: '05/29',
-    cardholder: 'CIKKA MEMBER',
-    dueText: 'in 12 days',
-    balance: '₹14,200.00',
-    dueAmount: '₹14,200.00',
-    minDue: '₹1,200.00',
-    dueDate: '14 Oct 2026',
-    dueDay: 14,
-    dueMonthIdx: 9,
-    dueYear: 2026,
-    gradient: ['#31103f', '#0c0814'],
-    color: '#7c2d12',
-    network: 'visa',
-    limit: '2,00,000',
-    used: '14,200',
-    bankType: 'icici',
-  },
-  {
-    id: 'axis-magnus',
-    name: 'Axis Magnus',
-    bankName: 'Axis Bank',
-    last4: '3341',
-    expiry: '08/30',
-    cardholder: 'CIKKA MEMBER',
-    dueText: 'in 18 days',
-    balance: '₹8,900.00',
-    dueAmount: '₹8,900.00',
-    minDue: '₹890.00',
-    dueDate: '22 Oct 2026',
-    dueDay: 22,
-    dueMonthIdx: 9,
-    dueYear: 2026,
-    gradient: ['#1f1b2e', '#0d111a'],
-    color: '#861f41',
-    network: 'mastercard',
-    limit: '3,00,000',
-    used: '8,900',
-    bankType: 'axis',
-  },
-];
+const DEFAULT_INITIAL_CARDS: AppCardItem[] = [];
 
 interface CardContextType {
   cards: AppCardItem[];
@@ -104,8 +37,8 @@ interface CardContextType {
 }
 
 const CardContext = createContext<CardContextType>({
-  cards: DEFAULT_INITIAL_CARDS,
-  addCard: async () => DEFAULT_INITIAL_CARDS[0],
+  cards: [],
+  addCard: async () => ({} as AppCardItem),
   removeCard: async () => {},
   updateCard: async () => {},
   resetCards: async () => {},
@@ -113,14 +46,14 @@ const CardContext = createContext<CardContextType>({
 
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
-  const [cards, setCards] = useState<AppCardItem[]>(DEFAULT_INITIAL_CARDS);
+  const [cards, setCards] = useState<AppCardItem[]>([]);
 
   const storageKey = token && user?.id ? getUserScopedKey(STORAGE_BASE_KEYS.CARDS, user.id) : null;
   const activeStorageKeyRef = useRef<string | null>(storageKey);
   activeStorageKeyRef.current = storageKey;
 
   useEffect(() => {
-    setCards(DEFAULT_INITIAL_CARDS);
+    setCards([]);
     if (!storageKey) return;
 
     let isMounted = true;
@@ -129,12 +62,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const stored = await AsyncStorage.getItem(storageKey);
         if (stored && isMounted && activeStorageKeyRef.current === storageKey) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setCards(parsed);
+          if (Array.isArray(parsed)) {
+            const isMockCard = (c: AppCardItem) =>
+              c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
+            setCards(parsed.filter((c) => !isMockCard(c)));
           }
         }
       } catch {
-        // Fallback to initial cards
+        // Fallback to empty cards
       }
     })();
 
@@ -191,7 +126,10 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...newCard,
     };
 
-    const updated = [...cards, fullCard];
+    const isMockCard = (c: AppCardItem) =>
+      c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
+    const realCards = cards.filter((c) => !isMockCard(c));
+    const updated = [...realCards, fullCard];
     await saveCards(updated);
     return fullCard;
   };

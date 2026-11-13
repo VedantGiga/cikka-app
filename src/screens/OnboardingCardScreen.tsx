@@ -1,28 +1,28 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowRight, ChevronRight, CreditCard, ShieldCheck } from 'lucide-react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
-  Animated,
-  Easing,
-  Vibration,
+  ScrollView,
   StatusBar,
-  Keyboard,
-  Image,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Vibration,
+  View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Rect, Path, Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { BankItem, CIKKA_BANKS, BankPickerModal, BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
-import { useCards } from '@/context/CardContext';
-import { useAuth } from '@/context/AuthContext';
-import { ChevronRight, CreditCard, ShieldCheck } from 'lucide-react-native';
+import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -30,21 +30,19 @@ const CARD_WIDTH = Math.min(312, SCREEN_WIDTH - 44);
 const CARD_HEIGHT = Math.round(CARD_WIDTH / 1.586); // Exact ISO/IEC 7810 ID-1 standard ratio
 
 export interface OnboardingCardScreenProps {
-  onSuccess?: () => void;
-  onSkip?: () => void;
+  onSuccess?: (cardholderName?: string) => void;
   registeredName?: string;
 }
 
 export default function OnboardingCardScreen({
   onSuccess,
-  onSkip,
   registeredName,
 }: OnboardingCardScreenProps) {
   const insets = useSafeAreaInsets();
-  const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 12;
+  const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
   const bottomPadding = Math.max(insets.bottom, 24);
   const { addCard } = useCards();
-  const { user } = useAuth();
+  const { user, updateUserProfile } = useAuth();
 
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
@@ -58,13 +56,60 @@ export default function OnboardingCardScreen({
   const getInitialName = () => {
     const raw = registeredName || user?.name || '';
     if (!raw || raw.toLowerCase().includes('sujal') || raw.toUpperCase() === 'DEV') {
-      return 'CIKKA MEMBER';
+      return '';
     }
     return raw.trim().toUpperCase();
   };
 
   const [cardholder, setCardholder] = useState(getInitialName());
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Form validation - Verify & Link button is disabled until all fields are complete
+  const isLast4Valid = /^\d{4}$/.test(last4.trim());
+  const isExpiryValid = /^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry.trim());
+  const isCvvValid = /^\d{3,4}$/.test(cvv.trim());
+  const isCardholderValid = cardholder.trim().length >= 2 && cardholder.trim() !== 'CIKKA MEMBER';
+  const isFormValid = Boolean(selectedBank) && isLast4Valid && isExpiryValid && isCvvValid && isCardholderValid;
+
+  // Keyboard avoidance: subtle in-place scale without cutting or pushing card out of viewport
+  const scrollViewRef = useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const keyboardAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const onKeyboardShow = (e: any) => {
+      const height = e?.endCoordinates?.height || 280;
+      setKeyboardHeight(height);
+      Animated.timing(keyboardAnim, {
+        toValue: 1,
+        duration: 250,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    };
+
+    const onKeyboardHide = () => {
+      setKeyboardHeight(0);
+      Animated.timing(keyboardAnim, {
+        toValue: 0,
+        duration: 200,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+    };
+
+    const subShow1 = Keyboard.addListener('keyboardWillShow', onKeyboardShow);
+    const subShow2 = Keyboard.addListener('keyboardDidShow', onKeyboardShow);
+    const subHide1 = Keyboard.addListener('keyboardWillHide', onKeyboardHide);
+    const subHide2 = Keyboard.addListener('keyboardDidHide', onKeyboardHide);
+
+    return () => {
+      subShow1.remove();
+      subShow2.remove();
+      subHide1.remove();
+      subHide2.remove();
+    };
+  }, []);
 
   // 3D floating and metallic sheen physics engine
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -75,7 +120,7 @@ export default function OnboardingCardScreen({
   useEffect(() => {
     Animated.timing(entranceAnim, {
       toValue: 1,
-      duration: 650,
+      duration: 550,
       easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     }).start();
@@ -145,11 +190,11 @@ export default function OnboardingCardScreen({
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (!isFormValid || isSubmitting) return;
     setIsSubmitting(true);
     try {
       Vibration.vibrate([20, 30, 20]);
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       await addCard({
@@ -164,7 +209,14 @@ export default function OnboardingCardScreen({
         bankType: (selectedBank.id as any) || 'other',
       });
 
-      onSuccess?.();
+      const finalCardholder = (cardholder || '').trim();
+      if (finalCardholder && finalCardholder !== 'CIKKA MEMBER' && !finalCardholder.toLowerCase().includes('sujal')) {
+        try {
+          updateUserProfile({ name: finalCardholder });
+        } catch (e) { }
+      }
+
+      onSuccess?.(finalCardholder);
     } finally {
       setIsSubmitting(false);
     }
@@ -177,7 +229,13 @@ export default function OnboardingCardScreen({
   });
   const cardTilt = floatAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['0deg', '0.8deg'],
+    outputRange: ['0deg', '0.7deg'],
+  });
+
+  // Dynamic card responsive scale when keyboard opens: gently scales in place without moving out of screen
+  const cardKeyboardScale = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.82],
   });
 
   // Metallic sheen sweep
@@ -211,7 +269,7 @@ export default function OnboardingCardScreen({
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
 
-      {/* Ambient background glow */}
+      {/* Atmospheric ambient glow */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Svg width="100%" height="100%">
           <Defs>
@@ -239,10 +297,14 @@ export default function OnboardingCardScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          ref={scrollViewRef}
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: topPadding, paddingBottom: bottomPadding },
+            {
+              paddingTop: topPadding,
+              paddingBottom: keyboardHeight > 0 ? keyboardHeight + 40 : bottomPadding,
+            },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -260,13 +322,17 @@ export default function OnboardingCardScreen({
             </Text>
           </Animated.View>
 
-          {/* Interactive Floating Card Preview */}
+          {/* Interactive Floating Card Preview - stays in view, scales gracefully in place */}
           <Animated.View
             style={[
               styles.cardStage,
               {
                 opacity: cardOpacity,
-                transform: [{ scale: cardScale }, { translateY: cardFloatY }, { rotateZ: cardTilt }],
+                transform: [
+                  { scale: Animated.multiply(cardScale, cardKeyboardScale) },
+                  { translateY: cardFloatY },
+                  { rotateZ: cardTilt },
+                ],
               },
             ]}
           >
@@ -291,7 +357,7 @@ export default function OnboardingCardScreen({
                 ]}
               />
 
-              {/* Row 1: Selected Bank Logo + Name */}
+              {/* Row 1: Selected Bank Logo + Name + Contactless Wave */}
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
                   <View style={styles.cardLogoBox}>
@@ -302,7 +368,7 @@ export default function OnboardingCardScreen({
                         resizeMode="contain"
                       />
                     ) : (
-                      selectedBank.logoComponent || <CreditCard size={20} color="#FFFFFF" />
+                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
                     )}
                   </View>
                   <Text style={styles.cardBankName} numberOfLines={1}>
@@ -354,7 +420,7 @@ export default function OnboardingCardScreen({
                 <View style={styles.cardMetaBlock}>
                   <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
                   <Text style={styles.cardMetaValue} numberOfLines={1}>
-                    {cardholder || 'CIKKA MEMBER'}
+                    {cardholder || 'YOUR NAME'}
                   </Text>
                 </View>
 
@@ -378,130 +444,147 @@ export default function OnboardingCardScreen({
             </View>
           </Animated.View>
 
-          {/* Form Fields in Minimal Dark Glass */}
+          {/* Form Fields Stack matching AddCardScreen Structure */}
           <Animated.View
             style={[
-              styles.formCard,
+              styles.formStack,
               { opacity: entranceAnim, transform: [{ translateY: formTranslateY }] },
             ]}
           >
-            {/* Bank Selector Button */}
-            <TouchableOpacity
-              style={styles.bankSelectRow}
-              onPress={() => setShowBankPicker(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.bankSelectLeft}>
-                <View style={styles.bankSelectLogoBox}>
-                  {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
-                    <Image
-                      source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                      style={styles.bankSelectLogoImg}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
-                  )}
+            {/* 1. Bank Issuer Selector Button */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>SELECT BANK ISSUER</Text>
+              <TouchableOpacity
+                style={styles.bankPickerBtn}
+                onPress={() => setShowBankPicker(true)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.bankPickerLeft}>
+                  <View style={styles.bankPickerLogoBox}>
+                    {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
+                      <Image
+                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                        style={styles.bankPickerLogoImg}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
+                    )}
+                  </View>
+                  <Text style={styles.bankPickerName} numberOfLines={1}>
+                    {selectedBank.name}
+                  </Text>
                 </View>
-                <View>
-                  <Text style={styles.inputLabel}>ISSUING BANK</Text>
-                  <Text style={styles.bankSelectName}>{selectedBank.name}</Text>
+                <View style={styles.bankPickerRight}>
+                  <Text style={styles.changeText}>Change</Text>
+                  <ChevronRight size={14} color="#8B5CF6" strokeWidth={2.2} />
                 </View>
-              </View>
-              <ChevronRight size={18} color="#71717A" strokeWidth={2} />
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </View>
 
-            {/* Card Inputs Row */}
-            <View style={styles.inputsRow}>
-              {/* Last 4 Digits */}
-              <View style={[styles.inputBox, { flex: 1 }]}>
-                <Text style={styles.inputLabel}>LAST 4 DIGITS</Text>
+            {/* 2. Last 4 Digits of Card */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>LAST 4 DIGITS OF CARD</Text>
+              <View style={styles.maskedInputBox}>
+                <Text style={styles.dotsMask}>•••• •••• ••••</Text>
                 <TextInput
-                  style={styles.textInput}
+                  style={styles.last4TextInput}
                   value={last4}
                   onChangeText={handleLast4Change}
                   keyboardType="number-pad"
                   maxLength={4}
                   placeholder="4820"
                   placeholderTextColor="#52525B"
+                  returnKeyType="next"
+                  onSubmitEditing={() => expiryRef.current?.focus()}
                 />
               </View>
+            </View>
 
-              {/* Expiry */}
-              <View style={[styles.inputBox, { flex: 1 }]}>
-                <Text style={styles.inputLabel}>EXPIRY</Text>
+            {/* 3. Expiry Date & CVV (Side by Side Grid) */}
+            <View style={styles.rowGrid}>
+              <View style={[styles.inputGroup, { flex: 1 }]}>
+                <Text style={styles.fieldLabel}>EXPIRY DATE</Text>
                 <TextInput
                   ref={expiryRef}
-                  style={styles.textInput}
+                  style={styles.standardInput}
                   value={expiry}
                   onChangeText={handleExpiryChange}
                   keyboardType="number-pad"
                   maxLength={5}
                   placeholder="MM/YY"
                   placeholderTextColor="#52525B"
+                  returnKeyType="next"
+                  onSubmitEditing={() => cvvRef.current?.focus()}
                 />
               </View>
 
-              {/* CVV (Optional) */}
-              <View style={[styles.inputBox, { flex: 0.8 }]}>
-                <Text style={styles.inputLabel}>CVV</Text>
+              <View style={[styles.inputGroup, { flex: 1 }]}>
+                <Text style={styles.fieldLabel}>CVV</Text>
                 <TextInput
                   ref={cvvRef}
-                  style={styles.textInput}
+                  style={[styles.standardInput, styles.cvvInput]}
                   value={cvv}
                   onChangeText={handleCvvChange}
                   keyboardType="number-pad"
-                  secureTextEntry
                   maxLength={4}
+                  secureTextEntry
                   placeholder="•••"
                   placeholderTextColor="#52525B"
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardholderRef.current?.focus()}
                 />
               </View>
             </View>
 
-            {/* Cardholder Name */}
-            <View style={styles.inputBoxFull}>
-              <Text style={styles.inputLabel}>NAME ON CARD (FROM PAN)</Text>
+            {/* 4. Cardholder Name */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>NAME ON CARD (FROM PAN)</Text>
               <TextInput
                 ref={cardholderRef}
-                style={styles.textInput}
+                style={styles.standardInput}
                 value={cardholder}
-                onChangeText={(val) => setCardholder(val.toUpperCase())}
-                autoCapitalize="characters"
+                onChangeText={(v) => setCardholder(v.toUpperCase())}
                 placeholder="NAME ON CARD"
                 placeholderTextColor="#52525B"
+                autoCapitalize="characters"
+                returnKeyType="done"
+                onSubmitEditing={handleSubmit}
               />
             </View>
 
-            {/* Encrypted Notice */}
-            <View style={styles.securityNotice}>
-              <ShieldCheck size={14} color="#A1A1AA" strokeWidth={2} />
-              <Text style={styles.securityNoticeText}>
-                Encrypted with 256-bit AES standard. Cikka never stores full CVV.
-              </Text>
-            </View>
-
-            {/* Primary Action Button */}
+            {/* 5. Primary Action Button (Disabled until all fields are complete) */}
             <TouchableOpacity
-              style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
+              style={[
+                styles.submitBtn,
+                (!isFormValid || isSubmitting) && styles.submitBtnDisabled,
+              ]}
               onPress={handleSubmit}
-              disabled={isSubmitting}
+              disabled={!isFormValid || isSubmitting}
               activeOpacity={0.88}
             >
-              <Text style={styles.submitBtnText}>
+              <Text
+                style={[
+                  styles.submitBtnText,
+                  (!isFormValid || isSubmitting) && styles.submitBtnTextDisabled,
+                ]}
+              >
                 {isSubmitting ? 'Linking Card...' : 'Verify & Link Card'}
               </Text>
+              <ArrowRight
+                size={18}
+                color={!isFormValid || isSubmitting ? '#52525B' : '#000000'}
+                strokeWidth={2.5}
+              />
             </TouchableOpacity>
 
-            {/* Discreet Skip Button */}
-            <TouchableOpacity
-              style={styles.skipBtn}
-              onPress={onSkip}
-              activeOpacity={0.7}
-              disabled={isSubmitting}
-            >
-              <Text style={styles.skipBtnText}>I'll do this later</Text>
-            </TouchableOpacity>
+            {/* Safeguard Notice */}
+            <View style={styles.safeguardRow}>
+              <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
+              <Text style={styles.safeguardText}>
+                PCI-DSS Bank Grade Security • 256-bit AES
+              </Text>
+            </View>
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -532,32 +615,34 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     alignItems: 'center',
   },
   headerWrap: {
     width: '100%',
-    marginBottom: 20,
+    marginBottom: 10,
     alignItems: 'center',
-    textAlign: 'center',
   },
   title: {
     fontSize: 22,
-    fontWeight: '700',
+    fontFamily: 'Inter_800ExtraBold',
+    fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   subtitle: {
-    fontSize: 13.5,
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
+    fontWeight: '400',
     color: '#A1A1AA',
-    lineHeight: 19,
+    lineHeight: 18,
     textAlign: 'center',
     maxWidth: 320,
   },
   cardStage: {
-    marginVertical: 14,
+    marginVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -606,6 +691,7 @@ const styles = StyleSheet.create({
   cardBankName: {
     color: '#FFFFFF',
     fontSize: 13,
+    fontFamily: 'Inter_700Bold',
     fontWeight: '700',
     letterSpacing: 0.2,
     flex: 1,
@@ -668,13 +754,13 @@ const styles = StyleSheet.create({
   },
   cardNumberText: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontWeight: '600',
-    letterSpacing: 2,
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    fontSize: 16.5,
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700',
+    letterSpacing: 3,
+    textShadowColor: 'rgba(0,0,0,0.85)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   cardRow4: {
     flexDirection: 'row',
@@ -688,17 +774,20 @@ const styles = StyleSheet.create({
     flex: 0.9,
   },
   cardMetaLabel: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 8,
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 7.5,
+    fontFamily: 'Inter_700Bold',
     fontWeight: '700',
-    letterSpacing: 0.8,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
     marginBottom: 2,
   },
   cardMetaValue: {
     color: '#FFFFFF',
     fontSize: 11,
+    fontFamily: 'Inter_700Bold',
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.8,
   },
   cardNetworkWrap: {
     alignItems: 'flex-end',
@@ -706,128 +795,185 @@ const styles = StyleSheet.create({
   },
   cardNetworkText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 12,
+    fontFamily: 'Inter_800ExtraBold',
     fontWeight: '800',
     fontStyle: 'italic',
     letterSpacing: 0.8,
   },
-  formCard: {
+
+  /* Form Fields Stack */
+  formStack: {
     width: '100%',
-    backgroundColor: '#0F0F12',
-    borderRadius: 20,
-    padding: 18,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    gap: 12,
+    marginTop: 4,
   },
-  bankSelectRow: {
+  inputGroup: {
+    width: '100%',
+  },
+  fieldLabel: {
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700',
+    color: '#71717A',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+    paddingLeft: 2,
+  },
+
+  /* Bank Picker Button */
+  bankPickerBtn: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: '#141419',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#18181D',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 12,
   },
-  bankSelectLeft: {
+  bankPickerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     flex: 1,
+    paddingRight: 10,
   },
-  bankSelectLogoBox: {
+  bankPickerLogoBox: {
     width: 32,
     height: 32,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bankSelectLogoImg: {
-    width: 30,
-    height: 30,
+  bankPickerLogoImg: {
+    width: 28,
+    height: 28,
   },
-  bankSelectName: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  inputsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
-  },
-  inputBox: {
-    backgroundColor: '#18181D',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  inputBoxFull: {
-    backgroundColor: '#18181D',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  inputLabel: {
-    fontSize: 9,
+  bankPickerName: {
+    fontSize: 14.5,
+    fontFamily: 'Inter_700Bold',
     fontWeight: '700',
-    color: '#71717A',
-    letterSpacing: 0.6,
-    marginBottom: 4,
-  },
-  textInput: {
     color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-    padding: 0,
-    margin: 0,
   },
-  securityNotice: {
+  bankPickerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginVertical: 8,
-    paddingHorizontal: 4,
+    gap: 4,
   },
-  securityNoticeText: {
+  changeText: {
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    color: '#8B5CF6',
+  },
+
+  /* Masked Last 4 Input */
+  maskedInputBox: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#141419',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dotsMask: {
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500',
+    fontSize: 14.5,
+    color: '#52525B',
+    letterSpacing: 2,
+  },
+  last4TextInput: {
     flex: 1,
-    color: '#71717A',
-    fontSize: 10.5,
-    lineHeight: 14,
+    height: '100%',
+    fontSize: 15.5,
+    color: '#FFFFFF',
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700',
+    letterSpacing: 2,
   },
+
+  /* Grid Row */
+  rowGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  standardInput: {
+    width: '100%',
+    height: 52,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#141419',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    fontSize: 14.5,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  cvvInput: {
+    letterSpacing: 4,
+    fontSize: 16,
+  },
+
+  /* Submit CTA Button */
   submitBtn: {
-    height: 50,
-    borderRadius: 14,
+    width: '100%',
+    height: 54,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
+    gap: 9,
+    marginTop: 8,
     shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
-    shadowRadius: 8,
+    shadowRadius: 12,
+    elevation: 6,
   },
   submitBtnDisabled: {
-    opacity: 0.6,
+    backgroundColor: '#16161B',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   submitBtnText: {
-    color: '#000000',
     fontSize: 15,
+    fontFamily: 'Inter_700Bold',
     fontWeight: '700',
+    color: '#000000',
     letterSpacing: 0.2,
   },
-  skipBtn: {
-    height: 40,
+  submitBtnTextDisabled: {
+    color: '#52525B',
+  },
+
+  /* Safeguard row */
+  safeguardRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+    gap: 6,
+    marginTop: 4,
+    paddingBottom: 16,
   },
-  skipBtnText: {
-    color: '#71717A',
-    fontSize: 13,
+  safeguardText: {
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
     fontWeight: '500',
+    color: '#71717A',
   },
 });
-

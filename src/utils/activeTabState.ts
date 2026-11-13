@@ -60,6 +60,18 @@ export const setGlobalLastActiveTab = (tab: string, data?: any) => {
   });
 };
 
+let _isWelcomeEntrance = false;
+
+export const setWelcomeEntrance = (value: boolean) => {
+  _isWelcomeEntrance = value;
+};
+
+export const consumeWelcomeEntrance = (): boolean => {
+  const current = _isWelcomeEntrance;
+  _isWelcomeEntrance = false;
+  return current;
+};
+
 export const subscribeGlobalActiveTab = (listener: TabChangeListener) => {
   _listeners.add(listener);
   return () => {

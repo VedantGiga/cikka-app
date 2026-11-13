@@ -382,11 +382,13 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(0,0,0,0.06)',
   },
   title: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 17,
     fontWeight: '700',
     color: '#09090b',
   },
   subtitle: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 12,
     color: '#888',
     marginTop: 2,
@@ -411,6 +413,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    fontFamily: 'Inter_500Medium',
     fontSize: 14,
     color: '#111',
   },
@@ -450,6 +453,7 @@ const styles = StyleSheet.create({
   },
   bankName: {
     flex: 1,
+    fontFamily: 'Inter_700Bold',
     fontSize: 14.5,
     fontWeight: '700',
     color: '#111',
@@ -480,6 +484,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   doneBtnText: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import Svg, { Rect, Circle, Path, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, ShieldCheck, Sparkles } from 'lucide-react-native';
+import { Check, ShieldCheck, Sparkles, ArrowRight } from 'lucide-react-native';
 
 const { width: WIN_WIDTH } = Dimensions.get('window');
 
@@ -69,21 +69,10 @@ export default function CardSuccessSplash({ onComplete }: CardSuccessSplashProps
         ])
       ),
     ]).start();
-
-    // Auto-advance after 2.3 seconds
-    const timer = setTimeout(() => {
-      onComplete?.();
-    }, 2300);
-
-    return () => clearTimeout(timer);
-  }, [onComplete]);
+  }, []);
 
   return (
-    <TouchableOpacity
-      style={styles.container}
-      activeOpacity={0.98}
-      onPress={() => onComplete?.()}
-    >
+    <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#000000" />
 
       {/* Atmospheric ambient glow */}
@@ -145,12 +134,12 @@ export default function CardSuccessSplash({ onComplete }: CardSuccessSplashProps
             },
           ]}
         >
-          <Text style={styles.headline}>Card Verified &amp; Linked</Text>
+          <Text style={styles.headline}>Card Verified & Linked</Text>
           <Text style={styles.subheadline}>Your card is ready to earn CI Points.</Text>
         </Animated.View>
       </View>
 
-      {/* Discreet footer notice */}
+      {/* Bottom Area: Enter Cikka Club Button + Security Badge */}
       <Animated.View
         style={[
           styles.footerWrap,
@@ -160,12 +149,21 @@ export default function CardSuccessSplash({ onComplete }: CardSuccessSplashProps
           },
         ]}
       >
+        <TouchableOpacity
+          style={styles.enterClubBtn}
+          onPress={() => onComplete?.()}
+          activeOpacity={0.88}
+        >
+          <Text style={styles.enterClubBtnText}>Enter Cikka Club</Text>
+          <ArrowRight size={18} color="#000000" strokeWidth={2.5} />
+        </TouchableOpacity>
+
         <View style={styles.badgePill}>
           <ShieldCheck size={13} color="#A1A1AA" strokeWidth={2} />
           <Text style={styles.badgeText}>PCI-DSS Bank Grade Security</Text>
         </View>
       </Animated.View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -215,6 +213,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headline: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 24,
     fontWeight: '700',
     color: '#FFFFFF',
@@ -223,7 +222,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   subheadline: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 14.5,
+    fontWeight: '400',
     color: '#A1A1AA',
     letterSpacing: -0.1,
     textAlign: 'center',
@@ -231,7 +232,31 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   footerWrap: {
+    width: '100%',
     alignItems: 'center',
+    gap: 16,
+  },
+  enterClubBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  enterClubBtnText: {
+    fontFamily: 'Inter_700Bold',
+    color: '#000000',
+    fontSize: 15.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   badgePill: {
     flexDirection: 'row',
@@ -245,9 +270,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   badgeText: {
+    fontFamily: 'Inter_500Medium',
     color: '#71717A',
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.2,
   },
 });

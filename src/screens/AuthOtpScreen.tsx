@@ -1,20 +1,20 @@
-import React, { useEffect, useState, useRef } from 'react';
+import { CikkaToastAlert } from '@/components/CikkaComponents';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  Keyboard,
+  ActivityIndicator,
   Animated,
   Easing,
+  Keyboard,
   Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
-  ActivityIndicator,
+  View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CikkaToastAlert } from '@/components/CikkaComponents';
 
 export interface AuthOtpScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -28,7 +28,6 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const inputRef = useRef<TextInput>(null);
   const phone = data?.phone || '';
   const cleanPhone = phone.replace(/\D/g, '');
-  const isBypass = cleanPhone === '1111111111';
 
   // OTP input starts empty so user enters their code
   const [otp, setOtp] = useState<string>('');
@@ -204,7 +203,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                     <View style={styles.glowingDotCore} />
                   </View>
                   <Text style={styles.statusBadgeText}>
-                    Code auto-filled • Ready to continue
+                    Code entered • Ready to continue
                   </Text>
                 </View>
               ) : null}

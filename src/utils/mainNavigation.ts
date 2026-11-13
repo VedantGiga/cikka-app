@@ -73,31 +73,48 @@ export const handleMainNavigate = (
 ) => {
   if (!screen) return;
 
-  if (screen === 'auth') {
-    router.replace('/(auth)/onboarding' as any);
-    return;
-  }
+  const performNavigation = () => {
+    try {
+      if (screen === 'auth') {
+        router.replace('/(auth)/onboarding' as any);
+        return;
+      }
 
-  const targetTab = normalizeMainTab(screen);
-  if (targetTab) {
-    navigateToMainTab(router, targetTab, data);
-    return;
-  }
+      const targetTab = normalizeMainTab(screen);
+      if (targetTab) {
+        navigateToMainTab(router, targetTab, data);
+        return;
+      }
 
-  const targetScreen = normalizeScreenRoute(screen);
-  const mergedParams = options?.extraParams
-    ? { ...(data && typeof data === 'object' ? data : {}), ...options.extraParams }
-    : data;
+      const targetScreen = normalizeScreenRoute(screen);
+      const mergedParams = options?.extraParams
+        ? { ...(data && typeof data === 'object' ? data : {}), ...options.extraParams }
+        : data;
 
-  const target = mergedParams
-    ? ({ pathname: `/(main)/${targetScreen}` as any, params: mergedParams } as any)
-    : (`/(main)/${targetScreen}` as any);
+      const target = mergedParams
+        ? ({ pathname: `/(main)/${targetScreen}` as any, params: mergedParams } as any)
+        : (`/(main)/${targetScreen}` as any);
 
-  if (options?.replace) {
-    router.replace(target);
-  } else {
-    router.push(target);
-  }
+      if (options?.replace) {
+        router.replace(target);
+      } else {
+        router.push(target);
+      }
+    } catch (err: any) {
+      console.warn('[mainNavigation] Navigation deferred:', err?.message);
+      setTimeout(() => {
+        try {
+          if (screen === 'auth') {
+            router.replace('/(auth)/onboarding' as any);
+          } else {
+            router.replace('/(auth)/onboarding' as any);
+          }
+        } catch {}
+      }, 50);
+    }
+  };
+
+  performNavigation();
 };
 
 /**

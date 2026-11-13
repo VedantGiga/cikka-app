@@ -37,7 +37,6 @@ export interface AuthMobileScreenProps {
 
 export default function AuthMobileScreen({ onNavigate, onBack, loading = false, data }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
-  const [isSignInMode, setIsSignInMode] = useState(data?.isSignIn === 'true' || data?.isSignIn === true);
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -166,9 +165,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
   const handlePhoneChange = (val: string) => {
     const raw = val.replace(/\D/g, '');
-    const isBypassInput = raw.startsWith('1111111111');
-    const maxLen = isBypassInput ? 11 : 10;
-    let clean = raw.slice(0, maxLen);
+    let clean = raw.slice(0, 10);
     if (clean.length > 5) {
       clean = clean.slice(0, 5) + ' ' + clean.slice(5);
     }
@@ -180,8 +177,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   };
 
   const cleanDigits = mobileNumber.replace(/\D/g, '');
-  const isBypassPhone = cleanDigits === '11111111111' || cleanDigits === '1111111111';
-  const isPhoneValid = cleanDigits.length === 10 || isBypassPhone;
+  const isPhoneValid = cleanDigits.length === 10;
   const isSubmitEnabled = isPhoneValid && consentChecked && !loading;
 
   const handleSubmit = () => {
@@ -189,7 +185,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     if (!isSubmitEnabled) {
       return;
     }
-    onNavigate?.('auth-otp', { phone: cleanDigits, isSignIn: isSignInMode });
+    onNavigate?.('auth-otp', { phone: cleanDigits });
   };
 
   return (
@@ -254,12 +250,8 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           {/* iOS Sheet Indicator Pill */}
           <View style={styles.sheetIndicatorPill} />
 
-          <Text style={styles.sheetTitle}>
-            {isSignInMode ? 'Welcome Back' : 'Welcome to Cikka'}
-          </Text>
-          <Text style={styles.sheetSubtitle}>
-            {isSignInMode ? 'Sign in to your registered Cikka account' : 'Enter your mobile number to begin'}
-          </Text>
+          <Text style={styles.sheetTitle}>Welcome to Cikka</Text>
+          <Text style={styles.sheetSubtitle}>Enter your mobile number to begin</Text>
 
           {/* Mobile Input Group */}
           <View style={styles.inputGroup}>
@@ -334,7 +326,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                       !isSubmitEnabled && styles.continueBtnTextDisabled,
                     ]}
                   >
-                    {isSignInMode ? 'Sign In & Get OTP' : 'Continue & Get OTP'}
+                    Continue & Get OTP
                   </Text>
                   <CikkaIcon
                     name="ArrowRight"
@@ -343,21 +335,6 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                   />
                 </>
               )}
-            </TouchableOpacity>
-
-            {/* Toggle Mode: Sign In vs New Onboarding */}
-            <TouchableOpacity
-              style={styles.toggleModeBtn}
-              activeOpacity={0.75}
-              onPress={() => setIsSignInMode(!isSignInMode)}
-            >
-              <Text style={styles.toggleModeText}>
-                {isSignInMode ? (
-                  <>New to Cikka? <Text style={styles.toggleModeHighlight}>Create account</Text></>
-                ) : (
-                  <>Already have an account? <Text style={styles.toggleModeHighlight}>Sign In</Text></>
-                )}
-              </Text>
             </TouchableOpacity>
 
             <Text style={styles.disclaimerText}>
@@ -597,20 +574,6 @@ const styles = StyleSheet.create({
     color: '#111111',
     textAlign: 'center',
     marginTop: 8,
-  },
-  toggleModeBtn: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toggleModeText: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 13,
-    color: '#6B7280',
-  },
-  toggleModeHighlight: {
-    fontFamily: 'Inter_700Bold',
-    color: '#7C3AED',
   },
   disclaimerLink: {
     color: '#7c3aed',

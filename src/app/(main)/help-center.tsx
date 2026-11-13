@@ -12,11 +12,11 @@ export default function HelpCenterScreenRoute() {
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    Linking.openURL(HELP_CENTER_URL).catch(() => {});
+    Linking.openURL(HELP_CENTER_URL).catch(() => { });
   }, []);
 
   const handleOpenHelpCenter = () => {
-    Linking.openURL(HELP_CENTER_URL).catch(() => {});
+    Linking.openURL(HELP_CENTER_URL).catch(() => { });
   };
 
   return (
