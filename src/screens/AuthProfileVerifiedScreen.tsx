@@ -1,0 +1,106 @@
+import React, { useRef, useEffect, useCallback } from 'react';
+import { View, StyleSheet, Platform } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getAuthProfileVerifiedHtml } from '@/components/auth/authProfileVerifiedHtmlSource';
+
+export interface AuthProfileVerifiedScreenProps {
+  onContinue?: () => void;
+  data?: any;
+}
+
+export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVerifiedScreenProps) {
+  const insets = useSafeAreaInsets();
+  const webViewRef = useRef<WebView>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const handleMessageData = useCallback(
+    (rawData: any) => {
+      try {
+        const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+        if (parsed && (parsed.type === 'CONTINUE' || parsed.type === 'NAVIGATE_CARD')) {
+          onContinue?.();
+        }
+      } catch {
+        // Ignore non-json
+      }
+    },
+    [onContinue]
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+
+    const handleWebMessage = (event: MessageEvent) => {
+      handleMessageData(event.data);
+    };
+
+    window.addEventListener('message', handleWebMessage);
+    return () => {
+      window.removeEventListener('message', handleWebMessage);
+    };
+  }, [handleMessageData]);
+
+  const htmlContent = getAuthProfileVerifiedHtml(
+    Math.max(insets.top, 24),
+    Math.max(insets.bottom, 16)
+  );
+
+  return (
+    <View style={styles.container}>
+      {Platform.OS === 'web' ? (
+        <iframe
+          ref={iframeRef as any}
+          srcDoc={htmlContent}
+          title="Profile Verified"
+          style={{
+            width: '100%',
+            height: '100%',
+            border: 'none',
+            backgroundColor: '#09090b',
+            overflow: 'hidden',
+            display: 'block',
+          }}
+          allow="autoplay; encrypted-media"
+          sandbox="allow-scripts allow-same-origin"
+        />
+      ) : (
+        <WebView
+          ref={webViewRef}
+          source={{ html: htmlContent }}
+          originWhitelist={['*']}
+          style={styles.webView}
+          containerStyle={styles.webViewContainer}
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          allowsInlineMediaPlayback={true}
+          mediaPlaybackRequiresUserAction={false}
+          allowFileAccessFromFileURLs={true}
+          allowUniversalAccessFromFileURLs={true}
+          onMessage={(event) => handleMessageData(event.nativeEvent.data)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#09090b',
+  },
+  webView: {
+    backgroundColor: '#09090b',
+    flex: 1,
+  },
+  webViewContainer: {
+    backgroundColor: '#09090b',
+    flex: 1,
+  },
+});
+

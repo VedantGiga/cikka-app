@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
-import { useAuth } from './AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { useAuth } from './AuthContext';
 
 export interface LedgerItem {
   id: string;
@@ -125,7 +125,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           lifetimeRedeemedRupees: b.lifetime_redeemed_rupees ?? 0,
           appRatingClaimed: Boolean(b.app_rating_claimed ?? (balRes as any)?.app_rating_claimed),
         };
-        setWallet(newWallet);
+        setWallet((prev) => {
+          if (walletViewedKey && (newWallet.ciPoints > prev.ciPoints || newWallet.cashRupees > prev.cashRupees)) {
+            AsyncStorage.removeItem(walletViewedKey).catch(() => { });
+          }
+          return newWallet;
+        });
         if (reqWalletKey) {
           AsyncStorage.setItem(reqWalletKey, JSON.stringify(newWallet)).catch(() => { });
         }
@@ -324,7 +329,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             appRatingClaimed: true,
           };
           if (reqWalletKey) {
-            AsyncStorage.setItem(reqWalletKey, JSON.stringify(updated)).catch(() => {});
+            AsyncStorage.setItem(reqWalletKey, JSON.stringify(updated)).catch(() => { });
           }
           return updated;
         });
@@ -349,7 +354,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             );
             const next = exists ? prev : [optimisticEntry, ...prev];
             if (reqLedgerKey) {
-              AsyncStorage.setItem(reqLedgerKey, JSON.stringify(next)).catch(() => {});
+              AsyncStorage.setItem(reqLedgerKey, JSON.stringify(next)).catch(() => { });
             }
             return next;
           });

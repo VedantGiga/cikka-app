@@ -8,8 +8,8 @@ import {
   Inter_900Black,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as Linking from 'expo-linking';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
@@ -85,7 +85,7 @@ function RootSecurityWrapper() {
     if (!parsed) return;
     lastHandledUrlRef.current = rawUrl;
     if (parsed.inviteCode) {
-      savePendingInviteCode(parsed.inviteCode).catch(() => {});
+      savePendingInviteCode(parsed.inviteCode).catch(() => { });
     }
     setPendingDeepLink(parsed);
   }, []);
@@ -98,7 +98,7 @@ function RootSecurityWrapper() {
           handleIncomingUrl(initialUrl);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const sub = Linking.addEventListener('url', ({ url }) => {
       if (url) {
@@ -133,10 +133,13 @@ function RootSecurityWrapper() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#000000', width: '100%', flex: 1 },
+          contentStyle: { backgroundColor: '#09090B', width: '100%', flex: 1 },
+          animation: 'none',
         }}
       >
-        <Stack.Screen name="index" />
+        <Stack.Screen name="index" options={{ animation: 'none' }} />
+        <Stack.Screen name="(auth)" options={{ animation: 'none' }} />
+        <Stack.Screen name="(main)" options={{ animation: 'none' }} />
       </Stack>
 
       {/* Cold-Launch Biometric / PIN Lock Overlay */}
@@ -178,10 +181,7 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) {
-    return null;
-  }
-
+  // Never return null on initial render so Expo Router always mounts the root navigator
   return (
     <AuthProvider>
       <SecurityProvider>
@@ -208,7 +208,7 @@ export default function RootLayout() {
 const layoutStyles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#09090B',
   },
   privacyShield: {
     ...StyleSheet.absoluteFillObject,

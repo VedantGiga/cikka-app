@@ -3,18 +3,20 @@ import {
   AutoPaySuccessDetails,
   AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
-import { BankItem, BankPickerModal, CIKKA_BANKS, BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
-import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
+import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
-import NotificationsScreen from '@/screens/NotificationsScreen';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -29,10 +31,8 @@ import {
   Vibration,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -42,13 +42,40 @@ export interface HomeScreenProps {
   isActive?: boolean;
   isAddCardOpen?: boolean;
   onToggleAddCard?: (isOpen: boolean) => void;
+  fromWelcome?: boolean;
 }
 
 function getGreeting() {
   const h = new Date().getHours();
-  if (h >= 4 && h < 12) return 'Good morning,';
-  if (h >= 12 && h < 17) return 'Good afternoon,';
-  return 'Good evening,';
+  if (h >= 4 && h < 12) return 'Good Morning,';
+  if (h >= 12 && h < 17) return 'Good Afternoon,';
+  return 'Good Evening,';
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+
+const parseDueAmount = (val?: string | number): number => {
+  if (typeof val === 'number') return val;
+  if (!val) return 0;
+  const cleaned = String(val).replace(/[^0-9.]/g, '');
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) ? num : 0;
+};
+
+function getInitials(name?: string) {
+  if (!name) return 'CK';
+  const clean = name.trim().replace(/[^a-zA-Z\s]/g, '');
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  if (parts.length === 1 && parts[0].length >= 2) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  if (parts.length === 1) {
+    return parts[0][0].toUpperCase();
+  }
+  return 'CK';
 }
 
 /* ── Notification Dot (Clean purple dot with dark ring, without expanding shadow animation) ── */
@@ -68,6 +95,7 @@ export default function HomeScreen({
   isActive = true,
   isAddCardOpen = false,
   onToggleAddCard,
+  fromWelcome = false,
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { appWidth, appHeight } = useResponsiveLayout();
@@ -132,36 +160,15 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
-  const { hasUnread, notifications } = useNotifications();
-  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
-  const [hasWalletUpdate, setHasWalletUpdate] = useState(true);
+  const { cards, addCard } = useCards();
+  const { hasUnread, hasUnreadNotifsBadge, markNotificationsViewed, notifications } = useNotifications();
+  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
+  const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
-  // Check if notifications have already been viewed
+  // Sync notification dot with active unread status
   useEffect(() => {
-    if (!isActive || !notifsViewedKey) {
-      setHasUnreadNotifs(false);
-      return;
-    }
-    let isMounted = true;
-    const checkNotifsStatus = async () => {
-      try {
-        const viewed = await AsyncStorage.getItem(notifsViewedKey);
-        if (isMounted) {
-          if (viewed === 'true' || !hasUnread) {
-            setHasUnreadNotifs(false);
-          } else {
-            setHasUnreadNotifs(true);
-          }
-        }
-      } catch (_) { }
-    };
-    checkNotifsStatus();
-    const interval = setInterval(checkNotifsStatus, 2000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [isActive, hasUnread, notifsViewedKey]);
+    setHasUnreadNotifs(Boolean(hasUnreadNotifsBadge));
+  }, [hasUnreadNotifsBadge]);
 
   // Check if wallet updates have been viewed or if there are unread rewards/wallet notifs
   useEffect(() => {
@@ -177,7 +184,7 @@ export default function HomeScreen({
         if (isMounted) {
           if (viewed === 'true' && !hasUnreadRewards) {
             setHasWalletUpdate(false);
-          } else {
+          } else if (hasUnreadRewards || viewed !== 'true') {
             setHasWalletUpdate(true);
           }
         }
@@ -189,13 +196,94 @@ export default function HomeScreen({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [isActive, notifications]);
+  }, [isActive, notifications, walletViewedKey]);
+
+  // Authoritative Dues Calculation across all linked cards (total sum & earliest countdown)
+  const duesInfo = useMemo(() => {
+    if (!cards || cards.length === 0) {
+      return {
+        totalAmount: 0,
+        amountFormatted: '0',
+        decimal: '.00',
+        dueText: 'No dues pending',
+        earliestCard: null,
+      };
+    }
+
+    const total = cards.reduce((sum, c) => sum + parseDueAmount(c.dueAmount || c.balance || 0), 0);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const mapped = cards.map((card) => {
+      let target: Date;
+      if (card.dueDay && Number.isFinite(card.dueDay)) {
+        target = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
+        if (target.getTime() < today.getTime()) {
+          target = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
+        }
+      } else if (card.dueDate) {
+        const parsed = new Date(card.dueDate);
+        if (!isNaN(parsed.getTime())) {
+          target = parsed;
+          if (target.getTime() < today.getTime()) {
+            target = new Date(now.getFullYear(), now.getMonth(), parsed.getDate());
+            if (target.getTime() < today.getTime()) {
+              target = new Date(now.getFullYear(), now.getMonth() + 1, parsed.getDate());
+            }
+          }
+        } else {
+          target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
+        }
+      } else {
+        target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
+      }
+
+      const diffDays = Math.max(0, Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+      return {
+        card,
+        target,
+        remainingDays: diffDays,
+        dayNum: target.getDate(),
+        monthShort: SHORT_MONTHS[target.getMonth()],
+      };
+    });
+
+    mapped.sort((a, b) => a.target.getTime() - b.target.getTime());
+    const earliest = mapped[0];
+
+    const daysText = earliest.remainingDays === 1 ? '1 day' : `${earliest.remainingDays} days`;
+    const dueCountdownText = `Due in ${daysText}, ${earliest.dayNum} ${earliest.monthShort}`;
+
+    return {
+      totalAmount: total,
+      amountFormatted: Math.floor(total).toLocaleString('en-IN'),
+      decimal: (total % 1).toFixed(2).slice(1),
+      dueText: dueCountdownText,
+      earliestCard: earliest.card,
+    };
+  }, [cards]);
 
   // AutoPay & Saved Cards Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
   const [savedCardsDrawerVisible, setSavedCardsDrawerVisible] = useState(false);
   const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
   const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
+
+  const homeAutoPayCards = useMemo(() => {
+    if (!cards || cards.length === 0) return undefined;
+    return cards.map((c, idx) => ({
+      id: idx,
+      name: c.name,
+      last: c.last4,
+      dueAmount: c.dueAmount || c.balance || '₹0.00',
+      minDue: c.minDue || '₹1,000.00',
+      dueDate: c.dueDate || '28 Oct 2026',
+      dueDay: c.dueDay || 28,
+      dueMonthIdx: c.dueMonthIdx ?? 9,
+      dueYear: c.dueYear || 2026,
+      bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
+    }));
+  }, [cards]);
 
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
@@ -300,6 +388,76 @@ export default function HomeScreen({
   const enterHeaderAnim = useRef(new Animated.Value(1)).current;
   const enterSheetAnim = useRef(new Animated.Value(1)).current;
   const exitAnim = useRef(new Animated.Value(0)).current;
+
+  // Staged Home reveal when coming from Welcome sequence (Name already docked, other elements assemble)
+  const welcomeStagedAnim = useRef(new Animated.Value(fromWelcome ? 0 : 1)).current;
+
+  useEffect(() => {
+    if (!fromWelcome || !isActive) return;
+
+    const timer = setTimeout(() => {
+      try {
+        Vibration.vibrate(16);
+      } catch (_) { }
+
+      Animated.timing(welcomeStagedAnim, {
+        toValue: 1,
+        duration: 720,
+        easing: CUBIC_BEZIER,
+        useNativeDriver: true,
+      }).start(() => {
+        try {
+          Vibration.vibrate(22);
+        } catch (_) { }
+      });
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [fromWelcome, isActive]);
+
+  const greetingOpacity = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.15, 0.55, 1],
+    outputRange: [0, 0, 1, 1],
+  });
+  const greetingTranslateY = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.15, 0.55, 1],
+    outputRange: [-6, -6, 0, 0],
+  });
+
+  const topActionsOpacity = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.22, 0.7, 1],
+    outputRange: [0, 0, 1, 1],
+  });
+  const topActionsTranslateX = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.22, 0.7, 1],
+    outputRange: [16, 16, 0, 0],
+  });
+
+  const duesOpacity = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.18, 0.85, 1],
+    outputRange: [0, 0, 1, 1],
+  });
+  const duesTranslateY = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.18, 0.85, 1],
+    outputRange: [24, 24, 0, 0],
+  });
+  const duesScale = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.18, 0.85, 1],
+    outputRange: [0.98, 0.98, 1, 1],
+  });
+
+  const sheetWelcomeOpacity = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.32, 1],
+    outputRange: [0, 0, 1],
+  });
+  const sheetWelcomeTranslateY = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.32, 1],
+    outputRange: [32, 32, 0],
+  });
+  const sheetWelcomeScale = welcomeStagedAnim.interpolate({
+    inputRange: [0, 0.32, 1],
+    outputRange: [0.985, 0.985, 1],
+  });
 
   // Sync with external isAddCardOpen prop
   useEffect(() => {
@@ -412,10 +570,22 @@ export default function HomeScreen({
     });
   };
 
-  const handleLinkCardSubmit = () => {
+  const handleLinkCardSubmit = async () => {
     try {
       Vibration.vibrate([25, 30, 25]);
     } catch (e) { }
+    try {
+      await addCard({
+        name: selectedBank.name,
+        bankName: selectedBank.name,
+        last4: last4 || '4820',
+        expiry: expiry || '12/28',
+        cardholder: cardholder || 'CIKKA MEMBER',
+        network: (selectedBank.network?.toLowerCase() as any) || 'visa',
+        balance: '₹0.00',
+        dueAmount: '₹0.00',
+      });
+    } catch (_) { }
     closeAddCard();
     if (onNavigate) {
       onNavigate('pay', {
@@ -695,17 +865,36 @@ export default function HomeScreen({
             {/* Header: Greeting & Name + 3 Top Right Action Buttons */}
             <View style={styles.headerRow}>
               <View style={styles.greetingWrap}>
-                <Text style={styles.greetingText}>{getGreeting()}</Text>
+                <Animated.Text
+                  style={[
+                    styles.greetingText,
+                    fromWelcome && {
+                      opacity: greetingOpacity,
+                      transform: [{ translateY: greetingTranslateY }],
+                    },
+                  ]}
+                >
+                  {getGreeting()}
+                </Animated.Text>
                 <Text style={styles.userNameText}>{userName}</Text>
               </View>
 
               {/* Top Right Action Pills */}
-              <View style={styles.topRightActions}>
+              <Animated.View
+                style={[
+                  styles.topRightActions,
+                  fromWelcome && {
+                    opacity: topActionsOpacity,
+                    transform: [{ translateX: topActionsTranslateX }],
+                  },
+                ]}
+              >
                 {/* 1. Notification Bell Button (Dot only on update) */}
                 <TouchableOpacity
                   style={styles.notifBtn}
                   onPress={async () => {
                     setHasUnreadNotifs(false);
+                    markNotificationsViewed();
                     try {
                       if (notifsViewedKey) {
                         await AsyncStorage.setItem(notifsViewedKey, 'true');
@@ -764,64 +953,68 @@ export default function HomeScreen({
                       transition={150}
                     />
                   ) : (
-                    <View style={[styles.profileAvatarImg, { backgroundColor: '#18181b', alignItems: 'center', justifyContent: 'center' }]}>
+                    <View style={[styles.profileAvatarImg, { backgroundColor: '#09090b', alignItems: 'center', justifyContent: 'center' }]}>
                       <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
-                        {userName.charAt(0).toUpperCase()}
+                        {getInitials(user?.name || userName)}
                       </Text>
                     </View>
                   )}
                 </TouchableOpacity>
-              </View>
+              </Animated.View>
             </View>
 
             {/* Total Dues Showcase Block */}
-            <View style={styles.duesCardWrap}>
+            <Animated.View
+              style={[
+                styles.duesCardWrap,
+                fromWelcome && {
+                  opacity: duesOpacity,
+                  transform: [
+                    { translateY: duesTranslateY },
+                    { scale: duesScale },
+                  ],
+                },
+              ]}
+            >
               {/* Dues Info (Header & Amount) shifted slightly upwards */}
               <View style={styles.duesInfoBlock}>
-                {/* Line 1: Header + Due countdown */}
+                {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                  <View style={styles.dueCountdownRow}>
-                    <View style={styles.purplePulseDot} />
-                    <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
-                  </View>
-                </View>
+                </View >
 
-                {/* Line 2: Amount + Linked Cards */}
-                <View style={styles.duesLine2}>
+                {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */}
+                < View style={styles.duesLine2} >
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
-                      ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
+                      ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => setSavedCardsDrawerVisible(true)} activeOpacity={0.75}>
-                    <Text style={styles.linkedCardsLink}>Linked Cards</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+                  <View style={styles.dueCountdownRow}>
+                    <View style={styles.purplePulseDot} />
+                    <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
+                  </View>
+                </View >
+              </View >
 
               {/* Line 3: Pay Now, Schedule, Cards */}
-              <View style={styles.actionPillsRow}>
+              < View style={styles.actionPillsRow} >
                 {/* 1. Pay Now (Solid White Pill CTA) */}
-                <TouchableOpacity
+                < TouchableOpacity
                   style={styles.payNowBtn}
                   activeOpacity={0.88}
-                  onPress={() => onNavigate?.('payment-options', {
-                    amount: '₹48,250.00',
-                    bank: 'HDFC Bank',
-                    dueText: 'Due in 4 days • 19 Sep 2026',
-                    from: 'home',
-                  })}
+                  onPress={() => onNavigate?.('pay')
+                  }
                 >
                   <Text style={styles.payNowBtnText}>Pay Now</Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
-                </TouchableOpacity>
+                </TouchableOpacity >
 
                 {/* 2. Schedule */}
-                <TouchableOpacity
+                < TouchableOpacity
                   style={styles.scheduleBtn}
                   activeOpacity={0.85}
                   onPress={() => setAutoPayModalVisible(true)}
@@ -833,10 +1026,10 @@ export default function HomeScreen({
                     <Line x1="3" y1="10" x2="21" y2="10" />
                   </Svg>
                   <Text style={styles.scheduleBtnText}>Schedule</Text>
-                </TouchableOpacity>
+                </TouchableOpacity >
 
                 {/* 3. Cards */}
-                <TouchableOpacity
+                < TouchableOpacity
                   style={styles.cardsBtn}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
@@ -847,162 +1040,169 @@ export default function HomeScreen({
                     <Line x1="2" y1="12" x2="20" y2="12" />
                   </Svg>
                   <Text style={styles.cardsBtnText}>Cards</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Animated.View>
+                </TouchableOpacity >
+              </View >
+            </Animated.View >
+          </Animated.View >
         )}
 
         {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
-        {(isAddCardMode || isAddCardMounted) && (
-          <Animated.View
-            style={[
-              styles.stageViewAddCard,
-              {
-                paddingTop: topPadding + 4,
-                opacity: addCardStageOpacity,
-                transform: [
-                  { translateY: addCardStageTranslateY },
-                  { scale: addCardStageScale },
-                ],
-              },
-            ]}
-            pointerEvents={isAddCardMode ? 'auto' : 'none'}
-          >
-            {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
+        {
+          (isAddCardMode || isAddCardMounted) && (
             <Animated.View
               style={[
-                styles.addCardTopBar,
+                styles.stageViewAddCard,
                 {
+                  paddingTop: topPadding + 4,
+                  opacity: addCardStageOpacity,
                   transform: [
-                    { scale: stageTitleScale },
-                    { translateY: stageTitleTranslateY },
+                    { translateY: addCardStageTranslateY },
+                    { scale: addCardStageScale },
                   ],
                 },
               ]}
+              pointerEvents={isAddCardMode ? 'auto' : 'none'}
             >
-              <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
-            </Animated.View>
-
-            {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
-            <View style={styles.addCardLiveCardWrap}>
+              {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
               <Animated.View
-                style={{
-                  opacity: cardExpandOpacity,
-                  transform: [
-                    { scale: cardExpandScale },
-                    { translateY: cardExpandTranslateY },
-                  ],
-                }}
+                style={[
+                  styles.addCardTopBar,
+                  {
+                    transform: [
+                      { scale: stageTitleScale },
+                      { translateY: stageTitleTranslateY },
+                    ],
+                  },
+                ]}
               >
-                <Animated.View
-                  style={[
-                    styles.liveCardPreview,
-                    {
-                      width: cardWidth,
-                      height: cardHeight,
-                      transform: [
-                        { translateY: cardFloatY },
-                        { rotateZ: cardTilt },
-                      ],
-                    },
-                  ]}
-                >
-                  {/* Brushed Titanium Surface */}
-                  <LinearGradient
-                    colors={['#1c1c24', '#0f0f14', '#181820']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                  />
+                <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
+              </Animated.View>
 
-                  {/* Metallic Sheen Sweep (Straight specular reflection) */}
+              {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
+              <View style={styles.addCardLiveCardWrap}>
+                <Animated.View
+                  style={{
+                    opacity: cardExpandOpacity,
+                    transform: [
+                      { scale: cardExpandScale },
+                      { translateY: cardExpandTranslateY },
+                    ],
+                  }}
+                >
                   <Animated.View
-                    pointerEvents="none"
                     style={[
-                      styles.cardSheenSweep,
+                      styles.liveCardPreview,
                       {
-                        opacity: sheenOpacity,
-                        transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
+                        width: cardWidth,
+                        height: cardHeight,
+                        transform: [
+                          { translateY: cardFloatY },
+                          { rotateZ: cardTilt },
+                        ],
                       },
                     ]}
-                  />
-
-                  {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
-                  <View style={styles.cardRow1}>
-                    <View style={styles.cardBankWrap}>
-                      <View style={styles.cardLogoBox}>
-                        <Image
-                          source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                          style={styles.cardBankLogoImg}
-                          contentFit="contain"
-                        />
-                      </View>
-                      <Text style={styles.cardBankName} numberOfLines={1}>
-                        {selectedBank.name}
-                      </Text>
-                    </View>
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
-                      <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
-                      <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
-                      <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
-                    </Svg>
-                  </View>
-
-                  {/* Card Row 2: Authentic EMV Brass Smart Chip */}
-                  <View style={styles.cardChipRow}>
+                  >
+                    {/* Brushed Titanium Surface */}
                     <LinearGradient
-                      colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                      colors={['#1c1c24', '#0f0f14', '#181820']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
-                      style={styles.emvChip}
-                    >
-                      <View style={styles.chipInner}>
-                        <View style={styles.chipLineH} />
-                        <View style={styles.chipLineV1} />
-                        <View style={styles.chipLineV2} />
-                        <View style={styles.chipCenterCircle} />
+                      style={StyleSheet.absoluteFill}
+                    />
+
+                    {/* Metallic Sheen Sweep (Straight specular reflection) */}
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.cardSheenSweep,
+                        {
+                          opacity: sheenOpacity,
+                          transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
+                        },
+                      ]}
+                    />
+
+                    {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
+                    <View style={styles.cardRow1}>
+                      <View style={styles.cardBankWrap}>
+                        <View style={styles.cardLogoBox}>
+                          <Image
+                            source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                            style={styles.cardBankLogoImg}
+                            contentFit="contain"
+                          />
+                        </View>
+                        <Text style={styles.cardBankName} numberOfLines={1}>
+                          {selectedBank.name}
+                        </Text>
                       </View>
-                    </LinearGradient>
-                  </View>
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
+                        <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                        <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                        <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+                      </Svg>
+                    </View>
 
-                  {/* Card Row 3: Embossed Monospace Card Number */}
-                  <View style={styles.cardNumberRow}>
-                    <Text style={styles.cardNumberText}>
-                      •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
-                    </Text>
-                  </View>
+                    {/* Card Row 2: Authentic EMV Brass Smart Chip */}
+                    <View style={styles.cardChipRow}>
+                      <LinearGradient
+                        colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.emvChip}
+                      >
+                        <View style={styles.chipInner}>
+                          <View style={styles.chipLineH} />
+                          <View style={styles.chipLineV1} />
+                          <View style={styles.chipLineV2} />
+                          <View style={styles.chipCenterCircle} />
+                        </View>
+                      </LinearGradient>
+                    </View>
 
-                  {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
-                  <View style={styles.cardRow4}>
-                    <View>
-                      <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                      <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
+                    {/* Card Row 3: Embossed Monospace Card Number */}
+                    <View style={styles.cardNumberRow}>
+                      <Text style={styles.cardNumberText}>
+                        •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+                      </Text>
                     </View>
-                    <View style={{ alignItems: 'center' }}>
-                      <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                      <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+
+                    {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
+                    <View style={styles.cardRow4}>
+                      <View>
+                        <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                        <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
+                      </View>
+                      <View style={{ alignItems: 'center' }}>
+                        <Text style={styles.cardMetaLabel}>EXPIRES</Text>
+                        <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
+                      </View>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
-                    </View>
-                  </View>
+                  </Animated.View>
                 </Animated.View>
-              </Animated.View>
-            </View>
-          </Animated.View>
-        )}
-      </Animated.View>
+              </View >
+            </Animated.View >
+          )}
+      </Animated.View >
 
       {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */}
       <Animated.View
         style={[
           styles.whiteSheet,
           {
-            opacity: sheetOpacity,
+            opacity: fromWelcome ? sheetWelcomeOpacity : sheetOpacity,
             transform: [
-              { translateY: isAddCardMode ? sheetPullTranslateY : sheetTranslateY },
-              { scale: sheetScale },
+              {
+                translateY: isAddCardMode
+                  ? sheetPullTranslateY
+                  : fromWelcome
+                    ? sheetWelcomeTranslateY
+                    : sheetTranslateY,
+              },
+              { scale: fromWelcome ? sheetWelcomeScale : sheetScale },
             ],
           },
         ]}
@@ -1103,7 +1303,7 @@ export default function HomeScreen({
                     </View>
                   </TouchableOpacity>
 
-                  {/* 3. Reward Store */}
+                  {/* 3. Rewards Store */}
                   <TouchableOpacity
                     style={styles.serviceCard}
                     activeOpacity={0.85}
@@ -1120,7 +1320,7 @@ export default function HomeScreen({
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
-                        <Text style={styles.serviceTitle}>Reward Store</Text>
+                        <Text style={styles.serviceTitle}>Rewards Store</Text>
                         <Text style={styles.serviceSub}>Redeem your CI points</Text>
                       </View>
                     </View>
@@ -1301,24 +1501,27 @@ export default function HomeScreen({
             )}
           </View>
         </ScrollView>
-      </Animated.View>
+      </Animated.View >
 
       {/* Floating Bottom Navigation Bar (if rendered directly) */}
-      {showBottomNav && (
-        <FloatingBottomNav
-          activeTab={0}
-          onTabPress={(idx) => {
-            if (idx === 1) onNavigate?.('pay');
-            if (idx === 2) onNavigate?.('mall');
-            if (idx === 3) onNavigate?.('rewards');
-          }}
-          onActionSelect={handleActionSelect}
-        />
-      )}
+      {
+        showBottomNav && (
+          <FloatingBottomNav
+            activeTab={0}
+            onTabPress={(idx) => {
+              if (idx === 1) onNavigate?.('pay');
+              if (idx === 2) onNavigate?.('mall');
+              if (idx === 3) onNavigate?.('rewards');
+            }}
+            onActionSelect={handleActionSelect}
+          />
+        )
+      }
 
       {/* AutoPay Schedule Modal */}
       <AutoPayScheduleModal
         visible={autoPayModalVisible}
+        cards={homeAutoPayCards}
         onClose={() => setAutoPayModalVisible(false)}
         onSuccess={(details: AutoPaySuccessDetails) => {
           setAutoPayModalVisible(false);
@@ -1351,7 +1554,7 @@ export default function HomeScreen({
           openAddCard();
         }}
       />
-    </View>
+    </View >
   );
 }
 
@@ -1846,13 +2049,13 @@ const styles = StyleSheet.create({
   },
   duesInfoBlock: {
     marginTop: 0,
-    marginBottom: 16,
+    marginBottom: 12,
     transform: [{ translateY: -15 }],
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     marginBottom: 6,
   },
   duesLabel: {
@@ -1861,31 +2064,11 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.55)',
     letterSpacing: 0.8,
   },
-  dueCountdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  purplePulseDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#a855f7',
-    shadowColor: '#a855f7',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
-  },
-  dueCountdownText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#ddd6fe',
-  },
   duesLine2: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   amountWrap: {
     flexDirection: 'row',
@@ -1903,10 +2086,26 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.50)',
   },
-  linkedCardsLink: {
+  dueCountdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    transform: [{ translateY: 7 }],
+  },
+  purplePulseDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#a855f7',
+    shadowColor: '#a855f7',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+  },
+  dueCountdownText: {
     fontSize: 13,
-    fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.55)',
+    fontWeight: '600',
+    color: '#ddd6fe',
   },
   /* Action Pills */
   actionPillsRow: {
@@ -2078,9 +2277,9 @@ const styles = StyleSheet.create({
     elevation: 6,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow:
-            '8px 12px 24px rgba(100, 116, 139, 0.22), -6px -6px 16px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1)',
-        } as any)
+        boxShadow:
+          '8px 12px 24px rgba(100, 116, 139, 0.22), -6px -6px 16px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1)',
+      } as any)
       : {}),
   },
   serviceLeft: {

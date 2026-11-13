@@ -1,43 +1,43 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  Animated,
-  Platform,
-  Easing,
-  Modal,
-  TouchableWithoutFeedback,
-  Vibration,
-  Image,
-} from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, {
-  Rect,
-  Line,
-  Circle,
-  Polygon,
-  Polyline,
-  Path,
-  Defs,
-  RadialGradient,
-  Stop,
-} from 'react-native-svg';
-import { CikkaPayDeck3D, CardItem } from '@/components/pay/CikkaPayDeck3D';
-import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import {
   AutoPayScheduleModal,
-  AutoPaySuccessModal,
   AutoPaySuccessDetails,
+  AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
-import PaymentHistoryScreen from './PaymentHistoryScreen';
+import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
+import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
+import '@/utils/applyGlobalFont';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  Vibration,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  Path,
+  Polygon,
+  Polyline,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import PaymentHistoryScreen from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -71,7 +71,7 @@ const USER_CARDS: CardItem[] = [
   },
 ];
 
-import { useCards, AppCardItem } from '@/context/CardContext';
+import { useCards } from '@/context/CardContext';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -143,19 +143,20 @@ export default function PayScreen({
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
   const expandProgress = useRef(new Animated.Value(0)).current;
+  const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
     Animated.spring(expandProgress, {
       toValue: isExpanded ? 1 : 0,
-      damping: 22,
-      stiffness: 180,
-      mass: 0.85,
+      damping: 20,
+      stiffness: 190,
+      mass: 0.8,
       useNativeDriver: true,
     }).start();
   }, [isExpanded]);
 
   const handleToggleExpand = () => {
-    if (!isExpanded) {
+    if (!isExpanded && scrollOffsetYRef.current > 10) {
       mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
     }
     setIsExpanded((prev) => !prev);
@@ -251,6 +252,7 @@ export default function PayScreen({
   const currentCard = cards[currentCardIdx];
 
   const handlePayBill = () => {
+    if (!currentCard) return;
     onNavigate?.('payment-options', {
       amount: currentCard.balance,
       cardName: currentCard.name,
@@ -283,12 +285,15 @@ export default function PayScreen({
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
-        scrollEnabled={!isDeckDragging && !isExpanded}
+        scrollEnabled={!isDeckDragging}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
-        bounces={true}
+        bounces={!isExpanded}
         scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
+        }}
       >
         {/* ── 1. UPPER BLACK STAGE (Height adjusted to shift white sheet further upwards) ── */}
         <Animated.View
@@ -311,11 +316,11 @@ export default function PayScreen({
                 overflow: 'hidden',
                 ...(Platform.OS === 'web'
                   ? {
-                      backgroundImage:
-                        'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
-                      backgroundRepeat: 'no-repeat',
-                      backgroundSize: '100% 100%',
-                    }
+                    backgroundImage:
+                      'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                    backgroundRepeat: 'no-repeat',
+                    backgroundSize: '100% 100%',
+                  }
                   : {}),
               } as any,
             ]}
@@ -428,12 +433,14 @@ export default function PayScreen({
                   opacity: expandProgress.interpolate({
                     inputRange: [0, 0.25, 1],
                     outputRange: [0, 0.45, 1],
+                    extrapolate: 'clamp',
                   }),
                   transform: [
                     {
                       translateY: expandProgress.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [120, 0],
+                        outputRange: [32, 0],
+                        extrapolate: 'clamp',
                       }),
                     },
                   ],
@@ -460,17 +467,10 @@ export default function PayScreen({
                 styles.defaultContentWrap,
                 {
                   opacity: expandProgress.interpolate({
-                    inputRange: [0, 0.45, 1],
-                    outputRange: [1, 0.2, 0],
+                    inputRange: [0, 0.35],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
                   }),
-                  transform: [
-                    {
-                      translateY: expandProgress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, -16],
-                      }),
-                    },
-                  ],
                 },
               ]}
             >
@@ -974,7 +974,7 @@ export default function PayScreen({
                       style={[styles.cardArtBtn, isSelected && styles.cardArtBtnActive]}
                       onPress={() => {
                         setSelectedCardArt(art.title);
-                        try { Vibration.vibrate(10); } catch (_) {}
+                        try { Vibration.vibrate(10); } catch (_) { }
                       }}
                     >
                       <Text style={[styles.cardArtBtnText, isSelected && styles.cardArtBtnTextActive]}>
@@ -1104,9 +1104,6 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   sheetContent: {
-    borderTopLeftRadius: 50,
-    borderTopRightRadius: 50,
-    overflow: 'hidden',
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
     paddingTop: 82,

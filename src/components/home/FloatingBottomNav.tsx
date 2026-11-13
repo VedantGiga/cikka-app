@@ -1,29 +1,29 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
   Animated,
-  TouchableWithoutFeedback,
   Easing,
-  Vibration,
-  Platform,
   PanResponder,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  Vibration,
+  View,
 } from 'react-native';
 import Reanimated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  interpolate,
   Extrapolation,
+  interpolate,
   Easing as ReanimatedEasing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
-import { useResponsive } from '../../hooks/useResponsive';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
+import { useResponsive } from '../../hooks/useResponsive';
 
 export interface FloatingBottomNavProps {
   activeTab: number; // 0: Home, 1: Pay, 2: Mall, 3: Rewards
@@ -39,6 +39,7 @@ interface GenieItem {
 }
 
 const GENIE_CONFIG: Record<number, GenieItem[]> = {
+  0: [],
   1: [
     { id: 'due', label: 'Dues', icon: 'due' },
     { id: 'cards', label: 'Cards', icon: 'cards' },
@@ -405,7 +406,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
 
   const toggleQuickMenu = (forcedState?: boolean) => {
     const nextState = forcedState !== undefined ? forcedState : !quickMenuOpen;
-    
+
     // Close genie capsule if open
     if (genieOpen || genieOpenRef.current) closeGenieCapsule();
 
@@ -643,7 +644,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
 
         // Crisp tactile haptic feedback
         if (Platform.OS !== 'web') {
-          try { Vibration.vibrate(10); } catch (_) {}
+          try { Vibration.vibrate(10); } catch (_) { }
         }
 
         // Snappy UI-thread button press feedback (do not switch page until tap release or popup item selection)
@@ -667,7 +668,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             tabHoldTimerRef.current = null;
             tabHoldTriggeredRef.current = true;
             if (Platform.OS !== 'web') {
-              try { Vibration.vibrate(14); } catch (_) {}
+              try { Vibration.vibrate(14); } catch (_) { }
             }
             callbacksRef.current.openGenieCapsule(tabIdx);
           }, 240);
@@ -698,7 +699,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             hoveredGenieIdxRef.current = hitIdx;
             setHoveredGenieIdx(hitIdx);
             if (hitIdx !== -1 && Platform.OS !== 'web') {
-              try { Vibration.vibrate(8); } catch (_) {}
+              try { Vibration.vibrate(8); } catch (_) { }
             }
           }
         }
@@ -735,7 +736,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (canSelectFromCapsule && selectedIdx >= 0 && selectedIdx < items.length) {
           const item = items[selectedIdx];
           if (Platform.OS !== 'web') {
-            try { Vibration.vibrate(20); } catch (_) {}
+            try { Vibration.vibrate(20); } catch (_) { }
           }
           if (callbacksRef.current.quickMenuOpen) callbacksRef.current.closeQuickMenuInstantly();
           callbacksRef.current.closeGenieCapsule();
@@ -792,7 +793,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
 
   // --- Plus Button Press-In / Press-Out (Holding Transition & Quick Action Menu) ---
   const handlePlusPressIn = () => {
-    try { Vibration.vibrate(10); } catch (_) {}
+    try { Vibration.vibrate(10); } catch (_) { }
     didLongPressRef.current = false;
 
     Animated.spring(plusScale, {
@@ -805,7 +806,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     holdTimerRef.current = setTimeout(() => {
       holdTimerRef.current = null;
       didLongPressRef.current = true;
-      try { Vibration.vibrate(12); } catch (_) {}
+      try { Vibration.vibrate(12); } catch (_) { }
       toggleQuickMenu(true);
     }, 240);
   };
@@ -873,7 +874,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                   ]}
                   activeOpacity={0.72}
                   onPress={() => {
-                    try { Vibration.vibrate(10); } catch (_) {}
+                    try { Vibration.vibrate(10); } catch (_) { }
                     const targetTab = genieTab ?? 2;
                     moveToTabRef.current(targetTab);
                     callbacksRef.current.onTabPress(targetTab);
@@ -939,7 +940,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           delayPressIn={0}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
           onPress={() => {
-            try { Vibration.vibrate(10); } catch (_) {}
+            try { Vibration.vibrate(10); } catch (_) { }
             closeQuickMenuInstantly();
             onActionSelect('Support');
           }}
@@ -961,7 +962,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           delayPressIn={0}
           hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
           onPress={() => {
-            try { Vibration.vibrate(10); } catch (_) {}
+            try { Vibration.vibrate(10); } catch (_) { }
             closeQuickMenuInstantly();
             onActionSelect('Help Center');
           }}
@@ -1043,23 +1044,23 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             </View>
           </View>
 
-        {/* Circular '+' Quick Action Button — #343142 Pill Circle */}
-        <Animated.View style={{ transform: [{ scale: plusScale }] }}>
-          <TouchableOpacity
-            style={styles.circleActionBtn}
-            onPressIn={handlePlusPressIn}
-            onPressOut={handlePlusPressOut}
-            activeOpacity={1}
-            accessibilityLabel="Quick Actions"
-          >
-            <Animated.View style={{ transform: [{ rotate: plusRotate }] }}>
-              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="12" y1="5" x2="12" y2="19" />
-                <Line x1="5" y1="12" x2="19" y2="12" />
-              </Svg>
-            </Animated.View>
-          </TouchableOpacity>
-        </Animated.View>
+          {/* Circular '+' Quick Action Button — #343142 Pill Circle */}
+          <Animated.View style={{ transform: [{ scale: plusScale }] }}>
+            <TouchableOpacity
+              style={styles.circleActionBtn}
+              onPressIn={handlePlusPressIn}
+              onPressOut={handlePlusPressOut}
+              activeOpacity={1}
+              accessibilityLabel="Quick Actions"
+            >
+              <Animated.View style={{ transform: [{ rotate: plusRotate }] }}>
+                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="12" y1="5" x2="12" y2="19" />
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                </Svg>
+              </Animated.View>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       </Animated.View>
     </>

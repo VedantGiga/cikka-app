@@ -37,7 +37,6 @@ export interface AuthMobileScreenProps {
 
 export default function AuthMobileScreen({ onNavigate, onBack, loading = false, data }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
-  const isSignIn = data?.isSignIn === 'true' || data?.isSignIn === true;
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -166,9 +165,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
 
   const handlePhoneChange = (val: string) => {
     const raw = val.replace(/\D/g, '');
-    const isBypassInput = raw.startsWith('1111111111');
-    const maxLen = isBypassInput ? 11 : 10;
-    let clean = raw.slice(0, maxLen);
+    let clean = raw.slice(0, 10);
     if (clean.length > 5) {
       clean = clean.slice(0, 5) + ' ' + clean.slice(5);
     }
@@ -180,8 +177,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   };
 
   const cleanDigits = mobileNumber.replace(/\D/g, '');
-  const isBypassPhone = cleanDigits === '11111111111' || cleanDigits === '1111111111';
-  const isPhoneValid = cleanDigits.length === 10 || isBypassPhone;
+  const isPhoneValid = cleanDigits.length === 10;
   const isSubmitEnabled = isPhoneValid && consentChecked && !loading;
 
   const handleSubmit = () => {
@@ -189,7 +185,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     if (!isSubmitEnabled) {
       return;
     }
-    onNavigate?.('auth-otp', { phone: cleanDigits, isSignIn });
+    onNavigate?.('auth-otp', { phone: cleanDigits });
   };
 
   return (
@@ -330,7 +326,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                       !isSubmitEnabled && styles.continueBtnTextDisabled,
                     ]}
                   >
-                    Continue &amp; Get OTP
+                    Continue & Get OTP
                   </Text>
                   <CikkaIcon
                     name="ArrowRight"

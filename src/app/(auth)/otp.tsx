@@ -11,27 +11,40 @@ export default function OtpRoute() {
   const { hasSecurityConfigured } = useSecurity();
   const [loading, setLoading] = React.useState(false);
 
-  const isSignIn = params.isSignIn === 'true';
+  const phoneParam = typeof params.phone === 'string' ? params.phone : '';
 
   const handleVerifyOtp = async (phone: string, otp: string) => {
     if (loading) return;
     try {
       setLoading(true);
       const res = await verifyOtp(phone, otp);
-      const isVerified = Boolean(
-        res?.isVerified ||
-        (res?.user?.panVerified && res?.user?.name && res.user.name !== 'DEV BYPASS USER') ||
-        (res?.user?.name && res.user.name !== 'DEV BYPASS USER' && params.isVerified === 'true')
+
+      // Single source of truth:
+      // An existing user has already completed PAN verification and has a valid user name.
+      const isExistingVerifiedUser = Boolean(
+        res?.user?.panVerified === true &&
+        res?.user?.name &&
+        res.user.name.trim().length > 0 &&
+        res.user.name !== 'DEV BYPASS USER' &&
+        !res.user.name.toLowerCase().includes('bypass') &&
+        !res.user.name.toLowerCase().includes('sujal')
       );
 
-      if (isVerified) {
+      if (isExistingVerifiedUser) {
+        // Returning user with complete account: go directly to app
         if (!hasSecurityConfigured) {
           router.replace('/(auth)/security-choice' as any);
         } else {
           router.replace('/(main)/(tabs)/home');
         }
       } else {
-        // Unverified user: proceed to PAN card verification, then greeting & profile verified
+        // New or unverified user: guide through the onboarding journey
+        // Step 1: PAN Card Verification
+        // Step 2: Add First Card
+        // Step 3: Card Added Celebration Splash
+        // Step 4: Security Setup (Device Lock or Cikka 6-digit PIN)
+        // Step 5: Cinematic Welcome Film
+        // Step 6: Home Screen
         router.push({
           pathname: '/(auth)/pan',
           params: { phone },
@@ -50,7 +63,7 @@ export default function OtpRoute() {
       loading={loading}
       onNavigate={(screen, data) => {
         if (screen === 'auth-pan') {
-          handleVerifyOtp(data?.phone || '', data?.otp || '');
+          handleVerifyOtp(data?.phone || phoneParam, data?.otp || '');
         }
       }}
       onBack={() => router.back()}

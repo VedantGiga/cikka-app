@@ -25,7 +25,10 @@ interface SecurityContextType {
   isBackgrounded: boolean;
   isPrompting: boolean;
   setDeviceLockChoice: () => Promise<DeviceLockChoiceResult>;
+  setCikkaPinChoice: (pin: string) => Promise<{ success: boolean; error?: string }>;
   unlockApp: () => Promise<{ success: boolean; notEnrolled?: boolean; error?: string }>;
+  unlockWithPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
+  verifyCikkaPin: (pin: string) => Promise<boolean>;
   lockApp: () => void;
   refreshSecurityStatus: () => Promise<void>;
   refreshDeviceCapabilities: () => Promise<DeviceSecurityStatus>;
@@ -211,6 +214,33 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setCikkaPinChoice = useCallback(async (pin: string): Promise<{ success: boolean; error?: string }> => {
+    if (!pin || pin.length !== 6) {
+      return { success: false, error: 'PIN must be exactly 6 digits.' };
+    }
+    const ok = await SecurityService.setCikkaPin(pin);
+    if (ok) {
+      setLockType('CIKKA_PIN');
+      setHasSecurityConfigured(true);
+      setIsLocked(false);
+      return { success: true };
+    }
+    return { success: false, error: 'Failed to save PIN. Please try again.' };
+  }, []);
+
+  const verifyCikkaPin = useCallback(async (pin: string): Promise<boolean> => {
+    return await SecurityService.verifyCikkaPin(pin);
+  }, []);
+
+  const unlockWithPin = useCallback(async (pin: string): Promise<{ success: boolean; error?: string }> => {
+    const valid = await SecurityService.verifyCikkaPin(pin);
+    if (valid) {
+      setIsLocked(false);
+      return { success: true };
+    }
+    return { success: false, error: 'Incorrect PIN' };
+  }, []);
+
   // Auto-prompt once on cold start if locked with DEVICE_LOCK and phone lock exists
   useEffect(() => {
     if (!isLoadingSecurity && isLocked && token && lockType === 'DEVICE_LOCK' && hasDeviceLock) {
@@ -263,7 +293,10 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         isBackgrounded,
         isPrompting,
         setDeviceLockChoice,
+        setCikkaPinChoice,
         unlockApp,
+        unlockWithPin,
+        verifyCikkaPin,
         lockApp,
         refreshSecurityStatus,
         refreshDeviceCapabilities,

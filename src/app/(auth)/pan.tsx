@@ -12,7 +12,7 @@ export default function PanRoute() {
       onNavigate={(screen, data) => {
         if (screen === 'auth-verify') {
           router.push({
-            pathname: '/(auth)/verify',
+            pathname: '/(auth)/profile-verified',
             params: {
               registeredName: data?.registeredName || '',
               pan: data?.pan || '',

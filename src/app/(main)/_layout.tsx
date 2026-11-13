@@ -52,6 +52,13 @@ export default function MainLayout() {
       <Stack.Screen name="mall-product" />
       <Stack.Screen name="ratings-reviews" />
       <Stack.Screen 
+        name="rate-review" 
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
+        }}
+      />
+      <Stack.Screen 
         name="cart" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',

@@ -9,6 +9,7 @@ interface HomeRouteProps {
   isActive?: boolean;
   isAddCardOpen?: boolean;
   onToggleAddCard?: (isOpen: boolean) => void;
+  fromWelcome?: boolean;
 }
 
 function HomeRoute({
@@ -16,6 +17,7 @@ function HomeRoute({
   isActive = true,
   isAddCardOpen,
   onToggleAddCard,
+  fromWelcome = false,
 }: HomeRouteProps) {
   const router = useRouter();
 
@@ -67,6 +69,7 @@ function HomeRoute({
       isActive={isActive}
       isAddCardOpen={isAddCardOpen}
       onToggleAddCard={onToggleAddCard}
+      fromWelcome={fromWelcome}
     />
   );
 }

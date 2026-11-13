@@ -146,7 +146,7 @@ export default function SavedCardsDrawerModal({
                 setTimeout(() => onAddCard(), 150);
               }}
             >
-              <Text style={styles.addCardCapsuleBtnText}>+Add</Text>
+              <Text style={styles.addCardCapsuleBtnText}>add new</Text>
             </TouchableOpacity>
           </View>
 
