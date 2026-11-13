@@ -145,6 +145,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   onSuccess,
   cards = DEFAULT_CARDS,
 }) => {
+  const activeCards = Array.isArray(cards) && cards.length > 0 ? cards : DEFAULT_CARDS;
   const [selectedCardIdx, setSelectedCardIdx] = useState(0);
   const [cardDropdownOpen, setCardDropdownOpen] = useState(false);
   const [amountType, setAmountType] = useState<'total' | 'min' | 'custom'>('total');
@@ -154,7 +155,13 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   const [year, setYear] = useState(2026);
   const [selectedSourceId, setSelectedSourceId] = useState('upi-auto');
 
-  const currentCard = cards[selectedCardIdx] || cards[0];
+  const currentCard = activeCards[selectedCardIdx] || activeCards[0] || DEFAULT_CARDS[0];
+
+  useEffect(() => {
+    if (selectedCardIdx >= activeCards.length) {
+      setSelectedCardIdx(0);
+    }
+  }, [activeCards.length, selectedCardIdx]);
 
   const daysInMonth = useMemo(() => {
     return new Date(year, monthIdx + 1, 0).getDate();
@@ -168,13 +175,19 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
 
   const isAfterDueDate = useMemo(() => {
     const selectedDateObj = new Date(year, monthIdx, selectedDay);
-    const dueDateObj = new Date(currentCard.dueYear || 2026, currentCard.dueMonthIdx ?? 8, currentCard.dueDay || 28);
+    const cardDueYear = currentCard?.dueYear ?? 2026;
+    const cardDueMonth = currentCard?.dueMonthIdx ?? 8;
+    const cardDueDay = currentCard?.dueDay ?? 28;
+    const dueDateObj = new Date(cardDueYear, cardDueMonth, cardDueDay);
     return selectedDateObj.getTime() > dueDateObj.getTime();
   }, [year, monthIdx, selectedDay, currentCard]);
 
   const daysDiff = useMemo(() => {
     const selectedDateObj = new Date(year, monthIdx, selectedDay);
-    const dueDateObj = new Date(currentCard.dueYear || 2026, currentCard.dueMonthIdx ?? 8, currentCard.dueDay || 28);
+    const cardDueYear = currentCard?.dueYear ?? 2026;
+    const cardDueMonth = currentCard?.dueMonthIdx ?? 8;
+    const cardDueDay = currentCard?.dueDay ?? 28;
+    const dueDateObj = new Date(cardDueYear, cardDueMonth, cardDueDay);
     const diff = Math.round((selectedDateObj.getTime() - dueDateObj.getTime()) / (1000 * 60 * 60 * 24));
     return diff;
   }, [year, monthIdx, selectedDay, currentCard]);
@@ -198,18 +211,20 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
   };
 
   const handleConfirm = () => {
+    const cardDueAmount = currentCard?.dueAmount || '₹0.00';
+    const cardMinDue = currentCard?.minDue || '₹0.00';
     const chosenAmount =
       amountType === 'total'
-        ? currentCard.dueAmount
-        : amountType === 'min'
-        ? currentCard.minDue
-        : `₹${customAmount || '1,000'}.00`;
+          ? cardDueAmount
+          : amountType === 'min'
+              ? cardMinDue
+              : `₹${customAmount || '1,000'}.00`;
 
     const chosenDate = `${selectedDay} ${MONTH_NAMES[monthIdx].slice(0, 3)} ${year}`;
     const chosenSource = SOURCES.find((s) => s.id === selectedSourceId)?.full || 'UPI AutoPay Mandate';
 
     onSuccess({
-      cardName: currentCard.name,
+      cardName: currentCard?.name || 'Cikka Card',
       amount: chosenAmount,
       date: chosenDate,
       source: chosenSource,
@@ -340,18 +355,18 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
               activeOpacity={0.8}
               onPress={() => setCardDropdownOpen(!cardDropdownOpen)}
             >
-              {renderCardLogo(currentCard.bankType, 30)}
+              {renderCardLogo(currentCard?.bankType, 30)}
               <View style={styles.cardInfoCol}>
                 <View style={styles.cardTitleRow}>
                   <Text style={styles.cardTitle}>
-                    {currentCard.name.split(' ')[0]} Bank •••• {currentCard.last.slice(0, 1)}...
+                    {(currentCard?.name || 'Cikka Card').split(' ')[0]} Bank •••• {(currentCard?.last || '0000').slice(0, 1)}...
                   </Text>
                   <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                     <Polyline points={cardDropdownOpen ? "18 15 12 9 6 15" : "6 9 12 15 18 9"} />
                   </Svg>
                 </View>
                 <Text style={styles.cardSubtitle} numberOfLines={1}>
-                  Due Date: {currentCard.dueDate} • ...
+                  Due Date: {currentCard?.dueDate || '28 Oct 2026'} • ...
                 </Text>
               </View>
               <View style={styles.switchBadge}>
@@ -372,26 +387,28 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
             <View style={styles.dropdownContainer}>
               <Text style={styles.dropdownHeader}>SLIDE &amp; SELECT CARD</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cardScroll}>
-                {cards.map((c, idx) => (
-                  <TouchableOpacity
-                    key={c.id}
-                    style={[
-                      styles.cardPillItem,
-                      idx === selectedCardIdx && styles.cardPillItemActive,
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setSelectedCardIdx(idx);
-                      setCardDropdownOpen(false);
-                    }}
-                  >
-                    {renderCardLogo(c.bankType, 24)}
-                    <View>
-                      <Text style={styles.cardPillTitle}>{c.name} •••• {c.last}</Text>
-                      <Text style={styles.cardPillDue}>{c.dueAmount}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                  {
+                    activeCards.map((c, idx) => (
+                      <TouchableOpacity
+                        key={c.id ?? idx}
+                        style={[
+                          styles.cardPillItem,
+                          idx === selectedCardIdx && styles.cardPillItemActive,
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          setSelectedCardIdx(idx);
+                          setCardDropdownOpen(false);
+                        }}
+                      >
+                        {renderCardLogo(c.bankType, 24)}
+                        <View>
+                          <Text style={styles.cardPillTitle}>{c.name} •••• {c.last}</Text>
+                          <Text style={styles.cardPillDue}>{c.dueAmount}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))
+                  }
               </ScrollView>
             </View>
           )}
@@ -411,7 +428,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                     TOTAL DUES
                   </Text>
                   <Text style={[styles.amountChipVal, amountType === 'total' && styles.amountChipValActive]}>
-                    {currentCard.dueAmount.slice(0, 8)}...
+                    {(currentCard?.dueAmount || '₹0.00').slice(0, 8)}...
                   </Text>
                 </TouchableOpacity>
 
@@ -425,7 +442,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                     MINIMUM
                   </Text>
                   <Text style={[styles.amountChipVal, amountType === 'min' && styles.amountChipValActive]}>
-                    {currentCard.minDue}
+                    {currentCard?.minDue || '₹0.00'}
                   </Text>
                 </TouchableOpacity>
 
@@ -496,7 +513,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                   {Array.from({ length: daysInMonth }).map((_, i) => {
                     const day = i + 1;
                     const isSelected = selectedDay === day;
-                    const isDueDay = currentCard.dueDay === day && currentCard.dueMonthIdx === monthIdx;
+                    const isDueDay = currentCard?.dueDay === day && currentCard?.dueMonthIdx === monthIdx;
                     const isPast = day <= 20;
 
                     return (
@@ -568,7 +585,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
                   <Text style={styles.cautionTitle}>Caution: Scheduled After Due Date</Text>
                 </View>
                 <Text style={styles.cautionText}>
-                  Your selected date ({selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)}) is <Text style={{ fontWeight: '800', color: '#b45309' }}>{daysDiff} day{daysDiff > 1 ? 's' : ''} after the bill due date ({currentCard.dueDate})</Text>. Late payment charges or interest fees may be levied by your bank.
+                  Your selected date ({selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)}) is <Text style={{ fontWeight: '800', color: '#b45309' }}>{daysDiff} day{daysDiff > 1 ? 's' : ''} after the bill due date ({currentCard?.dueDate || '28 Oct 2026'})</Text>. Late payment charges or interest fees may be levied by your bank.
                 </Text>
               </View>
             ) : (

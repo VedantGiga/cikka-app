@@ -1,43 +1,43 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  Animated,
-  Platform,
-  Easing,
-  Modal,
-  TouchableWithoutFeedback,
-  Vibration,
-  Image,
-} from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, {
-  Rect,
-  Line,
-  Circle,
-  Polygon,
-  Polyline,
-  Path,
-  Defs,
-  RadialGradient,
-  Stop,
-} from 'react-native-svg';
-import { CikkaPayDeck3D, CardItem } from '@/components/pay/CikkaPayDeck3D';
-import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import {
   AutoPayScheduleModal,
-  AutoPaySuccessModal,
   AutoPaySuccessDetails,
+  AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
-import PaymentHistoryScreen from './PaymentHistoryScreen';
+import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
+import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
+import '@/utils/applyGlobalFont';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  Vibration,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  Path,
+  Polygon,
+  Polyline,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import PaymentHistoryScreen from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -71,7 +71,7 @@ const USER_CARDS: CardItem[] = [
   },
 ];
 
-import { useCards, AppCardItem } from '@/context/CardContext';
+import { useCards } from '@/context/CardContext';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -252,6 +252,7 @@ export default function PayScreen({
   const currentCard = cards[currentCardIdx];
 
   const handlePayBill = () => {
+    if (!currentCard) return;
     onNavigate?.('payment-options', {
       amount: currentCard.balance,
       cardName: currentCard.name,
@@ -315,11 +316,11 @@ export default function PayScreen({
                 overflow: 'hidden',
                 ...(Platform.OS === 'web'
                   ? {
-                      backgroundImage:
-                        'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
-                      backgroundRepeat: 'no-repeat',
-                      backgroundSize: '100% 100%',
-                    }
+                    backgroundImage:
+                      'radial-gradient(ellipse 105% 90% at 52% 5%, rgba(40, 24, 61, 0.78) 0%, rgba(33, 22, 49, 0.68) 30%, rgba(27, 20, 39, 0.42) 55%, rgba(9, 9, 11, 0.12) 78%, rgba(9, 9, 11, 0) 100%)',
+                    backgroundRepeat: 'no-repeat',
+                    backgroundSize: '100% 100%',
+                  }
                   : {}),
               } as any,
             ]}
@@ -973,7 +974,7 @@ export default function PayScreen({
                       style={[styles.cardArtBtn, isSelected && styles.cardArtBtnActive]}
                       onPress={() => {
                         setSelectedCardArt(art.title);
-                        try { Vibration.vibrate(10); } catch (_) {}
+                        try { Vibration.vibrate(10); } catch (_) { }
                       }}
                     >
                       <Text style={[styles.cardArtBtnText, isSelected && styles.cardArtBtnTextActive]}>
