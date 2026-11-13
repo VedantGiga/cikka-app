@@ -516,9 +516,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         const defaultIdx = mapped.findIndex((addr) => addr.isDefault);
         return defaultIdx >= 0 ? defaultIdx : 0;
       });
-    } else {
-      setAddressesList([]);
-      setSelectedAddressIdx(0);
     }
   }, [contextAddresses, panName, welcomePhone]);
 
@@ -1084,21 +1081,66 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     const resolvedName = addrFormName.trim() || panName || 'User';
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
+    const cleanPincode = pincode.trim();
+    const cleanCity = city.trim();
 
+    const fullAddr = [
+      flatNo,
+      street,
+      landmark ? `Near ${landmark}` : '',
+      cleanCity,
+      cleanPincode ? `– ${cleanPincode}` : '',
+    ].filter(Boolean).join(', ');
+
+    const newLocalItem: AddressItem = {
+      id: `addr_local_${Date.now()}`,
+      name: `Home · ${resolvedName}`,
+      fullAddr,
+      flatNo,
+      street,
+      landmark,
+      pincode: cleanPincode,
+      city: cleanCity,
+      phone: resolvedPhone,
+      isDefault: true,
+    };
+
+    // Immediately update local addresses list & select it so UI immediately updates
+    setAddressesList((prev) => [newLocalItem, ...prev.filter((a) => a.id !== newLocalItem.id)]);
+    setSelectedAddressIdx(0);
+
+    // Save to unified address context & backend
     try {
-      await contextSaveAddress({
+      const saved = await contextSaveAddress({
         name: resolvedName,
         flatNo,
         houseNo: flatNo,
         street,
         landmark,
-        pincode: pincode.trim(),
-        city: city.trim(),
+        pincode: cleanPincode,
+        city: cleanCity,
         phone: resolvedPhone,
         tag: 'HOME',
         isDefault: true,
       });
-      await refreshAddresses();
+      if (saved) {
+        setAddressesList((prev) => [
+          {
+            id: saved.id,
+            name: saved.name.startsWith('Home · ') ? saved.name : `Home · ${saved.name}`,
+            fullAddr: saved.fullAddr || fullAddr,
+            flatNo: saved.flatNo || saved.houseNo || flatNo,
+            street: saved.street || street,
+            landmark: saved.landmark || landmark,
+            pincode: saved.pincode || cleanPincode,
+            city: saved.city || cleanCity,
+            phone: saved.phone || resolvedPhone,
+            isDefault: true,
+          },
+          ...prev.filter((a) => a.id !== saved.id && a.id !== newLocalItem.id),
+        ]);
+        setSelectedAddressIdx(0);
+      }
     } catch (err: any) {
       console.warn(`[Address Post Notice]: ${err.message}`);
     }
