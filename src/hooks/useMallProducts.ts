@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { MALL_PRODUCTS, MallProduct } from '@/data/mallCatalog';
+import { MallProduct, MALL_PRODUCTS } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
@@ -80,24 +80,20 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
         } else {
           setAllProducts(mergeCatalog([]));
         }
-      } catch (apiErr) {
-        setAllProducts(mergeCatalog([]));
-        throw apiErr;
-      }
-    } catch (err: any) {
-      const errMsg = String(err?.message || '');
-      if (
-        errMsg.includes('PAN') ||
-        errMsg.includes('PAN_VERIFICATION_REQUIRED') ||
-        errMsg.includes('403') ||
-        errMsg.includes('Authentication required')
-      ) {
-        setPanRequired(true);
-      }
-      console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
-      setError(err);
-      const fallback = getInMemoryCatalog();
-      setAllProducts(fallback.length > 0 ? fallback : MALL_PRODUCTS);
+      } catch (err: any) {
+        const errMsg = String(err?.message || '');
+        if (
+          errMsg.includes('PAN') ||
+          errMsg.includes('PAN_VERIFICATION_REQUIRED') ||
+          errMsg.includes('403') ||
+          errMsg.includes('Authentication required')
+        ) {
+          setPanRequired(true);
+        }
+        console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
+        setError(err);
+        const fallback = getInMemoryCatalog();
+        setAllProducts(fallback.length > 0 ? fallback : mergeCatalog([]));
     } finally {
       setLoading(false);
       setRefreshing(false);

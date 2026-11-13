@@ -42,7 +42,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const [isFocused, setIsFocused] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
-  const [termsModalVisible, setTermsModalVisible] = useState(false);
+  const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
   // Direct sequential system default permission asking popups on Welcome to Cikka screen
   useEffect(() => {
@@ -95,6 +95,58 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
   const topSectionShift = useRef(new Animated.Value(0)).current;
   const topSectionOpacity = useRef(new Animated.Value(1)).current;
+
+  // Legal Popups (Terms of Service & Privacy Policy) sheet & backdrop animated values
+  const legalBackdropAnim = useRef(new Animated.Value(0)).current;
+  const legalSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 800)).current;
+  const isClosingLegalRef = useRef(false);
+
+  const openLegalModal = (type: 'terms' | 'privacy') => {
+    Keyboard.dismiss();
+    isClosingLegalRef.current = false;
+    setActiveLegalModal(type);
+    legalBackdropAnim.setValue(0);
+    legalSheetAnim.setValue(SCREEN_HEIGHT || 800);
+
+    Animated.parallel([
+      Animated.timing(legalBackdropAnim, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(legalSheetAnim, {
+        toValue: 0,
+        damping: 24,
+        mass: 0.8,
+        stiffness: 260,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const closeLegalModal = () => {
+    if (isClosingLegalRef.current) return;
+    isClosingLegalRef.current = true;
+
+    Animated.parallel([
+      Animated.timing(legalBackdropAnim, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(legalSheetAnim, {
+        toValue: SCREEN_HEIGHT || 800,
+        duration: 200,
+        easing: Easing.bezier(0.32, 0, 0.67, 0),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setActiveLegalModal(null);
+      isClosingLegalRef.current = false;
+    });
+  };
 
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {
@@ -341,14 +393,14 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
               By continuing you agree to our{' '}
               <Text
                 style={styles.disclaimerLink}
-                onPress={() => setTermsModalVisible(true)}
+                onPress={() => openLegalModal('terms')}
               >
                 Terms
               </Text>{' '}
               and{' '}
               <Text
                 style={styles.disclaimerLink}
-                onPress={() => setTermsModalVisible(true)}
+                onPress={() => openLegalModal('privacy')}
               >
                 Privacy Policy
               </Text>
@@ -365,32 +417,551 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         onDismiss={() => setToastVisible(false)}
       />
 
-      {/* Terms Modal */}
+      {/* ── 2 DISTINCT LEGAL MODALS (TERMS OF SERVICE & PRIVACY POLICY) ── */}
       <Modal
-        visible={termsModalVisible}
+        visible={activeLegalModal !== null}
         transparent
-        animationType="slide"
-        onRequestClose={() => setTermsModalVisible(false)}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={closeLegalModal}
       >
         <View style={styles.modalOverlay}>
-          <CikkaBlurBackdrop onPress={() => setTermsModalVisible(false)} />
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Terms &amp; Privacy Policy</Text>
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity: legalBackdropAnim },
+            ]}
+          >
+            <CikkaBlurBackdrop
+              darkness="rgba(8, 6, 16, 0.45)"
+              blurIntensity={16}
+              onPress={closeLegalModal}
+            />
+          </Animated.View>
+
+          <Animated.View
+            style={[
+              styles.modalSheet,
+              {
+                paddingBottom: Math.max(insets.bottom + 18, 28),
+                transform: [{ translateY: legalSheetAnim }],
+              },
+            ]}
+          >
+            {/* Top Sheet Drag Indicator Pill */}
+            <View style={styles.modalDragHandle} />
+
+            {/* Segmented Switcher Pill */}
+            <View style={styles.legalSegmentWrap}>
               <TouchableOpacity
-                onPress={() => setTermsModalVisible(false)}
-                style={styles.modalCloseBtn}
+                style={[
+                  styles.legalSegmentBtn,
+                  activeLegalModal === 'terms' && styles.legalSegmentBtnActive,
+                ]}
+                onPress={() => setActiveLegalModal('terms')}
+                activeOpacity={0.75}
               >
-                <CikkaIcon name="X" size={18} color="#D1D5DB" />
+                <Text
+                  style={[
+                    styles.legalSegmentText,
+                    activeLegalModal === 'terms' && styles.legalSegmentTextActive,
+                  ]}
+                >
+                  Terms of Service
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.legalSegmentBtn,
+                  activeLegalModal === 'privacy' && styles.legalSegmentBtnActive,
+                ]}
+                onPress={() => setActiveLegalModal('privacy')}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.legalSegmentText,
+                    activeLegalModal === 'privacy' && styles.legalSegmentTextActive,
+                  ]}
+                >
+                  Privacy Policy
+                </Text>
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ maxHeight: 380 }}>
-              <Text style={styles.modalText}>
-                By using Cikka, you consent to secure credit profile fetching directly from
-                RBI-approved bureaus. Your data is encrypted with 256-bit SSL technology.
-              </Text>
+
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.modalTitle}>
+                  {activeLegalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+                </Text>
+                {activeLegalModal === 'terms' && (
+                  <Text style={styles.modalSubtitle}>
+                    Cikka User Agreement &amp; Platform Rules
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={closeLegalModal}
+                style={styles.modalCloseBtn}
+                activeOpacity={0.7}
+              >
+                <CikkaIcon name="X" size={17} color="#4B5563" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.legalScroll}
+              contentContainerStyle={{ paddingBottom: 24 }}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {activeLegalModal === 'terms' ? (
+                /* ── TERMS OF SERVICE ── */
+                <View style={styles.legalContentBody}>
+                  <Text style={styles.legalDateBadge}>Last Updated: 31st March 2026</Text>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>1. Acceptance of Terms</Text>
+                    <Text style={styles.modalText}>
+                      By accessing or using Cikka, you agree to these Terms of Service.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>2. Eligibility</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>You must be at least 18 years old</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>You must provide accurate and complete information</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>3. Nature of Service</Text>
+                    <Text style={[styles.modalText, { marginBottom: 6 }]}>
+                      Cikka is a technology platform that facilitates:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Bill payments</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Financial transactions via UPI</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Rewards and benefits</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6, fontFamily: 'Inter_500Medium', color: '#111827' }]}>
+                      Cikka is not a bank, NBFC, or payment system operator.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>4. Payment Processing</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Payments are executed via UPI and third-party infrastructure providers</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Cikka acts as a facilitator only</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6, marginBottom: 4 }]}>
+                      We are not responsible for failures or delays caused by:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Banks</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>UPI networks</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Billers</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6 }]}>
+                      Users are responsible for verifying payment details before confirmation.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>5. Rewards (CI Points)</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>CI Points are not cash and have no fixed monetary value</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Value may vary and change at any time</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6, marginBottom: 4 }]}>
+                      Cikka may:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Modify reward rates</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Introduce limits or caps</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Expire or revoke points</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6, marginBottom: 4 }]}>
+                      Rewards may be withheld in cases of:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Fraud</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Abuse</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Suspicious activity</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>6. Refunds &amp; Cancellations</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Cikka handles refund requests for transactions initiated through the platform</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Refund approval is subject to verification</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Refunds are typically processed within 5-10 business days</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Certain transactions may not be eligible for refunds</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>7. User Responsibilities</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      You agree not to:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Use Cikka for illegal activities</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Attempt to exploit rewards or system vulnerabilities</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Provide false or misleading information</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>8. Account Suspension</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      Cikka may suspend or terminate accounts for:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Policy violations</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Fraudulent activity</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Legal or regulatory reasons</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>9. Limitation of Liability</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      Cikka is not liable for:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Indirect or consequential losses</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Payment delays or failures from external systems</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Changes in rewards value</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>10. Intellectual Property</Text>
+                    <Text style={styles.modalText}>
+                      All content, branding, and technology belong to Cikka and may not be used without permission.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>11. Modifications to Terms</Text>
+                    <Text style={styles.modalText}>
+                      We may update these Terms at any time. Continued use of the platform constitutes acceptance.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>12. Dispute Resolution</Text>
+                    <Text style={styles.modalText}>
+                      In case of disputes, users must contact Cikka support. Cikka will review and resolve issues at its discretion, subject to applicable laws.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>13. Governing Law</Text>
+                    <Text style={styles.modalText}>
+                      These Terms are governed by the laws of India.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>14. Contact</Text>
+                    <Text style={[styles.modalText, { marginBottom: 6 }]}>
+                      Email Support:
+                    </Text>
+                    <View style={styles.legalContactBox}>
+                      <CikkaIcon name="Mail" size={16} color="#7C3AED" />
+                      <Text style={styles.legalContactEmail}>support@cikka.club</Text>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                /* ── PRIVACY POLICY ── */
+                <View style={styles.legalContentBody}>
+                  <Text style={styles.legalDateBadge}>Last Updated: 31st March 2026</Text>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>1. Overview</Text>
+                    <Text style={[styles.modalText, { marginBottom: 6 }]}>
+                      Cikka (“we”, “our”, “us”) is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our platform.
+                    </Text>
+                    <Text style={[styles.modalText, { fontFamily: 'Inter_500Medium', color: '#111827' }]}>
+                      By using Cikka, you agree to the terms of this Privacy Policy.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>2. Information We Collect</Text>
+                    <Text style={styles.legalSubTitle}>a. Personal Information</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Name</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Mobile number</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Email address</Text>
+                    </View>
+
+                    <Text style={styles.legalSubTitle}>b. Transaction Data</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Bill payment details</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Transaction amounts</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Payment status</Text>
+                    </View>
+
+                    <Text style={styles.legalSubTitle}>c. Device &amp; Usage Data</Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>IP address</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Device type</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>App/browser activity</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>3. Payment Information</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      Cikka does not store sensitive financial information such as:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Full card numbers</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>CVV</Text>
+                    </View>
+                    <Text style={[styles.modalText, { marginTop: 6 }]}>
+                      All payments are processed via secure third-party payment infrastructure and UPI networks.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>4. How We Use Your Information</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      We use your data to:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Enable bill payments and transactions</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Process and manage CI Points and rewards</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Provide customer support</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Improve product experience</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Detect and prevent fraud</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>5. Data Sharing</Text>
+                    <Text style={[styles.modalText, { marginBottom: 6, fontFamily: 'Inter_600SemiBold', color: '#111827' }]}>
+                      We do not sell your personal data.
+                    </Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      We may share information with:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Payment and infrastructure partners</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Bill payment systems (e.g., BBPS)</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Service providers (hosting, analytics)</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Legal authorities when required</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>6. Data Security</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      We implement industry-standard measures including:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Encrypted data transmission</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Secure infrastructure</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Access control mechanisms</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>7. Data Retention</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      We retain data only as long as necessary for:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Service delivery</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Legal and regulatory compliance</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>8. Your Rights</Text>
+                    <Text style={[styles.modalText, { marginBottom: 4 }]}>
+                      You may:
+                    </Text>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Request access to your data</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Request account deletion</Text>
+                    </View>
+                    <View style={styles.legalBulletRow}>
+                      <Text style={styles.legalBulletDot}>•</Text>
+                      <Text style={styles.legalBulletText}>Opt out of non-essential communication</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>9. Third-Party Services</Text>
+                    <Text style={styles.modalText}>
+                      Cikka may integrate with third-party services. We are not responsible for their privacy practices.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>10. Updates to This Policy</Text>
+                    <Text style={styles.modalText}>
+                      We may update this policy periodically. Continued use of Cikka means acceptance of updates.
+                    </Text>
+                  </View>
+
+                  <View style={styles.legalSection}>
+                    <Text style={styles.legalSectionTitle}>11. Contact Us</Text>
+                    <Text style={[styles.modalText, { marginBottom: 6 }]}>
+                      Email Support:
+                    </Text>
+                    <View style={styles.legalContactBox}>
+                      <CikkaIcon name="Mail" size={16} color="#7C3AED" />
+                      <Text style={styles.legalContactEmail}>support@cikka.club</Text>
+                    </View>
+                  </View>
+                </View>
+              )}
             </ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </View>
@@ -586,12 +1157,62 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#13111F',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 22,
-    paddingBottom: 36,
-    borderWidth: 0,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 24,
+    paddingTop: 14,
+    height: Math.min(SCREEN_HEIGHT * 0.82, 700),
+    maxHeight: '90%',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F2F6',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.15,
+    shadowRadius: 32,
+    elevation: 24,
+  },
+  legalScroll: {
+    flex: 1,
+  },
+  modalDragHandle: {
+    width: 38,
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#E2E8F0',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  legalSegmentWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 16,
+  },
+  legalSegmentBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  legalSegmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  legalSegmentText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12.5,
+    color: '#6B7280',
+  },
+  legalSegmentTextActive: {
+    fontFamily: 'Inter_700Bold',
+    color: '#111827',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -601,23 +1222,127 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
+    fontSize: 18,
+    color: '#111827',
+    letterSpacing: -0.3,
+  },
+  modalSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  legalContentBody: {
+    paddingTop: 4,
+  },
+  legalSection: {
+    marginBottom: 16,
+  },
+  legalSectionTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 13.5,
+    color: '#111827',
+    marginBottom: 6,
+  },
+  legalDateBadge: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 11.5,
+    color: '#7C3AED',
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+    marginBottom: 14,
+  },
+  legalSubTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12.5,
+    color: '#1F2937',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  legalBulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginBottom: 4,
+    paddingLeft: 4,
+  },
+  legalBulletDot: {
+    fontSize: 13,
+    color: '#7C3AED',
+    lineHeight: 20,
+  },
+  legalBulletText: {
+    flex: 1,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    color: '#4B5563',
+    lineHeight: 20,
+  },
+  legalContactBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  legalContactEmail: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13,
+    color: '#111827',
   },
   modalCloseBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#201D33',
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalText: {
     fontFamily: 'Inter_400Regular',
     fontSize: 14,
-    color: '#D1D5DB',
+    color: '#4B5563',
     lineHeight: 22,
+  },
+  modalSecurityBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 16,
+    marginBottom: 16,
+  },
+  modalSecurityIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F3E8FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSecurityTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12.5,
+    color: '#1E293B',
+    marginBottom: 2,
+  },
+  modalSecuritySubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 11,
+    color: '#64748B',
+    lineHeight: 15,
   },
 });

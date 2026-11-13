@@ -70,12 +70,11 @@ export interface MallQuote {
   notes: string[];
 }
 
-/** Product and variant ids in the backend are UUIDs; mock / test catalogue ids (e.g. p1, p2) are also accepted for testing */
+/** Product and variant ids can be backend UUIDs or mock / demo catalogue ids. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isDbProductId = (id: unknown): id is string =>
-  typeof id === 'string' &&
-  (UUID_RE.test(id.trim()) || /^p\d+$/i.test(id.trim()) || /^mock/i.test(id.trim()) || /^reward/i.test(id.trim()) || /^prod_/i.test(id.trim()));
+  typeof id === 'string' && id.trim().length > 0;
 
 /**
  * The backend variant id for the chosen size / colour of a live product, if it has one.

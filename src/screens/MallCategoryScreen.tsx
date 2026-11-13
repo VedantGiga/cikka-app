@@ -27,6 +27,7 @@ import {
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
+import { getInMemoryCatalog } from '@/services/mallService';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
@@ -164,35 +165,66 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     selectedCategory.toLowerCase() === 'saved' ||
     selectedCategory.toLowerCase() === 'favorites';
 
-  // Category specific pastel/whitish backgrounds matching MallScreen under the strips
-  const CATEGORY_BG_COLORS: Record<string, string> = {
-    fashion: '#DBEAFE',
-    cosmetic: '#FCE7F3',
-    beauty: '#FCE7F3',
-    bags: '#FEF3C7',
-    shoeswear: '#D1FAE5',
-    shoes: '#D1FAE5',
-    perfumes: '#F3E8FF',
-    perfume: '#F3E8FF',
-    all: '#F1F5F9',
-    wishlist: '#FFFFFF',
-  };
+  // Strip theme color if opened from curated strips (initialBgColor), pure white for top category pills
+  const pageBgColor = initialBgColor || '#ffffff';
 
-  const pageBgColor = initialBgColor || CATEGORY_BG_COLORS[selectedCategory.toLowerCase()] || '#DBEAFE';
+  const isSpecialCategory = useMemo(() => {
+    if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
+    return Boolean(brandName || initialBgColor);
+  }, [data?.isSpecial, brandName, initialBgColor]);
 
-  // Heading format: AERAA x CIKKA, FASHION x CIKKA, or Luxury Wishlist
+  // Heading format:
+  // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"
+  // NORMAL CATEGORY (from the 4 top pills): Clean professional category name only ("Cosmetics", "Fashion", "Bags", "Shoes")
   const headerTitle = useMemo(() => {
     if (isWishlistMode) return 'Luxury Wishlist';
-    if (brandName) {
-      const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
-      return `${b} x CIKKA`;
+
+    // 1. Special Brand Partnership or Strip Curated Group
+    if (isSpecialCategory) {
+      if (brandName) {
+        const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
+        return `${b} x CIKKA`;
+      }
+      if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
+        const catKey = selectedCategory.toLowerCase();
+        let catLabel = selectedCategory.toUpperCase();
+        if (catKey === 'cosmetic' || catKey === 'beauty') catLabel = 'BEAUTY';
+        else if (catKey === 'shoeswear' || catKey === 'shoes') catLabel = 'SHOES';
+        return `${catLabel} x CIKKA`;
+      }
+      return 'CIKKA MALL';
     }
-    if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
-      const c = selectedCategory.toLowerCase() === 'zara' ? 'AERAA' : selectedCategory.toUpperCase();
-      return `${c} x CIKKA`;
+
+    // 2. Normal Category: clean professional name only (e.g. "Cosmetics", "Fashion", "Bags", "Shoes")
+    const catLower = (selectedCategory || 'all').toLowerCase();
+    switch (catLower) {
+      case 'cosmetic':
+      case 'cosmetics':
+      case 'beauty':
+        return 'Cosmetics';
+      case 'fashion':
+        return 'Fashion';
+      case 'bags':
+      case 'bag':
+        return 'Bags';
+      case 'shoeswear':
+      case 'shoes':
+      case 'shoe':
+        return 'Shoes';
+      case 'electronics':
+        return 'Electronics';
+      case 'watch':
+      case 'watches':
+        return 'Watches';
+      case 'perfumes':
+      case 'perfume':
+        return 'Perfumes';
+      case 'all':
+        return 'All Products';
+      default:
+        return selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase();
     }
-    return 'CIKKA MALL';
-  }, [isWishlistMode, brandName, selectedCategory]);
+  }, [isWishlistMode, isSpecialCategory, brandName, selectedCategory]);
 
   const matchesCategoryFilter = (product: MallProduct, cat: string, brand?: string): boolean => {
     const pCat = (product.category || '').toLowerCase();
@@ -232,7 +264,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   };
 
   const filteredProducts = useMemo(() => {
-    const baseList = (catalogProducts && catalogProducts.length > 0 ? catalogProducts : MALL_PRODUCTS).filter((p) => isDbProductId(p?.id));
+    const rawCatalog = catalogProducts && catalogProducts.length > 0
+      ? catalogProducts
+      : (getInMemoryCatalog().length > 0 ? getInMemoryCatalog() : MALL_PRODUCTS);
+    const baseList = (rawCatalog || []).filter((p) => isDbProductId(p?.id));
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
@@ -253,8 +288,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, [selectedCategory, brandName, selectedSort, wishlist, isWishlistMode, catalogProducts]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
-    onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
-  }, [onNavigate, selectedCategory]);
+    onNavigate?.('mall-product', {
+      id: p.id,
+      product: JSON.stringify(p),
+      from: 'category',
+      fromCategory: selectedCategory,
+      bgColor: pageBgColor,
+    });
+  }, [onNavigate, selectedCategory, pageBgColor]);
 
   const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
@@ -494,11 +535,13 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   headerTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    fontFamily: 'Inter_800ExtraBold',
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '700',
     color: '#09090b',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    marginHorizontal: 8,
   },
   mainScroll: {
     flex: 1,

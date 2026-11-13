@@ -6,6 +6,8 @@ import {
   Easing,
   Image,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   RefreshControl,
   ScrollView,
@@ -13,12 +15,20 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { NotificationItem, useNotifications } from '@/context/NotificationContext';
+import {
+  getTimeBucket,
+  isNotificationExpired,
+  NotificationItem,
+  TimeBucket,
+  useNotifications,
+} from '@/context/NotificationContext';
+import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { resolveNotificationTarget } from '@/utils/notificationRouting';
 
 export interface NotificationsScreenProps {
@@ -27,19 +37,7 @@ export interface NotificationsScreenProps {
   data?: any;
 }
 
-type CategoryFilter = 'all' | 'rewards' | 'bills' | 'security';
-type TimeBucket = 'TODAY' | 'THIS WEEK' | 'EARLIER';
-
-const BANK_LOGOS: Record<string, any> = {
-  hdfc: require('../../assets/images/banks/hdfc.png'),
-  sbi: require('../../assets/images/banks/sbi.png'),
-  icici: require('../../assets/images/banks/icici.png'),
-  axis: require('../../assets/images/banks/axis.png'),
-  amex: require('../../assets/images/banks/amex.png'),
-  kotak: require('../../assets/images/banks/kotak.png'),
-};
-
-const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
+type CategoryFilter = 'all' | 'bills' | 'rewards' | 'orders';
 
 /* ── Crisp Monochromatic Switch ── */
 const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => void }> = ({
@@ -90,71 +88,34 @@ const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => v
 };
 
 function normalizeCategory(item: NotificationItem): Exclude<CategoryFilter, 'all'> {
+  const cat = (item.category || '').toLowerCase();
   const blob = `${item.category || ''} ${item.type || ''} ${item.title || ''} ${item.desc || ''}`.toLowerCase();
-  if (item.category === 'bills' || blob.includes('bill') || blob.includes('bbps') || blob.includes('payment')) {
+  if (cat === 'orders' || blob.includes('order') || blob.includes('dispatched') || blob.includes('shipped') || blob.includes('delivery')) {
+    return 'orders';
+  }
+  if (cat === 'bills' || blob.includes('bill') || blob.includes('bbps') || blob.includes('payment') || blob.includes('premium')) {
     return 'bills';
   }
-  if (item.category === 'security' || blob.includes('security') || blob.includes('lock') || blob.includes('pin')) {
-    return 'security';
-  }
   return 'rewards';
-}
-
-function getTimeBucket(item: NotificationItem): TimeBucket {
-  if (item.createdAt) {
-    const ts = Date.parse(item.createdAt);
-    if (Number.isFinite(ts)) {
-      const diffHours = (Date.now() - ts) / (1000 * 60 * 60);
-      if (diffHours <= 24) return 'TODAY';
-      if (diffHours <= 24 * 7) return 'THIS WEEK';
-      return 'EARLIER';
-    }
-  }
-  const t = (item.time || '').toLowerCase().trim();
-  if (
-    !t ||
-    t.includes('just now') ||
-    /\bm\b/.test(t) ||
-    t.includes('m ago') ||
-    t.includes('h ago') ||
-    t.includes('today')
-  ) {
-    return 'TODAY';
-  }
-  if (t.includes('yesterday') || /\b[1-6]d\b/.test(t) || /\b[1-6]d ago\b/.test(t)) {
-    return 'THIS WEEK';
-  }
-  return 'EARLIER';
-}
-
-function matchBankLogo(text: string): any | null {
-  const lower = text.toLowerCase();
-  for (const key of Object.keys(BANK_LOGOS)) {
-    if (lower.includes(key)) {
-      return BANK_LOGOS[key];
-    }
-  }
-  return null;
 }
 
 function getCategoryLabel(cat: Exclude<CategoryFilter, 'all'>): string {
   switch (cat) {
     case 'bills':
       return 'BILL PAY';
-    case 'security':
-      return 'SECURITY';
+    case 'orders':
+      return 'ORDERS';
     default:
       return 'DEALS';
   }
 }
 
-function getCategoryIconName(item: NotificationItem): string {
-  const cat = normalizeCategory(item);
-  const blob = `${item.type || ''} ${item.title || ''} ${item.desc || ''}`.toLowerCase();
-  if (cat === 'bills') return 'Receipt';
-  if (cat === 'security') return 'ShieldCheck';
-  if (blob.includes('voucher') || blob.includes('coupon') || blob.includes('gift')) return 'Ticket';
-  return 'Sparkles';
+function isCreditCardReminder(item: NotificationItem): boolean {
+  if (item.category !== 'bills') return false;
+  const blob = `${item.type || ''} ${item.title || ''} ${item.desc || ''} ${item.metadata?.cardType || ''}`.toLowerCase();
+  const isDue = blob.includes('due') || blob.includes('reminder') || item.type === 'BILL_DUE';
+  const isCard = blob.includes('card') || blob.includes('regalia') || blob.includes('coral') || blob.includes('simplyclick') || blob.includes('infinia') || blob.includes('magnus') || blob.includes('credit');
+  return isDue && isCard;
 }
 
 export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
@@ -170,6 +131,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
     refreshNotifications,
   } = useNotifications();
 
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = Math.max(windowWidth - 36, 280);
+
   const [selectedFilter, setSelectedFilter] = useState<CategoryFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
   const [showPreferences, setShowPreferences] = useState(false);
@@ -184,7 +148,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   useEffect(() => {
     markNotificationsViewed();
-  }, [markNotificationsViewed]);
+    contextMarkAllRead();
+  }, [markNotificationsViewed, contextMarkAllRead]);
 
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -224,15 +189,19 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
   );
 
   const visibleNotifications = useMemo(() => {
-    return notifications.filter((item) => item.category !== 'orders');
+    return notifications.filter((item) => !isNotificationExpired(item));
   }, [notifications]);
+
+  const creditCardReminders = useMemo(() => {
+    return visibleNotifications.filter((item) => isCreditCardReminder(item));
+  }, [visibleNotifications]);
 
   const filterCounts = useMemo(() => {
     const counts: Record<CategoryFilter, number> = {
       all: visibleNotifications.length,
-      rewards: 0,
       bills: 0,
-      security: 0,
+      rewards: 0,
+      orders: 0,
     };
     for (const item of visibleNotifications) {
       counts[normalizeCategory(item)] += 1;
@@ -245,68 +214,143 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
     return visibleNotifications.filter((item) => normalizeCategory(item) === selectedFilter);
   }, [visibleNotifications, selectedFilter]);
 
-  const spotlightItem = useMemo(() => {
-    return filteredNotifications.find((item) => !item.read) || null;
-  }, [filteredNotifications]);
-
   const groupedSections = useMemo(() => {
-    const listWithoutSpotlight = spotlightItem
-      ? filteredNotifications.filter((item) => item.id !== spotlightItem.id)
-      : filteredNotifications;
+    const ccReminderIds = new Set(creditCardReminders.map((item) => item.id));
+    const listNotifications = filteredNotifications.filter((item) => !ccReminderIds.has(item.id));
 
-    const buckets: Record<TimeBucket, NotificationItem[]> = {
+    const buckets: Record<'TODAY' | 'THIS WEEK' | 'LAST WEEK', NotificationItem[]> = {
       TODAY: [],
       'THIS WEEK': [],
-      EARLIER: [],
+      'LAST WEEK': [],
     };
-    for (const item of listWithoutSpotlight) {
-      buckets[getTimeBucket(item)].push(item);
+    for (const item of listNotifications) {
+      const bucket = getTimeBucket(item);
+      if (bucket === 'TODAY' || bucket === 'THIS WEEK' || bucket === 'LAST WEEK') {
+        buckets[bucket].push(item);
+      }
     }
 
-    return (['TODAY', 'THIS WEEK', 'EARLIER'] as const)
+    return (['TODAY', 'THIS WEEK', 'LAST WEEK'] as const)
       .map((label) => ({ label, items: buckets[label] }))
       .filter((section) => section.items.length > 0);
-  }, [filteredNotifications, spotlightItem]);
+  }, [filteredNotifications, creditCardReminders]);
 
-  const renderMedallion = (item: NotificationItem, isSpotlight = false) => {
-    const cat = normalizeCategory(item);
-    const bankLogo = matchBankLogo(`${item.title} ${item.desc}`);
-    const isCoin =
-      cat === 'rewards' &&
-      (`${item.title} ${item.desc}`.toLowerCase().includes('ci ') ||
-        `${item.title} ${item.desc}`.toLowerCase().includes('point') ||
-        `${item.title} ${item.desc}`.toLowerCase().includes('coin') ||
-        `${item.title} ${item.desc}`.toLowerCase().includes('bonus'));
+  // ── Auto-Slide Carousel Logic for Multiple Credit Card Reminders ──
+  const [activeCcIndex, setActiveCcIndex] = useState(0);
+  const activeCcIndexRef = useRef(0);
+  const ccScrollRef = useRef<ScrollView>(null);
+  const ccTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-    if (bankLogo) {
-      return (
-        <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
-          <Image
-            source={bankLogo}
-            style={isSpotlight ? styles.bankImgSpotlight : styles.bankImg}
-            resizeMode="contain"
-          />
-        </View>
+  const snapOffsets = useMemo(
+    () => creditCardReminders.map((_, i) => i * cardWidth),
+    [creditCardReminders.length, cardWidth]
+  );
+
+  const stopAutoSlideTimer = useCallback(() => {
+    if (ccTimerRef.current) {
+      clearInterval(ccTimerRef.current);
+      ccTimerRef.current = null;
+    }
+  }, []);
+
+  const restartAutoSlideTimer = useCallback(() => {
+    stopAutoSlideTimer();
+    if (creditCardReminders.length <= 1) return;
+
+    ccTimerRef.current = setInterval(() => {
+      const next = (activeCcIndexRef.current + 1) % creditCardReminders.length;
+      activeCcIndexRef.current = next;
+      setActiveCcIndex(next);
+      ccScrollRef.current?.scrollTo({
+        x: next * cardWidth,
+        animated: true,
+      });
+    }, 4500);
+  }, [creditCardReminders.length, cardWidth, stopAutoSlideTimer]);
+
+  useEffect(() => {
+    activeCcIndexRef.current = activeCcIndex;
+  }, [activeCcIndex]);
+
+  useEffect(() => {
+    restartAutoSlideTimer();
+    return () => {
+      stopAutoSlideTimer();
+    };
+  }, [restartAutoSlideTimer, stopAutoSlideTimer]);
+
+  const scrollToCard = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= creditCardReminders.length) return;
+      activeCcIndexRef.current = index;
+      setActiveCcIndex(index);
+      ccScrollRef.current?.scrollTo({
+        x: index * cardWidth,
+        animated: true,
+      });
+      restartAutoSlideTimer();
+    },
+    [creditCardReminders.length, cardWidth, restartAutoSlideTimer]
+  );
+
+  const handleCcScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const x = e.nativeEvent.contentOffset.x;
+      if (!cardWidth || cardWidth <= 0) return;
+      const rawIdx = Math.round(x / cardWidth);
+      const clamped = Math.max(0, Math.min(rawIdx, creditCardReminders.length - 1));
+      if (clamped !== activeCcIndexRef.current) {
+        activeCcIndexRef.current = clamped;
+        setActiveCcIndex(clamped);
+      }
+    },
+    [cardWidth, creditCardReminders.length]
+  );
+
+  const handleCcScrollBeginDrag = useCallback(() => {
+    stopAutoSlideTimer();
+  }, [stopAutoSlideTimer]);
+
+  const handleCcScrollEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const x = e.nativeEvent.contentOffset.x;
+      if (cardWidth > 0) {
+        const rawIdx = Math.round(x / cardWidth);
+        const clamped = Math.max(0, Math.min(rawIdx, creditCardReminders.length - 1));
+        activeCcIndexRef.current = clamped;
+        setActiveCcIndex(clamped);
+      }
+      restartAutoSlideTimer();
+    },
+    [cardWidth, creditCardReminders.length, restartAutoSlideTimer]
+  );
+
+  const handleCcScrollEndDrag = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const velocity = Math.abs(e.nativeEvent.velocity?.x ?? 0);
+      if (velocity < 0.1) {
+        handleCcScrollEnd(e);
+      }
+    },
+    [handleCcScrollEnd]
+  );
+
+  const renderMedallion = (item: NotificationItem) => {
+    let imgSrc: any = null;
+    if (item.image) {
+      imgSrc = item.image;
+    } else if (item.metadata?.imageUrl) {
+      imgSrc = { uri: item.metadata.imageUrl };
+    } else {
+      imgSrc = getBankOrBillerLogo(
+        `${item.title} ${item.desc || ''} ${item.metadata?.bank || ''} ${item.metadata?.biller || ''} ${item.metadata?.brand || ''}`,
+        item.category
       );
     }
-    if (isCoin) {
-      return (
-        <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
-          <Image
-            source={CI_COIN_IMAGE}
-            style={isSpotlight ? styles.coinImgSpotlight : styles.coinImg}
-            resizeMode="contain"
-          />
-        </View>
-      );
-    }
+
     return (
-      <View style={[styles.medallion, isSpotlight && styles.medallionSpotlight]}>
-        <CikkaIcon
-          name={getCategoryIconName(item)}
-          size={isSpotlight ? 22 : 20}
-          color={item.read ? '#64748B' : '#09090B'}
-        />
+      <View style={styles.medallion}>
+        <Image source={imgSrc} style={styles.bankImg} resizeMode="contain" />
       </View>
     );
   };
@@ -351,14 +395,6 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                 <Text style={styles.markReadText}>Mark read</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={styles.prefBtn}
-              onPress={() => setShowPreferences(true)}
-              activeOpacity={0.75}
-              accessibilityLabel="Notification Preferences"
-            >
-              <CikkaIcon name="SlidersHorizontal" size={16} color="#0F172A" />
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -371,9 +407,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
           {(
             [
               { id: 'all', label: 'All' },
-              { id: 'rewards', label: 'Deals' },
               { id: 'bills', label: 'Bills' },
-              { id: 'security', label: 'Security' },
+              { id: 'rewards', label: 'Deals & Drops' },
+              { id: 'orders', label: 'Orders' },
             ] as const
           ).map((tab) => {
             const active = selectedFilter === tab.id;
@@ -412,45 +448,92 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
           />
         }
       >
-        {/* ── Featured Unread Spotlight Card ── */}
-        {spotlightItem && (
-          <TouchableOpacity
-            activeOpacity={0.86}
-            onPress={() => handleNotificationPress(spotlightItem)}
-            style={styles.spotlightCard}
-          >
-            <View style={styles.spotlightTopRow}>
-              <View style={styles.spotlightTag}>
-                <View style={styles.spotlightDot} />
-                <Text style={styles.spotlightTagText}>
-                  NEW · {getCategoryLabel(normalizeCategory(spotlightItem))}
-                </Text>
+        {/* ── Credit Card Bill Reminders Row Carousel (Bigger Boxes with Auto Slide) ── */}
+        {creditCardReminders.length > 0 &&
+          (selectedFilter === 'all' || selectedFilter === 'bills') && (
+            <View style={styles.ccCarouselSection}>
+              <View style={styles.ccSectionHeader}>
+                <View style={styles.ccTitleGroup}>
+                  <Text style={styles.ccSectionTitle}>CREDIT CARD BILL REMINDERS</Text>
+                </View>
+                <Text style={styles.sectionCount}>{creditCardReminders.length}</Text>
               </View>
-              <Text style={styles.spotlightTime}>{spotlightItem.time}</Text>
-            </View>
 
-            <View style={styles.spotlightBody}>
-              {renderMedallion(spotlightItem, true)}
-              <View style={styles.spotlightTextCol}>
-                <Text style={styles.spotlightTitle} numberOfLines={2}>
-                  {spotlightItem.title}
-                </Text>
-                <Text style={styles.spotlightDesc} numberOfLines={3}>
-                  {spotlightItem.desc}
-                </Text>
-              </View>
-            </View>
+              <ScrollView
+                ref={ccScrollRef}
+                horizontal
+                pagingEnabled={true}
+                snapToOffsets={snapOffsets}
+                snapToAlignment="start"
+                decelerationRate="fast"
+                disableIntervalMomentum={true}
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={handleCcScroll}
+                onScrollBeginDrag={handleCcScrollBeginDrag}
+                onScrollEndDrag={handleCcScrollEndDrag}
+                onMomentumScrollEnd={handleCcScrollEnd}
+                contentContainerStyle={styles.ccCarouselContent}
+              >
+                {creditCardReminders.map((cardItem) => {
+                  const bankPhoto = getBankOrBillerLogo(
+                    `${cardItem.title} ${cardItem.desc} ${cardItem.metadata?.bank || ''}`,
+                    'bills'
+                  );
+                  return (
+                    <View key={cardItem.id} style={[styles.ccPageSlide, { width: cardWidth }]}>
+                      <View style={styles.ccBiggerBox}>
+                        <View style={styles.ccBoxTopRow}>
+                          <View style={styles.ccBankTagGroup}>
+                            <View style={styles.ccBankMedallion}>
+                              <Image source={bankPhoto} style={styles.ccBankImg} resizeMode="contain" />
+                            </View>
+                            <View style={styles.ccTagPill}>
+                              <View style={styles.ccTagDot} />
+                              <Text style={styles.ccTagText}>BILL DUE</Text>
+                            </View>
+                          </View>
+                          <Text style={styles.ccTimeText}>{cardItem.time}</Text>
+                        </View>
 
-            <View style={styles.spotlightFooter}>
-              <Text style={styles.spotlightActionText}>
-                {resolveNotificationTarget(spotlightItem).actionLabel}
-              </Text>
-              <View style={styles.spotlightArrowCircle}>
-                <CikkaIcon name="ArrowUpRight" size={14} color="#FFFFFF" />
-              </View>
+                        <Text style={styles.ccBoxTitle} numberOfLines={1}>
+                          {cardItem.title}
+                        </Text>
+                        <Text style={styles.ccBoxDesc} numberOfLines={2}>
+                          {cardItem.desc}
+                        </Text>
+
+                        <View style={styles.ccBoxFooter}>
+                          <TouchableOpacity
+                            style={styles.ccPayBtn}
+                            activeOpacity={0.85}
+                            onPress={() => handleNotificationPress(cardItem)}
+                          >
+                            <Text style={styles.ccPayBtnText}>Pay Bill Now</Text>
+                            <CikkaIcon name="ArrowRight" size={13} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+
+              {creditCardReminders.length > 1 && (
+                <View style={styles.ccDotsWrap}>
+                  {creditCardReminders.map((_, i) => (
+                    <TouchableOpacity
+                      key={i}
+                      hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                      activeOpacity={0.7}
+                      onPress={() => scrollToCard(i)}
+                      style={[styles.ccDot, i === activeCcIndex && styles.ccDotActive]}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
-          </TouchableOpacity>
-        )}
+          )}
 
         {/* ── Empty State ── */}
         {filteredNotifications.length === 0 ? (
@@ -521,9 +604,16 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                           )}
 
                           <View style={styles.rowActionLine}>
-                            <Text style={styles.rowCatText}>
-                              {getCategoryLabel(normalizeCategory(item))}
-                            </Text>
+                            <View style={styles.rowTagRow}>
+                              {!item.read && (
+                                <View style={styles.newTagBadge}>
+                                  <Text style={styles.newTagText}>NEW</Text>
+                                </View>
+                              )}
+                              <Text style={styles.rowCatText}>
+                                {getCategoryLabel(normalizeCategory(item))}
+                              </Text>
+                            </View>
                             <View style={styles.rowRoutePill}>
                               <Text style={styles.rowRouteText}>{target.actionLabel}</Text>
                               <CikkaIcon name="ChevronRight" size={12} color="#0F172A" />
@@ -698,16 +788,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
   },
-  prefBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   filterStrip: {
     paddingHorizontal: 18,
     paddingBottom: 14,
@@ -742,93 +822,150 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 18,
   },
-  spotlightCard: {
-    marginBottom: 22,
-    borderRadius: 22,
-    padding: 18,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#CBD5E1',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    elevation: 3,
+  /* ── Credit Card Bill Reminders Row Carousel ── */
+  ccCarouselSection: {
+    marginBottom: 24,
   },
-  spotlightTopRow: {
+  ccSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    paddingHorizontal: 4,
+    marginBottom: 10,
   },
-  spotlightTag: {
+  ccTitleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
+  },
+  ccSectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.9,
+  },
+  ccCarouselContent: {
+    alignItems: 'center',
+  },
+  ccPageSlide: {
+    paddingHorizontal: 4,
+  },
+  ccBiggerBox: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    borderWidth: 1.2,
+    borderColor: '#E2E8F0',
+    padding: 18,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  ccBoxTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  ccBankTagGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ccBankMedallion: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ccBankImg: {
+    width: 24,
+    height: 24,
+  },
+  ccTagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
     backgroundColor: '#F1F5F9',
   },
-  spotlightDot: {
+  ccTagDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: '#09090B',
   },
-  spotlightTagText: {
+  ccTagText: {
     fontSize: 10,
     fontWeight: '800',
     color: '#0F172A',
-    letterSpacing: 0.7,
+    letterSpacing: 0.5,
   },
-  spotlightTime: {
-    fontSize: 12,
-    fontWeight: '500',
+  ccTimeText: {
+    fontSize: 11.5,
+    fontWeight: '600',
     color: '#64748B',
   },
-  spotlightBody: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-  },
-  spotlightTextCol: {
-    flex: 1,
-  },
-  spotlightTitle: {
+  ccBoxTitle: {
     fontSize: 16,
     fontWeight: '800',
     color: '#09090B',
     letterSpacing: -0.3,
-    marginBottom: 5,
+    marginBottom: 6,
   },
-  spotlightDesc: {
+  ccBoxDesc: {
     fontSize: 13,
     lineHeight: 19,
     color: '#475569',
+    marginBottom: 16,
   },
-  spotlightFooter: {
-    marginTop: 16,
+  ccBoxFooter: {
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
   },
-  spotlightActionText: {
+  ccPayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
+  },
+  ccPayBtnText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#09090B',
+    fontWeight: '800',
+    color: '#FFFFFF',
     letterSpacing: -0.1,
   },
-  spotlightArrowCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#09090B',
+  ccDotsWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  ccDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  ccDotActive: {
+    width: 18,
+    backgroundColor: '#09090B',
   },
   sectionWrap: {
     marginBottom: 20,
@@ -883,25 +1020,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  medallionSpotlight: {
-    width: 44,
-    height: 44,
-  },
   bankImg: {
     width: 28,
     height: 28,
   },
-  bankImgSpotlight: {
-    width: 32,
-    height: 32,
-  },
   coinImg: {
     width: 28,
     height: 28,
-  },
-  coinImgSpotlight: {
-    width: 32,
-    height: 32,
   },
   rowMainCol: {
     flex: 1,
@@ -951,6 +1076,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  rowTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  newTagBadge: {
+    backgroundColor: '#09090B',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 5,
+  },
+  newTagText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
   },
   rowCatText: {
     fontSize: 10,

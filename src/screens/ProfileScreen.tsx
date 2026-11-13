@@ -939,8 +939,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Orders') {
       fetchBackendOrders();
       setActiveDrawer('orders');
-    } else if (itemKey === 'CiLedger' || itemKey === 'Ledger') {
-      onNavigate?.('ci-rewards-ledger', { from: 'profile' });
     } else if (itemKey === 'Coupons' || itemKey === 'Vouchers') {
       onNavigate?.('my-coupons');
     } else if (itemKey === 'Wishlist') {
@@ -1600,32 +1598,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             <View style={styles.divider} />
 
-            {/* 2. CI Rewards Ledger */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('CiLedger')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="2" y="4" width="20" height="16" rx="2" />
-                  <Line x1="7" y1="8" x2="17" y2="8" />
-                  <Line x1="7" y1="12" x2="17" y2="12" />
-                  <Line x1="7" y1="16" x2="13" y2="16" />
-                </Svg>
-                <Text style={styles.menuTitle}>CI Rewards Ledger</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>Points Passbook</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 3. Coupons */}
+            {/* 2. Coupons */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
-import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
+import { MallProduct, MALL_PRODUCTS, optimizeImageUrl } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 
 const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
@@ -177,8 +177,12 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
  */
 let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
 
-export const getInMemoryCatalog = (): MallProduct[] =>
-  memoryCatalogCache.length > 0 ? memoryCatalogCache : MALL_PRODUCTS;
+export const getInMemoryCatalog = (): MallProduct[] => {
+  if (memoryCatalogCache.length === 0) {
+    memoryCatalogCache = [...MALL_PRODUCTS];
+  }
+  return memoryCatalogCache;
+};
 
 export const setInMemoryCatalog = (products: MallProduct[]) => {
   memoryCatalogCache = products && products.length > 0 ? products : [...MALL_PRODUCTS];
@@ -193,7 +197,7 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const clean = parsed.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
+      const clean = parsed.filter((p) => p && !isTestProductTitle(p?.title));
       return clean.length > 0 ? clean : null;
     }
   } catch (err) {
@@ -207,8 +211,8 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
  */
 export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<void> => {
   try {
-    const buyable = (products || []).filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
-    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(buyable));
+    const clean = (products || []).filter((p) => p && !isTestProductTitle(p?.title));
+    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(clean));
     await AsyncStorage.setItem(CACHE_TIMESTAMP_KEY, String(Date.now()));
   } catch (err) {
     console.warn('[MallService] Error saving cached products:', err);
@@ -220,16 +224,19 @@ export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<v
  * Merges approved live backend products first, followed by curated mock products.
  */
 export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
-  if (Array.isArray(liveProducts) && liveProducts.length > 0) {
-    const buyable = liveProducts.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
-    const liveTitles = new Set(buyable.map((p) => (p.title || '').toLowerCase().trim()));
-    const curatedFallback = MALL_PRODUCTS.filter((p) => !liveTitles.has((p.title || '').toLowerCase().trim()));
-    const merged = [...buyable, ...curatedFallback];
-    setInMemoryCatalog(merged);
-    return merged;
-  }
-  setInMemoryCatalog(MALL_PRODUCTS);
-  return MALL_PRODUCTS;
+  const liveClean = Array.isArray(liveProducts)
+    ? liveProducts.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title))
+    : [];
+
+  const liveTitles = new Set(liveClean.map((p) => (p.title || '').toLowerCase().trim()));
+  const existingIds = new Set(liveClean.map((p) => String(p.id)));
+  const remainingMock = MALL_PRODUCTS.filter(
+    (m) => !existingIds.has(String(m.id)) && !liveTitles.has((m.title || '').toLowerCase().trim())
+  );
+  const combined = [...liveClean, ...remainingMock];
+
+  setInMemoryCatalog(combined);
+  return combined;
 };
 
 export interface FetchProductsFilter {
@@ -332,9 +339,10 @@ export const fetchActiveProductsFromApi = async (
  */
 export const fetchProductById = async (id: string): Promise<MallProduct | undefined> => {
   // 1. Search in-memory catalog / MALL_PRODUCTS first
+  const inMem = getInMemoryCatalog();
   const existing =
-    memoryCatalogCache.find((p) => p.id === id) ||
-    MALL_PRODUCTS.find((p) => p.id === id);
+    inMem.find((p) => String(p.id) === String(id)) ||
+    MALL_PRODUCTS.find((p) => String(p.id) === String(id));
   if (existing) return existing;
 
   // 2. Query backend directly for UUID products
