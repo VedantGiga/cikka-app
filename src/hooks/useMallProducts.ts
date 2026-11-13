@@ -69,18 +69,17 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       }
 
       // Step 2: Fetch latest approved products from backend
-      try {
-        const liveProducts = await fetchActiveProductsFromApi();
+      const liveProducts = await fetchActiveProductsFromApi();
 
-        if (liveProducts && liveProducts.length > 0) {
-          setPanRequired(false);
-          await saveCachedLiveProducts(liveProducts);
-          const merged = mergeCatalog(liveProducts);
-          setAllProducts(merged);
-        } else {
-          setAllProducts(mergeCatalog([]));
-        }
-      } catch (err: any) {
+      if (liveProducts && liveProducts.length > 0) {
+        setPanRequired(false);
+        await saveCachedLiveProducts(liveProducts);
+        const merged = mergeCatalog(liveProducts);
+        setAllProducts(merged);
+      } else {
+        setAllProducts(mergeCatalog([]));
+      }
+    } catch (err: any) {
         const errMsg = String(err?.message || '');
         if (
           errMsg.includes('PAN') ||
