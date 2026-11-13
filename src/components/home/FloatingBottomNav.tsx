@@ -39,10 +39,6 @@ interface GenieItem {
 }
 
 const GENIE_CONFIG: Record<number, GenieItem[]> = {
-  0: [
-    { id: 'overview', label: 'Overview', icon: 'overview' },
-    { id: 'insights', label: 'Insights', icon: 'insights' },
-  ],
   1: [
     { id: 'due', label: 'Dues', icon: 'due' },
     { id: 'cards', label: 'Cards', icon: 'cards' },
@@ -60,21 +56,6 @@ const GENIE_CONFIG: Record<number, GenieItem[]> = {
 
 const renderGenieIcon = (iconName: string) => {
   switch (iconName) {
-    case 'overview':
-      return (
-        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <Rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <Rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <Rect x="14" y="14" width="7" height="7" rx="1.5" />
-          <Rect x="3" y="14" width="7" height="7" rx="1.5" />
-        </Svg>
-      );
-    case 'insights':
-      return (
-        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-        </Svg>
-      );
     case 'due':
       return (
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -497,22 +478,21 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     Animated.parallel([
       Animated.timing(genieScale, {
         toValue: 0.12,
-        duration: 200,
+        duration: 180,
         easing: Easing.bezier(0.25, 1, 0.5, 1),
         useNativeDriver: true,
       }),
       Animated.timing(genieOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: 160,
         useNativeDriver: true,
       }),
       Animated.timing(genieTranslateY, {
         toValue: 18,
-        duration: 200,
+        duration: 180,
         useNativeDriver: true,
       }),
-    ]).start(({ finished }) => {
-      if (!finished) return;
+    ]).start(() => {
       genieTabRef.current = null;
       setGenieOpen(false);
       setGenieTab(null);
@@ -574,19 +554,21 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     const count = items.length;
     if (count === 0) return -1;
 
-    const { navOffsetLeft: nLeft, tabWidth: tWidth } = layoutGeometryRef.current;
-    const { capsuleLeft, capsuleWidth } = getGenieCapsuleLayout(tabIdx);
-
-    // Dock pill is 68px tall (Y: 0..68). Capsule sits at Y: -74..-6 above dock top (Y = 0).
-    const yRelDockTop = touchStartLocYRef.current + dy;
-    if (yRelDockTop > -2 || yRelDockTop < -214) {
+    // Upward slide check: The capsule sits directly above the bottom nav dock.
+    // dy is negative when sliding up towards the popup buttons (-10px to -250px).
+    if (dy > -10 || dy < -250) {
       return -1;
     }
 
-    const xRelViewport = nLeft + 6 + tabIdx * tWidth + touchStartLocXRef.current + dx;
+    const { navOffsetLeft: nLeft, tabWidth: tWidth } = layoutGeometryRef.current;
+    const { capsuleLeft, capsuleWidth } = getGenieCapsuleLayout(tabIdx);
 
-    // Horizontal check with forgiving side margins (+36px)
-    const marginX = 36;
+    const curTabW = tWidth > 0 ? tWidth : 68;
+    const touchStartX = touchStartLocXRef.current > 0 ? touchStartLocXRef.current : curTabW / 2;
+    const xRelViewport = nLeft + 6 + tabIdx * curTabW + touchStartX + dx;
+
+    // Horizontal check with forgiving side margins (+48px)
+    const marginX = 48;
     if (xRelViewport < capsuleLeft - marginX || xRelViewport > capsuleLeft + capsuleWidth + marginX) {
       return -1;
     }
@@ -695,17 +677,19 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         const items = GENIE_CONFIG[tabIdx] || [];
         if (items.length === 0) return;
 
-        // Intentional upward drag (>18px) before 240ms timer fires reveals popup without switching tabs
-        const isIntentionalUpwardDrag =
-          gestureState.dy < -18 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
-        if (isIntentionalUpwardDrag && tabHoldTimerRef.current) {
-          clearTimeout(tabHoldTimerRef.current);
-          tabHoldTimerRef.current = null;
-          tabHoldTriggeredRef.current = true;
-          if (Platform.OS !== 'web') {
-            try { Vibration.vibrate(12); } catch (_) {}
+        // Intentional upward drag (dy < -12) reveals popup and initiates scrub immediately
+        if (gestureState.dy < -12) {
+          if (tabHoldTimerRef.current) {
+            clearTimeout(tabHoldTimerRef.current);
+            tabHoldTimerRef.current = null;
           }
-          callbacksRef.current.openGenieCapsule(tabIdx);
+          tabHoldTriggeredRef.current = true;
+          if (!genieOpenRef.current || genieTabRef.current !== tabIdx) {
+            if (Platform.OS !== 'web') {
+              try { Vibration.vibrate(12); } catch (_) {}
+            }
+            callbacksRef.current.openGenieCapsule(tabIdx);
+          }
         }
 
         if (tabHoldTriggeredRef.current || (genieOpenRef.current && genieTabRef.current === tabIdx)) {
@@ -733,7 +717,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         const items = GENIE_CONFIG[tabIdx] || [];
         const wasHoldTriggered = tabHoldTriggeredRef.current;
         const canSelectFromCapsule =
-          wasHoldTriggered || (genieOpenRef.current && genieTabRef.current === tabIdx);
+          wasHoldTriggered || (genieOpenRef.current && genieTabRef.current === tabIdx) || gestureState.dy < -12;
 
         // Check if released on a sublink during a hold/popup gesture:
         let selectedIdx = hoveredGenieIdxRef.current;
@@ -761,13 +745,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           return;
         }
 
-        // CASE 2: Hold triggered & released without selecting a sublink -> stay on current page!
-        // Keep the popup open if lifted cleanly off the held button; dismiss if dragged away.
-        if (wasHoldTriggered) {
-          const stayedOnButton = Math.hypot(gestureState.dx, gestureState.dy) <= 32;
-          if (!stayedOnButton && (callbacksRef.current.genieOpen || genieOpenRef.current)) {
-            callbacksRef.current.closeGenieCapsule();
-          }
+        // CASE 2: Hold triggered or slid up, but released outside any sublink -> dismiss popup immediately!
+        if (wasHoldTriggered || callbacksRef.current.genieOpen || genieOpenRef.current) {
+          callbacksRef.current.closeGenieCapsule();
           return;
         }
 
@@ -787,6 +767,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (tabHoldTimerRef.current) {
           clearTimeout(tabHoldTimerRef.current);
           tabHoldTimerRef.current = null;
+        }
+        if (callbacksRef.current.genieOpen || genieOpenRef.current) {
+          callbacksRef.current.closeGenieCapsule();
         }
         tabHoldTriggeredRef.current = false;
         hoveredGenieIdxRef.current = -1;
