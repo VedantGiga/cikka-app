@@ -470,31 +470,63 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
 
-  // ── DYNAMIC ADDRESSES STATE ──
-  const { addresses: contextAddresses, saveAddress: contextSaveAddress } = useAddress();
+  // ── DYNAMIC ADDRESSES STATE (Connected to Profile & Saved Delivery Addresses) ──
+  const { addresses: contextAddresses, saveAddress: contextSaveAddress, refreshAddresses } = useAddress();
   const [addressesList, setAddressesList] = useState<AddressItem[]>([]);
+
+  // Refresh saved addresses on screen mount
+  useEffect(() => {
+    refreshAddresses().catch(() => {});
+  }, [refreshAddresses]);
 
   useEffect(() => {
     if (contextAddresses && contextAddresses.length > 0) {
-      const mapped: AddressItem[] = contextAddresses.map((a) => ({
-        id: a.id,
-        name: `${a.tagLabel || a.tag || 'Home'} · ${a.name || panName || 'User'}`,
-        fullAddr: a.fullAddr || `${a.flatNo ? a.flatNo + ', ' : ''}${a.street || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' – ' + a.pincode : ''}`,
-        flatNo: a.flatNo || a.houseNo,
-        street: a.street,
-        landmark: a.landmark,
-        pincode: a.pincode || '',
-        city: a.city || '',
-        phone: a.phone || welcomePhone || '',
-        isDefault: a.isDefault,
-      }));
+      const mapped: AddressItem[] = contextAddresses.map((a) => {
+        const tag = (a.tag || 'HOME').toUpperCase();
+        const tagLabel = a.tagLabel || (tag === 'OFFICE' ? 'Office' : tag === 'OTHER' ? 'Other' : 'Home');
+        const prefix = `${tagLabel} · `;
+        const displayName = a.name.startsWith(prefix) ? a.name : `${prefix}${a.name || panName || 'User'}`;
+        const fullAddr = a.fullAddr || [
+          a.flatNo || a.houseNo,
+          a.street,
+          a.landmark ? `Near ${a.landmark}` : '',
+          a.city,
+          a.state,
+          a.pincode ? `– ${a.pincode}` : '',
+        ].filter(Boolean).join(', ');
+
+        return {
+          id: a.id,
+          name: displayName,
+          fullAddr,
+          flatNo: a.flatNo || a.houseNo,
+          street: a.street,
+          landmark: a.landmark,
+          pincode: a.pincode || '',
+          city: a.city || '',
+          phone: a.phone || welcomePhone || '',
+          isDefault: a.isDefault,
+        };
+      });
       setAddressesList(mapped);
+
+      // Default to the default address or preserve selection
+      setSelectedAddressIdx((prevIdx) => {
+        if (prevIdx >= 0 && prevIdx < mapped.length) return prevIdx;
+        const defaultIdx = mapped.findIndex((addr) => addr.isDefault);
+        return defaultIdx >= 0 ? defaultIdx : 0;
+      });
+    } else {
+      setAddressesList([]);
+      setSelectedAddressIdx(0);
     }
   }, [contextAddresses, panName, welcomePhone]);
+
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const addressSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const [addrSheetKbHeight, setAddrSheetKbHeight] = useState(0);
 
   // New address form fields (prefilled with genuine PAN verified name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
@@ -509,7 +541,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
     if (panName) {
-      setAddrFormName((prev) => (!prev || prev.toLowerCase().includes('sujal') ? panName : prev));
+      setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
       setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
@@ -737,83 +769,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const currentPincode = activeAddress?.pincode || '';
 
-  // ── 1. Fetch Dynamic User Addresses from Backend ──
-  useEffect(() => {
-    let isMounted = true;
-    const fetchAddresses = async () => {
-      try {
-        const queryParam = welcomePhone ? `?phone=${encodeURIComponent(welcomePhone)}` : '';
-        const res = await apiRequest<{
-          success: boolean;
-          addresses?: any[];
-          address?: any;
-        }>(`/user/address${queryParam}`);
-
-        if (isMounted && res.success && res.addresses && res.addresses.length > 0) {
-          const mapped: AddressItem[] = res.addresses.map((a: any) => ({
-            id: a.id,
-            name: `${a.type || 'Home'} · ${a.name || panName || 'User'}`,
-            fullAddr: `${a.flatNo ? a.flatNo + ', ' : ''}${a.street || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' – ' + a.pincode : ''}`,
-            flatNo: a.flatNo,
-            street: a.street,
-            landmark: a.landmark,
-            pincode: a.pincode || '',
-            city: a.city || '',
-            phone: a.phone || welcomePhone || '',
-            isDefault: a.isDefault,
-          }));
-          setAddressesList(mapped);
-          return;
-        }
-      } catch (err: any) {
-        console.warn(`[Addresses Fetch Notice] ${err.message}`);
-      }
-
-      // Fallback: Check user-scoped local storage
-      const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
-      if (checkoutAddrKey) {
-        try {
-          const localSaved = await AsyncStorage.getItem(checkoutAddrKey);
-          if (localSaved && isMounted) {
-            const parsed = JSON.parse(localSaved);
-            // Purge any stale mock Sujal addresses
-            if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
-              await AsyncStorage.removeItem(checkoutAddrKey);
-            } else if (parsed && parsed.fullAddr) {
-              setAddressesList([
-                {
-                  name: parsed.name
-                    ? parsed.name.startsWith('Home')
-                      ? parsed.name
-                      : `Home · ${parsed.name}`
-                    : `Home · ${panName || 'User'}`,
-                  fullAddr: parsed.fullAddr,
-                  flatNo: parsed.flatNo,
-                  street: parsed.street,
-                  landmark: parsed.landmark,
-                  pincode: parsed.pincode || '',
-                  city: parsed.city || '',
-                  phone: parsed.phone || welcomePhone || '',
-                  isDefault: true,
-                },
-              ]);
-              return;
-            }
-          }
-        } catch { }
-      }
-
-      // If no genuine address found, start empty so user can add their actual address
-      if (isMounted) {
-        setAddressesList([]);
-      }
-    };
-
-    fetchAddresses();
-    return () => {
-      isMounted = false;
-    };
-  }, [welcomePhone, panName]);
+  // ── 1. Dynamic User Addresses are driven directly by AddressContext (connected with Profile Saved Addresses) ──
 
   // ── 2. Saved cards = the signed-in buyer's Razorpay customer tokens (GET /cards/saved) ──
   const fetchSavedCards = React.useCallback(async () => {
@@ -984,9 +940,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const onKeyboardShow = (e: any) => {
       clearTimeout(hideTimer);
       const kh = e?.endCoordinates?.height || 280;
+      setAddrSheetKbHeight(kh);
       if (kh <= 0) return;
-      const bottomInset = Platform.OS === 'ios' ? 24 : 10;
-      const targetShift = -Math.max(0, kh - bottomInset);
+      const bottomInset = Platform.OS === 'ios' ? 24 : 0;
+      const targetShift = -Math.max(0, kh + (Platform.OS === 'android' ? 14 : 0) - bottomInset);
 
       keyboardShiftAnim.stopAnimation();
       if (Platform.OS === 'android') {
@@ -1003,6 +960,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     const onKeyboardHide = (e: any) => {
+      setAddrSheetKbHeight(0);
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
         keyboardShiftAnim.stopAnimation();
@@ -1117,7 +1075,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  // Add / Save Address to Backend & Local State
+  // Add / Save Address to Backend & Unified AddressContext
   const handleSaveAddress = async () => {
     if (!flatNo && !street && !pincode) {
       closeAddressSheet();
@@ -1126,57 +1084,26 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     const resolvedName = addrFormName.trim() || panName || 'User';
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
-    const fullAddrStr = `${flatNo ? flatNo + ', ' : ''}${street}${city ? ', ' + city : ''}${pincode ? ' – ' + pincode : ''}`;
-    const newAddrObj: AddressItem = {
-      name: `Home · ${resolvedName}`,
-      fullAddr: fullAddrStr,
-      flatNo,
-      street,
-      landmark,
-      pincode: pincode.trim(),
-      city: city.trim(),
-      phone: resolvedPhone,
-      isDefault: true,
-    };
 
     try {
-      if (saveToProfile) {
-        contextSaveAddress({
-          name: resolvedName,
-          flatNo,
-          houseNo: flatNo,
-          street,
-          landmark,
-          pincode: pincode.trim(),
-          city: city.trim(),
-          phone: resolvedPhone,
-          tag: 'HOME',
-          isDefault: true,
-        }).catch(() => { });
-        await apiRequest('/user/address', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: resolvedName,
-            flatNo,
-            street,
-            landmark,
-            pincode: pincode.trim(),
-            city: city.trim(),
-            phone: resolvedPhone,
-            isDefault: true,
-          }),
-        });
-      }
+      await contextSaveAddress({
+        name: resolvedName,
+        flatNo,
+        houseNo: flatNo,
+        street,
+        landmark,
+        pincode: pincode.trim(),
+        city: city.trim(),
+        phone: resolvedPhone,
+        tag: 'HOME',
+        isDefault: true,
+      });
+      await refreshAddresses();
     } catch (err: any) {
       console.warn(`[Address Post Notice]: ${err.message}`);
     }
 
-    const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
-    if (checkoutAddrKey) {
-      AsyncStorage.setItem(checkoutAddrKey, JSON.stringify(newAddrObj)).catch(() => { });
-    }
-
-    setAddressesList((prev) => [newAddrObj, ...prev]);
+    setShowNewAddressForm(false);
     setSelectedAddressIdx(0);
     closeAddressSheet();
   };
@@ -1280,7 +1207,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express';
+  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery';
 
   // Shipping details recorded with the Razorpay order (the backend prices the cart itself)
   const buildMallSnapshot = (): MallOrderSnapshot =>
@@ -1827,7 +1754,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 <Text style={styles.addrName}>{activeAddress.name}</Text>
                 <Text style={styles.addrText}>{activeAddress.fullAddr}</Text>
                 {(activeAddress.phone || welcomePhone) ? (
-                  <Text style={styles.addrPhone}>Contact: +91 {activeAddress.phone || welcomePhone}</Text>
+                  <Text style={styles.addrPhone}>
+                    Contact: {(() => {
+                      const digits = String(activeAddress.phone || welcomePhone || '').replace(/\D/g, '').slice(-10);
+                      return digits ? `+91 ${digits}` : `+91 ${activeAddress.phone || welcomePhone}`;
+                    })()}
+                  </Text>
                 ) : null}
               </View>
             </View>
@@ -2218,8 +2150,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
 
             <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 14 }}
+              style={{
+                maxHeight:
+                  addrSheetKbHeight > 0
+                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
+                    : maxModalContentHeight,
+              }}
+              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
@@ -2267,7 +2204,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </TouchableOpacity>
                 ) : (
                   <View style={styles.sheetForm}>
-                    <Text style={styles.newAddrHeading}>New Address Details</Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                      <Text style={styles.newAddrHeading}>New Address Details</Text>
+                      {addressesList.length > 0 && (
+                        <TouchableOpacity
+                          onPress={() => setShowNewAddressForm(false)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={{ fontSize: 13, color: '#7c3aed', fontFamily: 'Inter_600SemiBold' }}>Back to list</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <TextInput
                       style={styles.sheetInput}
                       placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
@@ -2427,8 +2375,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
 
             <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 14 }}
+              style={{
+                maxHeight:
+                  addrSheetKbHeight > 0
+                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
+                    : maxModalContentHeight,
+              }}
+              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               bounces={false}
@@ -3560,18 +3513,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 14,
-    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
   },
   addressItemBoxActive: {
     borderWidth: 0,
     borderColor: 'transparent',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: 'transparent',
   },
   addressItemBoxInactive: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
   },
   addrItemName: {
     fontSize: 13,

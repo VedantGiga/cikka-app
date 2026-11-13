@@ -74,37 +74,41 @@ function SingleReel({
   onReelComplete,
 }: SingleReelProps) {
   const currentDigitRef = useRef(digit);
-  // Start from cycle 0 so initial mount also gives a quick authentic slot machine spin
-  const animY = useRef(new Animated.Value(-(digit) * digitHeight)).current;
+  const animY = useRef(new Animated.Value(-(10 + digit) * digitHeight)).current;
   const isMounted = useRef(false);
 
   useEffect(() => {
-    const startDigit = isMounted.current ? currentDigitRef.current : ((digit + 6) % 10);
-    isMounted.current = true;
+    if (!isMounted.current) {
+      isMounted.current = true;
+      currentDigitRef.current = digit;
+      animY.setValue(-(10 + digit) * digitHeight);
+      return;
+    }
 
-    // Calculate forward distance on the reel
-    const distance = (digit - startDigit + 10) % 10;
-    // Always spin at least 1-2 full cycles (10-20 steps) to give authentic casino machine blur & roll
-    const totalSteps = distance === 0 ? 10 : 20 + distance;
-    const targetIndex = 10 + startDigit + totalSteps;
-    const delay = colIndex * staggerMs;
+    const prevDigit = currentDigitRef.current;
+    if (prevDigit === digit && spinTrigger === 0) return;
+
+    currentDigitRef.current = digit;
+
+    let diff = (digit - prevDigit + 10) % 10;
+    if (diff === 0) diff = 10;
+    const targetIndex = 10 + prevDigit + diff;
+    const delay = colIndex * Math.min(staggerMs, 40);
 
     animY.stopAnimation();
-    animY.setValue(-(10 + startDigit) * digitHeight);
+    animY.setValue(-(10 + prevDigit) * digitHeight);
 
     const timer = setTimeout(() => {
       Animated.timing(animY, {
         toValue: -targetIndex * digitHeight,
-        duration: baseDuration + colIndex * 60,
+        duration: Math.min(baseDuration + colIndex * 35, 360),
         easing: Easing.bezier(0.12, 0.85, 0.25, 1.15),
         useNativeDriver: true,
       }).start(() => {
-        // Silently reset to cycle 1 for seamless infinite rolling
         animY.setValue(-(10 + digit) * digitHeight);
-        currentDigitRef.current = digit;
         if (enableHaptics) {
           try {
-            Vibration.vibrate(colIndex === totalDigits - 1 ? 25 : 8);
+            Vibration.vibrate(colIndex === totalDigits - 1 ? 18 : 6);
           } catch (_) { }
         }
         onReelComplete?.(colIndex);
@@ -155,7 +159,7 @@ export default function CasinoSlotCounter({
   fontWeight = '900',
   fontFamily,
   digitHeight = Math.round(fontSize * 1.3),
-  digitWidth = Math.round(fontSize * 0.76),
+  digitWidth = Math.round(fontSize * 0.58),
   baseDuration = 480,
   staggerMs = 80,
   enableHaptics = true,

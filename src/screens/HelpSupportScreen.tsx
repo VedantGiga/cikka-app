@@ -12,6 +12,7 @@ import {
   Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '@/context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -263,6 +264,8 @@ export const ISSUE_TOPICS = [
 
 function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
   const insets = useSafeAreaInsets();
+  const headerTopPad = Math.max(insets.top, Platform.OS === 'android' ? 28 : 20) + 8;
+  const { user } = useAuth();
   const startView = (data?.view || data?.initialView || initialView || 'contact-desk') as
     | 'faq'
     | 'contact-desk'
@@ -424,7 +427,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     return (
       <View style={styles.deskContainer}>
         {/* Header matching Image 2 */}
-        <View style={[styles.deskHeader, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
+        <View style={[styles.deskHeader, { paddingTop: headerTopPad }]}>
           <TouchableOpacity
             style={styles.deskCircleBtn}
             onPress={handleGlobalClose}
@@ -721,7 +724,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     return (
       <View style={styles.closedContainer}>
         {/* Header */}
-        <View style={styles.deskHeader}>
+        <View style={[styles.deskHeader, { paddingTop: headerTopPad }]}>
           <TouchableOpacity
             style={styles.deskCircleBtn}
             onPress={() => setCurrentView('faq')}
@@ -791,7 +794,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     return (
       <View style={styles.ticketDetailContainer}>
         {/* Header */}
-        <View style={styles.deskHeader}>
+        <View style={[styles.deskHeader, { backgroundColor: '#FFFFFF', paddingTop: headerTopPad }]}>
           <TouchableOpacity
             style={styles.deskCircleBtn}
             onPress={() => setCurrentView('closed-conversations')}
@@ -817,19 +820,12 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           contentContainerStyle={styles.ticketDetailScroll}
           showsVerticalScrollIndicator={false}
         >
-          {/* Avatar bubbles & status matching Screenshot 5 */}
+          {/* Single User Avatar */}
           <View style={styles.avatarRow}>
             <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80' }}
-              style={[styles.avatarImage, { zIndex: 3 }]}
+              source={{ uri: user?.profilePic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&q=85' }}
+              style={styles.avatarImage}
             />
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80' }}
-              style={[styles.avatarImage, { marginLeft: -10, zIndex: 2 }]}
-            />
-            <View style={[styles.avatarBubble, { backgroundColor: '#1D4ED8', marginLeft: -10, zIndex: 1 }]}>
-              <Text style={styles.avatarText}>N</Text>
-            </View>
           </View>
 
           <Text style={styles.submittedTitle}>Submitted · {selectedTicket.date}</Text>
@@ -1195,6 +1191,7 @@ const styles = StyleSheet.create({
   deskHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 14,
     backgroundColor: '#F8F9FC',
@@ -1208,11 +1205,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   deskHeaderTitle: {
-    fontSize: 18.5,
+    flex: 1,
+    fontSize: 17.5,
     fontWeight: '800',
     color: '#0F172A',
     letterSpacing: -0.2,
-    marginLeft: 14,
+    marginHorizontal: 10,
+    textAlign: 'center',
   },
   deskScrollContent: {
     paddingHorizontal: 16,
@@ -1580,14 +1579,16 @@ const styles = StyleSheet.create({
   avatarRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 16,
   },
   avatarImage: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2.5,
     borderColor: '#FFFFFF',
+    backgroundColor: '#EEF2F6',
   },
   avatarBubble: {
     width: 38,

@@ -13,6 +13,7 @@ import {
   Modal,
   TouchableWithoutFeedback,
   Vibration,
+  Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,6 +37,7 @@ import {
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
 import PaymentHistoryScreen from './PaymentHistoryScreen';
+import { getBankOrBillerLogo } from '@/constants/billerLogos';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -141,19 +143,20 @@ export default function PayScreen({
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
   const expandProgress = useRef(new Animated.Value(0)).current;
+  const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
     Animated.spring(expandProgress, {
       toValue: isExpanded ? 1 : 0,
-      damping: 22,
-      stiffness: 180,
-      mass: 0.85,
+      damping: 20,
+      stiffness: 190,
+      mass: 0.8,
       useNativeDriver: true,
     }).start();
   }, [isExpanded]);
 
   const handleToggleExpand = () => {
-    if (!isExpanded) {
+    if (!isExpanded && scrollOffsetYRef.current > 10) {
       mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
     }
     setIsExpanded((prev) => !prev);
@@ -281,12 +284,15 @@ export default function PayScreen({
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
-        scrollEnabled={!isDeckDragging && !isExpanded}
+        scrollEnabled={!isDeckDragging}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
-        bounces={true}
+        bounces={!isExpanded}
         scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
+        }}
       >
         {/* ── 1. UPPER BLACK STAGE (Height adjusted to shift white sheet further upwards) ── */}
         <Animated.View
@@ -426,12 +432,14 @@ export default function PayScreen({
                   opacity: expandProgress.interpolate({
                     inputRange: [0, 0.25, 1],
                     outputRange: [0, 0.45, 1],
+                    extrapolate: 'clamp',
                   }),
                   transform: [
                     {
                       translateY: expandProgress.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [120, 0],
+                        outputRange: [32, 0],
+                        extrapolate: 'clamp',
                       }),
                     },
                   ],
@@ -458,17 +466,10 @@ export default function PayScreen({
                 styles.defaultContentWrap,
                 {
                   opacity: expandProgress.interpolate({
-                    inputRange: [0, 0.45, 1],
-                    outputRange: [1, 0.2, 0],
+                    inputRange: [0, 0.35],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
                   }),
-                  transform: [
-                    {
-                      translateY: expandProgress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, -16],
-                      }),
-                    },
-                  ],
                 },
               ]}
             >
@@ -756,10 +757,11 @@ export default function PayScreen({
                 {/* 1. HDFC Regalia Bill */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={handlePayBill}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="3" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('HDFC Regalia Bill', 'Credit Card')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>HDFC Regalia Bill</Text>
@@ -771,9 +773,11 @@ export default function PayScreen({
                 {/* 2. Tata Power */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Electricity')}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Polygon points="13 2 4 13 11 13 10 22 20 11 13 11 14 2" />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('Tata Power Electricity', 'Electricity')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>Tata Power Electricity</Text>
@@ -785,10 +789,11 @@ export default function PayScreen({
                 {/* 3. Airtel Mobile Recharge */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Mobile Recharge')}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="6" y="2" width="12" height="20" rx="3" />
-                      <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('Airtel Mobile Recharge', 'Mobile')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>Airtel Mobile Recharge</Text>
@@ -1098,9 +1103,6 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   sheetContent: {
-    borderTopLeftRadius: 50,
-    borderTopRightRadius: 50,
-    overflow: 'hidden',
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
     paddingTop: 82,
@@ -1278,7 +1280,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#e6edf7',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,

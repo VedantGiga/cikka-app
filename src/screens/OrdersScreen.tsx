@@ -64,6 +64,23 @@ export interface OrderItem {
   }>;
 }
 
+const cleanCourierDisplay = (courier?: string): string => {
+  if (!courier) return 'Express Delivery';
+  let cleaned = courier
+    .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
+    .replace(/\s*\/\s*/g, ' ')
+    .replace(/Courier partner/gi, '')
+    .replace(/\s*\(?0\.5kg\)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned || cleaned === '3PL') {
+    return 'Express Delivery';
+  }
+  cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
+  return cleaned || 'Express Delivery';
+};
+
 const STATUS_ORDER = ['PENDING', 'PACKED', 'SHIPPED', 'DELIVERED'];
 
 /** Timeline derived from the order status (GET /user/orders returns no tracking history). */
@@ -79,7 +96,7 @@ const buildTrackingHistory = (order: OrderItem): TrackingStep[] => {
   return [
     { step: 'Order placed', date: formatOrderDate(order.date), done: true, current: reached === 0 },
     { step: 'Packed', date: reached >= 1 ? 'Ready for pickup' : 'Pending', done: reached >= 1, current: reached === 1 },
-    { step: 'In transit', date: reached >= 2 ? order.courier || 'On the way' : 'Pending', done: reached >= 2, current: reached === 2 },
+    { step: 'In transit', date: reached >= 2 ? cleanCourierDisplay(order.courier) || 'On the way' : 'Pending', done: reached >= 2, current: reached === 2 },
     {
       step: 'Delivered',
       date: order.deliveredDate ? formatOrderDate(order.deliveredDate) : reached >= 3 ? 'Delivered' : 'Pending',
@@ -293,7 +310,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
         ) : filteredOrders.length === 0 ? (
           <View style={styles.emptyContainer}>
             <View style={styles.emptyIconCircle}>
-              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.5}>
+              <Svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.5}>
                 <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3 -4 z" />
                 <Line x1="3" y1="6" x2="21" y2="6" />
                 <Path d="M16 10a4 4 0 0 1-8 0" />
@@ -396,12 +413,13 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
                       activeOpacity={0.8}
                       onPress={() => {
                         const firstItem = order.items?.[0];
-                        onNavigate?.('ratings-reviews', {
+                        onNavigate?.('rate-review', {
                           id: firstItem?.productId || order.id,
                           title: order.title,
                           brand: order.brand,
+                          variant: order.variant,
                           image: order.image,
-                          autoOpenReviewModal: true,
+                          rating: order.rating,
                         });
                       }}
                     >
@@ -449,7 +467,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
             {/* Courier & AWB Card */}
             <View style={styles.courierInfoCard}>
               <View style={styles.courierTopRow}>
-                <Text style={styles.courierName}>{selectedOrderForTracking?.courier}</Text>
+                <Text style={styles.courierName}>{cleanCourierDisplay(selectedOrderForTracking?.courier)}</Text>
                 {selectedOrderForTracking?.trackingNumber && (
                   <TouchableOpacity
                     style={styles.awbCopyBadge}
@@ -528,7 +546,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#09070c',
+    backgroundColor: '#ffffff',
   },
   header: {
     flexDirection: 'row',
@@ -591,7 +609,7 @@ const styles = StyleSheet.create({
   },
   scrollArea: {
     flex: 1,
-    backgroundColor: '#050408',
+    backgroundColor: '#ffffff',
   },
   scrollContent: {
     padding: 16,
@@ -604,7 +622,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '500',
   },
   emptyContainer: {
@@ -616,7 +634,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -624,12 +644,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#64748b',
     textAlign: 'center',
     lineHeight: 19,
     marginBottom: 20,
@@ -646,12 +666,17 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   card: {
-    backgroundColor: '#120f18',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#e2e8f0',
     gap: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -659,17 +684,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: '#f1f5f9',
   },
   orderDate: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '600',
   },
   orderIdText: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   orderStatusBadge: {
     flexDirection: 'row',
@@ -678,7 +703,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   orderStatusDot: {
     width: 7,
@@ -699,7 +726,9 @@ const styles = StyleSheet.create({
     width: 70,
     height: 70,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
   },
   productInfo: {
     flex: 1,
@@ -708,33 +737,35 @@ const styles = StyleSheet.create({
   productBrand: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#a78bfa',
+    color: '#7c3aed',
     textTransform: 'uppercase',
   },
   productTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
     lineHeight: 18,
   },
   productPrice: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#10b981',
+    color: '#059669',
     marginTop: 2,
   },
   cardStatusSubRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
   },
   cardStatusSubtext: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '500',
     flex: 1,
   },
@@ -747,14 +778,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   trackOrderBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   reviewOrderBtn: {
     paddingVertical: 10,
@@ -775,19 +806,24 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     maxHeight: SCREEN_HEIGHT * 0.82,
-    backgroundColor: '#110e17',
+    backgroundColor: '#ffffff',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
     paddingTop: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#e2e8f0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
   },
   modalDragHandle: {
     width: 44,
     height: 4.5,
     borderRadius: 2.5,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#cbd5e1',
     alignSelf: 'center',
     marginBottom: 14,
   },
@@ -797,16 +833,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: '#f1f5f9',
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   modalSub: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     fontWeight: '500',
     marginTop: 2,
   },
@@ -814,7 +850,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -824,9 +860,9 @@ const styles = StyleSheet.create({
   courierInfoCard: {
     padding: 14,
     borderRadius: 16,
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    backgroundColor: 'rgba(124, 58, 237, 0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.2)',
+    borderColor: 'rgba(124, 58, 237, 0.18)',
     marginBottom: 20,
     gap: 6,
   },
@@ -838,7 +874,7 @@ const styles = StyleSheet.create({
   courierName: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#e2e8f0',
+    color: '#0f172a',
   },
   awbCopyBadge: {
     flexDirection: 'row',
@@ -847,16 +883,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+    backgroundColor: 'rgba(124, 58, 237, 0.12)',
   },
   awbText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#a78bfa',
+    color: '#7c3aed',
   },
   courierSubtext: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: '#64748b',
     lineHeight: 16,
   },
   timelineContainer: {
@@ -866,7 +902,7 @@ const styles = StyleSheet.create({
   timelineHeading: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#0f172a',
     marginBottom: 16,
   },
   timelineRow: {
@@ -881,7 +917,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: '#e2e8f0',
   },
   timelineDotDone: {
     backgroundColor: '#10b981',
@@ -894,7 +930,7 @@ const styles = StyleSheet.create({
   timelineLine: {
     flex: 1,
     width: 2,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#e2e8f0',
     marginVertical: 4,
   },
   timelineLineDone: {
@@ -908,27 +944,27 @@ const styles = StyleSheet.create({
   timelineStepTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748b',
+    color: '#94a3b8',
   },
   timelineStepTitleDone: {
-    color: '#e2e8f0',
+    color: '#0f172a',
     fontWeight: '700',
   },
   timelineStepTitleCurrent: {
-    color: '#a78bfa',
+    color: '#7c3aed',
     fontWeight: '800',
   },
   timelineStepDate: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
   },
   cancelBtn: {
     paddingVertical: 14,
     borderRadius: 16,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderColor: 'rgba(239, 68, 68, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 8,

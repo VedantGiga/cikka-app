@@ -177,12 +177,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 activeOpacity={0.88}
               >
                 <View style={{ gap: 3, flex: 1, paddingRight: 10 }}>
-                  <View style={styles.expressRow}>
-                    <Text style={styles.expressTitle}>Express Delivery (36 Hours)</Text>
-                    <View style={styles.expressBadge}>
-                      <Text style={styles.expressBadgeText}>⚡ 36-HR EXPRESS</Text>
-                    </View>
-                  </View>
+                  <Text style={styles.expressTitle}>Express Delivery (36 Hours)</Text>
                   <Text style={styles.expressSub}>⚡ Guaranteed delivery within 36 hours</Text>
                 </View>
                 <View style={styles.delOptionRightGroup}>

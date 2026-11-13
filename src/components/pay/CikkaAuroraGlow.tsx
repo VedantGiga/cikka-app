@@ -1,14 +1,27 @@
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View, Animated, Platform, Dimensions } from 'react-native';
-import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
-
-const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
+import React, { useEffect, useRef, useMemo } from 'react';
+import { StyleSheet, View, Platform } from 'react-native';
+import { WebView } from 'react-native-webview';
 
 interface CikkaAuroraGlowProps {
   isSweepingUp?: boolean;
 }
 
 const CSS_KEYFRAMES = `
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: transparent !important;
+    background: transparent !important;
+    overflow: hidden;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
   @keyframes auroraMove1 {
     0%   { transform: translate3d(0px, 0px, 0) scale(1); opacity: 0.75; }
     33%  { transform: translate3d(-35px, -18px, 0) scale(1.15); opacity: 0.95; }
@@ -97,35 +110,25 @@ const CSS_KEYFRAMES = `
     -webkit-transform: translate3d(0,0,0);
     transform: translate3d(0,0,0);
   }
-
-  /* Responsive Mobile Screen Tuning */
-  @media (max-width: 500px) {
-    .cikka-aurora-wrap {
-      height: 320px;
-    }
-    .cikka-aurora-blob-1 {
-      width: 280px;
-      height: 200px;
-      filter: blur(36px);
-      -webkit-filter: blur(36px);
-      bottom: 4px;
-    }
-    .cikka-aurora-blob-2 {
-      width: 250px;
-      height: 180px;
-      filter: blur(32px);
-      -webkit-filter: blur(32px);
-      bottom: 0px;
-    }
-    .cikka-aurora-blob-3 {
-      width: 230px;
-      height: 160px;
-      filter: blur(28px);
-      -webkit-filter: blur(28px);
-      bottom: 12px;
-    }
-  }
 `;
+
+const buildAuroraHtml = (isSweepingUp: boolean) => `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <style>
+    ${CSS_KEYFRAMES}
+  </style>
+</head>
+<body style="background-color: transparent !important; background: transparent !important;">
+  <div id="aurora-wrap" class="cikka-aurora-wrap ${isSweepingUp ? 'cikka-aurora-sweep-up' : ''}">
+    <div class="cikka-aurora-blob-1"></div>
+    <div class="cikka-aurora-blob-2"></div>
+    <div class="cikka-aurora-blob-3"></div>
+  </div>
+</body>
+</html>`;
 
 export function CikkaAuroraGlow({ isSweepingUp = false }: CikkaAuroraGlowProps) {
   // Inject CSS keyframes for Web environment
@@ -141,68 +144,25 @@ export function CikkaAuroraGlow({ isSweepingUp = false }: CikkaAuroraGlowProps) 
     }
   }, []);
 
-  // Native fallback animations (GPU driven with native driver)
-  const sweepAnim = useRef(new Animated.Value(0)).current;
-  const move1Anim = useRef(new Animated.Value(0)).current;
-  const move2Anim = useRef(new Animated.Value(0)).current;
-  const move3Anim = useRef(new Animated.Value(0)).current;
+  const webViewRef = useRef<WebView>(null);
 
+  // Sync sweep-up state dynamically via JS injection on native
   useEffect(() => {
-    if (Platform.OS !== 'web') {
-      // Loop Blob 1
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(move1Anim, { toValue: 1, duration: 2250, useNativeDriver: true }),
-          Animated.timing(move1Anim, { toValue: 0, duration: 2250, useNativeDriver: true }),
-        ])
-      ).start();
-
-      // Loop Blob 2
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(move2Anim, { toValue: 1, duration: 1900, useNativeDriver: true }),
-          Animated.timing(move2Anim, { toValue: 0, duration: 1900, useNativeDriver: true }),
-        ])
-      ).start();
-
-      // Loop Blob 3
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(move3Anim, { toValue: 1, duration: 2600, useNativeDriver: true }),
-          Animated.timing(move3Anim, { toValue: 0, duration: 2600, useNativeDriver: true }),
-        ])
-      ).start();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isSweepingUp) {
-      Animated.timing(sweepAnim, {
-        toValue: 1,
-        duration: 1800,
-        useNativeDriver: true,
-      }).start();
-    } else {
-      sweepAnim.setValue(0);
+    if (Platform.OS !== 'web' && webViewRef.current) {
+      if (isSweepingUp) {
+        webViewRef.current.injectJavaScript(
+          "document.getElementById('aurora-wrap')?.classList.add('cikka-aurora-sweep-up'); true;"
+        );
+      } else {
+        webViewRef.current.injectJavaScript(
+          "document.getElementById('aurora-wrap')?.classList.remove('cikka-aurora-sweep-up'); true;"
+        );
+      }
     }
   }, [isSweepingUp]);
 
-  const sweepTranslateY = sweepAnim.interpolate({
-    inputRange: [0, 0.45, 1],
-    outputRange: [0, -SCREEN_HEIGHT * 0.65, -SCREEN_HEIGHT * 1.45],
-  });
+  const initialHtml = useMemo(() => buildAuroraHtml(isSweepingUp), []);
 
-  const sweepScale = sweepAnim.interpolate({
-    inputRange: [0, 0.45, 1],
-    outputRange: [1, 1.7, 2.4],
-  });
-
-  const sweepOpacity = sweepAnim.interpolate({
-    inputRange: [0, 0.45, 1],
-    outputRange: [1, 0.95, 0],
-  });
-
-  // On Web, use high-performance hardware-accelerated CSS keyframe classes
   if (Platform.OS === 'web') {
     return (
       <div
@@ -216,195 +176,29 @@ export function CikkaAuroraGlow({ isSweepingUp = false }: CikkaAuroraGlowProps) 
     );
   }
 
-  // On Native (iOS / Android Mobile), render layered feathered SVG RadialGradient luminous blobs!
-  // This provides true soft glowing ethereal aurora without hard borders or sharp edges on mobile devices.
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.nativeAuroraWrap,
-        {
-          transform: [
-            { translateY: sweepTranslateY },
-            { scale: sweepScale },
-          ],
-          opacity: sweepOpacity,
-        },
-      ]}
-    >
-      {/* Blob 1: Violet / Indigo Ethereal Glow */}
-      <Animated.View
-        style={[
-          styles.blobBase,
-          styles.blob1,
-          {
-            transform: [
-              {
-                translateX: move1Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -35],
-                }),
-              },
-              {
-                translateY: move1Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -18],
-                }),
-              },
-              {
-                scale: move1Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [1, 1.15],
-                }),
-              },
-            ],
-            opacity: move1Anim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.8, 1],
-            }),
-          },
-        ]}
-      >
-        <Svg width="100%" height="100%" viewBox="0 0 320 240">
-          <Defs>
-            <RadialGradient id="nativeBlob1" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.95" />
-              <Stop offset="30%" stopColor="#7c3aed" stopOpacity="0.8" />
-              <Stop offset="60%" stopColor="#6366f1" stopOpacity="0.45" />
-              <Stop offset="80%" stopColor="#6366f1" stopOpacity="0.15" />
-              <Stop offset="100%" stopColor="#180718" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="320" height="240" rx="120" ry="120" fill="url(#nativeBlob1)" />
-        </Svg>
-      </Animated.View>
-
-      {/* Blob 2: Magenta / Orchid Ethereal Glow */}
-      <Animated.View
-        style={[
-          styles.blobBase,
-          styles.blob2,
-          {
-            transform: [
-              {
-                translateX: move2Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, 40],
-                }),
-              },
-              {
-                translateY: move2Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -22],
-                }),
-              },
-              {
-                scale: move2Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [1, 1.2],
-                }),
-              },
-            ],
-            opacity: move2Anim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.75, 0.95],
-            }),
-          },
-        ]}
-      >
-        <Svg width="100%" height="100%" viewBox="0 0 290 210">
-          <Defs>
-            <RadialGradient id="nativeBlob2" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0%" stopColor="#ec4899" stopOpacity="0.9" />
-              <Stop offset="35%" stopColor="#d946ef" stopOpacity="0.75" />
-              <Stop offset="65%" stopColor="#a855f7" stopOpacity="0.4" />
-              <Stop offset="85%" stopColor="#a855f7" stopOpacity="0.1" />
-              <Stop offset="100%" stopColor="#180718" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="290" height="210" rx="105" ry="105" fill="url(#nativeBlob2)" />
-        </Svg>
-      </Animated.View>
-
-      {/* Blob 3: Amber / Rose / Cyan Ethereal Glow */}
-      <Animated.View
-        style={[
-          styles.blobBase,
-          styles.blob3,
-          {
-            transform: [
-              {
-                translateX: move3Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -20],
-                }),
-              },
-              {
-                translateY: move3Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, -28],
-                }),
-              },
-              {
-                scale: move3Anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.95, 1.25],
-                }),
-              },
-            ],
-            opacity: move3Anim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.8, 1],
-            }),
-          },
-        ]}
-      >
-        <Svg width="100%" height="100%" viewBox="0 0 270 190">
-          <Defs>
-            <RadialGradient id="nativeBlob3" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0%" stopColor="#f59e0b" stopOpacity="0.9" />
-              <Stop offset="30%" stopColor="#f43f5e" stopOpacity="0.7" />
-              <Stop offset="60%" stopColor="#06b6d4" stopOpacity="0.35" />
-              <Stop offset="85%" stopColor="#06b6d4" stopOpacity="0.1" />
-              <Stop offset="100%" stopColor="#180718" stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="270" height="190" rx="95" ry="95" fill="url(#nativeBlob3)" />
-        </Svg>
-      </Animated.View>
-    </Animated.View>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <WebView
+        ref={webViewRef}
+        originWhitelist={['*']}
+        source={{ html: initialHtml }}
+        style={styles.webview}
+        containerStyle={styles.webview}
+        androidLayerType="hardware"
+        androidHardwareAccelerationDisabled={false}
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        pointerEvents="none"
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  nativeAuroraWrap: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 380,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    pointerEvents: 'none',
-    overflow: 'visible',
-    zIndex: 0,
-  },
-  blobBase: {
-    position: 'absolute',
-  },
-  blob1: {
-    width: 320,
-    height: 240,
-    bottom: 8,
-  },
-  blob2: {
-    width: 290,
-    height: 210,
-    bottom: 0,
-  },
-  blob3: {
-    width: 270,
-    height: 190,
-    bottom: 16,
+  webview: {
+    backgroundColor: 'transparent',
   },
 });

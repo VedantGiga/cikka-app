@@ -962,25 +962,22 @@ export default function HomeScreen({
             >
               {/* Dues Info (Header & Amount) shifted slightly upwards */}
               <View style={styles.duesInfoBlock}>
-                {/* Line 1: Header + Due countdown */}
+                {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                  <View style={styles.dueCountdownRow}>
-                    <View style={styles.purplePulseDot} />
-                    <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
-                  </View>
                 </View>
 
-                {/* Line 2: Amount + Linked Cards */}
+                {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */}
                 <View style={styles.duesLine2}>
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
                       ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => setSavedCardsDrawerVisible(true)} activeOpacity={0.75}>
-                    <Text style={styles.linkedCardsLink}>Linked Cards</Text>
-                  </TouchableOpacity>
+                  <View style={styles.dueCountdownRow}>
+                    <View style={styles.purplePulseDot} />
+                    <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
+                  </View>
                 </View>
               </View>
 
@@ -2035,13 +2032,13 @@ const styles = StyleSheet.create({
   },
   duesInfoBlock: {
     marginTop: 0,
-    marginBottom: 16,
+    marginBottom: 12,
     transform: [{ translateY: -15 }],
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     marginBottom: 6,
   },
   duesLabel: {
@@ -2050,31 +2047,11 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.55)',
     letterSpacing: 0.8,
   },
-  dueCountdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  purplePulseDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#a855f7',
-    shadowColor: '#a855f7',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
-  },
-  dueCountdownText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#ddd6fe',
-  },
   duesLine2: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   amountWrap: {
     flexDirection: 'row',
@@ -2092,10 +2069,26 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.50)',
   },
-  linkedCardsLink: {
+  dueCountdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    transform: [{ translateY: 7 }],
+  },
+  purplePulseDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#a855f7',
+    shadowColor: '#a855f7',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 4,
+  },
+  dueCountdownText: {
     fontSize: 13,
-    fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.55)',
+    fontWeight: '600',
+    color: '#ddd6fe',
   },
   /* Action Pills */
   actionPillsRow: {

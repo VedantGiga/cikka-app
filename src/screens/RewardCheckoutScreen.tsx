@@ -19,6 +19,7 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useAddress } from '@/context/AddressContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, isApiError } from '@/api/client';
 import {
@@ -107,8 +108,58 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
 
-  // ── DYNAMIC ADDRESSES STATE ──
+  // ── DYNAMIC ADDRESSES STATE (Connected to Profile & Saved Delivery Addresses) ──
+  const { addresses: contextAddresses, saveAddress: contextSaveAddress, refreshAddresses } = useAddress();
   const [addressesList, setAddressesList] = useState<AddressItem[]>([]);
+
+  // Refresh saved addresses on screen mount
+  useEffect(() => {
+    refreshAddresses().catch(() => {});
+  }, [refreshAddresses]);
+
+  useEffect(() => {
+    if (contextAddresses && contextAddresses.length > 0) {
+      const mapped: AddressItem[] = contextAddresses.map((a) => {
+        const tag = (a.tag || 'HOME').toUpperCase();
+        const tagLabel = a.tagLabel || (tag === 'OFFICE' ? 'Office' : tag === 'OTHER' ? 'Other' : 'Home');
+        const prefix = `${tagLabel} · `;
+        const displayName = a.name.startsWith(prefix) ? a.name : `${prefix}${a.name || panName || 'User'}`;
+        const fullAddr = a.fullAddr || [
+          a.flatNo || a.houseNo,
+          a.street,
+          a.landmark ? `Near ${a.landmark}` : '',
+          a.city,
+          a.state,
+          a.pincode ? `– ${a.pincode}` : '',
+        ].filter(Boolean).join(', ');
+
+        return {
+          id: a.id,
+          name: displayName,
+          fullAddr,
+          flatNo: a.flatNo || a.houseNo,
+          street: a.street,
+          landmark: a.landmark,
+          pincode: a.pincode || '',
+          city: a.city || '',
+          phone: a.phone || welcomePhone || '',
+          isDefault: a.isDefault,
+        };
+      });
+      setAddressesList(mapped);
+
+      // Default to the default address or preserve selection
+      setSelectedAddressIdx((prevIdx) => {
+        if (prevIdx >= 0 && prevIdx < mapped.length) return prevIdx;
+        const defaultIdx = mapped.findIndex((addr) => addr.isDefault);
+        return defaultIdx >= 0 ? defaultIdx : 0;
+      });
+    } else {
+      setAddressesList([]);
+      setSelectedAddressIdx(0);
+    }
+  }, [contextAddresses, panName, welcomePhone]);
+
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
@@ -131,7 +182,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   // Sync profile details when AuthContext finishes loading
   useEffect(() => {
     if (panName) {
-      setAddrFormName((prev) => (!prev || prev.toLowerCase().includes('sujal') ? panName : prev));
+      setAddrFormName((prev) => (!prev ? panName : prev));
     }
     if (welcomePhone) {
       setAddrFormPhone((prev) => (!prev || prev === '9876543210' || prev === '9876549812' ? welcomePhone : prev));
@@ -178,81 +229,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     };
   }, []);
 
-  // Fetch Dynamic User Addresses
-  useEffect(() => {
-    let isMounted = true;
-    const fetchAddresses = async () => {
-      try {
-        const queryParam = welcomePhone ? `?phone=${encodeURIComponent(welcomePhone)}` : '';
-        const res = await apiRequest<{
-          success: boolean;
-          addresses?: any[];
-          address?: any;
-        }>(`/user/address${queryParam}`);
-
-        if (isMounted && res.success && res.addresses && res.addresses.length > 0) {
-          const mapped: AddressItem[] = res.addresses.map((a: any) => ({
-            id: a.id,
-            name: `${a.type || 'Home'} · ${a.name || panName || 'User'}`,
-            fullAddr: `${a.flatNo ? a.flatNo + ', ' : ''}${a.street || ''}${a.city ? ', ' + a.city : ''}${a.pincode ? ' – ' + a.pincode : ''}`,
-            flatNo: a.flatNo,
-            street: a.street,
-            landmark: a.landmark,
-            pincode: a.pincode || '',
-            city: a.city || '',
-            phone: a.phone || welcomePhone || '',
-            isDefault: a.isDefault,
-          }));
-          setAddressesList(mapped);
-          return;
-        }
-      } catch (err: any) {
-        console.warn(`[Rewards Addresses Fetch Notice] ${err.message}`);
-      }
-
-      // Fallback: Check user-scoped local storage
-      const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
-      if (checkoutAddrKey) {
-        try {
-          const localSaved = await AsyncStorage.getItem(checkoutAddrKey);
-          if (localSaved && isMounted) {
-            const parsed = JSON.parse(localSaved);
-            if (parsed?.name && parsed.name.toLowerCase().includes('sujal')) {
-              await AsyncStorage.removeItem(checkoutAddrKey);
-            } else if (parsed && parsed.fullAddr) {
-              setAddressesList([
-                {
-                  name: parsed.name
-                    ? parsed.name.startsWith('Home')
-                      ? parsed.name
-                      : `Home · ${parsed.name}`
-                    : `Home · ${panName || 'User'}`,
-                  fullAddr: parsed.fullAddr,
-                  flatNo: parsed.flatNo,
-                  street: parsed.street,
-                  landmark: parsed.landmark,
-                  pincode: parsed.pincode || '',
-                  city: parsed.city || '',
-                  phone: parsed.phone || welcomePhone || '',
-                  isDefault: true,
-                },
-              ]);
-              return;
-            }
-          }
-        } catch {}
-      }
-
-      if (isMounted) {
-        setAddressesList([]);
-      }
-    };
-
-    fetchAddresses();
-    return () => {
-      isMounted = false;
-    };
-  }, [welcomePhone, panName]);
+  // ── Dynamic User Addresses are driven directly by AddressContext (connected with Profile Saved Addresses) ──
 
   // ── Fetch the signed-in user's CI Points (GET /rewards/balance, user token; no phone) ──
   const fetchBalance = React.useCallback(async () => {
@@ -365,45 +342,26 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
     const resolvedName = addrFormName.trim() || panName || 'User';
     const resolvedPhone = addrFormPhone.trim() || welcomePhone || '';
-    const fullAddrStr = `${flatNo ? flatNo + ', ' : ''}${street}${city ? ', ' + city : ''}${pincode ? ' – ' + pincode : ''}`;
-    const newAddrObj: AddressItem = {
-      name: `Home · ${resolvedName}`,
-      fullAddr: fullAddrStr,
-      flatNo,
-      street,
-      landmark,
-      pincode: pincode.trim(),
-      city: city.trim(),
-      phone: resolvedPhone,
-      isDefault: true,
-    };
 
     try {
-      if (saveToProfile) {
-        await apiRequest('/user/address', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: resolvedName,
-            flatNo,
-            street,
-            landmark,
-            pincode: pincode.trim(),
-            city: city.trim(),
-            phone: resolvedPhone,
-            isDefault: true,
-          }),
-        });
-      }
+      await contextSaveAddress({
+        name: resolvedName,
+        flatNo,
+        houseNo: flatNo,
+        street,
+        landmark,
+        pincode: pincode.trim(),
+        city: city.trim(),
+        phone: resolvedPhone,
+        tag: 'HOME',
+        isDefault: true,
+      });
+      await refreshAddresses();
     } catch (err: any) {
       console.warn(`[Address Post Notice]: ${err.message}`);
     }
 
-    const checkoutAddrKey = getUserScopedKey(STORAGE_BASE_KEYS.CHECKOUT_ADDRESS, user?.id);
-    if (checkoutAddrKey) {
-      AsyncStorage.setItem(checkoutAddrKey, JSON.stringify(newAddrObj)).catch(() => {});
-    }
-
-    setAddressesList((prev) => [newAddrObj, ...prev]);
+    setShowNewAddressForm(false);
     setSelectedAddressIdx(0);
     closeAddressSheet();
   };
@@ -705,7 +663,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           pincode: currentPincode || '',
           city: activeAddress?.city || '',
           pickup_pincode: '122008',
-          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
+          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
           delivery_option: deliveryOption,
         },
@@ -721,7 +679,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           orderId: res.order_id || transactionSession.order_id,
           redemptionId: res.redemption_id,
           paymentId: res.customer_payment_id || transactionSession.payment_id,
-          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Delhivery 3PL Express'),
+          carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Standard Express Delivery'),
           address: activeAddress?.fullAddr,
           total: `₹${grandTotalPayable.toFixed(2)} (${deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
           paymentMethod: `${transactionSession.bank_name} Credit Card (•••• ${transactionSession.card_last4})`,
@@ -754,7 +712,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       orderId: finalOrderId,
       redemptionId: finalRedemptionId,
       paymentId: result.payment_id,
-      carrier: rwData.courier || 'Delhivery 3PL Express',
+      carrier: rwData.courier || 'Standard Express Delivery',
       address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : ''),
       total: `₹${feePaid.toFixed(2)} (${feePaid > platformFeeTotal ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ₹${productValue} Product FREE via CI Points`,
       paymentMethod: checkoutCardLabel ? `${checkoutCardLabel} · Razorpay` : 'Razorpay Checkout',
@@ -989,7 +947,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             <View style={{ marginTop: 8 }}>
               <Text style={styles.addressText}>{activeAddress.fullAddr}</Text>
               {(activeAddress.phone || welcomePhone) ? (
-                <Text style={styles.addressPhoneText}>Contact: +91 {activeAddress.phone || welcomePhone}</Text>
+                <Text style={styles.addressPhoneText}>
+                  Contact: {(() => {
+                    const digits = String(activeAddress.phone || welcomePhone || '').replace(/\D/g, '').slice(-10);
+                    return digits ? `+91 ${digits}` : `+91 ${activeAddress.phone || welcomePhone}`;
+                  })()}
+                </Text>
               ) : null}
             </View>
           ) : (
@@ -1157,7 +1120,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                         <Text style={styles.addrItemName}>{addr.name}</Text>
                         <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
                         {addr.phone ? (
-                          <Text style={styles.addrItemPhone}>Contact: +91 {addr.phone}</Text>
+                          <Text style={styles.addrItemPhone}>
+                            Contact: {(() => {
+                              const digits = String(addr.phone).replace(/\D/g, '').slice(-10);
+                              return digits ? `+91 ${digits}` : `+91 ${addr.phone}`;
+                            })()}
+                          </Text>
                         ) : null}
                       </View>
                       <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
@@ -1179,7 +1147,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 </TouchableOpacity>
               ) : (
                 <View style={styles.sheetForm}>
-                  <Text style={styles.newAddrHeading}>New Address Details</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <Text style={styles.newAddrHeading}>New Address Details</Text>
+                    {addressesList.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => setShowNewAddressForm(false)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={{ fontSize: 13, color: '#7c3aed', fontWeight: '600' }}>Back to list</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                   <TextInput
                     style={styles.sheetInput}
                     placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
@@ -1490,7 +1469,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           delivery_address: activeAddress?.fullAddr || '',
           pincode: currentPincode || '',
           city: activeAddress?.city || '',
-          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express (0.5kg)',
+          carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
           delivery_option: deliveryOption,
         }}

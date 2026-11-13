@@ -60,29 +60,28 @@ export function CikkaPayFlightControls({
   const pillTranslateY = progressAnim
     ? progressAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: [70, 0],
+        outputRange: [8, 0],
+        extrapolate: 'clamp',
       })
     : slideAnim.interpolate({
         inputRange: [0, 1],
         outputRange: [60, 0],
+        extrapolate: 'clamp',
       });
 
   const listTranslateY = progressAnim
     ? progressAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: [110, 0],
+        outputRange: [16, 0],
+        extrapolate: 'clamp',
       })
     : slideAnim.interpolate({
         inputRange: [0, 1],
         outputRange: [90, 0],
+        extrapolate: 'clamp',
       });
 
-  const effectiveOpacity = progressAnim
-    ? progressAnim.interpolate({
-        inputRange: [0, 0.35, 1],
-        outputRange: [0, 0.45, 1],
-      })
-    : fadeAnim;
+  const effectiveOpacity = progressAnim ? 1 : fadeAnim;
 
   return (
     <Animated.View style={[styles.container, { opacity: effectiveOpacity }]}>
