@@ -60,7 +60,9 @@ export interface SupportTicketItem {
 }
 
 export interface SupportConciergeScreenProps {
+  onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
+  data?: any;
 }
 
 type ConciergeView = 'overview' | 'raise-ticket' | 'closed-conversations' | 'ticket-detail';
@@ -86,34 +88,111 @@ const TOPIC_ACCENT: Record<SupportTopic, { bg: string; border: string; text: str
 const MINIMAL_FAQS: SupportFaqItem[] = [
   {
     id: 1,
+    topic: 'Gift Card & Voucher',
+    question: 'How do I buy a gift card?',
+    answer:
+      'To buy a gift card, simply go to the brand whose gift card you want to purchase, select the desired amount, and complete the payment using UPI or a credit/debit card.',
+  },
+  {
+    id: 2,
+    topic: 'Gift Card & Voucher',
+    question: 'Where can I find my purchased gift cards?',
+    answer:
+      'To find your purchased gift cards, tap on the top-right menu from the Home page and click on “My brand cards.”',
+  },
+  {
+    id: 3,
+    topic: 'Gift Card & Voucher',
+    question: 'What types of gift cards are available on the platform?',
+    answer:
+      'A diverse range of gift cards are available, including popular retailers, restaurants, and entertainment options. Explore the available options by browsing a particular category and scrolling through the listed brands.',
+  },
+  {
+    id: 4,
+    topic: 'Gift Card & Voucher',
+    question: 'How do I check the balance of my gift card?',
+    answer:
+      'To check the remaining balance of your gift card, please check directly with the brand the card belongs to.',
+  },
+  {
+    id: 5,
+    topic: 'Gift Card & Voucher',
+    question: 'Is there an expiration date for the gift cards?',
+    answer:
+      'Yes, all gift cards have expiration dates. You can find this information in the terms and conditions of a brand card before purchase. After purchase, check the “My brand cards” section for the exact expiry date.',
+  },
+  {
+    id: 6,
+    topic: 'Gift Card & Voucher',
+    question: 'Can I transfer a gift card to someone else?',
+    answer:
+      'Yes, you can share a gift card with anyone after it\'s generated. Please note that gift cards are like cash—once shared, there’s no way to stop the other person from using it. Share with caution.',
+  },
+  {
+    id: 7,
+    topic: 'Gift Card & Voucher',
+    question: 'Are there any fees associated with using or generating gift cards?',
+    answer:
+      'There are no fees for generating gift cards. However, if you pay using a debit or credit card, a small transaction fee is added to cover the payment provider’s processing charges.',
+  },
+  {
+    id: 8,
+    topic: 'Gift Card & Voucher',
+    question: 'Can I get a refund for a purchased gift card?',
+    answer:
+      'Unfortunately, brands do not offer refunds or cancellations for purchased gift cards. Please review your selection carefully before completing the purchase.',
+  },
+  {
+    id: 9,
+    topic: 'Gift Card & Voucher',
+    question: 'Are there restrictions on where I can use the gift cards?',
+    answer:
+      'Gift card usage restrictions depend on the brand. Please check the specific terms and conditions of the gift card to know where and how it can be used.',
+  },
+  {
+    id: 10,
+    topic: 'Gift Card & Voucher',
+    question: 'How do I redeem a gift card?',
+    answer:
+      'Different brands have different redemption processes. Check the “How to use” section under the brand you want to redeem the card for, and you’ll find detailed instructions there.',
+  },
+  {
+    id: 11,
+    topic: 'Gift Card & Voucher',
+    question: 'What security measures are in place to protect my gift card information?',
+    answer:
+      'We prioritize the security of your gift card information. Gift cards are generated automatically and only shared with you. Our platform uses encryption and industry-standard security measures to protect your data and transactions.',
+  },
+  {
+    id: 12,
+    topic: 'Gift Card & Voucher',
+    question: 'How do I contact customer support for gift card-related issues?',
+    answer:
+      'If you face any issues with your gift cards, please reach out to our support team. Share the exact issue you’re facing, along with screenshots if possible, and we’ll assist you in resolving it quickly.',
+  },
+  {
+    id: 13,
     topic: 'Payment & Bill Settlement',
     question: 'How long do credit card bill settlements take?',
     answer:
       'Most BBPS bill payments settle within a few minutes and reflect on your bank card statement inside 2 hours, along with instant CI Points.',
   },
   {
-    id: 2,
-    topic: 'Gift Card & Voucher',
-    question: 'Where do I find my purchased gift card & PIN?',
-    answer:
-      'Open Profile → Coupons (or Orders) to reveal your encrypted 16-digit voucher code and PIN anytime.',
-  },
-  {
-    id: 3,
+    id: 14,
     topic: 'CI Points & Rewards',
     question: 'How do CI Points work across rewards?',
     answer:
       'CI Points convert at 6 CI Points = ₹1 across luxury brand vouchers, Cikka Mall orders, and statement redemptions.',
   },
   {
-    id: 4,
+    id: 15,
     topic: 'Refund & Cancellation',
     question: 'When are refunds credited for cancelled orders?',
     answer:
       'CI Points are restored immediately on cancellation, while UPI or card payments refund to your original source within 3–5 business days.',
   },
   {
-    id: 5,
+    id: 16,
     topic: 'Account & Profile',
     question: 'Can I update my delivery address or contact details?',
     answer:
@@ -226,7 +305,7 @@ function StatusBadge({ status }: { status: 'resolved' | 'submitted' }) {
   );
 }
 
-export default function SupportConciergeScreen({ onBack }: SupportConciergeScreenProps) {
+export default function SupportConciergeScreen({ onNavigate, onBack, data }: SupportConciergeScreenProps) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
@@ -387,7 +466,14 @@ export default function SupportConciergeScreen({ onBack }: SupportConciergeScree
           {subtitle}
         </Text>
       </View>
-      <View style={{ width: 40 }} />
+      <TouchableOpacity
+        style={styles.backCircleBtn}
+        onPress={() => onBack?.()}
+        activeOpacity={0.75}
+        accessibilityLabel="Close"
+      >
+        <X size={18} color="#0F172A" />
+      </TouchableOpacity>
     </View>
   );
 
@@ -902,11 +988,15 @@ export default function SupportConciergeScreen({ onBack }: SupportConciergeScree
                       <TouchableOpacity
                         activeOpacity={0.75}
                         onPress={() => {
-                          setSelectedTopic(faq.topic);
-                          setView('raise-ticket');
+                          if (onNavigate) {
+                            onNavigate('help-support', { view: 'contact-desk', from: 'support-concierge' });
+                          } else {
+                            setSelectedTopic(faq.topic);
+                            setView('raise-ticket');
+                          }
                         }}
                       >
-                        <Text style={styles.faqRaiseLink}>Still need help? Raise ticket →</Text>
+                        <Text style={styles.faqRaiseLink}>Still need help? Contact support →</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -941,15 +1031,20 @@ export default function SupportConciergeScreen({ onBack }: SupportConciergeScree
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Sticky Bottom Raise Ticket Button */}
-      <View style={[styles.stickyFooter, { paddingBottom: bottomPad }]}>
+      {/* Sticky Bottom Contact Support Button */}
+      <View style={[styles.stickyFooter, { paddingBottom: Math.max(bottomPad, 16) }]}>
         <TouchableOpacity
           style={styles.primaryBtn}
           activeOpacity={0.88}
-          onPress={() => setView('raise-ticket')}
+          onPress={() => {
+            if (onNavigate) {
+              onNavigate('help-support', { view: 'contact-desk', from: 'support-concierge' });
+            } else {
+              setView('raise-ticket');
+            }
+          }}
         >
-          <FileText size={18} color="#FFFFFF" />
-          <Text style={styles.primaryBtnText}>Raise Support Ticket</Text>
+          <Text style={styles.primaryBtnText}>Contact Support</Text>
         </TouchableOpacity>
       </View>
     </View>

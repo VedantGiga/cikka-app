@@ -129,6 +129,13 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen 
+        name="support-concierge" 
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
+        }}
+      />
+      <Stack.Screen 
         name="help-center" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',

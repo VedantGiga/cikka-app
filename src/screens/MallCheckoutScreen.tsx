@@ -495,6 +495,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const addressSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const [addrSheetKbHeight, setAddrSheetKbHeight] = useState(0);
 
   // New address form fields (prefilled with genuine PAN verified name & phone)
   const [addrFormName, setAddrFormName] = useState(panName);
@@ -984,9 +985,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const onKeyboardShow = (e: any) => {
       clearTimeout(hideTimer);
       const kh = e?.endCoordinates?.height || 280;
+      setAddrSheetKbHeight(kh);
       if (kh <= 0) return;
-      const bottomInset = Platform.OS === 'ios' ? 24 : 10;
-      const targetShift = -Math.max(0, kh - bottomInset);
+      const bottomInset = Platform.OS === 'ios' ? 24 : 0;
+      const targetShift = -Math.max(0, kh + (Platform.OS === 'android' ? 14 : 0) - bottomInset);
 
       keyboardShiftAnim.stopAnimation();
       if (Platform.OS === 'android') {
@@ -1003,6 +1005,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     const onKeyboardHide = (e: any) => {
+      setAddrSheetKbHeight(0);
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
         keyboardShiftAnim.stopAnimation();
@@ -2218,8 +2221,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
 
             <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 14 }}
+              style={{
+                maxHeight:
+                  addrSheetKbHeight > 0
+                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
+                    : maxModalContentHeight,
+              }}
+              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
@@ -2427,8 +2435,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </View>
 
             <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 14 }}
+              style={{
+                maxHeight:
+                  addrSheetKbHeight > 0
+                    ? Math.max(200, SCREEN_HEIGHT - addrSheetKbHeight - (insets?.top || 44) - 90)
+                    : maxModalContentHeight,
+              }}
+              contentContainerStyle={{ paddingBottom: addrSheetKbHeight > 0 ? 36 : 14 }}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               bounces={false}
@@ -3560,18 +3573,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 14,
-    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
   },
   addressItemBoxActive: {
     borderWidth: 0,
     borderColor: 'transparent',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: 'transparent',
   },
   addressItemBoxInactive: {
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: 'transparent',
   },
   addrItemName: {
     fontSize: 13,

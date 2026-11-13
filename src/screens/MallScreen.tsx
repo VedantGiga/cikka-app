@@ -1925,6 +1925,7 @@ const styles = StyleSheet.create({
   smartSearchPrefixText: {
     color: '#64748b',
     fontSize: 14,
+    fontFamily: 'Inter-Medium',
     fontWeight: '500',
     letterSpacing: -0.1,
   },
@@ -1944,9 +1945,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   smartSearchWordText: {
-    color: '#475569',
+    color: '#64748b',
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-Medium',
+    fontWeight: '500',
     letterSpacing: -0.1,
   },
   searchClearBtn: {
@@ -1976,7 +1978,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },

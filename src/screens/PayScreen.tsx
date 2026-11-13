@@ -13,6 +13,7 @@ import {
   Modal,
   TouchableWithoutFeedback,
   Vibration,
+  Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,6 +37,7 @@ import {
   AutoPaySuccessDetails,
 } from '@/components/home/AutoPayScheduleModal';
 import PaymentHistoryScreen from './PaymentHistoryScreen';
+import { getBankOrBillerLogo } from '@/constants/billerLogos';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -756,10 +758,11 @@ export default function PayScreen({
                 {/* 1. HDFC Regalia Bill */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={handlePayBill}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="3" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('HDFC Regalia Bill', 'Credit Card')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>HDFC Regalia Bill</Text>
@@ -771,9 +774,11 @@ export default function PayScreen({
                 {/* 2. Tata Power */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Electricity')}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Polygon points="13 2 4 13 11 13 10 22 20 11 13 11 14 2" />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('Tata Power Electricity', 'Electricity')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>Tata Power Electricity</Text>
@@ -785,10 +790,11 @@ export default function PayScreen({
                 {/* 3. Airtel Mobile Recharge */}
                 <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Mobile Recharge')}>
                   <View style={styles.historyIconBox}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="6" y="2" width="12" height="20" rx="3" />
-                      <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
-                    </Svg>
+                    <Image
+                      source={getBankOrBillerLogo('Airtel Mobile Recharge', 'Mobile')}
+                      style={{ width: 28, height: 28 }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View style={styles.historyCenter}>
                     <Text style={styles.historyTitleText}>Airtel Mobile Recharge</Text>
@@ -1278,7 +1284,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#e6edf7',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,

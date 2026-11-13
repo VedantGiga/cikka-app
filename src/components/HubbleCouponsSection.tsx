@@ -2464,26 +2464,28 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                                 }}
                                 activeOpacity={0.8}
                               >
-                                <View style={styles.recentAvatarCircle}>
-                                  {logoUri ? (
-                                    <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
-                                  ) : (
-                                    <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
-                                      <CikkaIcon name="Search" size={16} color="#FFFFFF" />
-                                    </LinearGradient>
-                                  )}
+                                <View style={styles.recentAvatarCircleWrap}>
+                                  <View style={styles.recentAvatarCircle}>
+                                    {logoUri ? (
+                                      <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
+                                    ) : (
+                                      <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
+                                        <CikkaIcon name="Search" size={16} color="#FFFFFF" />
+                                      </LinearGradient>
+                                    )}
+                                  </View>
+                                  <TouchableOpacity
+                                    style={styles.removeRecentBtn}
+                                    onPress={() => removeRecentSearch(query)}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    activeOpacity={0.7}
+                                  >
+                                    <CikkaIcon name="X" size={10} color="#CBD5E1" />
+                                  </TouchableOpacity>
                                 </View>
                                 <Text style={styles.clusterTitle} numberOfLines={1}>
                                   {matchedBrand ? matchedBrand.title : query}
                                 </Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                style={styles.removeRecentBtn}
-                                onPress={() => removeRecentSearch(query)}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                activeOpacity={0.7}
-                              >
-                                <CikkaIcon name="X" size={10} color="#CBD5E1" />
                               </TouchableOpacity>
                             </View>
                           );
@@ -3011,16 +3013,22 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <View style={styles.pointsOfferSection}>
                 <View style={styles.pointsPriceRow}>
                   <Text style={styles.pointsOldText}>{originalPts.toLocaleString()} CI Pts</Text>
-                  <CasinoSlotCounter
-                    value={calculatedPts}
-                    currency=""
-                    suffix=" CI Pts"
-                    fontSize={28}
-                    color="#FFFFFF"
-                    fontWeight="900"
-                    digitHeight={36}
-                    digitWidth={22}
-                  />
+                  {isAmountFocused ? (
+                    <Text style={styles.pointsNewText}>
+                      {calculatedPts.toLocaleString()} CI Pts
+                    </Text>
+                  ) : (
+                    <CasinoSlotCounter
+                      value={calculatedPts}
+                      currency=""
+                      suffix=" CI Pts"
+                      fontSize={26}
+                      color="#FFFFFF"
+                      fontWeight="900"
+                      digitHeight={34}
+                      digitWidth={16}
+                    />
+                  )}
                 </View>
                 <Text style={styles.pointsOfferBadge}>SPECIALLY OFFERED FOR YOU!</Text>
               </View>
@@ -3739,16 +3747,27 @@ const styles = StyleSheet.create({
   },
   recentClustersScrollContent: {
     paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
     gap: 16,
   },
   recentClusterItemWrap: {
     position: 'relative',
     alignItems: 'center',
     width: 74,
+    overflow: 'visible',
   },
   recentClusterItem: {
     alignItems: 'center',
     width: '100%',
+    overflow: 'visible',
+  },
+  recentAvatarCircleWrap: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+    marginBottom: 6,
+    overflow: 'visible',
   },
   recentAvatarCircle: {
     width: 48,
@@ -3774,17 +3793,18 @@ const styles = StyleSheet.create({
   },
   removeRecentBtn: {
     position: 'absolute',
-    top: -2,
-    right: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: -3,
+    right: -3,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
     backgroundColor: '#2A273D',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
+    zIndex: 20,
+    elevation: 4,
   },
   clusterTitle: {
     color: '#FFFFFF',
@@ -4590,20 +4610,21 @@ const styles = StyleSheet.create({
   },
   pointsPriceRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
   },
   pointsOldText: {
-    fontSize: 17,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: '#6B7280',
+    color: 'rgba(255, 255, 255, 0.35)',
     textDecorationLine: 'line-through',
   },
   pointsNewText: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '900',
     color: '#FFFFFF',
+    letterSpacing: -0.3,
   },
   pointsOfferBadge: {
     fontSize: 12,
