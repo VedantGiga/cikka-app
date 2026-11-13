@@ -98,18 +98,6 @@ const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardP
           </View>
         </View>
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.cardShareBtn}
-        activeOpacity={0.85}
-        onPress={(e) => {
-          e.stopPropagation?.();
-          onShare(item);
-        }}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        accessibilityLabel={`Share ${item.title}`}
-      >
-        <CikkaIcon name="Share2" color="#FFFFFF" size={14} />
-      </TouchableOpacity>
       </View>
     </View>
   );

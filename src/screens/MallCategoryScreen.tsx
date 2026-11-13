@@ -138,24 +138,6 @@ const MallCategoryProductCard = React.memo(({
         buttonSize={36}
         style={styles.cardHeartBtn}
       />
-
-      {/* Quick Share Pill directly beneath Wishlist */}
-      <TouchableOpacity
-        style={styles.cardShareBtn}
-        activeOpacity={0.85}
-        onPress={(e) => {
-          e.stopPropagation?.();
-          onShare(item);
-        }}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        accessibilityLabel={`Share ${item.title}`}
-      >
-        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-          <Polyline points="16 6 12 2 8 6" />
-          <Line x1="12" y1="2" x2="12" y2="15" />
-        </Svg>
-      </TouchableOpacity>
     </View>
   );
 });

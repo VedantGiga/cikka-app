@@ -141,19 +141,20 @@ export default function PayScreen({
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
   const expandProgress = useRef(new Animated.Value(0)).current;
+  const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
     Animated.spring(expandProgress, {
       toValue: isExpanded ? 1 : 0,
-      damping: 22,
-      stiffness: 180,
-      mass: 0.85,
+      damping: 20,
+      stiffness: 190,
+      mass: 0.8,
       useNativeDriver: true,
     }).start();
   }, [isExpanded]);
 
   const handleToggleExpand = () => {
-    if (!isExpanded) {
+    if (!isExpanded && scrollOffsetYRef.current > 10) {
       mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
     }
     setIsExpanded((prev) => !prev);
@@ -281,12 +282,15 @@ export default function PayScreen({
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
-        scrollEnabled={!isDeckDragging && !isExpanded}
+        scrollEnabled={!isDeckDragging}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
-        bounces={true}
+        bounces={!isExpanded}
         scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
+        }}
       >
         {/* ── 1. UPPER BLACK STAGE (Height adjusted to shift white sheet further upwards) ── */}
         <Animated.View
@@ -426,12 +430,14 @@ export default function PayScreen({
                   opacity: expandProgress.interpolate({
                     inputRange: [0, 0.25, 1],
                     outputRange: [0, 0.45, 1],
+                    extrapolate: 'clamp',
                   }),
                   transform: [
                     {
                       translateY: expandProgress.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [120, 0],
+                        outputRange: [32, 0],
+                        extrapolate: 'clamp',
                       }),
                     },
                   ],
@@ -458,17 +464,10 @@ export default function PayScreen({
                 styles.defaultContentWrap,
                 {
                   opacity: expandProgress.interpolate({
-                    inputRange: [0, 0.45, 1],
-                    outputRange: [1, 0.2, 0],
+                    inputRange: [0, 0.35],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
                   }),
-                  transform: [
-                    {
-                      translateY: expandProgress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, -16],
-                      }),
-                    },
-                  ],
                 },
               ]}
             >
@@ -1098,9 +1097,6 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   sheetContent: {
-    borderTopLeftRadius: 50,
-    borderTopRightRadius: 50,
-    overflow: 'hidden',
     backgroundColor: '#ffffff',
     paddingHorizontal: 20,
     paddingTop: 82,

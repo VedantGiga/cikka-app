@@ -37,6 +37,16 @@ const buildTabUrl = (tab: MainTabName, data?: any) => {
 
 const normalizeScreenRoute = (screen: string): string => {
   if (screen === 'history') return 'payment-history';
+  if (
+    screen === 'rateOrder' ||
+    screen === 'rate-order' ||
+    screen === 'rateProduct' ||
+    screen === 'rate-product' ||
+    screen === 'rateReview' ||
+    screen === 'rate-review'
+  ) {
+    return 'rate-review';
+  }
   return screen;
 };
 

@@ -18,6 +18,7 @@ import {
 } from '@/utils/shareLinks';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -595,6 +596,20 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
 
     try {
+      const withdrawnOrdersKey = getUserScopedKey(STORAGE_BASE_KEYS.REWARD_WITHDRAWN_ORDERS, requestUserId);
+      let withdrawnOrderIds: string[] = [];
+      if (withdrawnOrdersKey) {
+        try {
+          const rawWithdrawn = await AsyncStorage.getItem(withdrawnOrdersKey);
+          if (rawWithdrawn) {
+            const parsed = JSON.parse(rawWithdrawn);
+            if (Array.isArray(parsed)) {
+              withdrawnOrderIds = parsed.map(String);
+            }
+          }
+        } catch {}
+      }
+
       const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
       if (activeUserIdRef.current !== requestUserId) {
         return;
@@ -626,7 +641,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 : 'IN_TRANSIT') as UserOrderItem['status'],
           statusText: o.statusText || 'In transit',
           statusSubtext: o.statusSubtext || o.courier || '',
-          rewardWithdrawn: false,
+          rewardWithdrawn: Boolean(
+            o.rewardWithdrawn ||
+            withdrawnOrderIds.includes(String(o.id)) ||
+            (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
+            withdrawnOrderIds.includes(String(o.orderNumber || ''))
+          ),
           courier: o.courier || 'Courier partner',
           trackingHistory: [
             { step: 'Order Confirmed', date: 'Confirmed', done: true },
@@ -2683,6 +2703,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                             activeOpacity={0.8}
                             onPress={() => {
                               setSelectedOrder(order);
+                              if (order.rewardWithdrawn) {
+                                setActiveDrawer('rewardLockInfo');
+                                return;
+                              }
                               setActiveDrawer('cancelOrder');
                             }}
                           >
@@ -2709,8 +2733,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('rateOrder');
+                                  onNavigate?.('rate-review', {
+                                    id: order.id,
+                                    title: order.title,
+                                    brand: order.brand,
+                                    variant: order.variant,
+                                    image: order.image,
+                                    rating: order.rating,
+                                  });
                                 }}
                               >
                                 <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -2746,6 +2776,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 activeOpacity={0.8}
                                 onPress={() => {
                                   setSelectedOrder(order);
+                                  if (order.rewardWithdrawn) {
+                                    setActiveDrawer('rewardLockInfo');
+                                    return;
+                                  }
                                   setActiveDrawer('returnOrder');
                                 }}
                               >
@@ -2760,8 +2794,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('rateOrder');
+                                  onNavigate?.('rate-review', {
+                                    id: order.id,
+                                    title: order.title,
+                                    brand: order.brand,
+                                    variant: order.variant,
+                                    image: order.image,
+                                    rating: order.rating,
+                                  });
                                 }}
                               >
                                 <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -3291,115 +3331,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </SmoothDrawerModal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── RATE PRODUCT MODAL ── */}
+        {/* ── RATE PRODUCT (Now a dedicated full-page screen: rate-review) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
-          visible={activeDrawer === 'rateOrder'}
-          onClose={() => setActiveDrawer('orders')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750) }}
-        >
-          <View style={styles.ordersDrawerHeader}>
-            <Text style={styles.ordersSheetTitle}>Rate &amp; Review Product</Text>
-            <TouchableOpacity
-              onPress={() => setActiveDrawer('orders')}
-              style={styles.ordersCloseCircleBtn}
-              activeOpacity={0.7}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          {selectedOrder && (
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.68, 520) }}>
-              {/* Top Product Summary Card */}
-              <View style={styles.dialogTopProductCard}>
-                <Image
-                  source={{ uri: selectedOrder.image }}
-                  style={styles.dialogTopProductImg}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={120}
-                />
-                <View style={{ flex: 1, justifyContent: 'center' }}>
-                  <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
-                  <Text style={styles.dialogTopTitleText} numberOfLines={1}>{selectedOrder.title}</Text>
-                  <Text style={styles.dialogTopVariantText}>{selectedOrder.variant}</Text>
-                </View>
-              </View>
-
-              <View style={{ gap: 14, paddingVertical: 8, alignItems: 'center' }}>
-                <Text style={styles.dialogSectionLabel}>TAP TO RATE YOUR PRODUCT</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <TouchableOpacity key={star} onPress={() => setStarRating(star)} activeOpacity={0.7}>
-                      <Text style={{ fontSize: 34, color: star <= starRating ? '#f59e0b' : '#cbd5e1' }}>★</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a' }}>
-                  {starRating === 5
-                    ? '★★★★★ Exceptional Quality & Luxury!'
-                    : starRating === 4
-                      ? '★★★★☆ Very Good Product'
-                      : starRating === 3
-                        ? '★★★☆☆ Average Experience'
-                        : starRating === 2
-                          ? '★★☆☆☆ Below Expectations'
-                          : '★☆☆☆☆ Unsatisfactory'}
-                </Text>
-
-                {/* Quick tags */}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginVertical: 6 }}>
-                  {['Luxury Finish', 'Fast Delivery', 'Authentic Box', '100% Genuine'].map((tag) => (
-                    <TouchableOpacity
-                      key={tag}
-                      style={styles.rateTagChip}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        setReviewText((prev) => (prev ? `${prev} • ${tag}` : tag));
-                      }}
-                    >
-                      <Text style={styles.rateTagChipText}>+ {tag}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <View style={{ width: '100%', marginTop: 6 }}>
-                  <Text style={styles.dialogSectionLabel}>WRITE A REVIEW (OPTIONAL)</Text>
-                  <TextInput
-                    style={[styles.textInput, { height: 80, textAlignVertical: 'top', paddingTop: 10 }]}
-                    multiline
-                    placeholder="Tell us what you liked about this luxury product..."
-                    placeholderTextColor="#94a3b8"
-                    value={reviewText}
-                    onChangeText={setReviewText}
-                  />
-                </View>
-              </View>
-            </ScrollView>
-          )}
-
-          <TouchableOpacity
-            style={styles.dialogPrimaryBtn}
-            activeOpacity={0.88}
-            onPress={() => {
-              if (selectedOrder) {
-                setUserOrders((prev) =>
-                  prev.map((o) =>
-                    o.id === selectedOrder.id ? { ...o, rating: starRating, reviewText } : o
-                  )
-                );
-              }
-              showToast(`★ Thank you! Rating submitted (${starRating}/5 stars)`);
-              setActiveDrawer('orders');
-            }}
-          >
-            <Text style={styles.dialogPrimaryBtnText}>Submit Rating &amp; Review</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── CHANGE PICKUP ADDRESS MODAL (Matching Profile Menu.html) ── */}

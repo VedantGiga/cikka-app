@@ -2072,18 +2072,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           >
             <View style={styles.tileImageContainer}>
               {renderBrandLogo(brand)}
-              <TouchableOpacity
-                style={styles.tileShareBtn}
-                activeOpacity={0.85}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  setCardShareBrand(brand);
-                }}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel={`Share ${brand.title} coupon`}
-              >
-                <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
-              </TouchableOpacity>
             </View>
             <Text style={styles.tileTitle} numberOfLines={1}>
               {brand.title}
@@ -2154,18 +2142,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 <View style={styles.tileImageContainer}>
                   {renderBrandLogo(brand)}
-                  <TouchableOpacity
-                    style={styles.tileShareBtn}
-                    activeOpacity={0.85}
-                    onPress={(e) => {
-                      e.stopPropagation?.();
-                      setCardShareBrand(brand);
-                    }}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    accessibilityLabel={`Share ${brand.title} coupon`}
-                  >
-                    <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
-                  </TouchableOpacity>
                 </View>
                 <Text style={styles.tileTitle} numberOfLines={1}>
                   {brand.title}
@@ -2818,18 +2794,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       >
                         <View style={styles.tileImageContainer}>
                           {renderBrandLogo(brand)}
-                          <TouchableOpacity
-                            style={styles.tileShareBtn}
-                            activeOpacity={0.85}
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              setCardShareBrand(brand);
-                            }}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            accessibilityLabel={`Share ${brand.title} coupon`}
-                          >
-                            <CikkaIcon name="Share2" size={13} color="#FFFFFF" />
-                          </TouchableOpacity>
                         </View>
                         <Text style={styles.tileTitle} numberOfLines={1}>
                           {brand.title}

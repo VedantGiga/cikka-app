@@ -135,11 +135,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       if (res && res.success && Array.isArray(res.addresses)) {
-        // Exclude mock Sujal addresses from backend if any exist in dev
-        const clean = res.addresses.filter(
-          (a) => !String(a?.name || '').toLowerCase().includes('sujal')
-        );
-        const mapped = clean.map(mapBackendToAddressItem);
+        const mapped = res.addresses.map(mapBackendToAddressItem);
         setAddresses(mapped);
         persistAddresses(mapped, reqStorageKey);
       }
@@ -168,11 +164,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (cached && isMounted && activeStorageKeyRef.current === storageKey) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            // Filter out any stale mock Sujal addresses
-            const clean = parsed.filter(
-              (item: any) => !String(item?.name || '').toLowerCase().includes('sujal')
-            );
-            setAddresses(clean);
+            setAddresses(parsed);
           }
         }
       } catch (e) {

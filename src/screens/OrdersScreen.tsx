@@ -396,12 +396,13 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
                       activeOpacity={0.8}
                       onPress={() => {
                         const firstItem = order.items?.[0];
-                        onNavigate?.('ratings-reviews', {
+                        onNavigate?.('rate-review', {
                           id: firstItem?.productId || order.id,
                           title: order.title,
                           brand: order.brand,
+                          variant: order.variant,
                           image: order.image,
-                          autoOpenReviewModal: true,
+                          rating: order.rating,
                         });
                       }}
                     >

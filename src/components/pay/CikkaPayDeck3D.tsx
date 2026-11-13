@@ -90,9 +90,9 @@ export function CikkaPayDeck3D({
   useEffect(() => {
     Animated.spring(expandAnim, {
       toValue: isExpanded ? 1 : 0,
-      damping: 18,
-      mass: 0.85,
-      stiffness: 180,
+      damping: 20,
+      mass: 0.8,
+      stiffness: 190,
       useNativeDriver: true,
     }).start();
   }, [isExpanded]);
@@ -308,6 +308,7 @@ export function CikkaPayDeck3D({
           ? expandAnim.interpolate({
               inputRange: [0, 1],
               outputRange: [0, -10],
+              extrapolate: 'clamp',
             })
           : 0;
 
@@ -315,6 +316,7 @@ export function CikkaPayDeck3D({
           ? expandAnim.interpolate({
               inputRange: [0, 1],
               outputRange: [1, 1.05],
+              extrapolate: 'clamp',
             })
           : 1;
 
@@ -322,6 +324,7 @@ export function CikkaPayDeck3D({
           ? expandAnim.interpolate({
               inputRange: [0, 1],
               outputRange: [0, index < currentIndex ? -360 : 360],
+              extrapolate: 'clamp',
             })
           : 0;
 
@@ -329,6 +332,7 @@ export function CikkaPayDeck3D({
           ? expandAnim.interpolate({
               inputRange: [0, 0.4, 1],
               outputRange: [1, 0.2, 0],
+              extrapolate: 'clamp',
             })
           : 1;
 
@@ -372,7 +376,7 @@ export function CikkaPayDeck3D({
             />
             
             <TouchableOpacity
-              activeOpacity={0.94}
+              activeOpacity={1}
               onPress={() => {
                 if (hasMovedRef.current) return;
                 if (isCurrentCenter) {
