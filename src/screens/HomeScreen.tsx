@@ -965,10 +965,10 @@ export default function HomeScreen({
                 {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                </View>
+                </View >
 
-                {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */}
-                <View style={styles.duesLine2}>
+    {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */ }
+    < View style = { styles.duesLine2 } >
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
                       ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
@@ -978,29 +978,30 @@ export default function HomeScreen({
                     <View style={styles.purplePulseDot} />
                     <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
                   </View>
-                </View>
-              </View>
+                </View >
+              </View >
 
-              {/* Line 3: Pay Now, Schedule, Cards */}
-              <View style={styles.actionPillsRow}>
-                {/* 1. Pay Now (Solid White Pill CTA) */}
-                <TouchableOpacity
-                  style={styles.payNowBtn}
-                  activeOpacity={0.88}
-                  onPress={() => onNavigate?.('pay')}
+    {/* Line 3: Pay Now, Schedule, Cards */ }
+    < View style = { styles.actionPillsRow } >
+      {/* 1. Pay Now (Solid White Pill CTA) */ }
+      < TouchableOpacity
+  style = { styles.payNowBtn }
+  activeOpacity = { 0.88}
+  onPress = {() => onNavigate?.('pay')
+}
                 >
                   <Text style={styles.payNowBtnText}>Pay Now</Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
-                </TouchableOpacity>
+                </TouchableOpacity >
 
-                {/* 2. Schedule */}
-                <TouchableOpacity
-                  style={styles.scheduleBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setAutoPayModalVisible(true)}
+  {/* 2. Schedule */ }
+  < TouchableOpacity
+style = { styles.scheduleBtn }
+activeOpacity = { 0.85}
+onPress = {() => setAutoPayModalVisible(true)}
                 >
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                     <Rect x="3" y="4" width="18" height="18" rx="2" />
@@ -1009,13 +1010,13 @@ export default function HomeScreen({
                     <Line x1="3" y1="10" x2="21" y2="10" />
                   </Svg>
                   <Text style={styles.scheduleBtnText}>Schedule</Text>
-                </TouchableOpacity>
+                </TouchableOpacity >
 
-                {/* 3. Cards */}
-                <TouchableOpacity
-                  style={styles.cardsBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setSavedCardsDrawerVisible(true)}
+  {/* 3. Cards */ }
+  < TouchableOpacity
+style = { styles.cardsBtn }
+activeOpacity = { 0.85}
+onPress = {() => setSavedCardsDrawerVisible(true)}
                 >
                   <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round">
                     <Rect x="2" y="7" width="18" height="13" rx="2.5" />
@@ -1023,176 +1024,175 @@ export default function HomeScreen({
                     <Line x1="2" y1="12" x2="20" y2="12" />
                   </Svg>
                   <Text style={styles.cardsBtnText}>Cards</Text>
-                </TouchableOpacity>
-              </View>
-          </Animated.View>
-          </Animated.View>
+                </TouchableOpacity >
+              </View >
+            </Animated.View >
+          </Animated.View >
         )}
 
-      {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
-      {(isAddCardMode || isAddCardMounted) && (
+{/* ADD CARD STAGE VIEW (Title + Floating Live Card) */ }
+{
+  (isAddCardMode || isAddCardMounted) && (
+    <Animated.View
+      style={[
+        styles.stageViewAddCard,
+        {
+          paddingTop: topPadding + 4,
+          opacity: addCardStageOpacity,
+          transform: [
+            { translateY: addCardStageTranslateY },
+            { scale: addCardStageScale },
+          ],
+        },
+      ]}
+      pointerEvents={isAddCardMode ? 'auto' : 'none'}
+    >
+      {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
+      <Animated.View
+        style={[
+          styles.addCardTopBar,
+          {
+            transform: [
+              { scale: stageTitleScale },
+              { translateY: stageTitleTranslateY },
+            ],
+          },
+        ]}
+      >
+        <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
+      </Animated.View>
+
+      {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
+      <View style={styles.addCardLiveCardWrap}>
         <Animated.View
-          style={[
-            styles.stageViewAddCard,
-            {
-              paddingTop: topPadding + 4,
-              opacity: addCardStageOpacity,
-              transform: [
-                { translateY: addCardStageTranslateY },
-                { scale: addCardStageScale },
-              ],
-            },
-          ]}
-          pointerEvents={isAddCardMode ? 'auto' : 'none'}
+          style={{
+            opacity: cardExpandOpacity,
+            transform: [
+              { scale: cardExpandScale },
+              { translateY: cardExpandTranslateY },
+            ],
+          }}
         >
-          {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
           <Animated.View
             style={[
-              styles.addCardTopBar,
+              styles.liveCardPreview,
               {
+                width: cardWidth,
+                height: cardHeight,
                 transform: [
-                  { scale: stageTitleScale },
-                  { translateY: stageTitleTranslateY },
+                  { translateY: cardFloatY },
+                  { rotateZ: cardTilt },
                 ],
               },
             ]}
           >
-            <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
-          </Animated.View>
+            {/* Brushed Titanium Surface */}
+            <LinearGradient
+              colors={['#1c1c24', '#0f0f14', '#181820']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
 
-          {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
-          <View style={styles.addCardLiveCardWrap}>
+            {/* Metallic Sheen Sweep (Straight specular reflection) */}
             <Animated.View
-              style={{
-                opacity: cardExpandOpacity,
-                transform: [
-                  { scale: cardExpandScale },
-                  { translateY: cardExpandTranslateY },
-                ],
-              }}
-            >
-              <Animated.View
-                style={[
-                  styles.liveCardPreview,
-                  {
-                    width: cardWidth,
-                    height: cardHeight,
-                    transform: [
-                      { translateY: cardFloatY },
-                      { rotateZ: cardTilt },
-                    ],
-                  },
-                ]}
-              >
-                {/* Brushed Titanium Surface */}
-                <LinearGradient
-                  colors={['#1c1c24', '#0f0f14', '#181820']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
+              pointerEvents="none"
+              style={[
+                styles.cardSheenSweep,
+                {
+                  opacity: sheenOpacity,
+                  transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
+                },
+              ]}
+            />
 
-                {/* Metallic Sheen Sweep (Straight specular reflection) */}
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.cardSheenSweep,
-                    {
-                      opacity: sheenOpacity,
-                      transform: [{ translateX: sheenTranslateX }, { skewX: '-20deg' }],
-                    },
-                  ]}
-                />
-
-                {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
-                <View style={styles.cardRow1}>
-                  <View style={styles.cardBankWrap}>
-                    <View style={styles.cardLogoBox}>
-                      <Image
-                        source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={styles.cardBankLogoImg}
-                        contentFit="contain"
-                      />
-                    </View>
-                    <Text style={styles.cardBankName} numberOfLines={1}>
-                      {selectedBank.name}
-                    </Text>
-                  </View>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
-                    <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
-                    <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
-                    <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
-                  </Svg>
+            {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
+            <View style={styles.cardRow1}>
+              <View style={styles.cardBankWrap}>
+                <View style={styles.cardLogoBox}>
+                  <Image
+                    source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
+                    style={styles.cardBankLogoImg}
+                    contentFit="contain"
+                  />
                 </View>
-
-                {/* Card Row 2: Authentic EMV Brass Smart Chip */}
-                <View style={styles.cardChipRow}>
-                  <LinearGradient
-                    colors={['#f5dfa3', '#d4af37', '#9c7810']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.emvChip}
-                  >
-                    <View style={styles.chipInner}>
-                      <View style={styles.chipLineH} />
-                      <View style={styles.chipLineV1} />
-                      <View style={styles.chipLineV2} />
-                      <View style={styles.chipCenterCircle} />
-                    </View>
-                  </LinearGradient>
-                </View>
-
-                {/* Card Row 3: Embossed Monospace Card Number */}
-                <View style={styles.cardNumberRow}>
-                  <Text style={styles.cardNumberText}>
-                    •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
-                  </Text>
-                </View>
-
-                {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
-                <View style={styles.cardRow4}>
-                  <View>
-                    <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                    <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                    <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
-                  </View>
-                </View>
-              </Animated.View>
-            </Animated.View>
+                <Text style={styles.cardBankName} numberOfLines={1}>
+                  {selectedBank.name}
+                </Text>
+              </View>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
+                <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+              </Svg>
             </View>
-          </Animated.View >
-        )
-}
-      </Animated.View >
 
-  {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */ }
-  < Animated.View
-style = {
-  [
-  styles.whiteSheet,
-  {
-    opacity: fromWelcome ? sheetWelcomeOpacity : sheetOpacity,
-    transform: [
-      {
-        translateY: isAddCardMode
-          ? sheetPullTranslateY
-          : fromWelcome
-            ? sheetWelcomeTranslateY
-            : sheetTranslateY,
-      },
-      { scale: fromWelcome ? sheetWelcomeScale : sheetScale },
-    ],
-  },
-        ]}
-  >
-  <ScrollView
-    ref={sheetScrollRef}
+            {/* Card Row 2: Authentic EMV Brass Smart Chip */}
+            <View style={styles.cardChipRow}>
+              <LinearGradient
+                colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.emvChip}
+              >
+                <View style={styles.chipInner}>
+                  <View style={styles.chipLineH} />
+                  <View style={styles.chipLineV1} />
+                  <View style={styles.chipLineV2} />
+                  <View style={styles.chipCenterCircle} />
+                </View>
+              </LinearGradient>
+            </View>
+
+            {/* Card Row 3: Embossed Monospace Card Number */}
+            <View style={styles.cardNumberRow}>
+              <Text style={styles.cardNumberText}>
+                •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
+              </Text>
+            </View>
+
+            {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
+            <View style={styles.cardRow4}>
+              <View>
+                <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
+              </View>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={styles.cardMetaLabel}>EXPIRES</Text>
+                <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
+              </View>
+            </View>
+          </Animated.View>
+        </Animated.View>
+          </View >
+        </Animated.View >
+      )}
+    </Animated.View >
+
+    {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */}
+    <Animated.View
+      style={[
+        styles.whiteSheet,
+        {
+          opacity: fromWelcome ? sheetWelcomeOpacity : sheetOpacity,
+          transform: [
+            {
+              translateY: isAddCardMode
+                ? sheetPullTranslateY
+                : fromWelcome
+                  ? sheetWelcomeTranslateY
+                  : sheetTranslateY,
+            },
+            { scale: fromWelcome ? sheetWelcomeScale : sheetScale },
+          ],
+        },
+      ]}
+    >
+      <ScrollView
+        ref={sheetScrollRef}
     style={styles.sheetScroll}
     contentContainerStyle={[
       styles.sheetScrollContent,
@@ -1487,7 +1487,7 @@ style = {
   </ScrollView>
       </Animated.View >
 
-  {/* Floating Bottom Navigation Bar (if rendered directly) */ }
+{/* Floating Bottom Navigation Bar (if rendered directly) */ }
 {
   showBottomNav && (
     <FloatingBottomNav
