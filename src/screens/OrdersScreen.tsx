@@ -64,6 +64,23 @@ export interface OrderItem {
   }>;
 }
 
+const cleanCourierDisplay = (courier?: string): string => {
+  if (!courier) return 'Express Delivery';
+  let cleaned = courier
+    .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
+    .replace(/\s*\/\s*/g, ' ')
+    .replace(/Courier partner/gi, '')
+    .replace(/\s*\(?0\.5kg\)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned || cleaned === '3PL') {
+    return 'Express Delivery';
+  }
+  cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
+  return cleaned || 'Express Delivery';
+};
+
 const STATUS_ORDER = ['PENDING', 'PACKED', 'SHIPPED', 'DELIVERED'];
 
 /** Timeline derived from the order status (GET /user/orders returns no tracking history). */
@@ -79,7 +96,7 @@ const buildTrackingHistory = (order: OrderItem): TrackingStep[] => {
   return [
     { step: 'Order placed', date: formatOrderDate(order.date), done: true, current: reached === 0 },
     { step: 'Packed', date: reached >= 1 ? 'Ready for pickup' : 'Pending', done: reached >= 1, current: reached === 1 },
-    { step: 'In transit', date: reached >= 2 ? order.courier || 'On the way' : 'Pending', done: reached >= 2, current: reached === 2 },
+    { step: 'In transit', date: reached >= 2 ? cleanCourierDisplay(order.courier) || 'On the way' : 'Pending', done: reached >= 2, current: reached === 2 },
     {
       step: 'Delivered',
       date: order.deliveredDate ? formatOrderDate(order.deliveredDate) : reached >= 3 ? 'Delivered' : 'Pending',
@@ -449,7 +466,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
             {/* Courier & AWB Card */}
             <View style={styles.courierInfoCard}>
               <View style={styles.courierTopRow}>
-                <Text style={styles.courierName}>{selectedOrderForTracking?.courier}</Text>
+                <Text style={styles.courierName}>{cleanCourierDisplay(selectedOrderForTracking?.courier)}</Text>
                 {selectedOrderForTracking?.trackingNumber && (
                   <TouchableOpacity
                     style={styles.awbCopyBadge}

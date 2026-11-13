@@ -1283,7 +1283,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
-  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Delhivery 3PL Express';
+  const carrierLabel = deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery';
 
   // Shipping details recorded with the Razorpay order (the backend prices the cart itself)
   const buildMallSnapshot = (): MallOrderSnapshot =>

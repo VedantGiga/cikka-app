@@ -86,7 +86,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
       : getCIPointsForPrice(orderAmount, 1).replace(/,/g, '');
 
   // Shipway Experience Live Tracking State
-  const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Delhivery (0.5kg)';
+  const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Standard Express Delivery';
   const displayOrderId = data?.orderId || '1004';
   const [shipmentDetails, setShipmentDetails] = useState<any>({
     carrier: passedCarrier,
@@ -103,7 +103,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           if (res && res.response) {
             setShipmentDetails({
               ...res.response,
-              carrier: passedCarrier || res.response.carrier || 'Delhivery (0.5kg)',
+              carrier: passedCarrier || res.response.carrier || 'Standard Express Delivery',
             });
           }
         })
@@ -390,7 +390,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 <View style={{ backgroundColor: 'rgba(124, 58, 237, 0.2)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
                   <Text style={{ color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>SHIPWAY EXPERIENCE</Text>
                 </View>
-                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || passedCarrier || 'Delhivery (0.5kg)'}</Text>
+                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}</Text>
               </View>
               <Text style={{ color: '#34D399', fontSize: 12, fontWeight: '800' }}>{shipmentDetails?.current_status || 'In Transit'}</Text>
             </View>
@@ -407,7 +407,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 <View style={styles.timelineLine} />
               </View>
               <View style={styles.timelineMeta}>
-                <Text style={styles.timelineTitleActive}>Order Confirmed & Pushed to Carrier</Text>
+                <Text style={styles.timelineTitleActive}>Order Confirmed & Prepared for Dispatch</Text>
                 <Text style={styles.timelineSubActive}>Today, {shipmentDetails?.time || '11:26 pm'}</Text>
               </View>
             </View>
@@ -418,7 +418,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 <View style={styles.timelineLine} />
               </View>
               <View style={styles.timelineMeta}>
-                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineTitleActive : styles.timelineTitleInactive}>In Transit ({shipmentDetails?.carrier || 'Bluedart'})</Text>
+                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineTitleActive : styles.timelineTitleInactive}>In Transit</Text>
                 <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineSubActive : styles.timelineSubInactive}>{shipmentDetails?.from || 'Hub Processing'}</Text>
               </View>
             </View>
