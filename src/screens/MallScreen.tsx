@@ -536,7 +536,7 @@ interface CuratedCategoryGroupProps {
   essentials: CuratedEssentialItem[];
   categoryId: string;
   isFavorite: (id: string) => boolean;
-  onProductPress: (p: MallProduct) => void;
+  onProductPress: (p: MallProduct, bgColor?: string) => void;
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
@@ -648,7 +648,7 @@ const CuratedCategoryGroupSection = React.memo(({
                   key={item.id}
                   item={item}
                   isFav={isFavorite(item.id)}
-                  onPress={onProductPress}
+                  onPress={() => onProductPress(item as any, theme.productsBg)}
                   onHold={onProductHold}
                   onToggleWishlist={onToggleWishlist}
                   onShare={onProductShare}
@@ -1043,13 +1043,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   }, []);
 
   // Open Product Details on normal tap
-  const handleProductPress = useCallback((product: MallProduct) => {
+  const handleProductPress = useCallback((product: MallProduct, bgColor?: string) => {
     if (onNavigate) {
       onNavigate('mall-product', {
         id: product.id,
         product: JSON.stringify(product),
         from: 'mall',
         exchangeContext: exchangeState ? JSON.stringify(exchangeState) : undefined,
+        bgColor,
       });
     }
   }, [onNavigate, exchangeState]);
@@ -1183,7 +1184,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         return pCat.includes(catLower);
       });
 
-      if (liveMatching.length === 0) return [];
+      if (liveMatching.length === 0) return fallback || [];
 
       const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
         id: p.id,

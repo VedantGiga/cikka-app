@@ -445,7 +445,11 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   };
 
   const handleSimilarProductPress = (simProduct: MallProduct) => {
-    onNavigate?.('mall-product', { id: simProduct.id, product: JSON.stringify(simProduct) });
+    onNavigate?.('mall-product', {
+      id: simProduct.id,
+      product: JSON.stringify(simProduct),
+      bgColor: canvasBgColor,
+    });
   };
 
   const handleOpenReviews = () => {
@@ -465,9 +469,11 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const similarProducts = useMemo(() => {
     const catalog = getInMemoryCatalog();
     return (catalog || [])
-      .filter((item) => item.id !== product.id && isDbProductId(item.id))
+      .filter((item) => String(item.id) !== String(product.id))
       .slice(0, 5);
   }, [product.id]);
+
+  const canvasBgColor = data?.bgColor || '#ffffff';
 
   return (
     <View style={styles.container}>
@@ -476,7 +482,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       <View style={styles.contentWrap}>
         {/* ── SCROLLABLE PRODUCT BODY ── */}
         <ScrollView
-          style={styles.mainScroll}
+          style={[styles.mainScroll, { backgroundColor: canvasBgColor }]}
           showsVerticalScrollIndicator={false}
           bounces={false}
           nestedScrollEnabled={true}
@@ -591,7 +597,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           </View>
 
           {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
-          <View style={styles.bottomSheetCanvas}>
+          <View style={[styles.bottomSheetCanvas, { backgroundColor: canvasBgColor }]}>
 
             {/* 2. 🏷️ Core Product Info & Pricing */}
             <View style={styles.coreInfoSection}>
@@ -987,7 +993,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
         </ScrollView>
 
         {/* 5. 🛒 FIXED / STABLE FLOATING BOTTOM ACTION BAR (PINNED TO SCREEN BOTTOM) */}
-        <View style={[styles.bottomFixedBar, { paddingBottom: safeBottomPadding }]}>
+        <View style={[styles.bottomFixedBar, { backgroundColor: canvasBgColor, paddingBottom: safeBottomPadding }]}>
           {/* CI Points Earned (No Price) */}
           <View style={styles.pointsEarnedBlock}>
             <View style={styles.purplePulseDot} />

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { MallProduct } from '@/data/mallCatalog';
+import { MallProduct, MALL_PRODUCTS } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
@@ -41,9 +41,10 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
   const { user, token } = useAuth();
 
   // Initialize with in-memory catalog for instant synchronous 0ms render
-  const [allProducts, setAllProducts] = useState<MallProduct[]>(() =>
-    getInMemoryCatalog().filter((p) => isDbProductId(p?.id))
-  );
+  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => {
+    const inMem = getInMemoryCatalog();
+    return inMem.length > 0 ? inMem : MALL_PRODUCTS;
+  });
   const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
@@ -76,7 +77,8 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
         const merged = mergeCatalog(liveProducts);
         setAllProducts(merged);
       } else {
-        setAllProducts([]);
+        const fallback = mergeCatalog([]);
+        setAllProducts(fallback);
       }
     } catch (err: any) {
       const errMsg = String(err?.message || '');
@@ -90,7 +92,7 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       }
       console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
       setError(err);
-      setAllProducts(getInMemoryCatalog().filter((p) => isDbProductId(p?.id)));
+      setAllProducts(mergeCatalog([]));
     } finally {
       setLoading(false);
       setRefreshing(false);

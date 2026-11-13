@@ -23,9 +23,11 @@ import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
   MallProduct,
   getCIPointsForPrice,
+  MALL_PRODUCTS,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
+import { getInMemoryCatalog } from '@/services/mallService';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
@@ -181,21 +183,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     selectedCategory.toLowerCase() === 'saved' ||
     selectedCategory.toLowerCase() === 'favorites';
 
-  // Category specific pastel/whitish backgrounds matching MallScreen under the strips
-  const CATEGORY_BG_COLORS: Record<string, string> = {
-    fashion: '#DBEAFE',
-    cosmetic: '#FCE7F3',
-    beauty: '#FCE7F3',
-    bags: '#FEF3C7',
-    shoeswear: '#D1FAE5',
-    shoes: '#D1FAE5',
-    perfumes: '#F3E8FF',
-    perfume: '#F3E8FF',
-    all: '#F1F5F9',
-    wishlist: '#FFFFFF',
-  };
-
-  const pageBgColor = initialBgColor || CATEGORY_BG_COLORS[selectedCategory.toLowerCase()] || '#DBEAFE';
+  // Strip theme color if opened from curated strips (initialBgColor), pure white for top category pills
+  const pageBgColor = initialBgColor || '#ffffff';
 
   // Heading format: AERAA x CIKKA, FASHION x CIKKA, or Luxury Wishlist
   const headerTitle = useMemo(() => {
@@ -249,7 +238,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   };
 
   const filteredProducts = useMemo(() => {
-    const baseList = (catalogProducts || []).filter((p) => isDbProductId(p?.id));
+    const rawCatalog = catalogProducts && catalogProducts.length > 0
+      ? catalogProducts
+      : (getInMemoryCatalog().length > 0 ? getInMemoryCatalog() : MALL_PRODUCTS);
+    const baseList = rawCatalog || [];
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
@@ -270,8 +262,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, [selectedCategory, brandName, selectedSort, wishlist, isWishlistMode, catalogProducts]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
-    onNavigate?.('mall-product', { id: p.id, product: JSON.stringify(p), from: 'category', fromCategory: selectedCategory });
-  }, [onNavigate, selectedCategory]);
+    onNavigate?.('mall-product', {
+      id: p.id,
+      product: JSON.stringify(p),
+      from: 'category',
+      fromCategory: selectedCategory,
+      bgColor: pageBgColor,
+    });
+  }, [onNavigate, selectedCategory, pageBgColor]);
 
   const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
