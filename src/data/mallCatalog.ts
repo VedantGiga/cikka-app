@@ -834,8 +834,8 @@ export const BANNERS = [
 export const CATEGORY_ITEMS: CategoryPillItem[] = [
   {
     id: 'Cosmetic',
-    name: 'Cosmetic',
-    label: 'Cosm...',
+    name: 'Cosmetics',
+    label: 'Cosmetics',
     discount: 'UP TO 45% OFF',
     topBgColor: '#F5EBE1',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80', 400),
@@ -862,8 +862,8 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
   },
   {
     id: 'Shoeswear',
-    name: 'Shoeswear',
-    label: 'Shoes...',
+    name: 'Shoes',
+    label: 'Shoes',
     discount: 'UP TO 50% OFF',
     topBgColor: '#FDF2F4',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 400),

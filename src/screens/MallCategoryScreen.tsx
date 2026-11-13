@@ -168,19 +168,63 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   // Strip theme color if opened from curated strips (initialBgColor), pure white for top category pills
   const pageBgColor = initialBgColor || '#ffffff';
 
-  // Heading format: AERAA x CIKKA, FASHION x CIKKA, or Luxury Wishlist
+  const isSpecialCategory = useMemo(() => {
+    if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
+    return Boolean(brandName || initialBgColor);
+  }, [data?.isSpecial, brandName, initialBgColor]);
+
+  // Heading format:
+  // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"
+  // NORMAL CATEGORY (from the 4 top pills): Clean professional category name only ("Cosmetics", "Fashion", "Bags", "Shoes")
   const headerTitle = useMemo(() => {
     if (isWishlistMode) return 'Luxury Wishlist';
-    if (brandName) {
-      const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
-      return `${b} x CIKKA`;
+
+    // 1. Special Brand Partnership or Strip Curated Group
+    if (isSpecialCategory) {
+      if (brandName) {
+        const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
+        return `${b} x CIKKA`;
+      }
+      if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
+        const catKey = selectedCategory.toLowerCase();
+        let catLabel = selectedCategory.toUpperCase();
+        if (catKey === 'cosmetic' || catKey === 'beauty') catLabel = 'BEAUTY';
+        else if (catKey === 'shoeswear' || catKey === 'shoes') catLabel = 'SHOES';
+        return `${catLabel} x CIKKA`;
+      }
+      return 'CIKKA MALL';
     }
-    if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
-      const c = selectedCategory.toLowerCase() === 'zara' ? 'AERAA' : selectedCategory.toUpperCase();
-      return `${c} x CIKKA`;
+
+    // 2. Normal Category: clean professional name only (e.g. "Cosmetics", "Fashion", "Bags", "Shoes")
+    const catLower = (selectedCategory || 'all').toLowerCase();
+    switch (catLower) {
+      case 'cosmetic':
+      case 'cosmetics':
+      case 'beauty':
+        return 'Cosmetics';
+      case 'fashion':
+        return 'Fashion';
+      case 'bags':
+      case 'bag':
+        return 'Bags';
+      case 'shoeswear':
+      case 'shoes':
+      case 'shoe':
+        return 'Shoes';
+      case 'electronics':
+        return 'Electronics';
+      case 'watch':
+      case 'watches':
+        return 'Watches';
+      case 'perfumes':
+      case 'perfume':
+        return 'Perfumes';
+      case 'all':
+        return 'All Products';
+      default:
+        return selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase();
     }
-    return 'CIKKA MALL';
-  }, [isWishlistMode, brandName, selectedCategory]);
+  }, [isWishlistMode, isSpecialCategory, brandName, selectedCategory]);
 
   const matchesCategoryFilter = (product: MallProduct, cat: string, brand?: string): boolean => {
     const pCat = (product.category || '').toLowerCase();
@@ -491,11 +535,13 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   headerTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    fontFamily: 'Inter_800ExtraBold',
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '700',
     color: '#09090b',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    marginHorizontal: 8,
   },
   mainScroll: {
     flex: 1,

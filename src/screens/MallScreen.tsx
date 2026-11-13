@@ -486,7 +486,7 @@ interface CuratedCategoryGroupProps {
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
-  onCategoryPress: (category: string, brand?: string, bgColor?: string) => void;
+  onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => void;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -522,7 +522,7 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.beautyPartnerHeaderRow}>
           <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg)}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
             <Text style={[styles.beautyPartnerExploreBtn, { color: theme.accentColor }]}>
               {exploreTitle} →
             </Text>
@@ -545,7 +545,7 @@ const CuratedCategoryGroupSection = React.memo(({
                 },
               ]}
               activeOpacity={0.88}
-              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg)}
+              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg, true)}
             >
               <View style={styles.beautyBrandImageWrap}>
                 <Image
@@ -582,7 +582,7 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg)}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
             <Text style={styles.viewAllBtn}>View All →</Text>
           </TouchableOpacity>
         </View>
@@ -1012,9 +1012,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     setIsPreviewVisible(false);
   }, []);
 
-  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string) => {
+  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => {
     if (onNavigate) {
-      onNavigate('mall-category', { category, brand, bgColor });
+      onNavigate('mall-category', { category, brand, bgColor, isSpecial });
     }
   }, [onNavigate]);
 
@@ -1399,7 +1399,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   key={cat.id}
                   style={styles.categoryPillCard}
                   activeOpacity={0.88}
-                  onPress={() => handleCategoryPress(cat.id)}
+                  onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
                 >
                   {/* Top Portion with Color & Labels */}
                   <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
@@ -1409,6 +1409,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         cat.titleColor && { color: cat.titleColor },
                       ]}
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
                     >
                       {cat.label}
                     </Text>
@@ -2102,9 +2104,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   categoryPillTitle: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '700',
     color: '#09090B',
+    letterSpacing: -0.2,
   },
   categoryPillDiscount: {
     fontSize: 8.5,
