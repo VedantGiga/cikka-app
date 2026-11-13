@@ -18,7 +18,8 @@ import Svg, { Path, Rect, Line, Polyline, Polygon, Circle } from 'react-native-s
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import { BANK_IMAGE_MAP, BILLER_IMAGE_MAP, getBankOrBillerLogo } from '@/constants/billerLogos';
+export { getBankOrBillerLogo, BILLER_IMAGE_MAP };
 import { BillpayHistoryItem, BillpayStatus, getBillpayHistory, getBillpayPayment } from '@/api/billpay';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 
@@ -46,31 +47,6 @@ export const maskTxId = (id?: string) => {
   return `CK-••••${last3}`;
 };
 
-export const getBankOrBillerLogo = (name?: string) => {
-  if (!name) return null;
-  const n = name.toLowerCase();
-  if (n.includes('hdfc')) return BANK_IMAGE_MAP.hdfc;
-  if (n.includes('icici')) return BANK_IMAGE_MAP.icici;
-  if (n.includes('axis')) return BANK_IMAGE_MAP.axis;
-  if (n.includes('sbi') || n.includes('state bank')) return BANK_IMAGE_MAP.sbi;
-  if (n.includes('kotak')) return BANK_IMAGE_MAP.kotak;
-  if (n.includes('idfc')) return BANK_IMAGE_MAP.idfc;
-  if (n.includes('rbl')) return BANK_IMAGE_MAP.rbl;
-  if (n.includes('indusind')) return BANK_IMAGE_MAP.indusind;
-  if (n.includes('yes bank') || n.includes('yes')) return BANK_IMAGE_MAP.yes;
-  if (n.includes('federal')) return BANK_IMAGE_MAP.federal;
-  if (n.includes('baroda') || n.includes('bob')) return BANK_IMAGE_MAP.bob;
-  if (n.includes('canara')) return BANK_IMAGE_MAP.canara;
-  if (n.includes('union')) return BANK_IMAGE_MAP.union;
-  if (n.includes('pnb') || n.includes('punjab')) return BANK_IMAGE_MAP.pnb;
-  if (n.includes('boi') || n.includes('bank of india')) return BANK_IMAGE_MAP.boi;
-  if (n.includes('amex') || n.includes('american express')) return BANK_IMAGE_MAP.amex;
-  if (n.includes('hsbc')) return BANK_IMAGE_MAP.hsbc;
-  if (n.includes('scb') || n.includes('standard chartered')) return BANK_IMAGE_MAP.scb;
-  if (n.includes('au small') || n.includes('au bank') || n.includes('au ')) return BANK_IMAGE_MAP.au;
-  if (n.includes('sib') || n.includes('south indian')) return BANK_IMAGE_MAP.sib;
-  return null;
-};
 
 export interface PaymentTransaction {
   id: string;
@@ -647,15 +623,11 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                 >
                   <View style={styles.txRowLeft}>
                     <View style={styles.txIconBox}>
-                      {getBankOrBillerLogo(tx.name) ? (
-                        <Image
-                          source={getBankOrBillerLogo(tx.name)}
-                          style={{ width: 26, height: 26 }}
-                          resizeMode="contain"
-                        />
-                      ) : (
-                        renderIcon(tx.iconType, 20)
-                      )}
+                      <Image
+                        source={getBankOrBillerLogo(tx.name, tx.category)}
+                        style={{ width: 28, height: 28 }}
+                        resizeMode="contain"
+                      />
                     </View>
                     <View style={styles.txInfoWrap}>
                       <Text style={styles.txNameText} numberOfLines={1}>
@@ -726,15 +698,11 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 44 : 16) + 16 }]}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
-                {getBankOrBillerLogo(selectedTx.name) ? (
-                  <Image
-                    source={getBankOrBillerLogo(selectedTx.name)}
-                    style={{ width: 34, height: 34 }}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  renderIcon(selectedTx.iconType, 26)
-                )}
+                <Image
+                  source={getBankOrBillerLogo(selectedTx.name, selectedTx.category)}
+                  style={{ width: 34, height: 34 }}
+                  resizeMode="contain"
+                />
               </View>
 
               <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
@@ -895,15 +863,11 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
             {/* Biller / Bank Details */}
             <View style={styles.shareCanvasBillerRow}>
               <View style={styles.shareCanvasLogoBox}>
-                {getBankOrBillerLogo(selectedTx.name) ? (
-                  <Image
-                    source={getBankOrBillerLogo(selectedTx.name)}
-                    style={{ width: 44, height: 44 }}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  renderIcon(selectedTx.iconType, 30)
-                )}
+                <Image
+                  source={getBankOrBillerLogo(selectedTx.name, selectedTx.category)}
+                  style={{ width: 44, height: 44 }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.shareCanvasBillerTitle} numberOfLines={2}>
@@ -1119,11 +1083,14 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   txIconBox: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
   },
   txInfoWrap: {
     flex: 1,

@@ -5,6 +5,7 @@ export { default as AuthOtpScreen } from './AuthOtpScreen';
 export { default as AuthPanScreen } from './AuthPanScreen';
 export { default as AuthVerifyScreen } from './AuthVerifyScreen';
 export { default as CartScreen } from './CartScreen';
+export { default as CiRewardsLedgerScreen } from './CiRewardsLedgerScreen';
 export { default as CouponDetailScreen } from './CouponDetailScreen';
 export { default as CouponSuccessScreen } from './CouponSuccessScreen';
 export { default as FavoritesScreen } from './FavoritesScreen';

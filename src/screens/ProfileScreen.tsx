@@ -324,6 +324,39 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     return clean;
   };
 
+  const cleanShippingSubtext = (subtext?: string): string => {
+    if (!subtext) return '';
+    let cleaned = subtext
+      .replace(/Dispatched\s+via\s+[^()\n\r]+?\s*\((?:Est:?|Est\.?)\s*([^)]+)\)/gi, 'Estimated Delivery: $1')
+      .replace(/Dispatched\s+via\s+[^()\n\r]+/gi, 'Order Dispatched')
+      .replace(/Packed\s*&\s*Handed\s+to\s+[^()\n\r]+/gi, 'Packed & Dispatched')
+      .replace(/Handed\s+to\s+[^()\n\r]+/gi, 'Dispatched')
+      .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
+      .replace(/\s*\/\s*/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+    cleaned = cleaned.replace(/^\(?(?:Est:?|Est\.?)\s*([^)]+)\)?/i, 'Estimated Delivery: $1');
+    return cleaned || subtext;
+  };
+
+  const cleanCourierDisplay = (courier?: string): string => {
+    if (!courier) return 'Express Delivery';
+    let cleaned = courier
+      .replace(/\b(BlueDart|Delhivery|DTDC|FedEx|Ecom Express|Shadowfax|Xpressbees|India Post)(\s+Express)?\b/gi, '')
+      .replace(/\s*\/\s*/g, ' ')
+      .replace(/Courier partner/gi, '')
+      .replace(/\s*\(?0\.5kg\)?/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+    if (!cleaned || cleaned === '3PL') {
+      return 'Express Delivery';
+    }
+    cleaned = cleaned.replace(/^\((.*)\)$/, '$1').trim();
+    return cleaned || 'Express Delivery';
+  };
+
   const userName = toProperTitleCase(user?.name);
   const userPhone = formatDisplayPhone(user?.phone);
   const referralCode = useMemo(() => {
@@ -351,6 +384,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
   const [cardToRemove, setCardToRemove] = useState<{ id: string; name: string } | null>(null);
+  const [addressToRemove, setAddressToRemove] = useState<{ id: string; name?: string; tag?: string } | null>(null);
+  const [deletingAddress, setDeletingAddress] = useState(false);
+  const [mandateToCancel, setMandateToCancel] = useState<string | null>(null);
   const [confirmSignOutVisible, setConfirmSignOutVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -640,14 +676,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 ? 'EXCHANGE_IN_PROGRESS'
                 : 'IN_TRANSIT') as UserOrderItem['status'],
           statusText: o.statusText || 'In transit',
-          statusSubtext: o.statusSubtext || o.courier || '',
+          statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
           rewardWithdrawn: Boolean(
             o.rewardWithdrawn ||
             withdrawnOrderIds.includes(String(o.id)) ||
             (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
             withdrawnOrderIds.includes(String(o.orderNumber || ''))
           ),
-          courier: o.courier || 'Courier partner',
+          courier: cleanCourierDisplay(o.courier),
           trackingHistory: [
             { step: 'Order Confirmed', date: 'Confirmed', done: true },
             { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
@@ -903,6 +939,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Orders') {
       fetchBackendOrders();
       setActiveDrawer('orders');
+    } else if (itemKey === 'CiLedger' || itemKey === 'Ledger') {
+      onNavigate?.('ci-rewards-ledger', { from: 'profile' });
     } else if (itemKey === 'Coupons' || itemKey === 'Vouchers') {
       onNavigate?.('my-coupons');
     } else if (itemKey === 'Wishlist') {
@@ -921,7 +959,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setAppRatingFeedback('');
       setActiveDrawer('rateCikka');
     } else if (itemKey === 'Support') {
-      openSupportPage();
+      if (onNavigate) {
+        onNavigate('support-concierge', { from: 'profile' });
+      } else {
+        openSupportPage();
+      }
     } else if (itemKey === 'About') {
       openDetail(
         'About Cikka',
@@ -967,6 +1009,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     confirmLabel,
     onConfirm,
     confirmDisabled = false,
+    confirmVariant = 'primary',
   }: {
     visible: boolean;
     onClose: () => void;
@@ -976,6 +1019,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     confirmLabel: string;
     onConfirm: () => void;
     confirmDisabled?: boolean;
+    confirmVariant?: 'primary' | 'destructive';
   }) => (
     <Modal
       visible={visible}
@@ -1005,7 +1049,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
           <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
             <TouchableOpacity
-              style={[styles.warningConfirmBtn, confirmDisabled && { opacity: 0.6 }]}
+              style={[
+                styles.warningConfirmBtn,
+                confirmVariant === 'destructive' && styles.warningConfirmBtnDestructive,
+                confirmDisabled && { opacity: 0.6 },
+              ]}
               activeOpacity={0.88}
               disabled={confirmDisabled}
               onPress={onConfirm}
@@ -1072,26 +1120,26 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
 
   const handleRemoveAddress = (id: string) => {
-    Alert.alert(
-      'Delete Address',
-      'Are you sure you want to remove this delivery address?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await contextDeleteAddress(id);
-              showToast('Address removed');
-            } catch (e: any) {
-              showToast('Failed to remove address');
-            }
-          },
-        },
-      ]
-    );
-    return;
+    const addr = savedAddresses.find((a) => a.id === id);
+    setAddressToRemove({
+      id,
+      name: addr?.name || 'Address',
+      tag: addr?.tag || 'Delivery Address',
+    });
+  };
+
+  const handleConfirmDeleteAddress = async () => {
+    if (!addressToRemove) return;
+    try {
+      setDeletingAddress(true);
+      await contextDeleteAddress(addressToRemove.id);
+      setAddressToRemove(null);
+      showToast('✓ Delivery address removed');
+    } catch (e: any) {
+      showToast('Failed to remove address');
+    } finally {
+      setDeletingAddress(false);
+    }
   };
 
 
@@ -1171,26 +1219,20 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [selectedMandate, setSelectedMandate] = useState<ProfileMandateItem | null>(null);
 
   const handleCancelMandate = (mandateId: string) => {
-    Alert.alert(
-      'Cancel AutoPay Mandate',
-      'Are you sure you want to cancel this AutoPay mandate? Future automatic debits will be paused.',
-      [
-        { text: 'Keep Active', style: 'cancel' },
-        {
-          text: 'Confirm Cancellation',
-          style: 'destructive',
-          onPress: () => {
-            setMandates((prev) =>
-              prev.map((m) => (m.id === mandateId ? { ...m, status: 'Cancelled' as const } : m))
-            );
-            if (selectedMandate && selectedMandate.id === mandateId) {
-              setSelectedMandate((prev) => (prev ? { ...prev, status: 'Cancelled' as const } : null));
-            }
-            showToast('✓ AutoPay mandate successfully cancelled');
-          },
-        },
-      ]
+    setMandateToCancel(mandateId);
+  };
+
+  const handleConfirmCancelMandate = () => {
+    if (!mandateToCancel) return;
+    const mandateId = mandateToCancel;
+    setMandates((prev) =>
+      prev.map((m) => (m.id === mandateId ? { ...m, status: 'Cancelled' as const } : m))
     );
+    if (selectedMandate && selectedMandate.id === mandateId) {
+      setSelectedMandate((prev) => (prev ? { ...prev, status: 'Cancelled' as const } : null));
+    }
+    setMandateToCancel(null);
+    showToast('✓ AutoPay mandate successfully cancelled');
   };
 
   const referralShotRef = useRef<any>(null);
@@ -1341,7 +1383,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </View>
 
         {/* ── Toast Feedback Notification (Root level when no modal drawer is active) ── */}
-        {toastMsg && activeDrawer === 'none' && !photoSheetVisible && !cardToRemove && !confirmSignOutVisible && (
+        {toastMsg && activeDrawer === 'none' && !photoSheetVisible && !cardToRemove && !addressToRemove && !mandateToCancel && !confirmSignOutVisible && (
           <View style={styles.toastBanner}>
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
@@ -1548,6 +1590,31 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </View>
               <View style={styles.menuRight}>
                 <Text style={styles.menuSubText}>Mall Purchases</Text>
+                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="9 18 15 12 9 6" />
+                </Svg>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            {/* 2. CI Rewards Ledger */}
+            <TouchableOpacity
+              style={styles.menuItem}
+              activeOpacity={0.7}
+              onPress={() => handleProfileItem('CiLedger')}
+            >
+              <View style={styles.menuLeft}>
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                  <Rect x="2" y="4" width="20" height="16" rx="2" />
+                  <Line x1="7" y1="8" x2="17" y2="8" />
+                  <Line x1="7" y1="12" x2="17" y2="12" />
+                  <Line x1="7" y1="16" x2="13" y2="16" />
+                </Svg>
+                <Text style={styles.menuTitle}>CI Rewards Ledger</Text>
+              </View>
+              <View style={styles.menuRight}>
+                <Text style={styles.menuSubText}>Points Passbook</Text>
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="9 18 15 12 9 6" />
                 </Svg>
@@ -2539,15 +2606,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                             </View>
                             <Text style={styles.paymentAmountText}>{order.paymentAmount || order.price}</Text>
                           </View>
-                          <View style={styles.paymentPointsEarnedRow}>
-                            <View style={styles.paymentPointsBadge}>
-                              <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                                <Polyline points="20 6 9 17 4 12" />
-                              </Svg>
-                              <Text style={styles.paymentPointsText}>{order.pointsEarned || '+452 CI Points Earned'}</Text>
-                            </View>
-                            <Text style={{ fontSize: 11.5, color: '#64748b', fontWeight: '500' }}>Instant Credit</Text>
-                          </View>
+
                         </View>
 
                         <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
@@ -2652,11 +2711,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
                       {/* Delivery Subtext / Status Info */}
                       {isInTransit ? (
-                        <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
+                        <Text style={styles.exactOrderSubtext}>{cleanShippingSubtext(order.statusSubtext)}</Text>
                       ) : (
                         <View style={styles.exactOrderDeliveredInfoRow}>
                           <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
-                            {order.statusSubtext}
+                            {cleanShippingSubtext(order.statusSubtext)}
                           </Text>
                           {order.rewardWithdrawn && (
                             <TouchableOpacity
@@ -2869,7 +2928,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               {/* Shipment Overview Box */}
               <View style={styles.trackingShipmentCard}>
                 <View style={styles.trackingShipmentTopRow}>
-                  <Text style={styles.dialogCourierHeaderText}>SHIPMENT &amp; CARRIER DETAILS</Text>
+                  <Text style={styles.dialogCourierHeaderText}>DELIVERY DETAILS</Text>
                   <View style={styles.orderStatusBadge}>
                     <View style={[styles.orderStatusDot, { backgroundColor: '#d97706' }]} />
                     <Text style={[styles.orderStatusBadgeText, { color: '#d97706' }]}>IN TRANSIT</Text>
@@ -2877,7 +2936,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <View style={styles.trackingShipmentAwbRow}>
-                  <Text style={styles.trackingShipmentAwbText}>{selectedOrder.courier}</Text>
+                  <Text style={styles.trackingShipmentAwbText}>{cleanCourierDisplay(selectedOrder.courier)}</Text>
                   <TouchableOpacity
                     style={styles.trackingCopyAwbBtn}
                     activeOpacity={0.8}
@@ -2888,12 +2947,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <View style={styles.trackingPartnerRow}>
-                  <Text style={styles.trackingPartnerText}>Carrier: BlueDart Express • Partner: Rajesh S.</Text>
+                  <Text style={styles.trackingPartnerText}>Delivery Executive Assigned • Rajesh S.</Text>
                   <TouchableOpacity
                     style={styles.trackingCallBtn}
                     activeOpacity={0.8}
                     onPress={() => {
-                      showToast('📞 Connecting to Delivery Partner...');
+                      showToast('📞 Connecting to Delivery Executive...');
                       Linking.openURL('tel:+919820154321').catch(() => { });
                     }}
                   >
@@ -3147,7 +3206,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               {/* Courier Pickup Box */}
               <View style={styles.dialogCourierCard}>
                 <View style={styles.dialogCourierHeaderRow}>
-                  <Text style={styles.dialogCourierHeaderText}>COURIER PICKUP &amp; REPLACEMENT DELIVERY</Text>
+                  <Text style={styles.dialogCourierHeaderText}>PICKUP &amp; REPLACEMENT DELIVERY</Text>
                   <TouchableOpacity
                     style={styles.dialogEditBtn}
                     activeOpacity={0.7}
@@ -3165,7 +3224,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai'}
                 </Text>
                 <Text style={styles.dialogCourierNoteText}>
-                  Replacement courier pick-up scheduled for tomorrow.
+                  Replacement pick-up scheduled for tomorrow.
                 </Text>
               </View>
             </ScrollView>
@@ -3285,7 +3344,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               {/* Courier Pickup & Refund Card */}
               <View style={styles.dialogCourierCard}>
                 <View style={styles.dialogCourierHeaderRow}>
-                  <Text style={styles.dialogCourierHeaderText}>COURIER PICKUP &amp; POINT REFUND</Text>
+                  <Text style={styles.dialogCourierHeaderText}>PICKUP &amp; POINT REFUND</Text>
                   <TouchableOpacity
                     style={styles.dialogEditBtn}
                     activeOpacity={0.7}
@@ -3303,7 +3362,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai'}
                 </Text>
                 <Text style={styles.dialogCourierNoteText}>
-                  Full {selectedOrder.price} will be credited instantly upon courier pickup.
+                  Full {selectedOrder.price} will be credited instantly upon pickup.
                 </Text>
               </View>
             </ScrollView>
@@ -3358,7 +3417,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.60, 460) }}>
             <Text style={styles.dialogCourierNoteText}>
-              Select or redress the delivery address for courier pickup and replacement delivery.
+              Select or redress the delivery address for pickup and replacement delivery.
             </Text>
 
             <Text style={[styles.dialogSectionLabel, { marginTop: 14 }]}>SELECT SAVED ADDRESS</Text>
@@ -3777,7 +3836,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               },
             ]}
           >
-            <SupportConciergeScreen onBack={closeSupportPage} />
+            <SupportConciergeScreen onNavigate={onNavigate} onBack={closeSupportPage} />
           </Animated.View>
         )}
 
@@ -4237,6 +4296,57 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           },
         })}
 
+        {/* ── ADDRESS REMOVAL CUSTOM THEMED WARNING POPUP ── */}
+        {renderConfirmModal({
+          visible: !!addressToRemove,
+          onClose: () => {
+            if (!deletingAddress) {
+              setAddressToRemove(null);
+            }
+          },
+          icon: (
+            <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M3 6h18" />
+              <Path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <Line x1="10" y1="11" x2="10" y2="17" />
+              <Line x1="14" y1="11" x2="14" y2="17" />
+            </Svg>
+          ),
+          title: 'Delete Address',
+          description: (
+            <>
+              Are you sure you want to remove{' '}
+              <Text style={{ fontWeight: '800', color: '#111827' }}>
+                {addressToRemove?.tag ? `${addressToRemove.tag} address` : 'this delivery address'}
+              </Text>
+              ? This action cannot be undone.
+            </>
+          ),
+          confirmLabel: deletingAddress ? 'Deleting...' : 'Delete',
+          confirmVariant: 'destructive',
+          confirmDisabled: deletingAddress,
+          onConfirm: handleConfirmDeleteAddress,
+        })}
+
+        {/* ── MANDATE CANCELLATION CUSTOM POPUP ── */}
+        {renderConfirmModal({
+          visible: !!mandateToCancel,
+          onClose: () => setMandateToCancel(null),
+          icon: (
+            <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Circle cx="12" cy="12" r="10" />
+              <Line x1="15" y1="9" x2="9" y2="15" />
+              <Line x1="9" y1="9" x2="15" y2="15" />
+            </Svg>
+          ),
+          title: 'Cancel AutoPay Mandate',
+          description: 'Are you sure you want to cancel this AutoPay mandate? Future automatic debits will be paused.',
+          confirmLabel: 'Confirm Cancellation',
+          confirmVariant: 'destructive',
+          onConfirm: handleConfirmCancelMandate,
+        })}
+
         {/* ── SIGN OUT CONFIRMATION POPUP (Web & Native) ── */}
         {renderConfirmModal({
           visible: confirmSignOutVisible,
@@ -4400,6 +4510,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 4,
+  },
+  warningConfirmBtnDestructive: {
+    backgroundColor: '#dc2626',
+    shadowColor: '#dc2626',
   },
   warningConfirmBtnText: {
     fontSize: 15,
