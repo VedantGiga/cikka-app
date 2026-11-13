@@ -227,6 +227,14 @@ export const CIKKA_BANKS: BankItem[] = [
     logoSource: BANK_IMAGE_MAP.sib,
     logoComponent: <RealBankLogo bankId="sib" size={26} />,
   },
+  {
+    id: 'other',
+    name: 'Other Bank',
+    network: 'VISA',
+    bgGradient: ['#18181b', '#27272a', '#09090b'],
+    logoSource: null,
+    logoComponent: <CikkaIcon name="CreditCard" size={24} color="#FFFFFF" />,
+  },
 ];
 
 export interface BankPickerModalProps {
@@ -267,7 +275,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>Select Bank Issuer</Text>
-              <Text style={styles.subtitle}>20 major banks supported for bill tracking</Text>
+              <Text style={styles.subtitle}>Select your credit card issuing bank</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
               <CikkaIcon name="X" size={18} color="#666" />
@@ -301,11 +309,15 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
                 >
                   <View style={styles.bankLeft}>
                     <View style={styles.logoWrap}>
-                      <Image
-                        source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
-                        style={styles.bankLogoImg}
-                        resizeMode="contain"
-                      />
+                      {bank.logoSource || BANK_IMAGE_MAP[bank.id] ? (
+                        <Image
+                          source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
+                          style={styles.bankLogoImg}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        bank.logoComponent || <CikkaIcon name="CreditCard" size={24} color="#18181b" />
+                      )}
                     </View>
                     <Text style={styles.bankName} numberOfLines={1}>
                       {bank.name}
