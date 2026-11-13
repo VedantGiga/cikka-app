@@ -39,10 +39,7 @@ interface GenieItem {
 }
 
 const GENIE_CONFIG: Record<number, GenieItem[]> = {
-  0: [
-    { id: 'overview', label: 'Overview', icon: 'overview' },
-    { id: 'insights', label: 'Insights', icon: 'insights' },
-  ],
+  0: [],
   1: [
     { id: 'due', label: 'Dues', icon: 'due' },
     { id: 'cards', label: 'Cards', icon: 'cards' },
@@ -761,11 +758,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           return;
         }
 
-        // CASE 2: Hold triggered & released without selecting a sublink -> stay on current page!
-        // Keep the popup open if lifted cleanly off the held button; dismiss if dragged away.
+        // CASE 2: Hold triggered & released without selecting a sublink -> pull hold dismisses pop buttons!
         if (wasHoldTriggered) {
-          const stayedOnButton = Math.hypot(gestureState.dx, gestureState.dy) <= 32;
-          if (!stayedOnButton && (callbacksRef.current.genieOpen || genieOpenRef.current)) {
+          if (callbacksRef.current.genieOpen || genieOpenRef.current) {
             callbacksRef.current.closeGenieCapsule();
           }
           return;

@@ -3,18 +3,20 @@ import {
   AutoPaySuccessDetails,
   AutoPaySuccessModal,
 } from '@/components/home/AutoPayScheduleModal';
-import { BankItem, BankPickerModal, CIKKA_BANKS, BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
-import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
+import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
+import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
-import NotificationsScreen from '@/screens/NotificationsScreen';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -29,10 +31,8 @@ import {
   Vibration,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -46,9 +46,35 @@ export interface HomeScreenProps {
 
 function getGreeting() {
   const h = new Date().getHours();
-  if (h >= 4 && h < 12) return 'Good morning,';
-  if (h >= 12 && h < 17) return 'Good afternoon,';
-  return 'Good evening,';
+  if (h >= 4 && h < 12) return 'Good Morning,';
+  if (h >= 12 && h < 17) return 'Good Afternoon,';
+  return 'Good Evening,';
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+
+const parseDueAmount = (val?: string | number): number => {
+  if (typeof val === 'number') return val;
+  if (!val) return 0;
+  const cleaned = String(val).replace(/[^0-9.]/g, '');
+  const num = parseFloat(cleaned);
+  return Number.isFinite(num) ? num : 0;
+};
+
+function getInitials(name?: string) {
+  if (!name) return 'CK';
+  const clean = name.trim().replace(/[^a-zA-Z\s]/g, '');
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  if (parts.length === 1 && parts[0].length >= 2) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  if (parts.length === 1) {
+    return parts[0][0].toUpperCase();
+  }
+  return 'CK';
 }
 
 /* ── Notification Dot (Clean purple dot with dark ring, without expanding shadow animation) ── */
@@ -132,36 +158,15 @@ export default function HomeScreen({
 
   const activeProfilePic = user?.profilePic || profilePic;
 
-  const { hasUnread, notifications } = useNotifications();
-  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
-  const [hasWalletUpdate, setHasWalletUpdate] = useState(true);
+  const { cards, addCard } = useCards();
+  const { hasUnread, hasUnreadNotifsBadge, markNotificationsViewed, notifications } = useNotifications();
+  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
+  const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
-  // Check if notifications have already been viewed
+  // Sync notification dot with active unread status
   useEffect(() => {
-    if (!isActive || !notifsViewedKey) {
-      setHasUnreadNotifs(false);
-      return;
-    }
-    let isMounted = true;
-    const checkNotifsStatus = async () => {
-      try {
-        const viewed = await AsyncStorage.getItem(notifsViewedKey);
-        if (isMounted) {
-          if (viewed === 'true' || !hasUnread) {
-            setHasUnreadNotifs(false);
-          } else {
-            setHasUnreadNotifs(true);
-          }
-        }
-      } catch (_) { }
-    };
-    checkNotifsStatus();
-    const interval = setInterval(checkNotifsStatus, 2000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [isActive, hasUnread, notifsViewedKey]);
+    setHasUnreadNotifs(Boolean(hasUnreadNotifsBadge));
+  }, [hasUnreadNotifsBadge]);
 
   // Check if wallet updates have been viewed or if there are unread rewards/wallet notifs
   useEffect(() => {
@@ -177,7 +182,7 @@ export default function HomeScreen({
         if (isMounted) {
           if (viewed === 'true' && !hasUnreadRewards) {
             setHasWalletUpdate(false);
-          } else {
+          } else if (hasUnreadRewards || viewed !== 'true') {
             setHasWalletUpdate(true);
           }
         }
@@ -189,7 +194,72 @@ export default function HomeScreen({
       isMounted = false;
       clearInterval(interval);
     };
-  }, [isActive, notifications]);
+  }, [isActive, notifications, walletViewedKey]);
+
+  // Authoritative Dues Calculation across all linked cards (total sum & earliest countdown)
+  const duesInfo = useMemo(() => {
+    if (!cards || cards.length === 0) {
+      return {
+        totalAmount: 0,
+        amountFormatted: '0',
+        decimal: '.00',
+        dueText: 'No dues pending',
+        earliestCard: null,
+      };
+    }
+
+    const total = cards.reduce((sum, c) => sum + parseDueAmount(c.dueAmount || c.balance || 0), 0);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const mapped = cards.map((card) => {
+      let target: Date;
+      if (card.dueDay && Number.isFinite(card.dueDay)) {
+        target = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
+        if (target.getTime() < today.getTime()) {
+          target = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
+        }
+      } else if (card.dueDate) {
+        const parsed = new Date(card.dueDate);
+        if (!isNaN(parsed.getTime())) {
+          target = parsed;
+          if (target.getTime() < today.getTime()) {
+            target = new Date(now.getFullYear(), now.getMonth(), parsed.getDate());
+            if (target.getTime() < today.getTime()) {
+              target = new Date(now.getFullYear(), now.getMonth() + 1, parsed.getDate());
+            }
+          }
+        } else {
+          target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
+        }
+      } else {
+        target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
+      }
+
+      const diffDays = Math.max(0, Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+      return {
+        card,
+        target,
+        remainingDays: diffDays,
+        dayNum: target.getDate(),
+        monthShort: SHORT_MONTHS[target.getMonth()],
+      };
+    });
+
+    mapped.sort((a, b) => a.target.getTime() - b.target.getTime());
+    const earliest = mapped[0];
+
+    const daysText = earliest.remainingDays === 1 ? '1 day' : `${earliest.remainingDays} days`;
+    const dueCountdownText = `Due in ${daysText}, ${earliest.dayNum} ${earliest.monthShort}`;
+
+    return {
+      totalAmount: total,
+      amountFormatted: Math.floor(total).toLocaleString('en-IN'),
+      decimal: (total % 1).toFixed(2).slice(1),
+      dueText: dueCountdownText,
+      earliestCard: earliest.card,
+    };
+  }, [cards]);
 
   // AutoPay & Saved Cards Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -412,10 +482,22 @@ export default function HomeScreen({
     });
   };
 
-  const handleLinkCardSubmit = () => {
+  const handleLinkCardSubmit = async () => {
     try {
       Vibration.vibrate([25, 30, 25]);
     } catch (e) { }
+    try {
+      await addCard({
+        name: selectedBank.name,
+        bankName: selectedBank.name,
+        last4: last4 || '4820',
+        expiry: expiry || '12/28',
+        cardholder: cardholder || 'CIKKA MEMBER',
+        network: (selectedBank.network?.toLowerCase() as any) || 'visa',
+        balance: '₹0.00',
+        dueAmount: '₹0.00',
+      });
+    } catch (_) { }
     closeAddCard();
     if (onNavigate) {
       onNavigate('pay', {
@@ -706,6 +788,7 @@ export default function HomeScreen({
                   style={styles.notifBtn}
                   onPress={async () => {
                     setHasUnreadNotifs(false);
+                    markNotificationsViewed();
                     try {
                       if (notifsViewedKey) {
                         await AsyncStorage.setItem(notifsViewedKey, 'true');
@@ -764,9 +847,9 @@ export default function HomeScreen({
                       transition={150}
                     />
                   ) : (
-                    <View style={[styles.profileAvatarImg, { backgroundColor: '#18181b', alignItems: 'center', justifyContent: 'center' }]}>
+                    <View style={[styles.profileAvatarImg, { backgroundColor: '#09090b', alignItems: 'center', justifyContent: 'center' }]}>
                       <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
-                        {userName.charAt(0).toUpperCase()}
+                        {getInitials(user?.name || userName)}
                       </Text>
                     </View>
                   )}
@@ -783,7 +866,7 @@ export default function HomeScreen({
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
                   <View style={styles.dueCountdownRow}>
                     <View style={styles.purplePulseDot} />
-                    <Text style={styles.dueCountdownText}>Due in 4 days · 19 Sep</Text>
+                    <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
                   </View>
                 </View>
 
@@ -791,7 +874,7 @@ export default function HomeScreen({
                 <View style={styles.duesLine2}>
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
-                      ₹48,250<Text style={styles.duesAmountDecimal}>.00</Text>
+                      ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => setSavedCardsDrawerVisible(true)} activeOpacity={0.75}>
@@ -806,12 +889,7 @@ export default function HomeScreen({
                 <TouchableOpacity
                   style={styles.payNowBtn}
                   activeOpacity={0.88}
-                  onPress={() => onNavigate?.('payment-options', {
-                    amount: '₹48,250.00',
-                    bank: 'HDFC Bank',
-                    dueText: 'Due in 4 days • 19 Sep 2026',
-                    from: 'home',
-                  })}
+                  onPress={() => onNavigate?.('pay')}
                 >
                   <Text style={styles.payNowBtnText}>Pay Now</Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
@@ -1103,7 +1181,7 @@ export default function HomeScreen({
                     </View>
                   </TouchableOpacity>
 
-                  {/* 3. Reward Store */}
+                  {/* 3. Rewards Store */}
                   <TouchableOpacity
                     style={styles.serviceCard}
                     activeOpacity={0.85}
@@ -1120,7 +1198,7 @@ export default function HomeScreen({
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
-                        <Text style={styles.serviceTitle}>Reward Store</Text>
+                        <Text style={styles.serviceTitle}>Rewards Store</Text>
                         <Text style={styles.serviceSub}>Redeem your CI points</Text>
                       </View>
                     </View>
@@ -2078,9 +2156,9 @@ const styles = StyleSheet.create({
     elevation: 6,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow:
-            '8px 12px 24px rgba(100, 116, 139, 0.22), -6px -6px 16px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1)',
-        } as any)
+        boxShadow:
+          '8px 12px 24px rgba(100, 116, 139, 0.22), -6px -6px 16px rgba(255, 255, 255, 1), inset 0 1px 1px rgba(255, 255, 255, 1)',
+      } as any)
       : {}),
   },
   serviceLeft: {

@@ -1,36 +1,10 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  Modal,
-  Animated,
-  TextInput,
-  TouchableWithoutFeedback,
-  KeyboardAvoidingView,
-  Platform,
-  Dimensions,
-  Keyboard,
-  ActivityIndicator,
-  RefreshControl,
-  Alert,
-  StatusBar,
-} from 'react-native';
-import { Image } from 'expo-image';
-import '@/utils/applyGlobalFont';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
-import { CikkaIcon } from '@/components/CikkaComponents';
+import { apiRequest } from '@/api/client';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import InTransitCardStack from '@/components/wallet/InTransitCardStack';
-import { formatLedgerEntry } from '@/utils/ledgerDisplay';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useWallet } from '@/context/WalletContext';
 import { useAuth } from '@/context/AuthContext';
-import { apiRequest } from '@/api/client';
+import { useWallet } from '@/context/WalletContext';
+import '@/utils/applyGlobalFont';
+import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import {
   buildWithdrawalPresets,
@@ -38,17 +12,39 @@ import {
   getDefaultWithdrawalAmount,
   normalizeAvailableBalance,
 } from '@/utils/withdrawalPresets';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
-  Path,
-  Rect,
   Circle,
+  Defs,
+  Line,
+  Path,
   Polygon,
   Polyline,
-  Line,
-  Defs,
   RadialGradient,
-  LinearGradient as SvgLinearGradient,
+  Rect,
   Stop,
+  LinearGradient as SvgLinearGradient,
 } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -313,7 +309,13 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
 
   useEffect(() => {
     refreshWallet();
-  }, [refreshWallet]);
+    if (user?.id) {
+      const walletViewedKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_VIEWED, user.id);
+      if (walletViewedKey) {
+        AsyncStorage.setItem(walletViewedKey, 'true').catch(() => { });
+      }
+    }
+  }, [refreshWallet, user?.id]);
   const initialTabFromRoute: TabType =
     data?.tab === 'points' || data?.initialTab === 'points' ? 'points' : 'cashback';
   const [activeTab, setActiveTab] = useState<TabType>(initialTabFromRoute);
@@ -397,10 +399,10 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           const list = ordRes?.orders || ordRes?.data || [];
           const activeOrder = Array.isArray(list)
             ? list.find((o: any) =>
-                ['PENDING', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT'].includes(
-                  String(o?.status || '').toUpperCase()
-                )
+              ['PENDING', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'IN_TRANSIT'].includes(
+                String(o?.status || '').toUpperCase()
               )
+            )
             : null;
           if (activeOrder && isMounted) {
             const firstItem = Array.isArray(activeOrder.items) ? activeOrder.items[0] : null;
@@ -418,15 +420,15 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               imageUrl: activeOrder.image || firstItem?.product?.imageUrl || undefined,
             });
           }
-        } catch {}
+        } catch { }
 
         if (!isMounted) return;
         timer = setTimeout(() => {
           if (!isMounted) return;
-          AsyncStorage.setItem(scopedKey, 'true').catch(() => {});
+          AsyncStorage.setItem(scopedKey, 'true').catch(() => { });
           openCautionSheet();
         }, 450);
-      } catch {}
+      } catch { }
     })();
 
     return () => {
@@ -776,10 +778,10 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 const isLast = idx === ledger.length - 1;
                 const formattedDate = item.created_at
                   ? new Date(item.created_at).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })
                   : 'Recent';
 
                 return (
@@ -1208,12 +1210,12 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
                 <Text style={styles.successStepDescBold}>
                   {confirmedMode === 'cashback'
                     ? (() => {
-                        const num = parseFloat(confirmedAmount.replace(/,/g, ''));
-                        const formatted = isNaN(num)
-                          ? confirmedAmount
-                          : num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                        return `₹${formatted} Cashback`;
-                      })()
+                      const num = parseFloat(confirmedAmount.replace(/,/g, ''));
+                      const formatted = isNaN(num)
+                        ? confirmedAmount
+                        : num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                      return `₹${formatted} Cashback`;
+                    })()
                     : `${confirmedAmount} CI Points`}
                 </Text>
                 {' successfully withdrawn into your Cikka Account!'}

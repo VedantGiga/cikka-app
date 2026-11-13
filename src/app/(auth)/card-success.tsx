@@ -19,3 +19,4 @@ export default function CardSuccessRoute() {
 
   return <CardSuccessSplash registeredName={registeredName} onComplete={handleComplete} />;
 }
+

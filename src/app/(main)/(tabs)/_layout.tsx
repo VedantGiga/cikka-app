@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BackHandler, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { useRouter, useLocalSearchParams, useSegments } from 'expo-router';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
@@ -360,7 +360,9 @@ function TabsLayoutInner() {
     } else if (act === 'support') {
       router.push('/(main)/help-support' as any);
     } else if (act === 'help center' || act === 'help-center') {
-      router.push('/(main)/help-center' as any);
+      Linking.openURL('https://www.cikka.club/help-center').catch((err) => {
+        console.warn('Failed to open Help Center URL:', err);
+      });
     } else if (act === 'about cikka' || act === 'terms') {
       handleTabPress('profile');
     } else if (act === 'history' || act === 'payment-history') {

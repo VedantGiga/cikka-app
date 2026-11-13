@@ -8,6 +8,8 @@ import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useSecurity } from '@/context/SecurityContext';
 import { useWallet } from '@/context/WalletContext';
+import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
+import '@/utils/applyGlobalFont';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
   APP_STORE_IOS_URL,
@@ -16,16 +18,14 @@ import {
   buildReferralInviteUrl,
   buildReferralShareMessage,
 } from '@/utils/shareLinks';
-import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import {
   Alert,
   Animated,
@@ -1199,7 +1199,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         await Linking.openURL(PLAY_STORE_WEB_URL);
       }
     } catch {
-      Linking.openURL(PLAY_STORE_WEB_URL).catch(() => {});
+      Linking.openURL(PLAY_STORE_WEB_URL).catch(() => { });
     }
   };
 
@@ -1213,8 +1213,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         return;
       }
       await Promise.all([
-        refreshWallet().catch(() => {}),
-        refreshNotifications?.().catch(() => {}),
+        refreshWallet().catch(() => { }),
+        refreshNotifications?.().catch(() => { }),
       ]);
       if (res.alreadyClaimed) {
         showToast('★ Thank you! Your 150 CI Points bonus is already active.');
@@ -1904,7 +1904,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 setTimeout(() => onNavigate?.('add-card'), 150);
               }}
             >
-              <Text style={styles.addCardCapsuleBtnText}>+Add</Text>
+              <Text style={styles.addCardCapsuleBtnText}>add new</Text>
             </TouchableOpacity>
           </View>
 
@@ -4076,7 +4076,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       Share.share({
                         title: 'September 2026 Payment Receipt',
                         message: 'September 2026 Payment Receipt\nHDFC Regalia • Bill Paid: ₹1,42,850.00 • Charges: ₹0\nStatus: PAID',
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }}
                   >
                     <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -4133,7 +4133,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       Share.share({
                         title: 'August 2026 Payment Receipt',
                         message: 'August 2026 Payment Receipt\nICICI Sapphiro • Bill Paid: ₹1,88,400.00 • Charges: ₹0\nStatus: PAID',
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }}
                   >
                     <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -4186,7 +4186,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       Share.share({
                         title: 'Q2 FY26 Credit Card Payment Summary',
                         message: 'Q2 FY26 Credit Card Payment Summary\nConsolidated Bill Clearances • Total Paid: ₹3,31,250.00\nStatus: VERIFIED',
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }}
                   >
                     <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -4242,7 +4242,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       Share.share({
                         title: 'FY 2025-26 Annual Card Payment Report',
                         message: 'FY 2025-26 Annual Card Payment Report\nFull Year Credit Card Bill Clearances • Total: ₹8,45,200.00',
-                      }).catch(() => {});
+                      }).catch(() => { });
                     }}
                   >
                     <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
