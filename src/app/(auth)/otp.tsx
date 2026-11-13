@@ -20,18 +20,18 @@ export default function OtpRoute() {
       const res = await verifyOtp(phone, otp);
       const isVerified = Boolean(
         res?.isVerified ||
-        (res?.user?.panVerified && res?.user?.name && res.user.name !== 'DEV BYPASS USER') ||
-        (res?.user?.name && res.user.name !== 'DEV BYPASS USER' && params.isVerified === 'true')
+        (res?.user?.panVerified && res?.user?.name && res.user.name !== 'DEV BYPASS USER')
       );
 
-      if (isVerified) {
+      // Explicit Sign In for existing verified user: directly log into account
+      if (isSignIn && isVerified) {
         if (!hasSecurityConfigured) {
           router.replace('/(auth)/security-choice' as any);
         } else {
           router.replace('/(main)/(tabs)/home');
         }
       } else {
-        // Unverified user: proceed to PAN card verification, then greeting & profile verified
+        // Onboarding journey: proceed to PAN card verification, then Add First Card, then Security & Welcome
         router.push({
           pathname: '/(auth)/pan',
           params: { phone },

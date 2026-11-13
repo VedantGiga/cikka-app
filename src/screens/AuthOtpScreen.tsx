@@ -30,8 +30,8 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const cleanPhone = phone.replace(/\D/g, '');
   const isBypass = cleanPhone === '1111111111';
 
-  // Development Phase: 100% bypass active — default to 111111 for ALL numbers
-  const [otp, setOtp] = useState<string>(data?.devOtp || '111111');
+  // OTP input starts empty so user enters their code
+  const [otp, setOtp] = useState<string>('');
 
   // 2 minutes countdown logic (120 seconds)
   const [countdown, setCountdown] = useState(120);

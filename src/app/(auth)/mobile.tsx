@@ -36,7 +36,6 @@ const handleSendOtp = async (phone: string, isSignIn?: boolean) => {
       pathname: '/(auth)/otp',
       params: {
         phone,
-        ...(devOtp ? { devOtp } : {}),
         isSignIn: explicitSignIn ? 'true' : 'false',
         isVerified: isVerified ? 'true' : 'false',
         isExistingUser: isExistingUser ? 'true' : 'false',
