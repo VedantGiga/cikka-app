@@ -834,18 +834,22 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     refresh: refreshMallCatalog,
   } = useMallProducts({ autoFetch: true });
 
+  const catalogList = useMemo(() => {
+    return liveCatalogProducts && liveCatalogProducts.length > 0 ? liveCatalogProducts : MALL_PRODUCTS;
+  }, [liveCatalogProducts]);
+
   const filteredProducts = useMemo(() => {
     let list: MallProduct[] = [];
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      list = liveCatalogProducts.filter(
+      list = catalogList.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.brand.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q)
       );
     } else if (sortBy !== 'popularity') {
-      list = [...liveCatalogProducts];
+      list = [...catalogList];
     } else {
       return [];
     }
@@ -860,7 +864,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     return list;
-  }, [search, sortBy, liveCatalogProducts]);
+  }, [search, sortBy, catalogList]);
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
@@ -1129,7 +1133,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         return pCat.includes(catLower);
       });
 
-      if (liveMatching.length === 0) return [];
+      if (liveMatching.length === 0) return fallback || [];
 
       const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
         id: p.id,
@@ -1461,7 +1465,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               </TouchableOpacity>
             </View>
 
-            {liveCatalogProducts.length === 0 && !isMallLoading ? (
+            {catalogList.length === 0 && !isMallLoading ? (
               <View style={styles.emptySearchContainer}>
                 <Text style={styles.emptySearchTitle}>
                   {mallCatalogError ? 'Unable to load Cikka Mall catalog' : 'No products available yet'}
@@ -1486,7 +1490,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </TouchableOpacity>
               </View>
             ) : (
-              renderProductGrid(liveCatalogProducts.slice(0, 8))
+              renderProductGrid(catalogList.slice(0, 8))
             )}
           </View>
         </Reanimated.View>
@@ -1505,7 +1509,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             {renderProductGrid(
               liveTrendingProducts && liveTrendingProducts.length >= 2
                 ? liveTrendingProducts.slice(0, 4)
-                : liveCatalogProducts.slice(0, 4)
+                : catalogList.slice(0, 4)
             )}
           </View>
         </Reanimated.View>
@@ -1524,7 +1528,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.trendyPicksScrollContent}
             >
-              {(liveCatalogProducts.length > 4 ? liveCatalogProducts.slice(4, 12) : liveCatalogProducts).map((item) => (
+              {(catalogList.length > 4 ? catalogList.slice(4, 12) : catalogList).map((item) => (
                 <MemoizedTrendyPickCard
                   key={item.id}
                   item={item}

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
-import { MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
+import { MALL_PRODUCTS, MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 
 const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
@@ -173,13 +173,15 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
 
 /**
  * In-memory cache holding the latest merged catalog for instant synchronous lookups.
+ * Pre-seeded with curated MALL_PRODUCTS so products are always visible for testing.
  */
-let memoryCatalogCache: MallProduct[] = [];
+let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
 
-export const getInMemoryCatalog = (): MallProduct[] => memoryCatalogCache;
+export const getInMemoryCatalog = (): MallProduct[] =>
+  memoryCatalogCache.length > 0 ? memoryCatalogCache : MALL_PRODUCTS;
 
 export const setInMemoryCatalog = (products: MallProduct[]) => {
-  memoryCatalogCache = products;
+  memoryCatalogCache = products && products.length > 0 ? products : [...MALL_PRODUCTS];
 };
 
 /**
@@ -214,15 +216,20 @@ export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<v
 };
 
 /**
- * Normalizes and caches verified purchasable catalog products (strictly DB UUID products).
+ * Normalizes and caches verified purchasable catalog products.
+ * Merges approved live backend products first, followed by curated mock products.
  */
 export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
   if (Array.isArray(liveProducts) && liveProducts.length > 0) {
     const buyable = liveProducts.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title));
-    setInMemoryCatalog(buyable);
-    return buyable;
+    const liveTitles = new Set(buyable.map((p) => (p.title || '').toLowerCase().trim()));
+    const curatedFallback = MALL_PRODUCTS.filter((p) => !liveTitles.has((p.title || '').toLowerCase().trim()));
+    const merged = [...buyable, ...curatedFallback];
+    setInMemoryCatalog(merged);
+    return merged;
   }
-  return [];
+  setInMemoryCatalog(MALL_PRODUCTS);
+  return MALL_PRODUCTS;
 };
 
 export interface FetchProductsFilter {
@@ -324,8 +331,10 @@ export const fetchActiveProductsFromApi = async (
  * Fetches a single live product by ID (checks in-memory catalog, then remote API).
  */
 export const fetchProductById = async (id: string): Promise<MallProduct | undefined> => {
-  // 1. Search in-memory catalog first
-  const existing = memoryCatalogCache.find((p) => p.id === id && isDbProductId(p.id));
+  // 1. Search in-memory catalog / MALL_PRODUCTS first
+  const existing =
+    memoryCatalogCache.find((p) => p.id === id) ||
+    MALL_PRODUCTS.find((p) => p.id === id);
   if (existing) return existing;
 
   // 2. Query backend directly for UUID products

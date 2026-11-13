@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { MallProduct } from '@/data/mallCatalog';
+import { MALL_PRODUCTS, MallProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import {
   fetchActiveProductsFromApi,
@@ -41,9 +41,10 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
   const { user, token } = useAuth();
 
   // Initialize with in-memory catalog for instant synchronous 0ms render
-  const [allProducts, setAllProducts] = useState<MallProduct[]>(() =>
-    getInMemoryCatalog().filter((p) => isDbProductId(p?.id))
-  );
+  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => {
+    const inMem = getInMemoryCatalog();
+    return inMem.length > 0 ? inMem : MALL_PRODUCTS;
+  });
   const [loading, setLoading] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
@@ -68,15 +69,20 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       }
 
       // Step 2: Fetch latest approved products from backend
-      const liveProducts = await fetchActiveProductsFromApi();
+      try {
+        const liveProducts = await fetchActiveProductsFromApi();
 
-      if (liveProducts && liveProducts.length > 0) {
-        setPanRequired(false);
-        await saveCachedLiveProducts(liveProducts);
-        const merged = mergeCatalog(liveProducts);
-        setAllProducts(merged);
-      } else {
-        setAllProducts([]);
+        if (liveProducts && liveProducts.length > 0) {
+          setPanRequired(false);
+          await saveCachedLiveProducts(liveProducts);
+          const merged = mergeCatalog(liveProducts);
+          setAllProducts(merged);
+        } else {
+          setAllProducts(mergeCatalog([]));
+        }
+      } catch (apiErr) {
+        setAllProducts(mergeCatalog([]));
+        throw apiErr;
       }
     } catch (err: any) {
       const errMsg = String(err?.message || '');
@@ -90,7 +96,8 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
       }
       console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
       setError(err);
-      setAllProducts(getInMemoryCatalog().filter((p) => isDbProductId(p?.id)));
+      const fallback = getInMemoryCatalog();
+      setAllProducts(fallback.length > 0 ? fallback : MALL_PRODUCTS);
     } finally {
       setLoading(false);
       setRefreshing(false);

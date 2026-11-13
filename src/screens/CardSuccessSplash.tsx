@@ -1,167 +1,580 @@
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import { useCards } from '@/context/CardContext';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import {
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  StatusBar,
   StyleSheet,
   Text,
-  View,
-  StatusBar,
-  Animated,
-  Easing,
-  Vibration,
   TouchableOpacity,
-  Dimensions,
+  Vibration,
+  View,
 } from 'react-native';
-import Svg, { Rect, Circle, Path, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, ShieldCheck, Sparkles, ArrowRight } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
 
-const { width: WIN_WIDTH } = Dimensions.get('window');
+const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
+const CARD_WIDTH = Math.min(WIN_WIDTH - 36, 356);
+const CARD_HEIGHT = Math.round(CARD_WIDTH * 0.628);
 
 export interface CardSuccessSplashProps {
   onComplete?: () => void;
   registeredName?: string;
 }
 
-export default function CardSuccessSplash({ onComplete }: CardSuccessSplashProps) {
+export default function CardSuccessSplash({ onComplete, registeredName }: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
-  const scaleAnim = useRef(new Animated.Value(0.7)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const ringScaleAnim = useRef(new Animated.Value(0.85)).current;
-  const contentTranslateY = useRef(new Animated.Value(20)).current;
+  const { cards } = useCards();
+
+  // Find the newly linked card or fallback to standard sleek defaults
+  const activeCard = cards && cards.length > 0 ? cards[cards.length - 1] : null;
+  const cardholderName = (
+    activeCard?.cardholder ||
+    registeredName ||
+    'CIKKA MEMBER'
+  ).toUpperCase();
+  const last4 = activeCard?.last4 || '4820';
+  const expiry = activeCard?.expiry || '12/28';
+  const bankName = activeCard?.name || activeCard?.bankName || 'HDFC Bank';
+  const bankId = (activeCard?.bankType || 'hdfc').toLowerCase();
+  const bankLogoSource = BANK_IMAGE_MAP[bankId];
+  const network = activeCard?.network || 'visa';
+
+  // ── Animation Controllers ──
+  // 1. Entrance vertical descent & 3D flip (slow, attractive, emerging from top)
+  const entranceProgress = useRef(new Animated.Value(0)).current;
+
+  // 2. Card impact cushion on landing
+  const impactScale = useRef(new Animated.Value(1)).current;
+
+  // 3. Subtle living movement (weightless float & micro-tilt)
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  // 4. Sequential reveals: Headline -> Subheadline -> CTA Button
+  const headlineAnim = useRef(new Animated.Value(0)).current;
+  const subheadlineAnim = useRef(new Animated.Value(0)).current;
+  const buttonAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    try {
-      Vibration.vibrate([25, 45, 25]);
-    } catch {}
 
-    // Spring entrance
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 65,
-        friction: 8,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 1,
-        duration: 450,
-        useNativeDriver: true,
-      }),
-      Animated.timing(contentTranslateY, {
-        toValue: 0,
-        duration: 500,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }),
-      Animated.loop(
+    // Stage 1: Soft tactile sensation as card begins vertical flip descent
+    try {
+      Vibration.vibrate([16, 24]);
+    } catch { }
+
+    // Master Entrance Animation: Emerge from top & execute slow, attractive 3D vertical flip
+    Animated.timing(entranceProgress, {
+      toValue: 1,
+      duration: 1250,
+      easing: Easing.bezier(0.12, 0.95, 0.22, 1),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) {
+        // Stage 2: Card has reached exact final position!
+        try {
+          Vibration.vibrate([18, 28]);
+        } catch { }
+
+        // Subtle card cushion settle on landing
         Animated.sequence([
-          Animated.timing(ringScaleAnim, {
-            toValue: 1.15,
-            duration: 1800,
-            easing: Easing.inOut(Easing.ease),
+          Animated.spring(impactScale, {
+            toValue: 1.025,
+            tension: 70,
+            friction: 8,
             useNativeDriver: true,
           }),
-          Animated.timing(ringScaleAnim, {
-            toValue: 0.95,
-            duration: 1800,
-            easing: Easing.inOut(Easing.ease),
+          Animated.spring(impactScale, {
+            toValue: 1.0,
+            tension: 50,
+            friction: 8,
             useNativeDriver: true,
           }),
-        ])
-      ),
-    ]).start();
+        ]).start();
+
+        // Sequential choreography:
+        // Card steady -> Card added text -> Your card is ready to earn CI points -> Enter Cikka Club button
+        Animated.sequence([
+          // Wait for card to settle in place
+          Animated.delay(260),
+
+          // Step 1: "Card added" headline appears
+          Animated.timing(headlineAnim, {
+            toValue: 1,
+            duration: 480,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+
+          // Step 2: "Your card is ready to earn CI Points." subheadline appears
+          Animated.delay(180),
+          Animated.timing(subheadlineAnim, {
+            toValue: 1,
+            duration: 480,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+
+          // Step 3: "Enter Cikka Club →" button appears
+          Animated.delay(240),
+          Animated.timing(buttonAnim, {
+            toValue: 1,
+            duration: 520,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start();
+
+        // Stage 3: Subtle continuous living movement (weightless breathing float & 3D micro-tilt)
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(floatAnim, {
+              toValue: 1,
+              duration: 2800,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(floatAnim, {
+              toValue: 0,
+              duration: 2800,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ])
+        ).start();
+      }
+    });
   }, []);
+
+  const handlePressComplete = () => {
+    try {
+      Vibration.vibrate(18);
+    } catch { }
+    onComplete?.();
+  };
+
+  // ── Interpolated Motion Values ──
+  // Card emerges from above top of screen (-WIN_HEIGHT * 0.48) to steady position (0)
+  const cardTranslateY = entranceProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-WIN_HEIGHT * 0.48, 0],
+  });
+
+  const cardScale = entranceProgress.interpolate({
+    inputRange: [0, 0.7, 1],
+    outputRange: [0.75, 0.94, 1.0],
+  });
+
+  const cardOpacity = entranceProgress.interpolate({
+    inputRange: [0, 0.22, 1],
+    outputRange: [0, 1, 1],
+  });
+
+  // Slow 3D Vertical Flip (rotateX around horizontal axis)
+  const frontRotateX = entranceProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['180deg', '0deg'],
+  });
+
+  const frontOpacity = entranceProgress.interpolate({
+    inputRange: [0, 0.499, 0.5, 1],
+    outputRange: [0, 0, 1, 1],
+  });
+
+  const backRotateX = entranceProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '-180deg'],
+  });
+
+  const backOpacity = entranceProgress.interpolate({
+    inputRange: [0, 0.499, 0.5, 1],
+    outputRange: [1, 1, 0, 0],
+  });
+
+  // Living float & micro perspective pitch tilt
+  const cardLivingFloatY = floatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -7],
+  });
+
+  const cardLivingTiltX = floatAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '-2.2deg'],
+  });
+
+  // Step 1: "Card added" headline
+  const headlineOpacity = headlineAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const headlineTranslateY = headlineAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+
+  // Step 2: "Your card is ready to earn CI Points." subheadline
+  const subheadlineOpacity = subheadlineAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const subheadlineTranslateY = subheadlineAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+
+  // Step 3: "Enter Cikka Club →" button
+  const buttonOpacity = buttonAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const buttonTranslateY = buttonAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [22, 0],
+  });
+  const buttonScale = buttonAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.95, 1.0],
+  });
+
+  // Render Network Insignia
+  const renderNetworkLogo = () => {
+    const net = network.toLowerCase();
+    if (net.includes('master')) {
+      return (
+        <View style={styles.mastercardWrap}>
+          <View style={[styles.mcCircle, { backgroundColor: '#EB001B', opacity: 0.95 }]} />
+          <View style={[styles.mcCircle, { backgroundColor: '#F79E1B', marginLeft: -8, opacity: 0.9 }]} />
+        </View>
+      );
+    }
+    if (net.includes('rupay')) {
+      return (
+        <View style={styles.rupayWrap}>
+          <Text style={styles.rupayText}>RuPay</Text>
+          <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+            <Path d="M5 19L19 5M19 5H9M19 5V15" stroke="#10B981" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </View>
+      );
+    }
+    if (net.includes('amex')) {
+      return (
+        <View style={styles.amexWrap}>
+          <Text style={styles.amexText}>AMEX</Text>
+        </View>
+      );
+    }
+    return <Text style={styles.visaText}>VISA</Text>;
+  };
+
+  const cardGradientColors =
+    activeCard?.gradient && activeCard.gradient.length >= 2
+      ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
+      : ['#1E1D28', '#13121B', '#09080E'];
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="light-content" backgroundColor="#080410" />
 
-      {/* Atmospheric ambient glow */}
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Svg width="100%" height="100%">
-          <Defs>
-            <RadialGradient
-              id="successGlow"
-              cx="50%"
-              cy="45%"
-              rx="80%"
-              ry="60%"
-              r="80%"
-              fx="50%"
-              fy="45%"
-            >
-              <Stop offset="0%" stopColor="#2E1C4D" stopOpacity={0.85} />
-              <Stop offset="40%" stopColor="#171026" stopOpacity={0.5} />
-              <Stop offset="100%" stopColor="#000000" stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#successGlow)" />
-        </Svg>
-      </View>
+      {/* ── Background: Deep Velvet Obsidian Base ── */}
+      <LinearGradient
+        colors={['#080410', '#0C0618', '#130926', '#1A0B34', '#120824']}
+        locations={[0, 0.28, 0.58, 0.86, 1.0]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
 
+      {/* ── Layer 1: Bottom-Right Luminous Fuchsia/Magenta Aurora Glow (Static Full-Screen Diagonal) ── */}
+      <LinearGradient
+        colors={[
+          'transparent',
+          'transparent',
+          'rgba(192, 132, 252, 0.03)',
+          'rgba(168, 85, 247, 0.16)',
+          'rgba(217, 70, 239, 0.28)',
+        ]}
+        locations={[0, 0.42, 0.65, 0.85, 1.0]}
+        start={{ x: 0.2, y: 0.3 }}
+        end={{ x: 1.0, y: 1.0 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* ── Layer 2: Bottom-Left Deep Marine Indigo Aurora Glow (Static Full-Screen Diagonal) ── */}
+      <LinearGradient
+        colors={[
+          'transparent',
+          'transparent',
+          'rgba(99, 102, 241, 0.03)',
+          'rgba(79, 70, 229, 0.15)',
+          'rgba(67, 56, 202, 0.25)',
+        ]}
+        locations={[0, 0.42, 0.65, 0.85, 1.0]}
+        start={{ x: 0.8, y: 0.3 }}
+        end={{ x: 0.0, y: 1.0 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* ── Layer 3: Center-Bottom Electric Violet Liquid Tide (Static Full-Screen Vertical) ── */}
+      <LinearGradient
+        colors={[
+          'transparent',
+          'transparent',
+          'rgba(139, 92, 246, 0.04)',
+          'rgba(124, 58, 237, 0.16)',
+          'rgba(91, 33, 182, 0.28)',
+        ]}
+        locations={[0, 0.40, 0.62, 0.84, 1.0]}
+        start={{ x: 0.5, y: 0.3 }}
+        end={{ x: 0.5, y: 1.0 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* ── Layer 4: Aurora Borealis Chromatic Shift Ribbon (Static Full-Screen Diagonal) ── */}
+      <LinearGradient
+        colors={[
+          'transparent',
+          'transparent',
+          'rgba(56, 189, 248, 0.03)',
+          'rgba(129, 140, 248, 0.12)',
+          'rgba(232, 121, 249, 0.20)',
+        ]}
+        locations={[0, 0.46, 0.68, 0.86, 1.0]}
+        start={{ x: 0.3, y: 0.4 }}
+        end={{ x: 0.75, y: 1.0 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* Top Subtle Velvet Obsidian Vignette */}
+      <LinearGradient
+        colors={['rgba(8, 4, 16, 0.85)', 'rgba(8, 4, 16, 0.35)', 'transparent']}
+        locations={[0, 0.42, 0.70]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* Main Center Content */}
       <View style={styles.centerContent}>
-        {/* Animated Check Emblem */}
+        {/* 3D Vertical Flipping Card Stage */}
         <Animated.View
           style={[
-            styles.emblemContainer,
+            styles.cardStageWrapper,
             {
-              transform: [{ scale: scaleAnim }],
-              opacity: opacityAnim,
+              width: CARD_WIDTH,
+              height: CARD_HEIGHT,
+              opacity: cardOpacity,
+              transform: [
+                { translateY: Animated.add(cardTranslateY, cardLivingFloatY) },
+                { scale: Animated.multiply(cardScale, impactScale) },
+              ],
             },
           ]}
         >
-          {/* Pulsing ring */}
+          {/* ── CARD BACK (Visible during first half of vertical flip) ── */}
           <Animated.View
             style={[
-              styles.pulseRing,
+              styles.cardFace,
+              styles.cardBack,
               {
-                transform: [{ scale: ringScaleAnim }],
+                width: CARD_WIDTH,
+                height: CARD_HEIGHT,
+                opacity: backOpacity,
+                transform: [
+                  { perspective: 1200 },
+                  { rotateX: backRotateX },
+                ],
               },
             ]}
-          />
+          >
+            <LinearGradient
+              colors={cardGradientColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
 
-          <View style={styles.checkCircle}>
-            <Check size={36} color="#000000" strokeWidth={3} />
-          </View>
+            {/* Magnetic Stripe */}
+            <View style={styles.magneticStripe} />
+
+            {/* Signature Panel + CVV Box + Security Hologram */}
+            <View style={styles.backMiddleRow}>
+              <View style={styles.signaturePanel}>
+                <View style={styles.signaturePatternLines} />
+              </View>
+              <View style={styles.cvvBox}>
+                <Text style={styles.cvvText}>•••</Text>
+              </View>
+              <LinearGradient
+                colors={['#E5E7EB', '#9CA3AF', '#D1D5DB']}
+                style={styles.hologramBox}
+              />
+            </View>
+
+            {/* Back Fine Print */}
+            <View style={styles.backFinePrintWrap}>
+              <Text style={styles.backFinePrint}>
+                Authorized Signature • Not Transferable • Issued by {bankName}
+              </Text>
+              <Text style={styles.backFinePrint}>
+                For 24/7 Concierge &amp; Customer Assistance refer to official bank channels.
+              </Text>
+            </View>
+          </Animated.View>
+
+          {/* ── CARD FRONT (Flips into hero position facing user) ── */}
+          <Animated.View
+            style={[
+              styles.cardFace,
+              styles.cardFront,
+              {
+                width: CARD_WIDTH,
+                height: CARD_HEIGHT,
+                opacity: frontOpacity,
+                transform: [
+                  { perspective: 1200 },
+                  { rotateX: frontRotateX },
+                  { rotateX: cardLivingTiltX },
+                ],
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={cardGradientColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+
+
+
+            {/* Row 1: Bank Logo + Bank Name + Contactless Waves */}
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.cardBankWrap}>
+                {bankLogoSource ? (
+                  <View style={styles.cardBankLogoWrap}>
+                    <Image source={bankLogoSource} style={styles.cardBankLogoImg} resizeMode="contain" />
+                  </View>
+                ) : (
+                  <View style={styles.cardBankIconFallback}>
+                    <CreditCard size={15} color="#FFFFFF" />
+                  </View>
+                )}
+                <Text style={styles.cardBankTitle} numberOfLines={1}>
+                  {bankName}
+                </Text>
+              </View>
+
+              {/* Contactless Wave Arcs */}
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={2}>
+                <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+              </Svg>
+            </View>
+
+            {/* Row 2: Authentic EMV Smart Chip */}
+            <View style={styles.cardChipRow}>
+              <LinearGradient
+                colors={['#F5DFA3', '#D4AF37', '#9C7810']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.emvChip}
+              >
+                <View style={styles.chipInner}>
+                  <View style={styles.chipLineH} />
+                  <View style={styles.chipLineV1} />
+                  <View style={styles.chipLineV2} />
+                  <View style={styles.chipCenterCircle} />
+                </View>
+              </LinearGradient>
+            </View>
+
+            {/* Row 3: Masked Card Number with Embossed Metallic Tracking */}
+            <View style={styles.cardNumberRow}>
+              <Text style={styles.cardNumberText}>
+                •••• •••• •••• {last4}
+              </Text>
+            </View>
+
+            {/* Row 4: Cardholder Name + Expiry + Network Logo */}
+            <View style={styles.cardFooterRow}>
+              <View style={styles.cardMetaBlock}>
+                <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                <Text style={styles.cardMetaValue} numberOfLines={1}>
+                  {cardholderName}
+                </Text>
+              </View>
+
+              <View style={styles.cardMetaBlock}>
+                <Text style={styles.cardMetaLabel}>VALID THRU</Text>
+                <Text style={styles.cardMetaValue}>{expiry}</Text>
+              </View>
+
+              <View style={styles.networkLogoContainer}>
+                {renderNetworkLogo()}
+              </View>
+            </View>
+          </Animated.View>
         </Animated.View>
 
-        {/* Text Area */}
-        <Animated.View
-          style={[
-            styles.textWrap,
-            {
-              opacity: opacityAnim,
-              transform: [{ translateY: contentTranslateY }],
-            },
-          ]}
-        >
-          <Text style={styles.headline}>Card Verified & Linked</Text>
-          <Text style={styles.subheadline}>Your card is ready to earn CI Points.</Text>
-        </Animated.View>
+        {/* Minimal Clean Typography with Exact Sequential Reveal */}
+        <View style={styles.textWrap}>
+          {/* Step 1: "Card added" */}
+          <Animated.View
+            style={{
+              opacity: headlineOpacity,
+              transform: [{ translateY: headlineTranslateY }],
+            }}
+          >
+            <Text style={styles.headline}>Card added</Text>
+          </Animated.View>
+
+          {/* Step 2: "Your card is ready to earn CI Points." */}
+          <Animated.View
+            style={{
+              opacity: subheadlineOpacity,
+              transform: [{ translateY: subheadlineTranslateY }],
+            }}
+          >
+            <Text style={styles.subheadline}>
+              Your card is ready to earn CI Points.
+            </Text>
+          </Animated.View>
+        </View>
       </View>
 
-      {/* Bottom Area: Enter Cikka Club Button + Security Badge */}
+      {/* Step 3: Bottom Action Button */}
       <Animated.View
         style={[
           styles.footerWrap,
           {
             paddingBottom: Math.max(insets.bottom, 24),
-            opacity: opacityAnim,
+            opacity: buttonOpacity,
+            transform: [
+              { translateY: buttonTranslateY },
+              { scale: buttonScale },
+            ],
           },
         ]}
       >
         <TouchableOpacity
           style={styles.enterClubBtn}
-          onPress={() => onComplete?.()}
+          onPress={handlePressComplete}
           activeOpacity={0.88}
         >
           <Text style={styles.enterClubBtnText}>Enter Cikka Club</Text>
-          <ArrowRight size={18} color="#000000" strokeWidth={2.5} />
+          <ArrowRight size={18} color="#000000" strokeWidth={2.4} />
         </TouchableOpacity>
-
-        <View style={styles.badgePill}>
-          <ShieldCheck size={13} color="#A1A1AA" strokeWidth={2} />
-          <Text style={styles.badgeText}>PCI-DSS Bank Grade Security</Text>
-        </View>
       </Animated.View>
     </View>
   );
@@ -170,7 +583,7 @@ export default function CardSuccessSplash({ onComplete }: CardSuccessSplashProps
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#080410',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -179,67 +592,335 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
   },
-  emblemContainer: {
-    width: 120,
-    height: 120,
+
+  /* ── 3D Card Stage ── */
+  cardStageWrapper: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    marginBottom: 32,
+    marginBottom: 36,
   },
-  pulseRing: {
+  cardFace: {
     position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    top: 0,
+    left: 0,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.75,
+    shadowRadius: 30,
+    elevation: 18,
+    backfaceVisibility: 'hidden',
   },
-  checkCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+  cardFront: {
+    paddingHorizontal: 22,
+    paddingVertical: 20,
+    justifyContent: 'space-between',
+  },
+  cardBack: {
+    justifyContent: 'space-between',
+    paddingVertical: 20,
+  },
+
+
+
+  /* ── Card Back Details ── */
+  magneticStripe: {
+    width: '100%',
+    height: 42,
+    backgroundColor: '#0A0A0C',
+    marginTop: 4,
+    borderTopWidth: 0.5,
+    borderBottomWidth: 0.5,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  backMiddleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    gap: 10,
+    marginTop: 10,
+  },
+  signaturePanel: {
+    flex: 1,
+    height: 32,
+    backgroundColor: '#E4E4E7',
+    borderRadius: 4,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  signaturePatternLines: {
+    width: '100%',
+    height: 2,
+    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+  },
+  cvvBox: {
+    width: 44,
+    height: 32,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 0.5,
+    borderColor: '#D4D4D8',
+  },
+  cvvText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+    color: '#000000',
+    letterSpacing: 2,
+    includeFontPadding: false,
+  },
+  hologramBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    borderWidth: 0.5,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  backFinePrintWrap: {
+    paddingHorizontal: 20,
+    gap: 3,
+  },
+  backFinePrint: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 7.5,
+    color: 'rgba(255, 255, 255, 0.45)',
+    letterSpacing: 0.2,
+    lineHeight: 11,
+    includeFontPadding: false,
+  },
+
+  /* ── Card Front Header ── */
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 3,
+  },
+  cardBankWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    marginRight: 10,
+  },
+  cardBankLogoWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 12,
+    overflow: 'hidden',
+    padding: 2,
   },
+  cardBankLogoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  cardBankIconFallback: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardBankTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    includeFontPadding: false,
+  },
+
+  /* ── EMV Smart Chip ── */
+  cardChipRow: {
+    marginVertical: 4,
+    zIndex: 3,
+  },
+  emvChip: {
+    width: 38,
+    height: 28,
+    borderRadius: 6,
+    padding: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 0.5,
+    borderColor: '#E6C875',
+  },
+  chipInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 3,
+    borderWidth: 0.5,
+    borderColor: 'rgba(0,0,0,0.3)',
+    position: 'relative',
+  },
+  chipLineH: {
+    position: 'absolute',
+    top: '48%',
+    left: 0,
+    right: 0,
+    height: 0.7,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  chipLineV1: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '32%',
+    width: 0.7,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  chipLineV2: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: '32%',
+    width: 0.7,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  chipCenterCircle: {
+    position: 'absolute',
+    top: '30%',
+    left: '35%',
+    width: '30%',
+    height: '40%',
+    borderRadius: 2,
+    borderWidth: 0.7,
+    borderColor: 'rgba(0,0,0,0.4)',
+  },
+
+  /* ── Masked Card Digits ── */
+  cardNumberRow: {
+    marginVertical: 6,
+    zIndex: 3,
+  },
+  cardNumberText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 18,
+    color: '#FFFFFF',
+    letterSpacing: 3,
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+    includeFontPadding: false,
+  },
+
+  /* ── Card Footer ── */
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    zIndex: 3,
+  },
+  cardMetaBlock: {
+    flexShrink: 1,
+    marginRight: 10,
+  },
+  cardMetaLabel: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 8,
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: 0.8,
+    marginBottom: 2,
+    includeFontPadding: false,
+  },
+  cardMetaValue: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+    includeFontPadding: false,
+  },
+  networkLogoContainer: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    height: 22,
+  },
+  visaText: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 16,
+    fontStyle: 'italic',
+    color: '#FFFFFF',
+    letterSpacing: 1.2,
+    includeFontPadding: false,
+  },
+  mastercardWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  mcCircle: {
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+  },
+  rupayWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  rupayText: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 12.5,
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+    includeFontPadding: false,
+  },
+  amexWrap: {
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: '#002663',
+  },
+  amexText: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 10,
+    color: '#FFFFFF',
+    includeFontPadding: false,
+  },
+
+  /* ── Clean Typography ── */
   textWrap: {
     alignItems: 'center',
   },
   headline: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 26,
     color: '#FFFFFF',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
     textAlign: 'center',
     marginBottom: 8,
+    includeFontPadding: false,
   },
   subheadline: {
     fontFamily: 'Inter_400Regular',
     fontSize: 14.5,
-    fontWeight: '400',
-    color: '#A1A1AA',
+    color: '#9CA3AF',
     letterSpacing: -0.1,
     textAlign: 'center',
     maxWidth: 290,
     lineHeight: 21,
+    includeFontPadding: false,
   },
+
+  /* ── Bottom CTA Button ── */
   footerWrap: {
     width: '100%',
     alignItems: 'center',
-    gap: 16,
   },
   enterClubBtn: {
     width: '100%',
     height: 52,
-    borderRadius: 16,
+    borderRadius: 15,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
@@ -247,34 +928,15 @@ const styles = StyleSheet.create({
     gap: 8,
     shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.18,
     shadowRadius: 14,
     elevation: 6,
   },
   enterClubBtnText: {
     fontFamily: 'Inter_700Bold',
     color: '#000000',
-    fontSize: 15.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  badgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  badgeText: {
-    fontFamily: 'Inter_500Medium',
-    color: '#71717A',
-    fontSize: 11.5,
-    fontWeight: '500',
-    letterSpacing: 0.2,
+    fontSize: 15,
+    letterSpacing: 0.1,
+    includeFontPadding: false,
   },
 });
-

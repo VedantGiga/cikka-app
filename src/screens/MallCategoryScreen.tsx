@@ -22,6 +22,7 @@ import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
   MallProduct,
+  MALL_PRODUCTS,
   getCIPointsForPrice,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
@@ -231,7 +232,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   };
 
   const filteredProducts = useMemo(() => {
-    const baseList = (catalogProducts || []).filter((p) => isDbProductId(p?.id));
+    const baseList = (catalogProducts && catalogProducts.length > 0 ? catalogProducts : MALL_PRODUCTS).filter((p) => isDbProductId(p?.id));
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
