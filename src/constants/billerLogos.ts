@@ -4,6 +4,7 @@ export { BANK_IMAGE_MAP };
 
 export const BILLER_IMAGE_MAP: Record<string, any> = {
   tatapower: require('../../assets/images/billers/tatapower.png'),
+  lic: require('../../assets/images/billers/lic.png'),
   airtel: require('../../assets/images/billers/airtel.png'),
   adani: require('../../assets/images/billers/adani.png'),
   act: require('../../assets/images/billers/act.png'),
@@ -64,7 +65,8 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('cikka') || n.includes('welcome') || n.includes('onboarding') || n.includes('cancellation') || n.includes('restor')) return BRAND_IMAGE_MAP.cikka;
   if (n.includes('pro annual') || n.includes('milestone') || n.includes('bonus') || n.includes('accelerator')) return BRAND_IMAGE_MAP.coin;
 
-  // 4. Bills Agents / Utilities / Telecom / Broadband / Gas
+  // 4. Bills Agents / Utilities / Telecom / Broadband / Gas / Insurance
+  if (n.includes('lic') || n.includes('insurance') || n.includes('policy')) return BILLER_IMAGE_MAP.lic;
   if (n.includes('tata') || n.includes('tpddl') || n.includes('power')) return BILLER_IMAGE_MAP.tatapower;
   if (n.includes('airtel') || n.includes('bharti')) return BILLER_IMAGE_MAP.airtel;
   if (n.includes('adani')) return BILLER_IMAGE_MAP.adani;

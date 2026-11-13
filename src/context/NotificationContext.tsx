@@ -62,14 +62,6 @@ function isExcludedWalletNotification(item: {
   desc?: string | null;
   metadata?: Record<string, any>;
 }): boolean {
-  const category = String(item?.category || '').trim().toLowerCase();
-  if (category === 'orders' || category === 'order') {
-    return true;
-  }
-  const screen = String(item?.metadata?.screen || '').trim().toLowerCase();
-  if (screen === 'orders') {
-    return true;
-  }
   const txType = typeof item?.metadata?.txType === 'string' ? item.metadata.txType.toUpperCase() : '';
   if (txType && WALLET_CREDIT_OR_CASHBACK_TX_TYPES.has(txType)) {
     return true;
@@ -80,7 +72,6 @@ function isExcludedWalletNotification(item: {
   const title = String(item?.title || '').trim();
   const desc = String(item?.desc || '').trim();
   return (
-    /^(?:reward\s+)?order\s+(?:confirmed|dispatched|shipped|delivered|cancelled)|^out\s+for\s+delivery/i.test(title) ||
     /ci\s*points?\s*(?:credited|earned|added|redeemed|restored)/i.test(title) ||
     /^\s*\+?[\d,]+\s*ci\s*points?\b/i.test(title) ||
     /cashback\s*(?:credited|earned|applied|withdrawal)/i.test(title) ||
@@ -89,38 +80,260 @@ function isExcludedWalletNotification(item: {
   );
 }
 
+export type TimeBucket = 'TODAY' | 'THIS WEEK' | 'LAST WEEK' | 'EXPIRED';
+
+/**
+ * Parses informal relative time strings like "10m ago", "2h ago", "1d ago", "8d ago" into days elapsed.
+ */
+export function parseNotificationTimeDays(timeStr?: string): number {
+  if (!timeStr) return 0;
+  const t = timeStr.toLowerCase().trim();
+  if (
+    t.includes('just now') ||
+    t.includes('now') ||
+    t.includes('today') ||
+    /\b\d+\s*m(?:in|ins|m)?(?:\s*ago)?\b/.test(t) ||
+    /\b\d+\s*h(?:r|rs|hours?)?(?:\s*ago)?\b/.test(t)
+  ) {
+    return 0; // Today (within 24 hours)
+  }
+  if (t.includes('yesterday')) {
+    return 1;
+  }
+  const dayMatch = t.match(/(\d+)\s*d(?:ays?)?(?:\s*ago)?/);
+  if (dayMatch) {
+    return parseInt(dayMatch[1], 10);
+  }
+  const weekMatch = t.match(/(\d+)\s*w(?:eeks?)?(?:\s*ago)?/);
+  if (weekMatch) {
+    return parseInt(weekMatch[1], 10) * 7;
+  }
+  const monthMatch = t.match(/(\d+)\s*m(?:onths?)?(?:\s*ago)?/);
+  if (monthMatch) {
+    return parseInt(monthMatch[1], 10) * 30;
+  }
+  if (t.includes('last week')) {
+    return 8;
+  }
+  return 0;
+}
+
+/**
+ * Calculates the age of a notification in fractional days.
+ */
+export function getNotificationAgeDays(item: NotificationItem): number {
+  if (item.createdAt) {
+    const ts = Date.parse(item.createdAt);
+    if (Number.isFinite(ts)) {
+      const diffMs = Date.now() - ts;
+      return Math.max(0, diffMs / (1000 * 60 * 60 * 24));
+    }
+  }
+
+  const parsedFromTime = parseNotificationTimeDays(item.time);
+  if (parsedFromTime > 0 || (item.time && /just now|now|today|\bm\b|\bh\b/i.test(item.time))) {
+    return parsedFromTime;
+  }
+
+  if (item.time) {
+    const currentYear = new Date().getFullYear();
+    const candidateTs = Date.parse(`${item.time} ${currentYear}`);
+    if (Number.isFinite(candidateTs)) {
+      const diffMs = Date.now() - candidateTs;
+      return Math.max(0, diffMs / (1000 * 60 * 60 * 24));
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Categorizes a notification into 'TODAY', 'THIS WEEK', 'LAST WEEK', or 'EXPIRED' (> 14 days / 2 weeks).
+ */
+export function getTimeBucket(item: NotificationItem): TimeBucket {
+  const ageDays = getNotificationAgeDays(item);
+  if (ageDays > 14) {
+    return 'EXPIRED';
+  }
+  if (ageDays <= 1) {
+    return 'TODAY';
+  }
+  if (ageDays <= 7) {
+    return 'THIS WEEK';
+  }
+  return 'LAST WEEK';
+}
+
+/**
+ * Returns true if the notification is older than 2 weeks (14 days) and should be purged.
+ */
+export function isNotificationExpired(item: NotificationItem): boolean {
+  return getTimeBucket(item) === 'EXPIRED';
+}
+
 const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  // ── CREDIT CARD BILL REMINDERS (Bigger boxes in auto-sliding row carousel with one-click Pay Bill Now) ──
   {
-    id: 'n1',
+    id: 'cc_1',
     category: 'bills',
-    title: 'Upcoming Bill Due',
+    type: 'BILL_DUE',
+    title: 'HDFC Regalia Credit Card Due',
     time: '10m ago',
-    desc: 'HDFC Regalia bill of ₹45,230.50 is due in 4 days (19 Sep). Tap to settle on time.',
+    desc: '₹45,230.50 is due in 4 days (19 Sep). Tap to settle on time.',
     read: false,
+    createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    actionScreen: 'pay',
+    actionText: 'Pay Bill Now',
+    metadata: { bank: 'hdfc', cardType: 'credit_card', billAmount: 45230.5, dueDate: '19 Sep' },
   },
   {
-    id: 'n3',
-    category: 'security',
-    title: 'Security Verified',
-    time: 'Yesterday',
-    desc: '256-bit bank encrypted card verification channel is active and protected.',
-    read: true,
-  },
-  {
-    id: 'n4',
-    category: 'rewards',
-    title: 'Exclusive Access: iPhone 16 Pro',
-    time: '1d ago',
-    desc: 'Pre-reserve on Cikka Mall with 0% EMI and exclusive member pricing.',
-    read: true,
-  },
-  {
-    id: 'n5',
+    id: 'cc_2',
     category: 'bills',
-    title: 'Payment Received: SBI Card',
-    time: '2d ago',
-    desc: '₹19,800.00 bill settlement successfully processed via UPI.',
+    type: 'BILL_DUE',
+    title: 'SBI SimplyClick Credit Card Due',
+    time: '1h ago',
+    desc: '₹18,450.00 is due in 2 days (17 Sep). Avoid late payment charges.',
+    read: false,
+    createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    actionScreen: 'pay',
+    actionText: 'Pay Bill Now',
+    metadata: { bank: 'sbi', cardType: 'credit_card', billAmount: 18450.0, dueDate: '17 Sep' },
+  },
+  {
+    id: 'cc_3',
+    category: 'bills',
+    type: 'BILL_DUE',
+    title: 'ICICI Coral Credit Card Due',
+    time: '3d ago',
+    desc: '₹12,800.00 is due in 6 days (21 Sep). Pay now with instant UPI settlement.',
+    read: false,
+    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'pay',
+    actionText: 'Pay Bill Now',
+    metadata: { bank: 'icici', cardType: 'credit_card', billAmount: 12800.0, dueDate: '21 Sep' },
+  },
+
+  // ── TODAY (within 24 hours) ──
+  {
+    id: 'notif_order_1',
+    category: 'orders',
+    type: 'ORDER_PLACED',
+    title: 'Order Placed: Apple AirPods Pro (2nd Gen)',
+    time: '2h ago',
+    desc: 'Order #CK-88291 confirmed. Packed and dispatched via BlueDart Express.',
+    read: false,
+    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'orders',
+    actionText: 'Track Order',
+    metadata: { orderId: 'CK-88291', brand: 'apple' },
+  },
+  {
+    id: 'notif_mall_1',
+    category: 'rewards',
+    type: 'MALL_OFFER',
+    title: 'Cikka Mall Drop: iPhone 16 Pro 256GB',
+    time: '4h ago',
+    desc: 'Pre-reserve at 0% EMI with member pricing. Limited inventory drop.',
+    read: false,
+    createdAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'mall',
+    actionText: 'View Offer',
+    metadata: { brand: 'apple' },
+  },
+
+  // ── THIS WEEK (1d - 7d) ──
+  {
+    id: 'notif_bill_paid_1',
+    category: 'bills',
+    type: 'BILL_PAID',
+    title: 'Bill Paid: Axis Bank Credit Card',
+    time: 'Yesterday',
+    desc: '₹24,500.00 payment received and settled successfully via BBPS UPI.',
     read: true,
+    createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'payment-history',
+    actionText: 'View Receipt',
+    metadata: { bank: 'axis' },
+  },
+  {
+    id: 'notif_order_2',
+    category: 'orders',
+    type: 'ORDER_DISPATCHED',
+    title: 'Order Out For Delivery: Smartwatch Band',
+    time: '1d ago',
+    desc: 'Order #CK-74102 is arriving today by 7:00 PM. Tap to track courier live.',
+    read: true,
+    createdAt: new Date(Date.now() - 36 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'orders',
+    actionText: 'Track Order',
+    metadata: { orderId: 'CK-74102' },
+  },
+  {
+    id: 'notif_biller_lic',
+    category: 'bills',
+    type: 'BILL_PAID',
+    title: 'Bill Paid: LIC Insurance Premium',
+    time: '2d ago',
+    desc: 'Life Insurance Corporation policy premium of ₹8,450.00 verified and settled.',
+    read: true,
+    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'payment-history',
+    actionText: 'View Receipt',
+    metadata: { biller: 'lic' },
+  },
+  {
+    id: 'notif_store_1',
+    category: 'rewards',
+    type: 'STORE_DEAL',
+    title: 'Reward Store Deal: Dyson Airwrap Multi-Styler',
+    time: '5d ago',
+    desc: 'Member-exclusive privilege unlocked on Cikka Luxury Store.',
+    read: true,
+    createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'mall',
+    actionText: 'Explore Deal',
+    metadata: { brand: 'dyson' },
+  },
+
+  // ── LAST WEEK (8d - 14d) ──
+  {
+    id: 'notif_biller_tata',
+    category: 'bills',
+    type: 'BILL_PAID',
+    title: 'Bill Paid: Tata Power Electricity',
+    time: '9d ago',
+    desc: 'Monthly electricity bill payment of ₹3,420.00 confirmed by BBPS operator.',
+    read: true,
+    createdAt: new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'payment-history',
+    actionText: 'View Receipt',
+    metadata: { biller: 'tatapower' },
+  },
+  {
+    id: 'notif_store_2',
+    category: 'rewards',
+    type: 'STORE_DEAL',
+    title: 'Reward Store Deal: Taj Hotels Luxury Stay',
+    time: '11d ago',
+    desc: '30% privilege voucher available on luxury weekend dining & stays.',
+    read: true,
+    createdAt: new Date(Date.now() - 11 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'my-coupons',
+    actionText: 'View Voucher',
+    metadata: { brand: 'taj' },
+  },
+  {
+    id: 'notif_store_3',
+    category: 'rewards',
+    type: 'STORE_DEAL',
+    title: 'Reward Store Deal: Emirates Skywards Privilege',
+    time: '13d ago',
+    desc: 'Complimentary cabin upgrade privileges available for select routes.',
+    read: true,
+    createdAt: new Date(Date.now() - 13 * 24 * 60 * 60 * 1000).toISOString(),
+    actionScreen: 'mall',
+    actionText: 'View Privilege',
+    metadata: { brand: 'emirates' },
   },
 ];
 
@@ -158,7 +371,7 @@ function formatRelativeTimeFromIso(iso?: string): string {
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
   const days = Math.floor(diffSec / 86400);
   if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days}d ago`;
+  if (days <= 14) return `${days}d ago`;
   return new Date(parsed).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
@@ -214,7 +427,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const saveNotifications = useCallback(async (items: NotificationItem[], targetKey = notifsKeyRef.current) => {
     if (!targetKey) return;
     try {
-      await AsyncStorage.setItem(targetKey, JSON.stringify(items));
+      const validItems = items.filter((item) => !isNotificationExpired(item));
+      await AsyncStorage.setItem(targetKey, JSON.stringify(validItems));
     } catch (err) {
       console.warn('Failed to save notifications:', err);
     }
@@ -243,14 +457,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (res && res.success && Array.isArray(res.data)) {
         const normalized = res.data
           .map(normalizeServerNotification)
-          .filter((item) => !isExcludedWalletNotification(item));
+          .filter((item) => !isExcludedWalletNotification(item) && !isNotificationExpired(item));
         if (normalized.length > 0) {
           setNotifications(normalized);
           saveNotifications(normalized, reqNotifsKey);
         } else if (res.data.length > 0) {
           // Server only had wallet points/cashback rows; keep non-wallet defaults instead
-          setNotifications(INITIAL_NOTIFICATIONS);
-          saveNotifications(INITIAL_NOTIFICATIONS, reqNotifsKey);
+          const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
+          setNotifications(validInitial);
+          saveNotifications(validInitial, reqNotifsKey);
         }
       }
     } catch (err) {
@@ -283,14 +498,26 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         ]);
 
         if (isMounted && activeUserIdRef.current === activeUserId) {
+          const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
+
           if (savedNotifs) {
             const parsed = JSON.parse(savedNotifs);
             const filtered = Array.isArray(parsed)
-              ? parsed.filter((item) => !isExcludedWalletNotification(item))
-              : INITIAL_NOTIFICATIONS;
-            setNotifications(filtered.length > 0 ? filtered : INITIAL_NOTIFICATIONS);
+              ? parsed.filter((item) => !isExcludedWalletNotification(item) && !isNotificationExpired(item))
+              : [];
+
+            // Merge any missing initial notifications so users receive latest sections
+            const existingIds = new Set(filtered.map((item) => item.id));
+            const merged = [...filtered];
+            for (const initial of validInitial) {
+              if (!existingIds.has(initial.id)) {
+                merged.push(initial);
+              }
+            }
+
+            setNotifications(merged.length > 0 ? merged : validInitial);
           } else {
-            setNotifications(INITIAL_NOTIFICATIONS);
+            setNotifications(validInitial);
           }
           if (savedPrefs) {
             const parsedPrefs = JSON.parse(savedPrefs);
@@ -377,10 +604,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ...item,
       id: `n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       time: 'Just now',
+      createdAt: new Date().toISOString(),
       read: false,
     };
     setNotifications((prev) => {
-      const updated = [newItem, ...prev];
+      const activePrev = prev.filter((i) => !isNotificationExpired(i));
+      const updated = [newItem, ...activePrev];
       saveNotifications(updated);
       return updated;
     });
@@ -395,12 +624,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [savePreferences]);
 
   const resetNotifications = useCallback(() => {
-    setNotifications(INITIAL_NOTIFICATIONS);
-    saveNotifications(INITIAL_NOTIFICATIONS);
+    const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
+    setNotifications(validInitial);
+    saveNotifications(validInitial);
   }, [saveNotifications]);
 
   const unreadCount = useMemo(() => {
-    return notifications.filter((item) => !item.read).length;
+    return notifications.filter((item) => !item.read && !isNotificationExpired(item)).length;
   }, [notifications]);
 
   const hasUnread = unreadCount > 0;
