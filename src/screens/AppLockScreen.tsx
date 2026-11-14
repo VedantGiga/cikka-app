@@ -9,6 +9,7 @@ import {
   View,
   Vibration,
   Animated,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Delete, Fingerprint, KeyRound, Lock, ScanFace, Settings } from 'lucide-react-native';
@@ -255,10 +256,16 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
 
       <View style={styles.deviceCenter}>
         <View style={styles.badgeCircle}>{renderDeviceBadgeIcon()}</View>
-        <Text style={styles.title}>
+        <Text
+          style={styles.title}
+          textBreakStrategy="simple"
+        >
           {needsOsSetup || !hasDeviceLock ? 'No device lock found' : 'Cikka is locked'}
         </Text>
-        <Text style={styles.subtitle}>
+        <Text
+          style={styles.subtitle}
+          textBreakStrategy="simple"
+        >
           {needsOsSetup || !hasDeviceLock
             ? deviceNotice || 'Enable a phone lock in OS Settings first.'
             : deviceNotice || unlockMethodLabel}
@@ -295,7 +302,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
             {isPrompting || isVerifying ? (
               <ActivityIndicator size="small" color="#000000" />
             ) : (
-              <Text style={styles.primaryBtnText}>Unlock</Text>
+              <Text style={styles.primaryBtnText} textBreakStrategy="simple">Unlock</Text>
             )}
           </TouchableOpacity>
         )}
@@ -319,11 +326,15 @@ const styles = StyleSheet.create({
   },
   deviceCenter: {
     alignItems: 'center',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 360,
+    paddingHorizontal: 16,
   },
   pinCenter: {
     alignItems: 'center',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 360,
+    paddingHorizontal: 16,
     marginVertical: 14,
   },
   badgeCircle: {
@@ -341,9 +352,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: -0.5,
-    marginBottom: 6,
+    letterSpacing: Platform.OS === 'ios' ? -0.3 : 0,
+    marginBottom: 8,
     textAlign: 'center',
+    lineHeight: 32,
+    paddingHorizontal: 8,
   },
   subtitle: {
     fontSize: 14,
@@ -351,6 +364,7 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     textAlign: 'center',
     lineHeight: 20,
+    paddingHorizontal: 8,
   },
   bottomActions: {
     width: '100%',
@@ -365,11 +379,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    paddingHorizontal: 20,
   },
   primaryBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   secondaryBtn: {
     height: 48,
@@ -379,11 +396,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 20,
   },
   secondaryBtnText: {
     fontSize: 14,
     fontWeight: '600',
     color: '#E4E4E7',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 
   // 6-digit PIN styles
