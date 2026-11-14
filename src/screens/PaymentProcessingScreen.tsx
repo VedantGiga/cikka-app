@@ -24,6 +24,7 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -42,7 +43,7 @@ export default function PaymentProcessingScreen({
 }: PaymentProcessingScreenProps) {
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 12;
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 16) + 12;
+  const bottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // Extract payment details from route params
   const rawAmount = data?.amount || '28,450.00';
@@ -96,6 +97,8 @@ export default function PaymentProcessingScreen({
   const card2Rotate = useRef(new Animated.Value(10)).current;
 
   // Count-up display numbers
+  const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+  const [awardedRewards, setAwardedRewards] = useState(() => calculateClientCikkaPayRewards(numAmount, isUtilityPayment ? 'utility' : 'credit_card'));
   const [displayCashback, setDisplayCashback] = useState(0);
   const [displayCiPoints, setDisplayCiPoints] = useState(0);
 
@@ -218,11 +221,12 @@ export default function PaymentProcessingScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points (Cikka Pay Bill Payment Engine)
-    // 0.25% instant cashback (min ₹15, max ₹100 per bill payment)
-    const targetCashback = Math.min(100, Math.max(15, Math.round(numAmount * 0.0025)));
-    // 1 CI Point per ₹10 of bill amount (e.g. ₹28,450 = 2,845 CI points)
-    const targetCiPoints = Math.round(numAmount * 0.1);
+    // Silky slow count-up animation for cashback & CI points (Official Cikka Pay Rewards Engine)
+    const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+    const rewardCalc = calculateClientCikkaPayRewards(numAmount, isUtilityPayment ? 'utility' : 'credit_card');
+    const targetCashback = rewardCalc.cashback;
+    const targetCiPoints = rewardCalc.ciPoints;
+    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints, hasCashback: rewardCalc.hasCashback });
     const countDuration = 1800; // ms
     const startTime = Date.now();
 
@@ -300,7 +304,7 @@ export default function PaymentProcessingScreen({
 
       {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
       {stage !== 'rewards' && (
-        <View style={StyleSheet.absoluteFill}>
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient
             colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
             locations={[0, 0.22, 0.45, 0.65, 0.85, 1]}
@@ -330,7 +334,7 @@ export default function PaymentProcessingScreen({
       )}
 
       {/* ── DYNAMIC VIBRANT LOWER AURORA GLOW (ALL V.1.0.0. HTML) ── */}
-      {stage !== 'rewards' && (
+      {stage === 'processing' && (
         <CikkaAuroraGlow isSweepingUp={isSweepingUp} />
       )}
 
@@ -380,8 +384,9 @@ export default function PaymentProcessingScreen({
               transform: [{ translateY: telemetryY }],
             },
           ]}
+          pointerEvents="box-none"
         >
-          <View style={styles.telemetryContent}>
+          <View style={styles.telemetryContent} pointerEvents="box-none">
             {/* Success Status Header */}
             <View style={styles.telemetryHeader}>
               <Text style={styles.telemetryStatusTag}>TRANSACTION COMPLETE</Text>
@@ -412,7 +417,8 @@ export default function PaymentProcessingScreen({
             {/* Action Button: Get Rewards */}
             <TouchableOpacity
               style={styles.getRewardsBtn}
-              activeOpacity={0.88}
+              activeOpacity={0.7}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               onPress={handleRevealRewards}
             >
               <Text style={styles.getRewardsBtnText}>Get Rewards</Text>
@@ -428,13 +434,14 @@ export default function PaymentProcessingScreen({
       {/* ── SCREEN 3: 3D GOLD COIN & BANKNOTE REWARD EXPERIENCE (Point3d.html) ── */}
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'rewards' && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408' }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408', zIndex: 100, elevation: 50 }]}>
           <Reward3DCanvas
-            cashbackAmount={2347}
-            ciPointsAmount={2347}
-            billTitle={data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}
-            subtitleCashback={`Instant Cash Credit for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
-            subtitleCiPoints={`Rewards Credited for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
+            cashbackAmount={awardedRewards.cashback}
+            ciPointsAmount={awardedRewards.ciPoints}
+            hasCashback={awardedRewards.hasCashback}
+            billTitle={data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}
+            subtitleCashback={`Instant Cash Credit for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}`}
+            subtitleCiPoints={`Rewards Credited for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}`}
             onExploreStore={handleFinish}
             onClose={handleFinish}
           />
@@ -538,7 +545,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
-    zIndex: 10,
+    zIndex: 99,
+    elevation: 50,
   },
   telemetryContent: {
     flex: 1,
@@ -617,7 +625,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
-    elevation: 6,
+    elevation: 60,
+    zIndex: 100,
   },
   getRewardsBtnText: {
     fontSize: 14.5,

@@ -1056,7 +1056,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       </ScrollView>
 
       {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <TouchableOpacity
           style={[styles.confirmBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.confirmBtnDisabled]}
           onPress={handleStartRedemption}

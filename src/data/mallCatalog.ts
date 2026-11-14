@@ -742,13 +742,14 @@ export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = fa
   return isSpecialSeller ? baseCashback * 2 : baseCashback;
 };
 
-export const getCIPointsForBillPayment = (amount: number): number => {
-  return Math.round((Number(amount) || 0) * 0.1);
+export const getCIPointsForBillPayment = (amount: number, category: 'credit_card' | 'utility' = 'credit_card'): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).ciPoints;
 };
 
-export const getCashbackForBillPayment = (amount: number): number => {
-  const num = Number(amount) || 0;
-  return num > 0 ? Math.min(100, Math.max(15, Math.round(num * 0.0025))) : 0;
+export const getCashbackForBillPayment = (amount: number, category: 'credit_card' | 'utility' = 'credit_card'): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).cashback;
 };
 
 /* ── 5 HERO AD BANNERS ── */

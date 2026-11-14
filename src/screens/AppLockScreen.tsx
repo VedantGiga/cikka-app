@@ -9,6 +9,7 @@ import {
   View,
   Vibration,
   Animated,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Delete, Fingerprint, KeyRound, Lock, ScanFace, Settings } from 'lucide-react-native';
@@ -143,7 +144,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
         : 'System lock (PIN, pattern, or biometrics)';
 
   const topPad = Math.max(insets.top, 24);
-  const bottomPad = Math.max(insets.bottom, 28);
+  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // ── Render 6-Digit PIN Keypad Screen ──
   if (lockType === 'CIKKA_PIN') {

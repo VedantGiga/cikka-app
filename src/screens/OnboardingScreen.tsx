@@ -7,6 +7,7 @@ import {
   Animated,
   Easing,
   PanResponder,
+  Platform,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -251,7 +252,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
       {/* Lower Content & Controls Block (also responds to horizontal swipe) */}
       <View
         {...swipePanResponder.panHandlers}
-        style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, 32) }]}
+        style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 30) }]}
       >
         {/* Headline & Description Block */}
         <Animated.View

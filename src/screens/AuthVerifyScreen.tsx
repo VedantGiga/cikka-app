@@ -68,7 +68,7 @@ export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenP
 
   const htmlContent = getAuthVerifyHtml(
     Math.max(insets.top, 24),
-    Math.max(insets.bottom, 16),
+    Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 24),
     firstName
   );
 

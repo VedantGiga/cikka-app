@@ -216,7 +216,7 @@ export default function SecurityChoiceScreen({
 
   const needsOsLockPrompt = !hasDeviceLock || showNoDeviceLockPrompt;
   const topPad = Math.max(insets.top, Platform.OS === 'android' ? 16 : 12);
-  const bottomPad = Math.max(insets.bottom, 24);
+  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // ── Render 6-Digit PIN Setup View ──
   if (isPinSetupActive) {

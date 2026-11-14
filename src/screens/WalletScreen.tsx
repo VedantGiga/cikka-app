@@ -1039,7 +1039,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             style={[
               styles.cautionSheet,
               {
-                paddingBottom: Math.max(insets.bottom + 20, 28),
+                paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
                 transform: [{ translateY: cautionTranslateY }],
               },
             ]}
@@ -1198,7 +1198,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           style={[
             styles.darkWithdrawSheet,
             {
-              paddingBottom: Math.max(insets.bottom + 24, 32),
+              paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 36 : 32),
               transform: [{ translateY: sheetTranslateY }],
             },
           ]}

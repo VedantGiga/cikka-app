@@ -1,19 +1,35 @@
 /**
- * Cikka Pay — 11-Slab Volume Rewards Engine (Credit Cards & Utility Bills)
+ * Cikka Pay — Official Rewards Engine (Credit Cards & Utility Bills)
  * 
- * Slabs Breakdown:
- * S1:  ₹1 - ₹10       -> Cashback: None (₹0),  CI Points: 15 flat
- * S2:  ₹11 - ₹50      -> Cashback: ₹2 - ₹5,    CI Points: 15 flat
- * S3:  ₹51 - ₹100     -> Cashback: ₹5 - ₹6,    CI Points: 20 flat
- * S4:  ₹101 - ₹1,000  -> Cashback: ₹6 - ₹8,    CI Points: 45 - 55
- * S5:  ₹1,001 - ₹5,000-> Cashback: ₹10 - ₹11,  CI Points: 60 - 75  (Benchmark: ₹4,300 -> ₹10 & 68 CI Points)
- * S6:  ₹5,001 - ₹10,000 -> Cashback: ₹12 - ₹15, CI Points: 100 - 180
- * S7:  ₹10,001 - ₹25,000-> Cashback: ₹16 - ₹18, CI Points: 180 - 240
- * S8:  ₹25,001 - ₹50,000-> Cashback: ₹19 - ₹22, CI Points: 240 - 310
- * S9:  ₹50,001 - ₹75,000-> Cashback: ₹23 - ₹30, CI Points: 310 - 330
- * S10: ₹75,001 - ₹100,000-> Cashback: ₹31 - ₹32, CI Points: 330 - 360
- * S11: > ₹100,000     -> Cashback: ₹33 - ₹34,  CI Points: 360 - 410
+ * ─────────────────────────────────────────────────────────────────────────────
+ * 1. CREDIT CARDS SLABS BREAKDOWN:
+ * S1:  ₹1 - ₹10          -> Cashback: None (X),   CI Points: 15 flat
+ * S2:  ₹11 - ₹50         -> Cashback: ₹2 - ₹5,    CI Points: 15 flat
+ * S3:  ₹51 - ₹100        -> Cashback: ₹5 - ₹6,    CI Points: 20 flat
+ * S4:  ₹101 - ₹1,000     -> Cashback: ₹6 - ₹8,    CI Points: 45 - 55
+ * S5:  ₹1,001 - ₹5,000   -> Cashback: ₹10 - ₹11,  CI Points: 60 - 75  (Benchmark: ₹4,300 -> ₹10 & 68 CI Points)
+ * S6:  ₹5,001 - ₹10,000  -> Cashback: ₹12 - ₹15,  CI Points: 100 - 180
+ * S7:  ₹10,001 - ₹25,000 -> Cashback: ₹16 - ₹18,  CI Points: 180 - 240
+ * S8:  ₹25,001 - ₹50,000 -> Cashback: ₹19 - ₹22,  CI Points: 240 - 310
+ * S9:  ₹50,001 - ₹75,000 -> Cashback: ₹23 - ₹30,  CI Points: 310 - 330
+ * S10: ₹75,001 - ₹100,000-> Cashback: ₹31 - ₹32,  CI Points: 330 - 360
+ * S11: > ₹100,000        -> Cashback: ₹33 - ₹34,  CI Points: 360 - 410
+ * 
+ * ─────────────────────────────────────────────────────────────────────────────
+ * 2. UTILITY BILLS SLABS BREAKDOWN (Electricity, Water, Gas, Recharge, Broadband, DTH):
+ * U1:  ₹50 - ₹200        -> Cashback: ₹3 - ₹4,    CI Points: 15 - 20
+ * U2:  ₹201 - ₹500       -> Cashback: ₹4 - ₹5,    CI Points: 30 - 35
+ * U3:  ₹501 - ₹800       -> Cashback: ₹5 - ₹6,    CI Points: 38 - 42
+ * U4:  ₹801 - ₹1,100     -> Cashback: ₹5 - ₹6,    CI Points: 50 - 57
+ * U5:  ₹1,101 - ₹1,800   -> Cashback: ₹5 - ₹6,    CI Points: 57 - 65
+ * U6:  ₹1,801 - ₹2,500   -> Cashback: ₹6 - ₹7,    CI Points: 65 - 70
+ * U7:  ₹2,501 - ₹4,000   -> Cashback: ₹6 - ₹7,    CI Points: 70 - 75
+ * U8:  ₹4,001 - ₹9,000   -> Cashback: ₹7 - ₹11,   CI Points: 75 - 90
+ * U9:  ₹9,001 - ₹12,000  -> Cashback: ₹12 - ₹14,  CI Points: 90 - 150
+ * U10: > ₹12,000         -> Cashback: ₹15 flat,   CI Points: 150 - 220
  */
+
+export type CikkaPaymentCategory = 'credit_card' | 'utility';
 
 export interface CikkaPaySlab {
   id: string;
@@ -27,7 +43,7 @@ export interface CikkaPaySlab {
   tier: 'STANDARD' | 'PREMIUM' | 'VIP' | 'ELITE';
 }
 
-export const CIKKA_PAY_SLABS: CikkaPaySlab[] = [
+export const CREDIT_CARD_SLABS: CikkaPaySlab[] = [
   { id: 'S1',  minAmount: 1,      maxAmount: 10,       cashbackMin: 0,  cashbackMax: 0,  ciPointsMin: 15,  ciPointsMax: 15,  hasCashback: false, tier: 'STANDARD' },
   { id: 'S2',  minAmount: 11,     maxAmount: 50,       cashbackMin: 2,  cashbackMax: 5,  ciPointsMin: 15,  ciPointsMax: 15,  hasCashback: true,  tier: 'STANDARD' },
   { id: 'S3',  minAmount: 51,     maxAmount: 100,      cashbackMin: 5,  cashbackMax: 6,  ciPointsMin: 20,  ciPointsMax: 20,  hasCashback: true,  tier: 'STANDARD' },
@@ -41,15 +57,38 @@ export const CIKKA_PAY_SLABS: CikkaPaySlab[] = [
   { id: 'S11', minAmount: 100001, maxAmount: Infinity, cashbackMin: 33, cashbackMax: 34, ciPointsMin: 360, ciPointsMax: 410, hasCashback: true,  tier: 'ELITE' },
 ];
 
-export function findCikkaPaySlab(amount: number): CikkaPaySlab | null {
+export const UTILITY_BILL_SLABS: CikkaPaySlab[] = [
+  { id: 'U1',  minAmount: 50,     maxAmount: 200,      cashbackMin: 3,  cashbackMax: 4,  ciPointsMin: 15,  ciPointsMax: 20,  hasCashback: true,  tier: 'STANDARD' },
+  { id: 'U2',  minAmount: 201,    maxAmount: 500,      cashbackMin: 4,  cashbackMax: 5,  ciPointsMin: 30,  ciPointsMax: 35,  hasCashback: true,  tier: 'STANDARD' },
+  { id: 'U3',  minAmount: 501,    maxAmount: 800,      cashbackMin: 5,  cashbackMax: 6,  ciPointsMin: 38,  ciPointsMax: 42,  hasCashback: true,  tier: 'STANDARD' },
+  { id: 'U4',  minAmount: 801,    maxAmount: 1100,     cashbackMin: 5,  cashbackMax: 6,  ciPointsMin: 50,  ciPointsMax: 57,  hasCashback: true,  tier: 'STANDARD' },
+  { id: 'U5',  minAmount: 1101,   maxAmount: 1800,     cashbackMin: 5,  cashbackMax: 6,  ciPointsMin: 57,  ciPointsMax: 65,  hasCashback: true,  tier: 'STANDARD' },
+  { id: 'U6',  minAmount: 1801,   maxAmount: 2500,     cashbackMin: 6,  cashbackMax: 7,  ciPointsMin: 65,  ciPointsMax: 70,  hasCashback: true,  tier: 'PREMIUM' },
+  { id: 'U7',  minAmount: 2501,   maxAmount: 4000,     cashbackMin: 6,  cashbackMax: 7,  ciPointsMin: 70,  ciPointsMax: 75,  hasCashback: true,  tier: 'PREMIUM' },
+  { id: 'U8',  minAmount: 4001,   maxAmount: 9000,     cashbackMin: 7,  cashbackMax: 11, ciPointsMin: 75,  ciPointsMax: 90,  hasCashback: true,  tier: 'VIP' },
+  { id: 'U9',  minAmount: 9001,   maxAmount: 12000,    cashbackMin: 12, cashbackMax: 14, ciPointsMin: 90,  ciPointsMax: 150, hasCashback: true,  tier: 'VIP' },
+  { id: 'U10', minAmount: 12001,  maxAmount: Infinity, cashbackMin: 15, cashbackMax: 15, ciPointsMin: 150, ciPointsMax: 220, hasCashback: true,  tier: 'ELITE' },
+];
+
+/** Backward-compatible alias for Credit Card slabs */
+export const CIKKA_PAY_SLABS = CREDIT_CARD_SLABS;
+
+export function findCikkaPaySlab(
+  amount: number,
+  category: CikkaPaymentCategory = 'credit_card'
+): CikkaPaySlab | null {
   const total = Math.max(0, Number(amount) || 0);
   if (total <= 0) return null;
-  return CIKKA_PAY_SLABS.find((s) => total >= s.minAmount && total <= s.maxAmount) || null;
+  const slabs = category === 'utility' ? UTILITY_BILL_SLABS : CREDIT_CARD_SLABS;
+  return slabs.find((s) => total >= s.minAmount && total <= s.maxAmount) || null;
 }
 
-export function getCikkaPayEstimate(amount: number) {
+export function getCikkaPayEstimate(
+  amount: number,
+  category: CikkaPaymentCategory = 'credit_card'
+) {
   const total = Math.max(0, Number(amount) || 0);
-  const slab = findCikkaPaySlab(total);
+  const slab = findCikkaPaySlab(total, category);
   if (!slab) {
     return {
       amount: total,
@@ -81,23 +120,29 @@ export function getCikkaPayEstimate(amount: number) {
   };
 }
 
-export function calculateClientCikkaPayRewards(amount: number): {
+export function calculateClientCikkaPayRewards(
+  amount: number,
+  category: CikkaPaymentCategory = 'credit_card'
+): {
   cashback: number;
   ciPoints: number;
   slabId: string;
+  hasCashback: boolean;
 } {
   const total = Math.max(0, Number(amount) || 0);
-  const slab = findCikkaPaySlab(total);
+  const slab = findCikkaPaySlab(total, category);
   if (!slab) {
-    return { cashback: 0, ciPoints: 0, slabId: 'NONE' };
+    return { cashback: 0, ciPoints: 0, slabId: 'NONE', hasCashback: false };
   }
 
-  // Exact benchmark check
-  if (Math.round(total) === 4300) {
-    return { cashback: 10, ciPoints: 68, slabId: slab.id };
+  // Exact benchmark check for credit cards (e.g. ₹4,300)
+  if (category === 'credit_card' && Math.round(total) === 4300) {
+    return { cashback: 10, ciPoints: 68, slabId: slab.id, hasCashback: true };
   }
 
-  const span = slab.maxAmount === Infinity ? 50000 : (slab.maxAmount - slab.minAmount || 1);
+  const span = slab.maxAmount === Infinity
+    ? (category === 'utility' ? 10000 : 50000)
+    : (slab.maxAmount - slab.minAmount || 1);
   const progress = Math.min(1, Math.max(0, (total - slab.minAmount) / span));
 
   const cashback = slab.hasCashback
@@ -109,6 +154,8 @@ export function calculateClientCikkaPayRewards(amount: number): {
     cashback,
     ciPoints,
     slabId: slab.id,
+    hasCashback: Boolean(slab.hasCashback && cashback > 0),
   };
 }
+
 

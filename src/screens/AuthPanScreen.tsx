@@ -158,7 +158,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     };
   }, [insets.bottom]);
 
-  const baseBottomPadding = Math.max(insets.bottom, 16) + 16;
+  const baseBottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   return (
     <View style={styles.container}>

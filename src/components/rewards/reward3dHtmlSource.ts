@@ -1,15 +1,19 @@
 export interface Reward3DParams {
   cashbackAmount?: number;
   ciPointsAmount?: number;
+  hasCashback?: boolean;
   billTitle?: string;
   subtitleCashback?: string;
   subtitleCiPoints?: string;
 }
 
 export function getReward3DHtmlSource(params?: Reward3DParams): string {
-  const cashback = params?.cashbackAmount ?? 2347;
-  const ciPoints = params?.ciPointsAmount ?? 2347;
-  const billTitle = params?.billTitle ?? 'HDFC Regalia Bill Payment';
+  const hasCashback = params?.hasCashback !== undefined
+    ? Boolean(params.hasCashback)
+    : (params?.cashbackAmount !== undefined && params.cashbackAmount > 0);
+  const cashback = hasCashback ? (params?.cashbackAmount ?? 0) : 0;
+  const ciPoints = params?.ciPointsAmount ?? 0;
+  const billTitle = params?.billTitle ?? 'HDFC Bank Bill Payment';
   const subtitleCashback = params?.subtitleCashback ?? `Instant Cash Credit for ${billTitle}`;
   const subtitleCiPoints = params?.subtitleCiPoints ?? `Rewards Credited for ${billTitle}`;
 
@@ -330,8 +334,8 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     /* Luxury Sleek White CTA Button */
     .btn-explore-store {
       width: 100%;
-      height: 52px;
-      margin-top: 12px;
+      height: 54px;
+      margin-top: 14px;
       padding: 0 24px;
       border-radius: 999px;
       background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
@@ -347,13 +351,18 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
       gap: 8px;
       opacity: 0;
       box-shadow: 0 12px 35px rgba(255, 255, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.5);
-      transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-      pointer-events: auto;
+      transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+      position: relative;
+      z-index: 10000 !important;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .btn-explore-store:hover, .btn-explore-store:active {
-      background: #f4f4f5;
-      transform: translateY(-2px) scale(1.01);
+      background: #e2e8f0;
+      transform: scale(0.97);
       box-shadow: 0 16px 45px rgba(255, 255, 255, 0.42);
     }
   </style>
@@ -402,6 +411,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
       <!-- FINAL STAGE: Frameless Summary Display & Explore Store Button -->
       <div id="final-summary-stage" class="final-summary-container">
+        ${hasCashback ? `
         <!-- 1st Reward: Frameless Cashback -->
         <div id="summary-card-1" class="summary-card">
           <div class="reward-badge">
@@ -415,6 +425,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
         <!-- Sleek Luminous Divider -->
         <div class="summary-divider"></div>
+        ` : ''}
 
         <!-- 2nd Reward: Frameless CI Points -->
         <div id="summary-card-2" class="summary-card">
@@ -445,18 +456,50 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     // Communication bridge with React Native
     function postBridgeMessage(type, payload = {}) {
       const data = JSON.stringify({ type, ...payload });
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(data);
-      } else if (window.parent && window.parent.postMessage) {
-        window.parent.postMessage(data, '*');
-      }
+      try {
+        if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+          window.ReactNativeWebView.postMessage(data);
+        }
+      } catch (err) {}
+      try {
+        if (window.parent && typeof window.parent.postMessage === 'function') {
+          window.parent.postMessage(data, '*');
+        }
+      } catch (err) {}
+      try {
+        if (window.postMessage) {
+          window.postMessage(data, '*');
+        }
+      } catch (err) {}
     }
 
     function handleExploreStoreClick() {
+      const btn = document.getElementById('btn-explore-store');
+      if (btn) {
+        btn.style.opacity = '0.7';
+        btn.style.transform = 'scale(0.96)';
+      }
       postBridgeMessage('EXPLORE_STORE', {
         cashback: ${cashback},
         ciPoints: ${ciPoints}
       });
+    }
+
+    function setupExploreButton() {
+      const btn = document.getElementById('btn-explore-store');
+      if (!btn) return;
+      const onTrigger = function(e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        handleExploreStoreClick();
+      };
+      btn.onclick = onTrigger;
+      btn.ontouchend = onTrigger;
+      btn.addEventListener('click', onTrigger, { capture: true });
+      btn.addEventListener('touchend', onTrigger, { capture: true });
+      btn.addEventListener('pointerup', onTrigger, { capture: true });
     }
 
     // --- 1. Scene & Renderer Setup for Mobile UI ---
@@ -1426,13 +1469,28 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
     // Butter-smooth movement choreography for stacked summary cards and Explore button
     function revealSummarySlowFlow() {
+      // 1. Disable canvas touch interception
+      const canvasContainer = document.getElementById('canvas-container');
+      if (canvasContainer) canvasContainer.style.pointerEvents = 'none';
+
+      // 2. Enable touch events across summary containers
+      const appStage = document.querySelector('.app-stage');
+      if (appStage) appStage.style.pointerEvents = 'auto';
+      const mobileFrame = document.querySelector('.mobile-frame');
+      if (mobileFrame) mobileFrame.style.pointerEvents = 'auto';
+
       const summary = document.getElementById('final-summary-stage');
-      if (summary) summary.classList.add('show');
+      if (summary) {
+        summary.classList.add('show');
+        summary.style.pointerEvents = 'auto';
+      }
       postBridgeMessage('STAGE_CHANGE', { stage: 3, name: 'FINAL_SUMMARY' });
 
       const card1 = document.getElementById('summary-card-1');
       const card2 = document.getElementById('summary-card-2');
       const btn = document.getElementById('btn-explore-store');
+
+      setupExploreButton();
 
       // 1. Butter-smooth slide-down for Card 1 (Cashback)
       if (card1) {
@@ -1452,9 +1510,22 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
       // 3. Butter-smooth slide-up for White Explore Store Button
       if (btn) {
+        btn.style.pointerEvents = 'auto';
         gsap.fromTo(btn, 
           { y: 25, opacity: 0, scale: 0.95 },
-          { y: 0, opacity: 1, scale: 1, duration: 0.85, delay: 0.3, ease: "power2.out", force3D: true }
+          { 
+            y: 0, 
+            opacity: 1, 
+            scale: 1, 
+            duration: 0.85, 
+            delay: 0.3, 
+            ease: "power2.out", 
+            force3D: true,
+            onComplete: () => {
+              btn.style.pointerEvents = 'auto';
+              setupExploreButton();
+            }
+          }
         );
       }
     }
@@ -1463,6 +1534,13 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     function skipToSummary() {
       sequenceStarted = true;
       stage2Started = true;
+
+      const canvasContainer = document.getElementById('canvas-container');
+      if (canvasContainer) canvasContainer.style.pointerEvents = 'none';
+      const appStage = document.querySelector('.app-stage');
+      if (appStage) appStage.style.pointerEvents = 'auto';
+      const mobileFrame = document.querySelector('.mobile-frame');
+      if (mobileFrame) mobileFrame.style.pointerEvents = 'auto';
 
       const cbCard = document.getElementById('cashback-card');
       const ciCard = document.getElementById('cipoints-card');
@@ -1497,9 +1575,14 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
 
       if (!rainStartTime) rainStartTime = clock.getElapsedTime();
 
-      // Reliable trigger: Start Stage 1 at 1.2s after rain begins
+      // Reliable trigger: Start Stage 1 or Stage 2 at 1.2s after rain begins
       if (!sequenceStarted && (clock.getElapsedTime() - rainStartTime) >= 1.2) {
-        startStage1Cashback();
+        if (${hasCashback ? 'true' : 'false'}) {
+          startStage1Cashback();
+        } else {
+          sequenceStarted = true;
+          proceedToStage2();
+        }
       }
 
       controls.update();
@@ -1507,6 +1590,7 @@ export function getReward3DHtmlSource(params?: Reward3DParams): string {
     }
 
     animate();
+    setupExploreButton();
   </script>
 </body>
 </html>`;

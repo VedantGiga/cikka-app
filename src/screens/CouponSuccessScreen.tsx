@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, Animated, Dimensions, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -16,6 +17,7 @@ export interface CouponSuccessScreenProps {
 }
 
 export default function CouponSuccessScreen({ onNavigate, onBack, data }: CouponSuccessScreenProps) {
+  const insets = useSafeAreaInsets();
   const mrpValue = parseInt(data?.mrpValue || '1000', 10);
   
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
@@ -71,7 +73,13 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
     <View style={styles.container}>
       <LinearGradient colors={['#1D1236', '#0E0918', '#08050E']} style={StyleSheet.absoluteFill} />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 32) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         
         {/* TOP CLOSE BUTTON */}
         <View style={styles.topBar}>
@@ -251,7 +259,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
               <LinearGradient
                 colors={['#201738', '#110C1E']}
                 start={{x: 0, y: 0}} end={{x: 1, y: 1}}
-                style={styles.bottomSheet}
+                style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }]}
               >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>How to redeem</Text>
@@ -284,7 +292,7 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
               <LinearGradient
                 colors={['#201738', '#110C1E']}
                 start={{x: 0, y: 0}} end={{x: 1, y: 1}}
-                style={styles.bottomSheet}
+                style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }]}
               >
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Terms & conditions</Text>

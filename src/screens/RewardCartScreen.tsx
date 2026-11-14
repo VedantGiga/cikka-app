@@ -150,7 +150,7 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
       </ScrollView>
 
       {/* ── FIXED BOTTOM STICKY BAR: TOTAL C-CART COST & Redeem → (Exact to Image 3) ── */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <View style={styles.bottomTotalCol}>
           <Text style={styles.totalLabel}>TOTAL C-CART COST</Text>
           <Text style={styles.totalPts}>{removed || !hasItem ? '0 Pts' : item.pts}</Text>

@@ -346,7 +346,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       </View>
 
       {/* ── FIXED / STICKY BOTTOM ACTION BAR (RESPONSIVE TO ANDROID NAV BAR) ── */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 18) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <View style={styles.bottomLeftRow}>
           <View style={styles.greenGlowDot} />
           <Text style={styles.zeroCashText}>₹0 CASH</Text>
