@@ -146,11 +146,15 @@ const MallCategoryProductCard = React.memo(({
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
   const initialCat = data?.category || 'All';
-  const brandName = data?.brand as string | undefined;
+  const initialBrand = data?.brand as string | undefined;
   const initialBgColor = data?.bgColor as string | undefined;
+  const showcaseBrands = useMemo(() => {
+    return (data?.showcaseBrands as string[] | undefined) || [];
+  }, [data?.showcaseBrands]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
+  const [currentBrand, setCurrentBrand] = useState<string | undefined>(initialBrand);
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { products: catalogProducts, loading, error, refreshing, refresh } = useMallProducts();
 
@@ -170,8 +174,18 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const isSpecialCategory = useMemo(() => {
     if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
-    return Boolean(brandName || initialBgColor);
-  }, [data?.isSpecial, brandName, initialBgColor]);
+    return Boolean(initialBrand || initialBgColor || (showcaseBrands && showcaseBrands.length > 0));
+  }, [data?.isSpecial, initialBrand, initialBgColor, showcaseBrands]);
+
+  const categoryLabelShort = useMemo(() => {
+    const catLower = (selectedCategory || 'all').toLowerCase();
+    if (catLower === 'cosmetic' || catLower === 'beauty') return 'Beauty';
+    if (catLower === 'shoeswear' || catLower === 'shoes') return 'Shoes';
+    if (catLower === 'fashion') return 'Fashion';
+    if (catLower === 'bags') return 'Bags';
+    if (catLower === 'perfumes' || catLower === 'perfume') return 'Perfumes';
+    return selectedCategory;
+  }, [selectedCategory]);
 
   // Heading format:
   // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"
@@ -181,8 +195,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
     // 1. Special Brand Partnership or Strip Curated Group
     if (isSpecialCategory) {
-      if (brandName) {
-        const b = brandName.toLowerCase() === 'zara' ? 'AERAA' : brandName.toUpperCase();
+      if (currentBrand) {
+        const b = currentBrand.toLowerCase() === 'zara' ? 'AERAA' : currentBrand.toUpperCase();
         return `${b} x CIKKA`;
       }
       if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
@@ -190,6 +204,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         let catLabel = selectedCategory.toUpperCase();
         if (catKey === 'cosmetic' || catKey === 'beauty') catLabel = 'BEAUTY';
         else if (catKey === 'shoeswear' || catKey === 'shoes') catLabel = 'SHOES';
+        else if (catKey === 'perfumes' || catKey === 'perfume') catLabel = 'PERFUMES';
         return `${catLabel} x CIKKA`;
       }
       return 'CIKKA MALL';
@@ -224,34 +239,60 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       default:
         return selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase();
     }
-  }, [isWishlistMode, isSpecialCategory, brandName, selectedCategory]);
+  }, [isWishlistMode, isSpecialCategory, currentBrand, selectedCategory]);
 
-  const matchesCategoryFilter = (product: MallProduct, cat: string, brand?: string): boolean => {
+  const matchesBrand = useCallback((productBrand?: string, productTitle?: string, targetBrand?: string): boolean => {
+    if (!targetBrand || targetBrand.trim().length === 0) return true;
+    const pB = (productBrand || '').toLowerCase().trim();
+    const pT = (productTitle || '').toLowerCase().trim();
+    const tB = targetBrand.toLowerCase().trim();
+
+    if (tB === 'mac') {
+      return pB === 'mac' || pB === 'm · a · c' || pB === 'm.a.c' || pB.includes('mac') || pT.includes('mac');
+    }
+    if (tB === 'jordan') {
+      return pB.includes('jordan') || pT.includes('jordan');
+    }
+    if (tB === 'nike') {
+      return pB.includes('nike') || pT.includes('nike');
+    }
+    if (tB === 'h&m') {
+      return pB.includes('h&m') || pB.includes('h & m') || pT.includes('h&m') || pT.includes('h & m');
+    }
+    if (tB === "levi's" || tB === 'levis' || tB === 'levi') {
+      return pB.includes('levi') || pT.includes('levi');
+    }
+    if (tB === 'louis vuitton' || tB === 'lv') {
+      return pB.includes('louis vuitton') || pB === 'lv' || pT.includes('louis vuitton') || pT.includes('neverfull') || pT.includes('speedy') || pT.includes('pochette');
+    }
+    if (tB === 'aeraa' || tB === 'zara') {
+      return pB.includes('aeraa') || pB.includes('zara') || pT.includes('aeraa');
+    }
+    return pB.includes(tB) || pT.includes(tB);
+  }, []);
+
+  const matchesCategoryFilter = useCallback((product: MallProduct, cat: string): boolean => {
     const pCat = (product.category || '').toLowerCase();
     const pBrand = (product.brand || '').toLowerCase();
-    const pTitle = (product.title || '').toLowerCase();
-
-    if (brand && brand.trim().length > 0) {
-      const bLower = brand.trim().toLowerCase();
-      const bAlt = bLower === 'zara' ? 'aeraa' : bLower;
-      if (!pBrand.includes(bLower) && !pBrand.includes(bAlt) && !pTitle.includes(bLower)) {
-        return false;
-      }
-    }
 
     const catLower = (cat || 'all').trim().toLowerCase();
     if (catLower === 'all') return true;
     if (catLower === 'fashion') {
       return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth') || pBrand.includes(catLower);
     }
-    if (catLower === 'cosmetic' || catLower === 'beauty' || catLower === 'perfumes' || catLower === 'perfume') {
+    if (catLower === 'cosmetic' || catLower === 'beauty') {
       return (
         pCat.includes('cosmetic') ||
         pCat.includes('beauty') ||
         pCat.includes('skin') ||
+        pBrand.includes(catLower)
+      );
+    }
+    if (catLower === 'perfumes' || catLower === 'perfume') {
+      return (
         pCat.includes('perfume') ||
         pCat.includes('fragrance') ||
-        pBrand.includes(catLower)
+        pCat.includes('cosmetic')
       );
     }
     if (catLower === 'shoeswear' || catLower === 'shoes') {
@@ -261,7 +302,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       return pCat.includes('bag') || pBrand.includes(catLower);
     }
     return pCat.includes(catLower) || pBrand.includes(catLower);
-  };
+  }, []);
 
   const filteredProducts = useMemo(() => {
     const rawCatalog = catalogProducts && catalogProducts.length > 0
@@ -271,8 +312,20 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
+    } else if (isSpecialCategory) {
+      if (currentBrand) {
+        list = baseList.filter((p) => matchesBrand(p.brand, p.title, currentBrand));
+      } else if (showcaseBrands.length > 0) {
+        list = baseList.filter((p) => {
+          const matchCat = matchesCategoryFilter(p, selectedCategory);
+          const matchAnyBrand = showcaseBrands.some((sb) => matchesBrand(p.brand, p.title, sb));
+          return matchCat && matchAnyBrand;
+        });
+      } else {
+        list = baseList.filter((p) => matchesCategoryFilter(p, selectedCategory));
+      }
     } else {
-      list = baseList.filter((p) => matchesCategoryFilter(p, selectedCategory, brandName));
+      list = baseList.filter((p) => matchesCategoryFilter(p, selectedCategory));
     }
 
     if (selectedSort === 'low-high') {
@@ -285,7 +338,18 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       list.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
     }
     return list;
-  }, [selectedCategory, brandName, selectedSort, wishlist, isWishlistMode, catalogProducts]);
+  }, [
+    selectedCategory,
+    currentBrand,
+    showcaseBrands,
+    isSpecialCategory,
+    selectedSort,
+    wishlist,
+    isWishlistMode,
+    catalogProducts,
+    matchesBrand,
+    matchesCategoryFilter,
+  ]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', {
@@ -345,6 +409,38 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       <View style={{ paddingTop: 6, paddingBottom: 10 }}>
         {!isWishlistMode ? (
           <View style={styles.sortHeaderWrap}>
+            {/* Special Seller Category Brand Filter Chips */}
+            {isSpecialCategory && showcaseBrands.length > 0 && (
+              <View style={styles.brandChipsWrap}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandChipsRow}>
+                  <TouchableOpacity
+                    style={[styles.brandChip, !currentBrand && styles.brandChipActive]}
+                    activeOpacity={0.8}
+                    onPress={() => setCurrentBrand(undefined)}
+                  >
+                    <Text style={[styles.brandChipText, !currentBrand && styles.brandChipTextActive]}>
+                      All {categoryLabelShort}
+                    </Text>
+                  </TouchableOpacity>
+                  {showcaseBrands.map((bName) => {
+                    const isSelected = currentBrand?.toLowerCase() === bName.toLowerCase();
+                    return (
+                      <TouchableOpacity
+                        key={bName}
+                        style={[styles.brandChip, isSelected && styles.brandChipActive]}
+                        activeOpacity={0.8}
+                        onPress={() => setCurrentBrand(bName)}
+                      >
+                        <Text style={[styles.brandChipText, isSelected && styles.brandChipTextActive]}>
+                          {bName}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+
             <Text style={styles.itemsCountText}>
               {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
             </Text>
@@ -378,7 +474,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         ) : null}
       </View>
     );
-  }, [isWishlistMode, filteredProducts.length, selectedSort]);
+  }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort]);
 
   const renderEmpty = useCallback(() => {
     if (loading && !refreshing) {
@@ -579,6 +675,40 @@ const styles = StyleSheet.create({
   },
   filterPillTextActive: {
     color: '#ffffff',
+  },
+  brandChipsWrap: {
+    marginBottom: 10,
+  },
+  brandChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  brandChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(0, 0, 0, 0.1)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  brandChipActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  brandChipText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#334155',
+  },
+  brandChipTextActive: {
+    color: '#FFFFFF',
+    fontFamily: 'Inter_700Bold',
   },
   sortHeaderWrap: {
     marginBottom: 16,
