@@ -486,7 +486,7 @@ interface CuratedCategoryGroupProps {
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
-  onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => void;
+  onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => void;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -510,6 +510,7 @@ const CuratedCategoryGroupSection = React.memo(({
   else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
   else if (sTitle.includes('perfume')) themeKey = 'perfumes';
   const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
+  const brandNames = brands.map((b) => b.name);
 
   return (
     <View style={styles.curatedGroupSection}>
@@ -522,7 +523,7 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.beautyPartnerHeaderRow}>
           <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
             <Text style={[styles.beautyPartnerExploreBtn, { color: theme.accentColor }]}>
               {exploreTitle} →
             </Text>
@@ -545,7 +546,7 @@ const CuratedCategoryGroupSection = React.memo(({
                 },
               ]}
               activeOpacity={0.88}
-              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg, true)}
+              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg, true, brandNames)}
             >
               <View style={styles.beautyBrandImageWrap}>
                 <Image
@@ -582,8 +583,8 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
-            <Text style={styles.viewAllBtn}>View All →</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
+            <Text style={styles.viewAllBtn}>See All →</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.gridContainer}>
@@ -1016,9 +1017,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     setIsPreviewVisible(false);
   }, []);
 
-  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => {
+  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => {
     if (onNavigate) {
-      onNavigate('mall-category', { category, brand, bgColor, isSpecial });
+      onNavigate('mall-category', { category, brand, bgColor, isSpecial, showcaseBrands });
     }
   }, [onNavigate]);
 
@@ -1115,40 +1116,31 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare]);
 
   const getLiveCategoryEssentials = useCallback(
-    (catId: string, fallback: CuratedEssentialItem[]): CuratedEssentialItem[] => {
-      const catLower = catId.toLowerCase();
-      const liveMatching = liveCatalogProducts.filter((p) => {
-        const pCat = (p.category || '').toLowerCase();
-        if (catLower === 'cosmetic') {
-          return pCat.includes('cosmetic') || pCat.includes('beauty') || pCat.includes('skin');
-        }
-        if (catLower === 'fashion') {
-          return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth');
-        }
-        if (catLower === 'shoeswear') {
-          return pCat.includes('shoe') || pCat.includes('footwear');
-        }
-        if (catLower === 'bags') {
-          return pCat.includes('bag');
-        }
-        return pCat.includes(catLower);
+    (catId: string, fallback: CuratedEssentialItem[], showcaseBrandNames?: string[]): CuratedEssentialItem[] => {
+      if (!showcaseBrandNames || showcaseBrandNames.length === 0) {
+        return fallback.slice(0, 8);
+      }
+      const bSet = new Set(showcaseBrandNames.map((b) => b.toLowerCase().trim()));
+      const liveMatching = (liveCatalogProducts || []).filter((p) => {
+        const pBrand = (p.brand || '').toLowerCase().trim();
+        return Array.from(bSet).some((b) => pBrand.includes(b) || (b === 'mac' && pBrand.includes('m · a · c')));
       });
 
-      if (liveMatching.length === 0) return fallback || [];
+      if (liveMatching.length >= 8) {
+        return liveMatching.slice(0, 8).map((p) => ({
+          id: p.id,
+          rewardBadge: `${p.multiplier || 10}X Points`,
+          brand: p.brand,
+          title: p.title,
+          price: p.price,
+          ciText: `+${getCIPointsForPrice(p.price, 1)} CI`,
+          image: p.image,
+          rating: p.rating || 4.9,
+          category: p.category,
+        }));
+      }
 
-      const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
-        id: p.id,
-        rewardBadge: `${p.multiplier || 10}X Points`,
-        brand: p.brand,
-        title: p.title,
-        price: p.price,
-        ciText: `Earn +${getCIPointsForPrice(p.price, 1)} CI`,
-        image: p.image,
-        rating: p.rating || 4.9,
-        category: p.category,
-      }));
-
-      return liveAsEssentials.slice(0, 8);
+      return fallback.slice(0, 8);
     },
     [liveCatalogProducts]
   );
@@ -1555,7 +1547,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               exploreTitle="Explore More"
               brands={BEAUTY_BRANDS}
               essentialsTitle="Beauty Essentials"
-              essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS)}
+              essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS, BEAUTY_BRANDS.map((b) => b.name))}
               categoryId="Cosmetic"
               isFavorite={isFavorite}
               onProductPress={handleProductPress}
@@ -1571,7 +1563,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               exploreTitle="Explore More"
               brands={FASHION_BRANDS}
               essentialsTitle="Fashion Essentials"
-              essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS)}
+              essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS, FASHION_BRANDS.map((b) => b.name))}
               categoryId="Fashion"
               isFavorite={isFavorite}
               onProductPress={handleProductPress}
@@ -1587,7 +1579,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               exploreTitle="Explore More"
               brands={BAG_BRANDS}
               essentialsTitle="Bag Essentials"
-              essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS)}
+              essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS, BAG_BRANDS.map((b) => b.name))}
               categoryId="Bags"
               isFavorite={isFavorite}
               onProductPress={handleProductPress}
@@ -1603,7 +1595,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               exploreTitle="Explore More"
               brands={SHOES_BRANDS}
               essentialsTitle="Shoeswear Essentials"
-              essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS)}
+              essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS, SHOES_BRANDS.map((b) => b.name))}
               categoryId="Shoeswear"
               isFavorite={isFavorite}
               onProductPress={handleProductPress}
@@ -1619,7 +1611,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               exploreTitle="Explore More"
               brands={PERFUME_BRANDS}
               essentialsTitle="Perfume Essentials"
-              essentials={getLiveCategoryEssentials('Cosmetic', PERFUME_ESSENTIALS)}
+              essentials={getLiveCategoryEssentials('Perfumes', PERFUME_ESSENTIALS, PERFUME_BRANDS.map((b) => b.name))}
               categoryId="Cosmetic"
               isFavorite={isFavorite}
               onProductPress={handleProductPress}
