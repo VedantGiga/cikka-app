@@ -281,7 +281,7 @@ export const fetchActiveProductsFromApi = async (
     let lastEndpointErr: any = null;
     for (const endpoint of candidateEndpoints) {
       try {
-        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint);
+        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint, { timeoutMs: 3500 });
         lastEndpointErr = null;
         break;
       } catch (err: any) {

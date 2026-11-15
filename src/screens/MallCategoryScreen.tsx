@@ -191,7 +191,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"
   // NORMAL CATEGORY (from the 4 top pills): Clean professional category name only ("Cosmetics", "Fashion", "Bags", "Shoes")
   const headerTitle = useMemo(() => {
-    if (isWishlistMode) return 'Luxury Wishlist';
+    if (isWishlistMode) return 'Favorites';
 
     // 1. Special Brand Partnership or Strip Curated Group
     if (isSpecialCategory) {
@@ -496,7 +496,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         </View>
         <Text style={styles.emptyTitle}>
           {isWishlistMode
-            ? 'Your Wishlist is Empty'
+            ? 'No Favorites Yet'
             : error
             ? 'Unable to Load Products'
             : 'No Items Found'}
@@ -540,29 +540,33 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           </Svg>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{headerTitle}</Text>
-        <TouchableOpacity
-          style={styles.headerWishlistBtn}
-          activeOpacity={0.8}
-          onPress={() => setSelectedCategory('Wishlist')}
-        >
-          <Svg
-            width={18}
-            height={18}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#09090b"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {!isWishlistMode ? (
+          <TouchableOpacity
+            style={styles.headerWishlistBtn}
+            activeOpacity={0.8}
+            onPress={() => setSelectedCategory('Wishlist')}
           >
-            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </Svg>
-          {wishlistCount > 0 && (
-            <View style={styles.headerWishlistBadge}>
-              <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+            <Svg
+              width={18}
+              height={18}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#09090b"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </Svg>
+            {wishlistCount > 0 && (
+              <View style={styles.headerWishlistBadge}>
+                <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.headerRightSpacer} />
+        )}
       </View>
 
       <FlashList
@@ -827,6 +831,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  headerRightSpacer: {
+    width: 36,
+    height: 36,
   },
   headerWishlistBtn: {
     width: 36,

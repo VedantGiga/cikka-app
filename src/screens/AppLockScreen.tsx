@@ -160,8 +160,12 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
           <View style={styles.badgeCircle}>
             <KeyRound size={26} color="#FFFFFF" strokeWidth={1.8} />
           </View>
-          <Text style={styles.title}>Enter Cikka PIN</Text>
-          <Text style={styles.subtitle}>Enter your 6-digit PIN to access Cikka</Text>
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+            Enter Cikka PIN
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={2}>
+            Enter your 6-digit PIN to access Cikka
+          </Text>
 
           {/* 6 Dots */}
           <Animated.View
@@ -256,10 +260,15 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
 
       <View style={styles.deviceCenter}>
         <View style={styles.badgeCircle}>{renderDeviceBadgeIcon()}</View>
-        <Text style={styles.title}>
+        <Text
+          style={styles.title}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {needsOsSetup || !hasDeviceLock ? 'No device lock found' : 'Cikka is locked'}
         </Text>
-        <Text style={styles.subtitle}>
+        <Text style={styles.subtitle} numberOfLines={2}>
           {needsOsSetup || !hasDeviceLock
             ? deviceNotice || 'Enable a phone lock in OS Settings first.'
             : deviceNotice || unlockMethodLabel}
@@ -320,11 +329,13 @@ const styles = StyleSheet.create({
   },
   deviceCenter: {
     alignItems: 'center',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 360,
   },
   pinCenter: {
     alignItems: 'center',
-    maxWidth: 320,
+    width: '100%',
+    maxWidth: 360,
     marginVertical: 14,
   },
   badgeCircle: {
@@ -342,9 +353,10 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: -0.5,
     marginBottom: 6,
     textAlign: 'center',
+    width: '100%',
+    paddingHorizontal: 8,
   },
   subtitle: {
     fontSize: 14,
@@ -352,6 +364,8 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     textAlign: 'center',
     lineHeight: 20,
+    width: '100%',
+    paddingHorizontal: 8,
   },
   bottomActions: {
     width: '100%',
@@ -366,11 +380,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    width: '100%',
   },
   primaryBtnText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#000000',
+    paddingHorizontal: 8,
+    textAlign: 'center',
   },
   secondaryBtn: {
     height: 48,
@@ -380,11 +397,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
   },
   secondaryBtnText: {
     fontSize: 14,
     fontWeight: '600',
     color: '#E4E4E7',
+    paddingHorizontal: 8,
+    textAlign: 'center',
   },
 
   // 6-digit PIN styles

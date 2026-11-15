@@ -82,7 +82,7 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
     // 2. Crisp, lightweight micro-haptic
     try {
       Vibration.vibrate(Platform.OS === 'ios' ? 10 : 20);
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Butter-smooth UI thread animation curve
     if (nextFav) {

@@ -30,6 +30,7 @@ export interface QuoteRequest {
   couponCode?: string | null;
   useCiPoints?: boolean;
   exchange?: ExchangeRef | null;
+  availableCashback?: number;
 }
 
 export interface MallQuoteLine {
@@ -174,7 +175,13 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   }
 
   const expressFee = request.deliveryOption === 'express' ? 50 : 0;
-  const cashbackDiscount = request.useCashback ? Math.min(Math.round(subtotal * 0.2), 200) : 0;
+  const userCashback = typeof request.availableCashback === 'number'
+    ? Math.max(0, request.availableCashback)
+    : 0;
+  const maxCashbackUsable = Math.min(Math.floor(userCashback), 200);
+  const cashbackDiscount = (request.useCashback && maxCashbackUsable > 0)
+    ? Math.min(Math.round(subtotal * 0.2), maxCashbackUsable)
+    : 0;
   const couponDiscount = 0;
   const ciPointsDiscount = 0;
   const totalDiscount = cashbackDiscount + couponDiscount + ciPointsDiscount;
@@ -204,7 +211,7 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
       platform_fee_gst: 0,
       platform_fee_total: 0,
     },
-    cashback_balance: 200,
+    cashback_balance: userCashback,
     total,
     total_paise: totalPaise,
     requires_payment: total > 0,
@@ -223,6 +230,7 @@ export const fetchMallQuote = async (request: QuoteRequest): Promise<MallQuote> 
         useCashback: Boolean(request.useCashback),
         couponCode: request.couponCode || null,
         useCiPoints: Boolean(request.useCiPoints),
+        availableCashback: request.availableCashback ?? 0,
         ...(request.exchange ? { exchange: request.exchange } : {}),
       }),
       timeoutMs: 10000,

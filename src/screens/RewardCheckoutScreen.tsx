@@ -1832,17 +1832,14 @@ const styles = StyleSheet.create({
   addAddressToggleBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(139, 92, 246, 0.4)',
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    backgroundColor: '#27272a',
     alignItems: 'center',
     justifyContent: 'center',
   },
   addAddressToggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#C4B5FD',
+    color: '#ffffff',
   },
   sheetForm: {
     gap: 10,

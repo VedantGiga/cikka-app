@@ -875,90 +875,49 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
 
-  // Premium Shimmer Skeleton Loading: Appears instantly (0ms) on mount,
-  // then smoothly cross-fades out once catalog layout has stabilized
+  // Premium Shimmer Skeleton Loading: Displays a clean 350ms shimmer on initial open,
+  // then smoothly cross-fades out and guarantees content is 100% visible.
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useRef(new Animated.Value(1)).current;
-  const contentOpacity = useRef(new Animated.Value(0)).current;
-  const hasLoadedRef = useRef(false);
+  const hasDismissedSkeletonRef = useRef(false);
 
   useEffect(() => {
-    if (isActive && !hasLoadedRef.current) {
-      hasLoadedRef.current = true;
-      const timer = setTimeout(() => {
-        Animated.parallel([
-          Animated.timing(skeletonOpacity, {
-            toValue: 0,
-            duration: 250,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(contentOpacity, {
-            toValue: 1,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]).start(() => {
+    if (isActive && !hasDismissedSkeletonRef.current) {
+      hasDismissedSkeletonRef.current = true;
+
+      // Smooth fade-out after 350ms initial shimmer
+      const fadeTimer = setTimeout(() => {
+        Animated.timing(skeletonOpacity, {
+          toValue: 0,
+          duration: 250,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => {
           setIsInitialLoading(false);
         });
-      }, 300);
+      }, 350);
 
-      return () => clearTimeout(timer);
+      // Hard fail-safe: Unconditionally unmount skeleton overlay at 500ms
+      // so it can NEVER get stuck on screen under any device or Hermes condition
+      const failSafeTimer = setTimeout(() => {
+        setIsInitialLoading(false);
+      }, 500);
+
+      return () => {
+        clearTimeout(fadeTimer);
+        clearTimeout(failSafeTimer);
+      };
     }
   }, [isActive]);
 
-  // Progressive Staged Rendering: Mount top fold (Hero carousel, Privileges, Trendy picks) in 0ms,
-  // then mount deep curated category stripes after initial interactions complete.
-  const [isContentExpanded, setIsContentExpanded] = useState(false);
+  // Curated category stripes mount immediately with the top fold
+  const [isContentExpanded] = useState(true);
 
-  useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
-      setIsContentExpanded(true);
-    });
-    return () => task.cancel();
-  }, []);
-
-  // Smooth 60fps GPU enter animation on UI thread
-  const screenProgress = useSharedValue(0);
-  const bannerProgress = useSharedValue(0);
-  const catalogProgress = useSharedValue(0);
-  const hasAnimatedEntranceRef = useRef(false);
-
-  useEffect(() => {
-    if (isActive) {
-      if (hasAnimatedEntranceRef.current) {
-        // Retain 1 on return visits to avoid replaying entrance animation
-        screenProgress.value = 1;
-        bannerProgress.value = 1;
-        catalogProgress.value = 1;
-        return;
-      }
-      hasAnimatedEntranceRef.current = true;
-      screenProgress.value = 0;
-      bannerProgress.value = 0;
-      catalogProgress.value = 0;
-
-      screenProgress.value = withTiming(1, {
-        duration: 220,
-        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-      });
-      bannerProgress.value = withDelay(
-        30,
-        withTiming(1, {
-          duration: 240,
-          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-        })
-      );
-      catalogProgress.value = withDelay(
-        60,
-        withTiming(1, {
-          duration: 260,
-          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-        })
-      );
-    }
-  }, [isActive]);
+  // Smooth 60fps GPU entrance initialized to 1 for instant visibility
+  const screenProgress = useSharedValue(1);
+  const bannerProgress = useSharedValue(1);
+  const catalogProgress = useSharedValue(1);
+  const hasAnimatedEntranceRef = useRef(true);
 
   const headerAnimatedStyle = useAnimatedStyle(() => ({
     opacity: screenProgress.value,
@@ -1149,8 +1108,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     <View style={styles.screenContainer}>
       {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
 
-      {/* Main Catalog View with smooth cross-fade transition */}
-      <Animated.View style={{ flex: 1, opacity: isInitialLoading ? contentOpacity : 1 }}>
+      {/* Main Catalog View */}
+      <Animated.View style={{ flex: 1 }}>
         {/* Safe Area Top Offset */}
         <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
@@ -1630,7 +1589,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       </ScrollView>
     </Animated.View>
 
-    {/* Premium Shimmer Skeleton Overlay (Mounts instantly at 0ms, cross-fades out smoothly) */}
+    {/* Premium Shimmer Skeleton Overlay (Cross-fades out smoothly to reveal catalog) */}
     {isInitialLoading && (
       <Animated.View
         style={[
@@ -1642,6 +1601,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
       </Animated.View>
     )}
+
+
 
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
       <Modal

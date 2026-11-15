@@ -464,7 +464,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
-  const { refreshWallet } = useWallet();
+  const { wallet, refreshWallet } = useWallet();
   const { addCard: addCardToWallet } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
@@ -661,7 +661,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   }, [exchangeContext]);
 
   // Cashback is chosen on the cart screen (router params arrive as strings)
-  const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true');
+  const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
+  const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true') && realCashbackBalance > 0;
 
   // ── SERVER PRICING (POST /mall/quote) ──
   const { items: quoteItems, blocked: blockedItems } = React.useMemo(() => buildQuoteItems(itemsList), [itemsList]);
@@ -672,9 +673,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       items: quoteItems,
       deliveryOption,
       useCashback,
+      availableCashback: realCashbackBalance,
       ...(exchangeRef ? { exchange: exchangeRef } : {}),
     };
-  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, exchangeContext, exchangeRef]);
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef]);
 
   const initialQuote = React.useMemo<MallQuote | null>(() => {
     try {
@@ -2174,6 +2176,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={[
               styles.bottomSheet,
               {
+                paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
                 transform: [
                   { translateY: addressSheetAnim },
                   { translateY: keyboardShiftAnim },
@@ -2395,6 +2398,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={[
               styles.bottomSheet,
               {
+                paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
                 transform: [
                   { translateY: cardSheetAnim },
                   { translateY: keyboardShiftAnim },
@@ -3586,18 +3590,15 @@ const styles = StyleSheet.create({
   addAddressToggleBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: '#c4b5fd',
-    backgroundColor: '#f5f3ff',
+    backgroundColor: '#27272a',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
   addAddressToggleText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontFamily: 'Inter_700Bold',
-    color: '#7c3aed',
+    color: '#ffffff',
   },
   newAddrHeading: {
     fontSize: 13,

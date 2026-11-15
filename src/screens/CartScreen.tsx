@@ -1,4 +1,5 @@
 import { CartItem, useCart } from '@/context/CartContext';
+import { useWallet } from '@/context/WalletContext';
 import { getCIPointsForPrice } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
@@ -41,9 +42,25 @@ export type CartItemType = CartItem;
 export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
   const insets = useSafeAreaInsets();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
+  const { wallet, refreshWallet } = useWallet();
 
   const [applyCashback, setApplyCashback] = useState(false);
   const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
+
+  React.useEffect(() => {
+    refreshWallet().catch(() => {});
+  }, [refreshWallet]);
+
+  const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
+  const maxUsableCashback = Math.min(200, Math.floor(realCashbackBalance));
+  const hasCashback = realCashbackBalance > 0;
+
+  // Auto-disable if balance is 0
+  React.useEffect(() => {
+    if (!hasCashback && applyCashback) {
+      setApplyCashback(false);
+    }
+  }, [hasCashback, applyCashback]);
 
   const handleUpdateQty = (index: number, diff: number) => {
     updateQuantity(index, diff);
@@ -72,9 +89,14 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const quoteRequest = React.useMemo<QuoteRequest | null>(
     () =>
       quoteItems.length > 0 && blockedItems.length === 0
-        ? { items: quoteItems, deliveryOption, useCashback: applyCashback }
+        ? {
+            items: quoteItems,
+            deliveryOption,
+            useCashback: applyCashback && hasCashback,
+            availableCashback: realCashbackBalance,
+          }
         : null,
-    [quoteItems, blockedItems.length, deliveryOption, applyCashback]
+    [quoteItems, blockedItems.length, deliveryOption, applyCashback, hasCashback, realCashbackBalance]
   );
   const { quote, loading: quoteLoading, stale: quoteStale, error: quoteError, errorCode, refresh } = useMallQuote(quoteRequest);
 
@@ -277,24 +299,30 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
               </View>
             </LinearGradient>
 
-            {/* Cashback Discount Toggle (Max ₹200) */}
+            {/* Cashback Discount Toggle (Uses real available wallet balance) */}
             <View style={styles.ciPointsToggleCard}>
               <View style={styles.toggleLeft}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                   <Text style={styles.toggleTitle}>Apply Cashback Discount</Text>
                   <View style={styles.cashbackBadge}>
-                    <Text style={styles.cashbackBadgeText}>MAX ₹200</Text>
+                    <Text style={styles.cashbackBadgeText}>
+                      MAX {hasCashback ? formatRupees(maxUsableCashback) : '₹200'}
+                    </Text>
                   </View>
                 </View>
                 <Text style={styles.toggleSub}>
-                  {quote && quote.cashback_balance !== null
-                    ? `Balance ${formatRupees(quote.cashback_balance)} • up to ₹200 per order`
-                    : 'Save up to ₹200 from your available cashback balance'}
+                  {hasCashback
+                    ? `Balance ${formatRupees(realCashbackBalance)} • up to ${formatRupees(maxUsableCashback)} per order`
+                    : 'Balance ₹0 • No cashback available'}
                 </Text>
               </View>
               <Switch
-                value={applyCashback}
-                onValueChange={setApplyCashback}
+                value={applyCashback && hasCashback}
+                onValueChange={(val) => {
+                  if (val && !hasCashback) return;
+                  setApplyCashback(val);
+                }}
+                disabled={!hasCashback}
                 trackColor={{ false: '#e2e8f0', true: '#10b981' }}
                 thumbColor="#ffffff"
               />
