@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View, Keyboard } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -230,12 +230,14 @@ function TabsLayoutInner() {
       activeTabRef.current = currentUrlTab;
       setGlobalLastActiveTab(currentUrlTab);
       setMountedTabs((prev) => (prev[currentUrlTab] ? prev : { ...prev, [currentUrlTab]: true }));
+      Keyboard.dismiss();
       setActiveTab(currentUrlTab);
       resetNavScroll();
     }
   }, [isTabsFocused, currentUrlTab, resetNavScroll, applyTabData]);
 
   const handleTabPress = React.useCallback((tabName: string) => {
+    Keyboard.dismiss();
     const normalizedTab = normalizeMainTab(tabName);
     if (!normalizedTab) return;
 

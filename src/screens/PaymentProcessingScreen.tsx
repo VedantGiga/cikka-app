@@ -248,7 +248,11 @@ export default function PaymentProcessingScreen({
 
   const handleFinish = () => {
     if (onNavigate) {
-      onNavigate('rewards');
+      onNavigate('rewards', {
+        unlockedCashback: awardedRewards.cashback,
+        unlockedCiPoints: awardedRewards.ciPoints,
+        source: 'cikka-pay-reward',
+      });
     } else {
       onBack?.();
     }
