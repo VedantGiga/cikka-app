@@ -1334,299 +1334,294 @@ export const isSpecialSellerBrand = (brand?: string | null): boolean => {
   return b.includes('aeraa') || b.includes('zara');
 };
 
-  export const isSpecialSellerProduct = (
-    product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
-  ): boolean => {
-    if (!product) return false;
-    if (product.isSpecialSeller === true) return true;
-    return isSpecialSellerBrand(product.brand);
-    if (isSpecialSellerBrand(product.brand)) return true;
-    const name = String(product.title || product.name || '').trim().toLowerCase();
-    if (name.includes('aeraa') || name.includes('zara')) return true;
-    return false;
-  };
+export const isSpecialSellerProduct = (
+  product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): boolean => {
+  if (!product) return false;
+  if (product.isSpecialSeller === true) return true;
+};
 
-  export const getSpecialSellerBgColor = (brand?: string | null): string => {
-    if (isSpecialSellerBrand(brand)) {
-      return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint
-    }
-    return '#ffffff'; // Normal sellers: pure white background
-  };
+export const getSpecialSellerBgColor = (brand?: string | null): string => {
+  if (isSpecialSellerBrand(brand)) {
+    return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint
+  }
+  return '#ffffff'; // Normal sellers: pure white background
+};
 
-  /* ── HELPER: CIKKA PLATFORM REWARDS & CI POINTS ENGINE ──
-   * RULES:
-   * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
-   * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
-   * 3. Invariant: 6 CI Points = ₹1 (CI_POINTS_PER_RUPEE = 6).
-   *    - Normal Seller: usual 8–9% rewards (~8%) -> total * 0.42-0.48 CI Points.
-   *    - Special Seller (e.g. AERAA): 2x rewards / committed 25% reward:
-   *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
-   */
-  export const getCIPointsForPrice = (
-    price: number,
-    qty = 1,
-    isSpecialOrPercent: boolean | number = false,
-    brand?: string | null
-  ): string => {
-    const total = (price || 0) * (qty || 1);
-    if (total <= 0) return '0';
+/* ── HELPER: CIKKA PLATFORM REWARDS & CI POINTS ENGINE ──
+ * RULES:
+ * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
+ * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
+ * 3. Invariant: 6 CI Points = ₹1 (CI_POINTS_PER_RUPEE = 6).
+ *    - Normal Seller: usual 8–9% rewards (~8%) -> total * 0.42-0.48 CI Points.
+ *    - Special Seller (e.g. AERAA): 2x rewards / committed 25% reward:
+ *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
+ */
+export const getCIPointsForPrice = (
+  price: number,
+  qty = 1,
+  isSpecialOrPercent: boolean | number = false,
+  brand?: string | null
+): string => {
+  const total = (price || 0) * (qty || 1);
+  if (total <= 0) return '0';
 
-    const isSpecial =
-      isSpecialOrPercent === true ||
-      isSpecialOrPercent === 25 ||
-      (typeof brand === 'string' && isSpecialSellerBrand(brand));
+  const isSpecial =
+    isSpecialOrPercent === true ||
+    isSpecialOrPercent === 25 ||
+    (typeof brand === 'string' && isSpecialSellerBrand(brand));
 
-    let pts = 0;
-    if (isSpecial) {
-      // Special seller: committed 25% rewards (2x rewards) at 6 CI Points = ₹1 -> total * 1.5
-      pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
-    } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
-      pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
+  let pts = 0;
+  if (isSpecial) {
+    // Special seller: committed 25% rewards (2x rewards) at 6 CI Points = ₹1 -> total * 1.5
+    pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
+  } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
+    pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
+  } else {
+    // Normal seller: usual 8-9% rewards (~8%)
+    let rate = 0.44;
+    if (total >= 100000) {
+      rate = 0.48;
+    } else if (total >= 40000) {
+      rate = 0.46;
+    } else if (total >= 15000) {
+      rate = 0.44;
     } else {
-      // Normal seller: usual 8-9% rewards (~8%)
-      let rate = 0.44;
-      if (total >= 100000) {
-        rate = 0.48;
-      } else if (total >= 40000) {
-        rate = 0.46;
-      } else if (total >= 15000) {
-        rate = 0.44;
-      } else {
-        rate = 0.42;
-      }
-      pts = Math.round(total * rate);
+      rate = 0.42;
     }
-    return pts.toLocaleString('en-IN');
-  };
+    pts = Math.round(total * rate);
+  }
+  return pts.toLocaleString('en-IN');
+};
 
-  export const getProductDiscount = (id: string, title?: string): number => {
-    const discounts = [35, 40, 25, 35, 30, 50, 35, 20, 40, 35, 35, 25, 30, 50, 35];
-    const str = String(id || title || '');
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = (hash * 33 + str.charCodeAt(i)) >>> 0;
-    }
-    return discounts[hash % discounts.length];
-  };
+export const getProductDiscount = (id: string, title?: string): number => {
+  const discounts = [35, 40, 25, 35, 30, 50, 35, 20, 40, 35, 35, 25, 30, 50, 35];
+  const str = String(id || title || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 33 + str.charCodeAt(i)) >>> 0;
+  }
+  return discounts[hash % discounts.length];
+};
 
-  export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = false): number => {
-    const total = (price || 0) * (qty || 1);
-    if (total <= 0) return 0;
+export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = false): number => {
+  const total = (price || 0) * (qty || 1);
+  if (total <= 0) return 0;
 
-    let baseCashback = 2;
-    if (total <= 100) {
-      baseCashback = 2;
-    } else if (total <= 500) {
-      baseCashback = 7;
-    } else if (total <= 2000) {
-      baseCashback = 12;
-    } else if (total <= 5000) {
-      baseCashback = 21;
-    } else {
-      baseCashback = 30;
-    }
+  let baseCashback = 2;
+  if (total <= 100) {
+    baseCashback = 2;
+  } else if (total <= 500) {
+    baseCashback = 7;
+  } else if (total <= 2000) {
+    baseCashback = 12;
+  } else if (total <= 5000) {
+    baseCashback = 21;
+  } else {
+    baseCashback = 30;
+  }
 
-    return isSpecialSeller ? baseCashback * 2 : baseCashback;
-  };
+  return isSpecialSeller ? baseCashback * 2 : baseCashback;
+};
 
-  export const getCIPointsForBillPayment = (
-    amount: number,
-    category: 'credit_card' | 'utility' = 'credit_card'
-  ): number => {
-    const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
-    return calculateClientCikkaPayRewards(amount, category).ciPoints;
-  };
+export const getCIPointsForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).ciPoints;
+};
 
-  export const getCashbackForBillPayment = (
-    amount: number,
-    category: 'credit_card' | 'utility' = 'credit_card'
-  ): number => {
-    const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
-    return calculateClientCikkaPayRewards(amount, category).cashback;
-  };
+export const getCashbackForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).cashback;
+};
 
-  /* ── 5 HERO AD BANNERS ── */
-  export const BANNERS = [
-    {
-      id: 'Watch',
-      badge: '✦ PRESTIGE TIMEPIECES',
-      title1: 'Time is the',
-      titleAccent: 'Rarest Luxury.',
-      cta: 'Shop Collection →',
-      sub: '25% off · Ends Sunday',
-      gradientColors: ['#3A3C40', '#25272A'] as const,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80', 600),
-      accentColor: '#EAB308',
-      ctaBgColor: '#EAB308',
-      ctaTextColor: '#000000',
-      badgeBorderColor: 'rgba(234, 179, 8, 0.45)',
-      badgeTextColor: '#EAB308',
-    },
-    {
-      id: 'Shoeswear',
-      badge: '♦ LIMITED DROP',
-      title1: 'Just ',
-      titleAccent: 'Do It.',
-      cta: 'Grab the Drop →',
-      sub: 'Only 48 left · 5X CI Points',
-      gradientColors: ['#3A0404', '#150101'] as const,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 600),
-      accentColor: '#EF4444',
-      ctaBgColor: '#EF4444',
-      ctaTextColor: '#FFFFFF',
-      badgeBorderColor: 'rgba(239, 68, 68, 0.5)',
-      badgeTextColor: '#EF4444',
-    },
-    {
-      id: 'Electronics',
-      badge: '⬡ NEW ARRIVAL',
-      title1: 'iPhone 16 Pro.',
-      titleAccent: 'Titanium.',
-      cta: 'Shop Now →',
-      sub: '10X Points · Extra 5% off',
-      gradientColors: ['#0A1224', '#02050D'] as const,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80', 600),
-      accentColor: '#38BDF8',
-      ctaBgColor: '#38BDF8',
-      ctaTextColor: '#02050D',
-      badgeBorderColor: 'rgba(56, 189, 248, 0.5)',
-      badgeTextColor: '#38BDF8',
-    },
-    {
-      id: 'Cosmetic',
-      badge: '◇ NOIR BEAUTY',
-      title1: 'Sensory Elegance. ',
-      titleAccent: 'Glow.',
-      cta: 'Explore Beauty →',
-      sub: 'Free Gift with purchase',
-      gradientColors: ['#2C051D', '#0F020A'] as const,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80', 600),
-      accentColor: '#F472B6',
-      ctaBgColor: '#F472B6',
-      ctaTextColor: '#0F020A',
-      badgeBorderColor: 'rgba(244, 114, 182, 0.5)',
-      badgeTextColor: '#F472B6',
-    },
-    {
-      id: 'Fashion',
-      badge: '✦ LUXURY EDIT',
-      title1: 'Curated Trends. ',
-      titleAccent: 'Elevate.',
-      cta: 'Discover Collection →',
-      sub: 'Exclusive access for members',
-      gradientColors: ['#1C0B35', '#0A0315'] as const,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80', 600),
-      accentColor: '#A78BFA',
-      ctaBgColor: '#A78BFA',
-      ctaTextColor: '#0A0315',
-      badgeBorderColor: 'rgba(167, 139, 250, 0.5)',
-      badgeTextColor: '#A78BFA',
-    },
-  ];
+/* ── 5 HERO AD BANNERS ── */
+export const BANNERS = [
+  {
+    id: 'Watch',
+    badge: '✦ PRESTIGE TIMEPIECES',
+    title1: 'Time is the',
+    titleAccent: 'Rarest Luxury.',
+    cta: 'Shop Collection →',
+    sub: '25% off · Ends Sunday',
+    gradientColors: ['#3A3C40', '#25272A'] as const,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80', 600),
+    accentColor: '#EAB308',
+    ctaBgColor: '#EAB308',
+    ctaTextColor: '#000000',
+    badgeBorderColor: 'rgba(234, 179, 8, 0.45)',
+    badgeTextColor: '#EAB308',
+  },
+  {
+    id: 'Shoeswear',
+    badge: '♦ LIMITED DROP',
+    title1: 'Just ',
+    titleAccent: 'Do It.',
+    cta: 'Grab the Drop →',
+    sub: 'Only 48 left · 5X CI Points',
+    gradientColors: ['#3A0404', '#150101'] as const,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 600),
+    accentColor: '#EF4444',
+    ctaBgColor: '#EF4444',
+    ctaTextColor: '#FFFFFF',
+    badgeBorderColor: 'rgba(239, 68, 68, 0.5)',
+    badgeTextColor: '#EF4444',
+  },
+  {
+    id: 'Electronics',
+    badge: '⬡ NEW ARRIVAL',
+    title1: 'iPhone 16 Pro.',
+    titleAccent: 'Titanium.',
+    cta: 'Shop Now →',
+    sub: '10X Points · Extra 5% off',
+    gradientColors: ['#0A1224', '#02050D'] as const,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80', 600),
+    accentColor: '#38BDF8',
+    ctaBgColor: '#38BDF8',
+    ctaTextColor: '#02050D',
+    badgeBorderColor: 'rgba(56, 189, 248, 0.5)',
+    badgeTextColor: '#38BDF8',
+  },
+  {
+    id: 'Cosmetic',
+    badge: '◇ NOIR BEAUTY',
+    title1: 'Sensory Elegance. ',
+    titleAccent: 'Glow.',
+    cta: 'Explore Beauty →',
+    sub: 'Free Gift with purchase',
+    gradientColors: ['#2C051D', '#0F020A'] as const,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80', 600),
+    accentColor: '#F472B6',
+    ctaBgColor: '#F472B6',
+    ctaTextColor: '#0F020A',
+    badgeBorderColor: 'rgba(244, 114, 182, 0.5)',
+    badgeTextColor: '#F472B6',
+  },
+  {
+    id: 'Fashion',
+    badge: '✦ LUXURY EDIT',
+    title1: 'Curated Trends. ',
+    titleAccent: 'Elevate.',
+    cta: 'Discover Collection →',
+    sub: 'Exclusive access for members',
+    gradientColors: ['#1C0B35', '#0A0315'] as const,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80', 600),
+    accentColor: '#A78BFA',
+    ctaBgColor: '#A78BFA',
+    ctaTextColor: '#0A0315',
+    badgeBorderColor: 'rgba(167, 139, 250, 0.5)',
+    badgeTextColor: '#A78BFA',
+  },
+];
 
-  /* ── 4 LUXURY PILL CATEGORIES ── */
-  export const CATEGORY_ITEMS: CategoryPillItem[] = [
-    {
-      id: 'Cosmetic',
-      name: 'Cosmetics',
-      label: 'Cosmetics',
-      discount: 'UP TO 45% OFF',
-      topBgColor: '#F5EBE1',
-      bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80', 400),
-    },
-    {
-      id: 'Fashion',
-      name: 'Fashion',
-      label: 'Fashion',
-      discount: 'UP TO 55% OFF',
-      topBgColor: '#E8EEF8',
-      bottomImage: '',
-      isSplit: true,
-      splitLeftImage: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400&q=80', 300),
-      splitRightImage: optimizeImageUrl('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80', 300),
-    },
-    {
-      id: 'Bags',
-      name: 'Bags',
-      label: 'Bags',
-      discount: 'UP TO 35% OFF',
-      topBgColor: '#E2ECE4',
-      bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80', 400),
-      titleColor: '#7C3AED',
-    },
-    {
-      id: 'Shoeswear',
-      name: 'Shoes',
-      label: 'Shoes',
-      discount: 'UP TO 50% OFF',
-      topBgColor: '#FDF2F4',
-      bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 400),
-    },
-  ];
+/* ── 4 LUXURY PILL CATEGORIES ── */
+export const CATEGORY_ITEMS: CategoryPillItem[] = [
+  {
+    id: 'Cosmetic',
+    name: 'Cosmetics',
+    label: 'Cosmetics',
+    discount: 'UP TO 45% OFF',
+    topBgColor: '#F5EBE1',
+    bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80', 400),
+  },
+  {
+    id: 'Fashion',
+    name: 'Fashion',
+    label: 'Fashion',
+    discount: 'UP TO 55% OFF',
+    topBgColor: '#E8EEF8',
+    bottomImage: '',
+    isSplit: true,
+    splitLeftImage: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400&q=80', 300),
+    splitRightImage: optimizeImageUrl('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&q=80', 300),
+  },
+  {
+    id: 'Bags',
+    name: 'Bags',
+    label: 'Bags',
+    discount: 'UP TO 35% OFF',
+    topBgColor: '#E2ECE4',
+    bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80', 400),
+    titleColor: '#7C3AED',
+  },
+  {
+    id: 'Shoeswear',
+    name: 'Shoes',
+    label: 'Shoes',
+    discount: 'UP TO 50% OFF',
+    topBgColor: '#FDF2F4',
+    bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 400),
+  },
+];
 
-  /* ── CIRCULAR BRANDS ── */
-  export const SEARCH_BRANDS: SearchBrandItem[] = [
-    { id: 'Apple', name: 'Apple', type: 'apple' },
-    { id: 'Nike', name: 'Nike', type: 'nike' },
-    { id: 'Sony', name: 'Sony', type: 'sony' },
-    { id: 'Zara', name: 'AERAA', type: 'zara' },
-    { id: 'Ray-Ban', name: 'Ray-Ban', type: 'rayban' },
-    { id: 'Samsung', name: 'Samsung', type: 'samsung' },
-    { id: 'Dyson', name: 'Dyson', type: 'dyson' },
-    { id: 'Louis Vuitton', name: 'Louis Vuitton', type: 'lv' },
-  ];
+/* ── CIRCULAR BRANDS ── */
+export const SEARCH_BRANDS: SearchBrandItem[] = [
+  { id: 'Apple', name: 'Apple', type: 'apple' },
+  { id: 'Nike', name: 'Nike', type: 'nike' },
+  { id: 'Sony', name: 'Sony', type: 'sony' },
+  { id: 'Zara', name: 'AERAA', type: 'zara' },
+  { id: 'Ray-Ban', name: 'Ray-Ban', type: 'rayban' },
+  { id: 'Samsung', name: 'Samsung', type: 'samsung' },
+  { id: 'Dyson', name: 'Dyson', type: 'dyson' },
+  { id: 'Louis Vuitton', name: 'Louis Vuitton', type: 'lv' },
+];
 
-  /* ── TRENDING PRODUCTS ── */
-  export const TRENDING_PRODUCTS: MallProduct[] = [
-    MALL_PRODUCTS[4], // Dyson Airwrap
-    MALL_PRODUCTS[5], // Louis Vuitton Neverfull
-    MALL_PRODUCTS[6], // Volta Audio Volta Pro
-    MALL_PRODUCTS[7], // Science Beauty Advanced Night Repair
-    MALL_PRODUCTS[8], // Nike Air Max Limited Edition
-    MALL_PRODUCTS[9], // Samsung Smart OLED TV 65"
-    MALL_PRODUCTS[10], // Ray-Ban Aviator Classic
-    MALL_PRODUCTS[11], // Samsung Galaxy Z Fold6
-  ];
+/* ── TRENDING PRODUCTS ── */
+export const TRENDING_PRODUCTS: MallProduct[] = [
+  MALL_PRODUCTS[4], // Dyson Airwrap
+  MALL_PRODUCTS[5], // Louis Vuitton Neverfull
+  MALL_PRODUCTS[6], // Volta Audio Volta Pro
+  MALL_PRODUCTS[7], // Science Beauty Advanced Night Repair
+  MALL_PRODUCTS[8], // Nike Air Max Limited Edition
+  MALL_PRODUCTS[9], // Samsung Smart OLED TV 65"
+  MALL_PRODUCTS[10], // Ray-Ban Aviator Classic
+  MALL_PRODUCTS[11], // Samsung Galaxy Z Fold6
+];
 
-  /* ── TRENDY PICKS CAROUSEL ── */
-  export const TRENDY_PICKS = [
-    {
-      id: 'tp1',
-      brand: 'APPLE',
-      title: 'iPhone 16 Pro Max 2...',
-      price: 144900,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80', 450),
-      category: 'Electronics',
-      rating: 4.9,
-    },
-    {
-      id: 'tp2',
-      brand: 'NIKE',
-      title: 'Air Jordan 1 Retro Hi...',
-      price: 21995,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80', 450),
-      category: 'Shoeswear',
-      rating: 4.9,
-    },
-    {
-      id: 'tp3',
-      brand: 'SONY',
-      title: 'WH-1000XM5 Wirel...',
-      price: 29990,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80', 450),
-      category: 'Electronics',
-      rating: 4.9,
-    },
-    {
-      id: 'tp4',
-      brand: 'DIOR BEAUTY',
-      title: 'Sauvage Elixir Parfu...',
-      price: 18900,
-      image: optimizeImageUrl('https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80', 450),
-      category: 'Cosmetic',
-      rating: 4.9,
-    },
-  ];
+/* ── TRENDY PICKS CAROUSEL ── */
+export const TRENDY_PICKS = [
+  {
+    id: 'tp1',
+    brand: 'APPLE',
+    title: 'iPhone 16 Pro Max 2...',
+    price: 144900,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80', 450),
+    category: 'Electronics',
+    rating: 4.9,
+  },
+  {
+    id: 'tp2',
+    brand: 'NIKE',
+    title: 'Air Jordan 1 Retro Hi...',
+    price: 21995,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80', 450),
+    category: 'Shoeswear',
+    rating: 4.9,
+  },
+  {
+    id: 'tp3',
+    brand: 'SONY',
+    title: 'WH-1000XM5 Wirel...',
+    price: 29990,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80', 450),
+    category: 'Electronics',
+    rating: 4.9,
+  },
+  {
+    id: 'tp4',
+    brand: 'DIOR BEAUTY',
+    title: 'Sauvage Elixir Parfu...',
+    price: 18900,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80', 450),
+    category: 'Cosmetic',
+    rating: 4.9,
+  },
+];
 
 /* ── 1. BEAUTY CURATED STRIPE (SPECIAL SELLERS: NYKAA, SEPHORA, MAC) ── */
 export const BEAUTY_BRANDS: CuratedBrandPartner[] = [
