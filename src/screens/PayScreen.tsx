@@ -11,6 +11,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   Easing,
@@ -18,6 +19,7 @@ import {
   Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -169,6 +171,25 @@ export default function PayScreen({
 
   // Dedicated Payment History Subpage Modal State
   const [paymentHistoryVisible, setPaymentHistoryVisible] = useState(false);
+
+  // Recent History Receipt Popup State
+  const [selectedTx, setSelectedTx] = useState<any | null>(null);
+  const [sharingReceipt, setSharingReceipt] = useState(false);
+
+  const handleShareReceipt = async (tx: any) => {
+    if (sharingReceipt || !tx) return;
+    setSharingReceipt(true);
+    try {
+      await Share.share({
+        message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}\nCategory: ${tx.category}\nPayment Method: ${tx.paymentMethod}\nStatus: ${tx.status}`,
+        title: `Cikka Receipt - ${tx.name}`,
+      });
+    } catch (_err) {
+      // Ignored
+    } finally {
+      setSharingReceipt(false);
+    }
+  };
 
   // Card Removal Blurred Confirmation Popup State
   const [cardToRemove, setCardToRemove] = useState<CardItem | null>(null);
@@ -756,7 +777,23 @@ export default function PayScreen({
                 </View>
 
                 {/* 1. HDFC Regalia Bill */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={handlePayBill}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'hdfc_regalia_tx',
+                      name: 'HDFC Regalia Bill',
+                      amount: '₹45,230.00',
+                      dateStr: '14 Sep 2026, 02:45 PM',
+                      category: 'Credit Card',
+                      paymentMethod: 'Net Banking',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-984210',
+                      pointsEarned: 27138,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('HDFC Regalia Bill', 'Credit Card')}
@@ -772,7 +809,23 @@ export default function PayScreen({
                 </TouchableOpacity>
 
                 {/* 2. Tata Power */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Electricity')}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'tata_power_tx',
+                      name: 'Tata Power Electricity',
+                      amount: '₹3,420.00',
+                      dateStr: '10 Sep 2026, 11:20 AM',
+                      category: 'Electricity',
+                      paymentMethod: 'UPI',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-883192',
+                      pointsEarned: 2052,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('Tata Power Electricity', 'Electricity')}
@@ -788,7 +841,23 @@ export default function PayScreen({
                 </TouchableOpacity>
 
                 {/* 3. Airtel Mobile Recharge */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Mobile Recharge')}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'airtel_mobile_tx',
+                      name: 'Airtel Mobile Recharge',
+                      amount: '₹999.00',
+                      dateStr: '02 Sep 2026, 06:15 PM',
+                      category: 'Mobile',
+                      paymentMethod: 'Credit Card',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-774019',
+                      pointsEarned: 599,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('Airtel Mobile Recharge', 'Mobile')}
@@ -986,6 +1055,112 @@ export default function PayScreen({
               })}
             </View>
           </View>
+        </View>
+      </Modal>
+
+      {/* ── 4. RECENT HISTORY DETAILED RECEIPT MODAL SHEET (Matching PaymentHistoryScreen) ── */}
+      <Modal
+        visible={!!selectedTx}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedTx(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFillObject}
+            activeOpacity={1}
+            onPress={() => setSelectedTx(null)}
+          />
+          {selectedTx && (
+            <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 16) + 16 }]}>
+              <View style={styles.receiptTopHandle} />
+              <View style={styles.receiptIconCircle}>
+                <Image
+                  source={getBankOrBillerLogo(selectedTx.name, selectedTx.category)}
+                  style={{ width: 34, height: 34 }}
+                  resizeMode="contain"
+                />
+              </View>
+
+              <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
+              <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
+
+              <View style={styles.receiptBadgeSuccess}>
+                <View style={styles.receiptGreenDot} />
+                <Text style={styles.receiptBadgeSuccessText}>Payment Successful</Text>
+              </View>
+
+              <View style={styles.receiptDetailsBox}>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Transaction ID</Text>
+                  <Text style={[styles.detailValue, styles.detailValueWrap]} selectable>
+                    {selectedTx.referenceId}
+                  </Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Date & Time</Text>
+                  <Text style={styles.detailValue}>{selectedTx.dateStr}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Category</Text>
+                  <Text style={styles.detailValue}>{selectedTx.category}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Payment Method</Text>
+                  <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
+                </View>
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                <TouchableOpacity
+                  style={styles.shareReceiptBtn}
+                  activeOpacity={0.8}
+                  disabled={sharingReceipt}
+                  onPress={() => handleShareReceipt(selectedTx)}
+                >
+                  {sharingReceipt ? (
+                    <ActivityIndicator size="small" color="#09090b" />
+                  ) : (
+                    <>
+                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2}>
+                        <Circle cx="18" cy="5" r="3" />
+                        <Circle cx="6" cy="12" r="3" />
+                        <Circle cx="18" cy="19" r="3" />
+                        <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                        <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                      </Svg>
+                      <Text style={styles.shareReceiptBtnText}>Share Receipt</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.closeReceiptBtn}
+                  activeOpacity={0.88}
+                  onPress={() => setSelectedTx(null)}
+                >
+                  <Text style={styles.closeReceiptBtnText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.havingIssueBtn}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+                onPress={() => {
+                  setSelectedTx(null);
+                  if (onNavigate) {
+                    onNavigate('support-concierge', { txId: selectedTx.referenceId });
+                  }
+                }}
+              >
+                <Text style={styles.havingIssueText}>Having an issue?</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </Modal>
 
@@ -1617,5 +1792,145 @@ const styles = StyleSheet.create({
   cardArtBtnTextActive: {
     color: '#ffffff',
     fontWeight: '600',
+  },
+
+  /* ── Recent History Receipt Modal Styles (Matching PaymentHistoryScreen) ── */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    justifyContent: 'flex-end',
+  },
+  receiptCard: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    alignItems: 'center',
+  },
+  receiptTopHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  receiptIconCircle: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  receiptTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+    textAlign: 'center',
+  },
+  receiptAmount: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#09090b',
+    marginTop: 4,
+    letterSpacing: -0.5,
+  },
+  receiptBadgeSuccess: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'transparent',
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  receiptGreenDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#059669',
+  },
+  receiptBadgeSuccessText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  receiptDetailsBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 20,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  detailDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 4,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  detailValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  detailValueWrap: {
+    flexShrink: 1,
+    textAlign: 'right',
+    marginLeft: 12,
+  },
+  modalActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  shareReceiptBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  shareReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  closeReceiptBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  havingIssueBtn: {
+    marginTop: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    alignSelf: 'center',
+  },
+  havingIssueText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
   },
 });

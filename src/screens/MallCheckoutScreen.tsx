@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -28,8 +28,6 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -476,7 +474,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Refresh saved addresses on screen mount
   useEffect(() => {
-    refreshAddresses().catch(() => {});
+    refreshAddresses().catch(() => { });
   }, [refreshAddresses]);
 
   useEffect(() => {
@@ -549,7 +547,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Cards are saved inside Razorpay Checkout ("save card" with our customer_id); the app never
   // handles card numbers. -1 = pay with a new card, UPI or netbanking in Checkout.
   const [cardsList, setCardsList] = useState<CardItem[]>([]);
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(-1);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cardsNotice, setCardsNotice] = useState('');
 
@@ -640,6 +638,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
     return [];
   }, [data]);
+
+  const isOrderSpecial = React.useMemo(() => {
+    if (data?.isSpecial === true || data?.isSpecial === 'true') return true;
+    const prod = typeof data?.product === 'string' ? JSON.parse(data.product || '{}') : data?.product;
+    if (isSpecialSellerProduct(prod)) return true;
+    if (Array.isArray(itemsList)) {
+      for (const it of itemsList) {
+        if (isSpecialSellerProduct(it) || isSpecialSellerProduct(it?.product)) return true;
+        if (isSpecialSellerBrand(it?.brand || it?.product?.brand)) return true;
+        const n = String(it?.name || it?.title || '').toLowerCase();
+        if (n.includes('aeraa') || n.includes('zara')) return true;
+      }
+    }
+    return false;
+  }, [data?.isSpecial, data?.product, itemsList]);
 
   // Exchange Flow Context
   const exchangeContext = React.useMemo(() => {
@@ -1696,10 +1709,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   };
 
-  const safeCardIdx = selectedCardIdx < cardsList.length ? selectedCardIdx : -1;
+  const safeCardIdx = cardsList.length > 0
+    ? (selectedCardIdx >= 0 && selectedCardIdx < cardsList.length ? selectedCardIdx : 0)
+    : -1;
   const selectedCard: Pick<CardItem, 'name' | 'bankName' | 'last' | 'cardNetwork'> = cardsList[safeCardIdx] || {
-    name: 'New card, UPI or netbanking',
-    bankName: '',
+    name: 'Card',
+    bankName: 'Card',
     last: '',
     cardNetwork: 'VISA',
   };
@@ -1870,32 +1885,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </TouchableOpacity>
                 );
               })}
-
-              {/* New card / UPI / netbanking option */}
-              <TouchableOpacity
-                style={[
-                  styles.cardItem,
-                  safeCardIdx === -1 ? styles.cardItemActive : styles.cardItemInactive,
-                ]}
-                onPress={() => setSelectedCardIdx(-1)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.cardItemLeft}>
-                  <View style={[styles.bankLogoWrap, { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="2" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
-                  </View>
-                  <View style={styles.cardItemTextWrap}>
-                    <Text style={styles.cardItemName}>New card, UPI or netbanking</Text>
-                    <Text style={styles.cardItemDue}>Pay via card, UPI or netbanking</Text>
-                  </View>
-                </View>
-                <View style={[styles.radioCircle, safeCardIdx === -1 && styles.radioCircleActive]}>
-                  {safeCardIdx === -1 && <View style={styles.radioDot} />}
-                </View>
-              </TouchableOpacity>
             </View>
           )}
 
@@ -1922,7 +1911,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.rewardsWalletBannerTitle}>
-              +{getCIPointsForPrice(quote?.subtotal || 0, 1)} CI Points Earned
+              +{getCIPointsForPrice(quote?.subtotal || 0, 1, isOrderSpecial)} CI Points Earned
             </Text>
             <Text style={styles.rewardsWalletBannerSub}>
               Credited to your Rewards Wallet on order confirmation
@@ -2780,7 +2769,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: Platform.OS === 'android' ? 150 : 130,
+    paddingBottom: Platform.OS === 'android' ? 240 : 200,
     gap: 16,
   },
   rewardsWalletBannerCard: {

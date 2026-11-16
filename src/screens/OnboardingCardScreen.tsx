@@ -951,13 +951,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputFocused: {
-    borderColor: '#8B5CF6',
-    backgroundColor: '#181424',
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 4,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: '#141419',
+    shadowOpacity: 0,
+    elevation: 0,
   },
 
   /* Submit CTA Button */

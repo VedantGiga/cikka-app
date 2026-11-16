@@ -196,15 +196,17 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
       onPanResponderRelease: (_evt, gesture) => {
         const cur = currentPageRef.current;
         if (gesture.dx < -34 || gesture.vx < -0.35) {
-          // Swiping right-to-left: advance to next slide (0 -> 1 -> 2 -> 3 -> 0)
-          // Uses isForward: false (transitionDir = -1) matching the 3 -> 0 transition
-          const next = (cur + 1) % ONBOARDING_PAGES.length;
-          goToPage(next, false, false);
+          // Swiping right-to-left: advance to next slide, or open Welcome to Cikka after last slide
+          if (cur === ONBOARDING_PAGES.length - 1) {
+            handleStartAuth();
+          } else {
+            goToPage(cur + 1, false, false);
+          }
         } else if (gesture.dx > 34 || gesture.vx > 0.35) {
-          // Swiping left-to-right: go backward (0 -> 3 -> 2 -> 1 -> 0)
-          // Uses isForward: true (transitionDir = +1)
-          const prev = (cur - 1 + ONBOARDING_PAGES.length) % ONBOARDING_PAGES.length;
-          goToPage(prev, false, true);
+          // Swiping left-to-right: go backward, clamped at slide 0 (no wrap to last slide)
+          if (cur > 0) {
+            goToPage(cur - 1, false, true);
+          }
         }
       },
     })

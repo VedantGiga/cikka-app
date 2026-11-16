@@ -1,5 +1,5 @@
 import { CartItem, useCart } from '@/context/CartContext';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -89,7 +89,16 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   };
 
   // Display-only estimate of CI Points earned (not used for any amount charged)
-  const ciPtsEarned = getCIPointsForPrice(quote ? quote.subtotal : 0, 1);
+  const isCartSpecial = React.useMemo(() => {
+    return (cartItems || []).some(
+      (ci) =>
+        isSpecialSellerProduct(ci.product) ||
+        isSpecialSellerBrand(ci.product?.brand) ||
+        String(ci.product?.title || '').toLowerCase().includes('aeraa')
+    );
+  }, [cartItems]);
+
+  const ciPtsEarned = getCIPointsForPrice(quote ? quote.subtotal : 0, 1, isCartSpecial);
   const canCheckout = !!quote && !quoteStale && blockedItems.length === 0;
 
   const handleProceedToCheckout = () => {
@@ -99,6 +108,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
       deliveryOption,
       deliveryMode: deliveryOption,
       applyCashback,
+      isSpecial: isCartSpecial,
       // Shown instantly on checkout, which asks the server for a fresh quote anyway
       quote: JSON.stringify(quote),
     });

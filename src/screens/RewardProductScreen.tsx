@@ -4,6 +4,7 @@ import {
   StyleSheet,
   Text,
   View,
+  ScrollView,
   TouchableOpacity,
   Dimensions,
   Platform,
@@ -51,8 +52,43 @@ const DEFAULT_ITEM = {
   isRealProduct: true,
 };
 
+const isClothingProduct = (title?: string, cat?: string, brand?: string, desc?: string) => {
+  const combined = `${title || ''} ${cat || ''} ${brand || ''} ${desc || ''}`.toLowerCase();
+  return (
+    combined.includes('shirt') ||
+    combined.includes('oxford') ||
+    combined.includes('t-shirt') ||
+    combined.includes('tee') ||
+    combined.includes('polo') ||
+    combined.includes('hoodie') ||
+    combined.includes('jacket') ||
+    combined.includes('coat') ||
+    combined.includes('apparel') ||
+    combined.includes('clothing') ||
+    combined.includes('cotton') ||
+    combined.includes('sweater') ||
+    combined.includes('sweatshirt') ||
+    combined.includes('dress') ||
+    combined.includes('pant') ||
+    combined.includes('trouser') ||
+    combined.includes('jean') ||
+    combined.includes('short') ||
+    combined.includes('wear') ||
+    combined.includes('top')
+  );
+};
+
+const CLOTHING_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+
 const mapMallProductToRewardItem = (p: MallProduct) => {
   const points = Math.round(Number(p.price || 0));
+  const isClothing = isClothingProduct(p.title, p.category, p.brand, p.description);
+  const resolvedSizes =
+    p.sizes && p.sizes.length > 0 && !(p.sizes.length === 1 && p.sizes[0] === 'Standard')
+      ? p.sizes
+      : isClothing
+      ? CLOTHING_SIZES
+      : ['Standard'];
   return {
     ...DEFAULT_ITEM,
     id: p.id,
@@ -69,7 +105,7 @@ const mapMallProductToRewardItem = (p: MallProduct) => {
       p.colors && p.colors.length > 0
         ? p.colors.map((c) => ({ name: c, hex: '#18181B' }))
         : [{ name: 'Default', hex: '#000000' }],
-    sizes: p.sizes && p.sizes.length > 0 ? p.sizes : ['Standard'],
+    sizes: resolvedSizes,
     variants: p.variants,
     isRealProduct: true,
   };
@@ -159,16 +195,36 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
     [item.colors]
   );
 
+  const isClothing = useMemo(
+    () => isClothingProduct(item.title, item.cat, item.brand, item.desc),
+    [item.title, item.cat, item.brand, item.desc]
+  );
+
+  const availableSizes = useMemo(() => {
+    if (
+      item.sizes &&
+      Array.isArray(item.sizes) &&
+      item.sizes.length > 0 &&
+      !(item.sizes.length === 1 && item.sizes[0] === 'Standard')
+    ) {
+      return item.sizes;
+    }
+    if (isClothing) {
+      return CLOTHING_SIZES;
+    }
+    return item.sizes && item.sizes.length > 0 ? item.sizes : ['Standard'];
+  }, [item.sizes, isClothing]);
+
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState(normalizedColors[0]?.name || 'Midnight Black');
-  const [selectedSize, setSelectedSize] = useState((item.sizes && item.sizes[0]) || 'XS');
+  const [selectedSize, setSelectedSize] = useState((availableSizes && availableSizes[0]) || 'M');
   const [shareModalVisible, setShareModalVisible] = useState(false);
 
   useEffect(() => {
     setSelectedColor(normalizedColors[0]?.name || 'Midnight Black');
-    setSelectedSize((item.sizes && item.sizes[0]) || 'Standard');
+    setSelectedSize(availableSizes[0] || (isClothing ? 'M' : 'Standard'));
     setActiveImageIdx(0);
-  }, [item.id, normalizedColors, item.sizes]);
+  }, [item.id, normalizedColors, availableSizes, isClothing]);
 
   const handleOpenShare = () => {
     setShareModalVisible(true);
@@ -239,122 +295,144 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
         </TouchableOpacity>
       </View>
 
-      {/* ── HERO MEDIA SECTION (Slightly Bigger, Edge-to-Edge Cover Framing) ── */}
-      <View style={styles.heroSection}>
-        <FlashList
-          data={item.images}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={onScrollImages}
-          scrollEventThrottle={16}
-          keyExtractor={(_, index) => `hero_img_${index}`}
-          renderItem={renderHeroItem}
-        />
+      {/* ── SCROLLABLE PRODUCT BODY ── */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* ── HERO MEDIA SECTION (Slightly Bigger, Edge-to-Edge Cover Framing) ── */}
+        <View style={styles.heroSection}>
+          <FlashList
+            data={item.images}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={onScrollImages}
+            scrollEventThrottle={16}
+            keyExtractor={(_, index) => `hero_img_${index}`}
+            renderItem={renderHeroItem}
+          />
 
-        {/* Pill Carousel Indicator: [ ━  •  • ] */}
-        <View style={styles.carouselPillContainer}>
-          <View style={styles.carouselPill}>
-            {item.images.map((_: any, idx: number) => {
-              const isActive = idx === activeImageIdx;
-              return (
-                <View
-                  key={`carousel_dot_${idx}`}
-                  style={[styles.carouselDot, isActive ? styles.carouselDotActive : styles.carouselDotInactive]}
-                />
-              );
-            })}
-          </View>
-        </View>
-      </View>
-
-      {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Fills Viewport Beautifully, No Blank Space) ── */}
-      <View style={styles.detailsSheetCard}>
-        <View style={styles.detailsTopMeta}>
-          {/* Brand */}
-          <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
-
-          {/* Title */}
-          <Text style={styles.titleText}>{item.title}</Text>
-
-          {/* Points */}
-          <Text style={styles.pointsText}>{item.pts}</Text>
-
-          {/* Description */}
-          <Text style={styles.descText} numberOfLines={2}>{item.desc}</Text>
-        </View>
-
-        {/* ── COLOR SELECTION SECTION ── */}
-        <View style={styles.colorSection}>
-          <Text style={styles.colorHeaderTitle}>
-            Select Color: <Text style={styles.colorHeaderHighlight}>{selectedColor}</Text>
-          </Text>
-
-          <View style={styles.colorsRow}>
-            {normalizedColors.map((colorObj: any, idx: number) => {
-              const isSelected = selectedColor === colorObj.name;
-              return (
-                <TouchableOpacity
-                  key={colorObj.id || colorObj.name || `color_${idx}`}
-                  style={[styles.colorPill, isSelected ? styles.colorPillSelected : styles.colorPillUnselected]}
-                  activeOpacity={0.85}
-                  onPress={() => setSelectedColor(colorObj.name)}
-                >
+          {/* Pill Carousel Indicator: [ ━  •  • ] */}
+          <View style={styles.carouselPillContainer}>
+            <View style={styles.carouselPill}>
+              {item.images.map((_: any, idx: number) => {
+                const isActive = idx === activeImageIdx;
+                return (
                   <View
-                    style={[
-                      styles.colorSwatchDot,
-                      { backgroundColor: colorObj.hex },
-                      isSelected && styles.colorSwatchDotSelected,
-                    ]}
+                    key={`carousel_dot_${idx}`}
+                    style={[styles.carouselDot, isActive ? styles.carouselDotActive : styles.carouselDotInactive]}
                   />
-                  <Text style={[styles.colorPillText, isSelected ? styles.colorPillTextSelected : styles.colorPillTextUnselected]}>
-                    {colorObj.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                );
+              })}
+            </View>
           </View>
         </View>
 
-        {/* ── SIZE SELECTION SECTION ── */}
-        <View style={styles.sizeSection}>
-          <View style={styles.sizeHeaderRow}>
-            <Text style={styles.sizeHeaderTitle}>Select Size</Text>
-            <TouchableOpacity activeOpacity={0.7}>
-              <Text style={styles.sizeGuideText}>Size Guide →</Text>
-            </TouchableOpacity>
+        {/* ── PRODUCT DETAILS BOTTOM SHEET CARD (Fills Viewport Beautifully, No Blank Space) ── */}
+        <View style={styles.detailsSheetCard}>
+          <View style={styles.detailsTopMeta}>
+            {/* Brand */}
+            <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
+
+            {/* Title */}
+            <Text style={styles.titleText}>{item.title}</Text>
+
+            {/* Points */}
+            <Text style={styles.pointsText}>{item.pts}</Text>
+
+            {/* Description */}
+            <Text style={styles.descText} numberOfLines={2}>{item.desc}</Text>
           </View>
 
-          <View style={styles.sizesRow}>
-            {(item.sizes || ['XS', 'S', 'M', 'L', 'XL']).map((size: string) => {
-              const isSelected = selectedSize === size;
-              return (
-                <TouchableOpacity
-                  key={`size_${size}`}
-                  style={[styles.sizePill, isSelected && styles.sizePillSelected]}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedSize(size)}
-                >
-                  <Text style={[styles.sizePillText, isSelected && styles.sizePillTextSelected]}>
-                    {size}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          {/* ── COLOR SELECTION SECTION ── */}
+          <View style={styles.colorSection}>
+            <Text style={styles.colorHeaderTitle}>
+              Select Color: <Text style={styles.colorHeaderHighlight}>{selectedColor}</Text>
+            </Text>
+
+            <View style={styles.colorsRow}>
+              {normalizedColors.map((colorObj: any, idx: number) => {
+                const isSelected = selectedColor === colorObj.name;
+                return (
+                  <TouchableOpacity
+                    key={colorObj.id || colorObj.name || `color_${idx}`}
+                    style={[styles.colorPill, isSelected ? styles.colorPillSelected : styles.colorPillUnselected]}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedColor(colorObj.name)}
+                  >
+                    <View
+                      style={[
+                        styles.colorSwatchDot,
+                        { backgroundColor: colorObj.hex },
+                        isSelected && styles.colorSwatchDotSelected,
+                      ]}
+                    />
+                    <Text style={[styles.colorPillText, isSelected ? styles.colorPillTextSelected : styles.colorPillTextUnselected]}>
+                      {colorObj.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* ── SIZE SELECTION SECTION ── */}
+          <View style={styles.sizeSection}>
+            <View style={styles.sizeHeaderRow}>
+              <Text style={styles.sizeHeaderTitle}>Select Size</Text>
+              <TouchableOpacity activeOpacity={0.7}>
+                <Text style={styles.sizeGuideText}>Size Guide →</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sizesRow}>
+              {availableSizes.map((size: string) => {
+                const isSelected = selectedSize === size;
+                const isSquareBox = size.length <= 4;
+                return (
+                  <TouchableOpacity
+                    key={`size_${size}`}
+                    style={[
+                      isSquareBox ? styles.sizeBox : styles.sizePill,
+                      isSelected && (isSquareBox ? styles.sizeBoxSelected : styles.sizePillSelected),
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedSize(size)}
+                  >
+                    <Text
+                      style={[
+                        isSquareBox ? styles.sizeBoxText : styles.sizePillText,
+                        isSelected && (isSquareBox ? styles.sizeBoxTextSelected : styles.sizePillTextSelected),
+                      ]}
+                    >
+                      {size}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         </View>
-      </View>
+      </ScrollView>
 
       {/* ── FIXED / STICKY BOTTOM ACTION BAR (RESPONSIVE TO ANDROID NAV BAR) ── */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 18) }]}>
-        <View style={styles.bottomLeftRow}>
-          <View style={styles.greenGlowDot} />
-          <Text style={styles.zeroCashText}>₹0 CASH</Text>
+        <View style={styles.disclaimerRow}>
+          <Text style={styles.disclaimerText}>Reward Store products are not eligible for exchange or return</Text>
         </View>
 
-        <TouchableOpacity style={styles.addToCartBtn} activeOpacity={0.88} onPress={handleAddToCart}>
-          <Text style={styles.addToCartBtnText}>Add to C-Cart</Text>
-        </TouchableOpacity>
+        <View style={styles.bottomBarRow}>
+          <View style={styles.bottomLeftRow}>
+            <View style={styles.greenGlowDot} />
+            <Text style={styles.zeroCashText}>₹0 CASH</Text>
+          </View>
+
+          <TouchableOpacity style={styles.addToCartBtn} activeOpacity={0.88} onPress={handleAddToCart}>
+            <Text style={styles.addToCartBtnText}>Add to C-Cart</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ── SHARE PRIVILEGE PRODUCT MODAL (Centered, Parity with Cikka Mall) ── */}
@@ -379,7 +457,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#090610',
-    overflow: 'hidden',
+  },
+  scrollContent: {
+    paddingBottom: Platform.OS === 'android' ? 165 : 145,
   },
 
   /* Floating Header */
@@ -463,14 +543,14 @@ const styles = StyleSheet.create({
 
   /* Details Bottom Sheet Card */
   detailsSheetCard: {
-    flex: 1,
+    minHeight: SCREEN_HEIGHT * 0.52,
     marginTop: -20,
     backgroundColor: '#161426',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: Platform.OS === 'ios' ? 96 : 84,
+    paddingTop: 22,
+    paddingBottom: Platform.OS === 'ios' ? 120 : 100,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
     shadowColor: '#000',
@@ -478,7 +558,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 16,
     elevation: 8,
-    justifyContent: 'space-evenly',
+    gap: 18,
   },
   detailsTopMeta: {
     gap: 2,
@@ -599,11 +679,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flexWrap: 'wrap',
+  },
+  sizeBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#251F38',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sizeBoxSelected: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  sizeBoxText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  sizeBoxTextSelected: {
+    color: '#09090B',
+    fontWeight: '800',
   },
   sizePill: {
-    flex: 1,
-    height: 38,
-    borderRadius: 12,
+    paddingHorizontal: 16,
+    height: 44,
+    borderRadius: 10,
     backgroundColor: '#251F38',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
@@ -611,17 +720,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sizePillSelected: {
-    backgroundColor: '#2D234A',
-    borderColor: '#8B5CF6',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
   },
   sizePillText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.85)',
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   sizePillTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '900',
+    color: '#09090B',
+    fontWeight: '800',
   },
 
   /* Fixed Sticky Bottom Bar */
@@ -633,12 +747,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B0714',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
+    gap: 10,
+  },
+  disclaimerRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  disclaimerText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#94A3B8',
+    letterSpacing: 0.1,
+    textAlign: 'center',
+  },
+  bottomBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    paddingTop: 14,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
+    width: '100%',
   },
   bottomLeftRow: {
     flexDirection: 'row',

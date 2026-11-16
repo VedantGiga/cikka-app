@@ -759,16 +759,21 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
       const isHorizontal = Math.abs(totalDeltaX) > Math.abs(totalDeltaY) * 1.1;
       if (isHorizontal && (Math.abs(totalDeltaX) > 32 || Math.abs(dragVelocityX) > 4.5)) {
         if (totalDeltaX < -32 || dragVelocityX < -4.5) {
-          // Dragged right-to-left: advance to next slide (0 -> 1 -> 2 -> 3 -> 0)
-          // Moves right-to-left (transitionDir = -1), matching 3 -> 0
-          const nextIdx = (currentModeIndex + 1) % modes.length;
+          // Dragged right-to-left: advance to next slide, or open Welcome to Cikka if after last slide
+          if (currentModeIndex === modes.length - 1) {
+            notifyRN({ type: 'START_AUTH' });
+            return;
+          }
+          const nextIdx = currentModeIndex + 1;
           window.goToPage(nextIdx, false);
           notifyRN({ type: 'PAGE_CHANGE', index: nextIdx, isForward: false });
           return;
         } else if (totalDeltaX > 32 || dragVelocityX > 4.5) {
-          // Dragged left-to-right: go backward (0 -> 3 -> 2 -> 1 -> 0)
-          // Moves left-to-right (transitionDir = +1)
-          const prevIdx = (currentModeIndex - 1 + modes.length) % modes.length;
+          // Dragged left-to-right: go backward, clamped at slide 0 (no wrapping to last slide)
+          if (currentModeIndex === 0) {
+            return;
+          }
+          const prevIdx = currentModeIndex - 1;
           window.goToPage(prevIdx, true);
           notifyRN({ type: 'PAGE_CHANGE', index: prevIdx, isForward: true });
           return;
