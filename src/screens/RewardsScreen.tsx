@@ -1,4 +1,5 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { SmartSearchTicker } from '@/components/common/SmartSearchTicker';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useAuth } from '@/context/AuthContext';
@@ -10,7 +11,7 @@ import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useRef } from 'react';
 import {
   Dimensions,
   Platform,
@@ -19,6 +20,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
+  Animated,
+  Keyboard,
   View,
 } from 'react-native';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
@@ -29,6 +33,17 @@ const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 const { width } = Dimensions.get('window');
 
 type RewardTab = 'coupons' | 'real';
+
+const REWARD_PRODUCTS_SEARCH_ITEMS = [
+  'iPhone...',
+  'MacBook...',
+  'AirPods...',
+  'Luxury...',
+  'Watches...',
+  'Gold...',
+  'Electronics...',
+  'Vouchers...',
+];
 
 const normalizeRewardTab = (rawTab?: any): RewardTab => {
   if (!rawTab) return 'coupons';
@@ -75,29 +90,29 @@ const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardP
             />
           </View>
 
-        <View style={styles.cardBottomMeta}>
-          <View style={styles.cardMetaTopRow}>
-            <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
-            <View style={styles.cardRatingPill}>
-              <CikkaIcon name="Star" color="#FBBF24" size={11} />
-              <Text style={styles.cardRatingText}>{item.rating}</Text>
+          <View style={styles.cardBottomMeta}>
+            <View style={styles.cardMetaTopRow}>
+              <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
+              <View style={styles.cardRatingPill}>
+                <CikkaIcon name="Star" color="#FBBF24" size={11} />
+                <Text style={styles.cardRatingText}>{item.rating}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.cardTitleText} numberOfLines={1}>
+              {item.shortTitle || item.title}
+            </Text>
+
+            <View style={styles.cardPointsRow}>
+              <Image
+                source={CI_COIN_IMAGE}
+                style={{ width: 13, height: 13, marginRight: 4 }}
+                contentFit="contain"
+              />
+              <Text style={styles.cardPointsText}>{item.pts}</Text>
             </View>
           </View>
-
-          <Text style={styles.cardTitleText} numberOfLines={1}>
-            {item.shortTitle || item.title}
-          </Text>
-
-          <View style={styles.cardPointsRow}>
-            <Image
-              source={CI_COIN_IMAGE}
-              style={{ width: 13, height: 13, marginRight: 4 }}
-              contentFit="contain"
-            />
-            <Text style={styles.cardPointsText}>{item.pts}</Text>
-          </View>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -110,7 +125,34 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
+  const rewardsTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
+
+  // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
+  React.useEffect(() => {
+    if (!isActive) {
+      Keyboard.dismiss();
+      searchInputRef.current?.blur();
+      setIsSearchFocused(false);
+      setIsCouponsSearchOpen(false);
+      if (!search) {
+        rewardsTickerOpacity.setValue(1);
+      }
+    }
+  }, [isActive, search, rewardsTickerOpacity]);
+
+  // Reset search state on sub-tab switch ('coupons' <-> 'real')
+  React.useEffect(() => {
+    Keyboard.dismiss();
+    searchInputRef.current?.blur();
+    setIsSearchFocused(false);
+    setIsCouponsSearchOpen(false);
+    if (!search) {
+      rewardsTickerOpacity.setValue(1);
+    }
+  }, [tab, search, rewardsTickerOpacity]);
   const [shareItem, setShareItem] = useState<any | null>(null);
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const { products: mallProducts, refreshing, refresh } = useMallProducts();
@@ -270,16 +312,80 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
         {tab === 'real' && (
           <View style={styles.searchWrap}>
-            <View style={styles.searchIconWrap}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => {
+                rewardsTickerOpacity.setValue(0);
+                setIsSearchFocused(true);
+                searchInputRef.current?.focus();
+              }}
+              style={styles.searchIconWrap}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
               <CikkaIcon name="Search" color="#94A3B8" size={18} />
-            </View>
-            <TextInput
-              style={styles.searchInput}
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Redeem for ..."
-              placeholderTextColor="#94A3B8"
-            />
+            </TouchableOpacity>
+
+            <Pressable
+              style={{ flex: 1, height: '100%', justifyContent: 'center', position: 'relative' }}
+              onPress={() => {
+                rewardsTickerOpacity.setValue(0);
+                setIsSearchFocused(true);
+                searchInputRef.current?.focus();
+              }}
+            >
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFillObject,
+                  {
+                    opacity: rewardsTickerOpacity,
+                    display: isSearchFocused || !!search ? 'none' : 'flex',
+                  },
+                ]}
+              >
+                <SmartSearchTicker
+                  prefix="Redeem for "
+                  items={REWARD_PRODUCTS_SEARCH_ITEMS}
+                  isActive={isActive && tab === 'real' && !isSearchFocused && !search}
+                  prefixStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                  wordStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                />
+              </Animated.View>
+
+              <TextInput
+                ref={searchInputRef}
+                style={styles.searchInput}
+                value={search}
+                onChangeText={(text) => {
+                  setSearch(text);
+                  if (text) rewardsTickerOpacity.setValue(0);
+                }}
+                onTouchStart={() => {
+                  rewardsTickerOpacity.setValue(0);
+                  setIsSearchFocused(true);
+                }}
+                onFocus={() => {
+                  if (!isActive || tab !== 'real') {
+                    searchInputRef.current?.blur();
+                    return;
+                  }
+                  rewardsTickerOpacity.setValue(0);
+                  setIsSearchFocused(true);
+                }}
+                onBlur={() => {
+                  setIsSearchFocused(false);
+                  if (!search) {
+                    Animated.timing(rewardsTickerOpacity, {
+                      toValue: 1,
+                      duration: 150,
+                      useNativeDriver: true,
+                    }).start();
+                  }
+                }}
+                cursorColor="#7C3AED"
+                selectionColor="rgba(124, 58, 237, 0.25)"
+              />
+            </Pressable>
           </View>
         )}
 
@@ -353,14 +459,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         product={
           shareItem
             ? ({
-                id: shareItem.id,
-                title: shareItem.title,
-                brand: shareItem.brand || shareItem.cat,
-                price: shareItem.ptsNum || 0,
-                image: shareItem.image || shareItem.images?.[0],
-                pts: shareItem.pts,
-                ptsNum: shareItem.ptsNum,
-              } as any)
+              id: shareItem.id,
+              title: shareItem.title,
+              brand: shareItem.brand || shareItem.cat,
+              price: shareItem.ptsNum || 0,
+              image: shareItem.image || shareItem.images?.[0],
+              pts: shareItem.pts,
+              ptsNum: shareItem.ptsNum,
+            } as any)
             : null
         }
         isRewardStore={true}

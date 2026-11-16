@@ -6,8 +6,10 @@ import {
   View,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  Pressable,
   ScrollView,
   TextInput,
+  Keyboard,
   Dimensions,
   Animated,
   Platform,
@@ -45,6 +47,7 @@ import MallShareModal from '@/components/mall/MallShareModal';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { MallSkeleton } from '@/components/mall/MallSkeleton';
 import { useMallProducts } from '@/hooks/useMallProducts';
+import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
 
 import {
   MallProduct,
@@ -101,92 +104,16 @@ export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
 ];
 
 /**
- * Isolated, high-performance smart search ticker.
- * Sliding upward animation running strictly on UI thread without re-rendering MallScreen.
+ * Isolated, high-performance smart search ticker using continuous native reel mechanism.
+ * Zero state updates during rotation = ZERO re-renders and silky smooth 60fps transitions.
  */
-const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => {
-  const [wordIdx, setWordIdx] = useState(0);
-  const slideAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = setInterval(() => {
-      slideAnim.setValue(0);
-      Animated.timing(slideAnim, {
-        toValue: 1,
-        duration: 400,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
-          slideAnim.setValue(0);
-        }
-      });
-    }, 2800);
-    return () => clearInterval(timer);
-  }, [isActive, slideAnim]);
-
-  const currentWord = MALL_SMART_SEARCH_ITEMS[wordIdx];
-  const nextWord = MALL_SMART_SEARCH_ITEMS[(wordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length];
-
-  return (
-    <View style={styles.smartSearchRow} pointerEvents="none">
-      <Text style={styles.smartSearchPrefixText}>search by </Text>
-      <View style={styles.smartSearchClipper}>
-        {/* Outgoing word smoothly sliding UP */}
-        <Animated.View
-          style={[
-            styles.smartSearchWordWrapper,
-            {
-              transform: [
-                {
-                  translateY: slideAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, -22],
-                  }),
-                },
-              ],
-              opacity: slideAnim.interpolate({
-                inputRange: [0, 0.75, 1],
-                outputRange: [1, 0.2, 0],
-              }),
-            },
-          ]}
-        >
-          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-            {currentWord}
-          </Text>
-        </Animated.View>
-
-        {/* Incoming word smoothly sliding UP from below */}
-        <Animated.View
-          style={[
-            styles.smartSearchWordWrapper,
-            {
-              transform: [
-                {
-                  translateY: slideAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [22, 0],
-                  }),
-                },
-              ],
-              opacity: slideAnim.interpolate({
-                inputRange: [0, 0.25, 1],
-                outputRange: [0, 0.8, 1],
-              }),
-            },
-          ]}
-        >
-          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-            {nextWord}
-          </Text>
-        </Animated.View>
-      </View>
-    </View>
-  );
-});
+const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => (
+  <SmartSearchTicker
+    prefix="search by "
+    items={MALL_SMART_SEARCH_ITEMS}
+    isActive={isActive}
+  />
+));
 
 /* ── CURATED CATEGORY STRIPE THEMES (Hoisted to avoid re-creation on render) ── */
 const CATEGORY_STRIPE_THEMES: Record<string, {
@@ -754,7 +681,21 @@ const MallHeroBannerCarousel = React.memo(({
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
+  const searchTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
+
+  // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
+  useEffect(() => {
+    if (!isActive) {
+      Keyboard.dismiss();
+      searchInputRef.current?.blur();
+      setIsSearchFocused(false);
+      if (!search) {
+        searchTickerOpacity.setValue(1);
+      }
+    }
+  }, [isActive, search, searchTickerOpacity]);
 
   // Exchange Flow State
   const [exchangeState, setExchangeState] = useState<{
@@ -1101,30 +1042,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
 
       {/* Main Catalog View */}
-      <Animated.View style={{ flex: 1 }}>
+      <Animated.View style={{ flex: 1, backgroundColor: '#ffffff' }}>
         {/* Safe Area Top Offset */}
         <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
-        <ScrollView
-          style={styles.mainScrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
-          bounces
-          overScrollMode="never"
-          refreshControl={
-            <RefreshControl
-              refreshing={isMallRefreshing}
-              onRefresh={refreshMallCatalog}
-              tintColor="#7C3AED"
-              colors={['#7C3AED']}
-            />
-          }
-          onScroll={onScrollHandler}
-          scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
-        >
         {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
         {exchangeState && (
           <View style={styles.exchangeStickyBanner}>
@@ -1154,462 +1075,537 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           </View>
         )}
 
-        {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
-        <Reanimated.View style={headerAnimatedStyle}>
-          {/* Header Bar */}
-          <View style={styles.headerBar}>
-            <View style={styles.headerTitleWrap}>
-              <Text style={styles.headerMainTitle}>Cikka Mall</Text>
-              <Text style={styles.headerSubTitle}>Credit Card Exclusive</Text>
-            </View>
+        {/* ── 1. FIXED/STICKY HEADER + SEARCH BAR (Won't scroll with page content) ── */}
+        <View style={styles.fixedHeaderContainer}>
+          <Reanimated.View style={headerAnimatedStyle}>
+            {/* Header Bar */}
+            <View style={styles.headerBar}>
+              <View style={styles.headerTitleWrap}>
+                <Text style={styles.headerMainTitle}>Cikka Mall</Text>
+                <Text style={styles.headerSubTitle}>Credit Card Exclusive</Text>
+              </View>
 
-            <View style={styles.headerIconsRow}>
-              {/* Wishlist Button (Outline Heart + Red Badge) */}
-              <TouchableOpacity
-                style={styles.headerIconBtn}
-                activeOpacity={0.8}
-                onPress={handleWishlistPress}
-              >
-                <Svg
-                  width={21}
-                  height={21}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#1e293b"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                </Svg>
-                {wishlistCount > 0 && (
-                  <Animated.View
-                    style={[
-                      styles.wishlistBadge,
-                      { transform: [{ scale: badgeScaleAnim }] },
-                    ]}
-                  >
-                    <Text style={styles.badgeText}>{wishlistCount}</Text>
-                  </Animated.View>
-                )}
-              </TouchableOpacity>
-
-              {/* Shopping Bag Button (Outline Bag + Purple Badge) */}
-              <TouchableOpacity
-                style={styles.headerIconBtn}
-                activeOpacity={0.8}
-                onPress={handleCartPress}
-              >
-                <Svg
-                  width={21}
-                  height={21}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#1e293b"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                  <Line x1="3" y1="6" x2="21" y2="6" />
-                  <Path d="M16 10a4 4 0 0 1-8 0" />
-                </Svg>
-                {cartCount > 0 && (
-                  <View style={styles.cartBadge}>
-                    <Text style={styles.badgeText}>{cartCount}</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
-          <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
-            <View style={styles.searchBarInner}>
-              <TouchableOpacity
-                style={styles.searchBarLeftClickArea}
-                activeOpacity={0.9}
-                onPress={() => searchInputRef.current?.focus()}
-              >
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                  <Circle cx={11} cy={11} r={8} />
-                  <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </Svg>
-
-                <View style={styles.searchInputContainer}>
-                  {!search ? <MallSmartSearchTicker isActive={isActive} /> : null}
-
-                  <TextInput
-                    ref={searchInputRef}
-                    style={styles.searchInput}
-                    value={search}
-                    onChangeText={setSearch}
-                    returnKeyType="search"
-                    autoCapitalize="none"
-                  />
-                </View>
-              </TouchableOpacity>
-
-              {search.length > 0 && (
+              <View style={styles.headerIconsRow}>
+                {/* Wishlist Button (Outline Heart + Red Badge) */}
                 <TouchableOpacity
-                  style={styles.searchClearBtn}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    setSearch('');
-                  }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  activeOpacity={0.7}
+                  style={styles.headerIconBtn}
+                  activeOpacity={0.8}
+                  onPress={handleWishlistPress}
                 >
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                    <Line x1="18" y1="6" x2="6" y2="18" />
-                    <Line x1="6" y1="6" x2="18" y2="18" />
+                  <Svg
+                    width={21}
+                    height={21}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#1e293b"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </Svg>
+                  {wishlistCount > 0 && (
+                    <Animated.View
+                      style={[
+                        styles.wishlistBadge,
+                        { transform: [{ scale: badgeScaleAnim }] },
+                      ]}
+                    >
+                      <Text style={styles.badgeText}>{wishlistCount}</Text>
+                    </Animated.View>
+                  )}
+                </TouchableOpacity>
+
+                {/* Shopping Bag Button (Outline Bag + Purple Badge) */}
+                <TouchableOpacity
+                  style={styles.headerIconBtn}
+                  activeOpacity={0.8}
+                  onPress={handleCartPress}
+                >
+                  <Svg
+                    width={21}
+                    height={21}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#1e293b"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                    <Line x1="3" y1="6" x2="21" y2="6" />
+                    <Path d="M16 10a4 4 0 0 1-8 0" />
+                  </Svg>
+                  {cartCount > 0 && (
+                    <View style={styles.cartBadge}>
+                      <Text style={styles.badgeText}>{cartCount}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
+            <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
+              <View style={styles.searchBarInner}>
+                <View style={styles.searchBarLeftClickArea}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      searchTickerOpacity.setValue(0);
+                      setIsSearchFocused(true);
+                      searchInputRef.current?.focus();
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                      <Circle cx={11} cy={11} r={8} />
+                      <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </Svg>
+                  </TouchableOpacity>
+
+                  <Pressable
+                    style={styles.searchInputContainer}
+                    onPress={() => {
+                      if (!isActive) {
+                        searchInputRef.current?.blur();
+                        return;
+                      }
+                      searchTickerOpacity.setValue(0);
+                      setIsSearchFocused(true);
+                      searchInputRef.current?.focus();
+                    }}
+                  >
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        StyleSheet.absoluteFillObject,
+                        {
+                          opacity: searchTickerOpacity,
+                          display: isSearchFocused || !!search ? 'none' : 'flex',
+                        },
+                      ]}
+                    >
+                      <MallSmartSearchTicker isActive={isActive && !isSearchFocused && !search} />
+                    </Animated.View>
+
+                    <TextInput
+                      ref={searchInputRef}
+                      style={styles.searchInput}
+                      value={search}
+                      onChangeText={(text) => {
+                        setSearch(text);
+                        if (text) searchTickerOpacity.setValue(0);
+                      }}
+                      onTouchStart={() => {
+                        searchTickerOpacity.setValue(0);
+                        setIsSearchFocused(true);
+                      }}
+                      onFocus={() => {
+                        searchTickerOpacity.setValue(0);
+                        setIsSearchFocused(true);
+                      }}
+                      onBlur={() => {
+                        setIsSearchFocused(false);
+                        if (!search) {
+                          Animated.timing(searchTickerOpacity, {
+                            toValue: 1,
+                            duration: 150,
+                            useNativeDriver: true,
+                          }).start();
+                        }
+                      }}
+                      returnKeyType="search"
+                      autoCapitalize="none"
+                      cursorColor="#7C3AED"
+                      selectionColor="rgba(124, 58, 237, 0.25)"
+                    />
+                  </Pressable>
+                </View>
+
+                {search.length > 0 && (
+                  <TouchableOpacity
+                    style={styles.searchClearBtn}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      setSearch('');
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                  >
+                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                      <Line x1="18" y1="6" x2="6" y2="18" />
+                      <Line x1="6" y1="6" x2="18" y2="18" />
+                    </Svg>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  ref={filterBtnRef}
+                  style={[
+                    styles.filterBtn,
+                    sortBy !== 'popularity' && styles.filterBtnActive,
+                  ]}
+                  activeOpacity={0.75}
+                  onPress={toggleFilterDropdown}
+                >
+                  <Svg
+                    width={16}
+                    height={16}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={sortBy !== 'popularity' ? '#7C3AED' : '#334155'}
+                    strokeWidth={2.2}
+                  >
+                    <Line x1="4" y1="21" x2="4" y2="14" />
+                    <Line x1="4" y1="10" x2="4" y2="3" />
+                    <Line x1="12" y1="21" x2="12" y2="12" />
+                    <Line x1="12" y1="8" x2="12" y2="3" />
+                    <Line x1="20" y1="21" x2="20" y2="16" />
+                    <Line x1="20" y1="12" x2="20" y2="3" />
+                    <Line x1="1" y1="14" x2="7" y2="14" />
+                    <Line x1="9" y1="8" x2="15" y2="8" />
+                    <Line x1="17" y1="16" x2="23" y2="16" />
                   </Svg>
                 </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                ref={filterBtnRef}
-                style={[
-                  styles.filterBtn,
-                  sortBy !== 'popularity' && styles.filterBtnActive,
-                ]}
-                activeOpacity={0.75}
-                onPress={toggleFilterDropdown}
-              >
-                <Svg
-                  width={16}
-                  height={16}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={sortBy !== 'popularity' ? '#7C3AED' : '#334155'}
-                  strokeWidth={2.2}
-                >
-                  <Line x1="4" y1="21" x2="4" y2="14" />
-                  <Line x1="4" y1="10" x2="4" y2="3" />
-                  <Line x1="12" y1="21" x2="12" y2="12" />
-                  <Line x1="12" y1="8" x2="12" y2="3" />
-                  <Line x1="20" y1="21" x2="20" y2="16" />
-                  <Line x1="20" y1="12" x2="20" y2="3" />
-                  <Line x1="1" y1="14" x2="7" y2="14" />
-                  <Line x1="9" y1="8" x2="15" y2="8" />
-                  <Line x1="17" y1="16" x2="23" y2="16" />
-                </Svg>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Reanimated.View>
-
-        {search.trim().length > 0 || sortBy !== 'popularity' ? (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>
-                {search.trim().length > 0
-                  ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
-                  : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
-              </Text>
-              {sortBy !== 'popularity' && (
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setSortBy('popularity')}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            {filteredProducts.length === 0 ? (
-              <View style={styles.emptySearchContainer}>
-                <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
-                <Text style={styles.emptySearchSubtitle}>
-                  Try a different product name, brand or category
-                </Text>
               </View>
-            ) : (
-              renderProductGrid(filteredProducts)
-            )}
-          </View>
-        ) : (
-          <>
-        {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
-        <MallHeroBannerCarousel
-          isActive={isActive}
-          appWidth={appWidth}
-          bannerAnimatedStyle={bannerAnimatedStyle}
-          onCategoryPress={handleCategoryPress}
-        />
-
-        {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
-        <Reanimated.View style={categoriesAnimatedStyle}>
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                <Text style={styles.viewAllBtn}>View All →</Text>
-              </TouchableOpacity>
             </View>
-
-            <View style={styles.categoriesRow}>
-              {CATEGORY_ITEMS.map((cat) => (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={styles.categoryPillCard}
-                  activeOpacity={0.88}
-                  onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
-                >
-                  {/* Top Portion with Color & Labels */}
-                  <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
-                    <Text
-                      style={[
-                        styles.categoryPillTitle,
-                        cat.titleColor && { color: cat.titleColor },
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.8}
-                    >
-                      {cat.label}
-                    </Text>
-                    <Text style={styles.categoryPillDiscount}>
-                      {cat.discount}
-                    </Text>
-                  </View>
-
-                  {/* Bottom Portion with Image (or Split for Fashion) */}
-                  <View style={styles.categoryPillBottom}>
-                    {cat.isSplit ? (
-                      <View style={styles.splitCategoryImages}>
-                        <Image
-                          source={{ uri: cat.splitLeftImage }}
-                          style={styles.splitImgLeft}
-                          contentFit="cover"
-                          transition={150}
-                          cachePolicy="memory-disk"
-                        />
-                        <Image
-                          source={{ uri: cat.splitRightImage }}
-                          style={styles.splitImgRight}
-                          contentFit="cover"
-                          transition={150}
-                          cachePolicy="memory-disk"
-                        />
-                      </View>
-                    ) : (
-                      <Image
-                        source={{ uri: cat.bottomImage }}
-                        style={styles.categorySingleImg}
-                        contentFit="cover"
-                        transition={150}
-                        cachePolicy="memory-disk"
-                      />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </Reanimated.View>
-
-        {/* ── 4. FEATURED PRIVILEGES (2-Column Grid - Images 1 & 2) ── */}
-        <Reanimated.View style={catalogAnimatedStyle}>
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Featured Privileges</Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                <Text style={styles.viewAllBtn}>View All →</Text>
-              </TouchableOpacity>
-            </View>
-
-            {catalogList.length === 0 && isMallLoading ? (
-              <View style={styles.emptySearchContainer}>
-                <ActivityIndicator size="small" color="#7C3AED" />
-                <Text style={[styles.emptySearchSubtitle, { marginTop: 10 }]}>Loading Cikka Mall products…</Text>
-              </View>
-            ) : catalogList.length === 0 ? (
-              <View style={styles.emptySearchContainer}>
-                <Text style={styles.emptySearchTitle}>
-                  {mallCatalogError ? 'Unable to load Cikka Mall catalog' : 'No products available yet'}
-                </Text>
-                <Text style={styles.emptySearchSubtitle}>
-                  {mallCatalogError?.message || 'Sellers are adding products. Pull down to refresh or tap retry.'}
-                </Text>
-                <TouchableOpacity
-                  style={{
-                    marginTop: 14,
-                    backgroundColor: '#09090b',
-                    paddingHorizontal: 18,
-                    paddingVertical: 10,
-                    borderRadius: 12,
-                  }}
-                  activeOpacity={0.85}
-                  onPress={refreshMallCatalog}
-                >
-                  <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
-                    Retry Catalog
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              renderProductGrid(catalogList.slice(0, 8))
-            )}
-          </View>
-        </Reanimated.View>
-
-
-        {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
-        {catalogList.length > 0 && (
-        <Reanimated.View style={catalogAnimatedStyle}>
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Trending 🔥</Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                <Text style={styles.viewAllBtn}>View All →</Text>
-              </TouchableOpacity>
-            </View>
-
-            {renderProductGrid(
-              liveTrendingProducts && liveTrendingProducts.length >= 2
-                ? liveTrendingProducts.slice(0, 4)
-                : catalogList.slice(0, 4)
-            )}
-          </View>
-        </Reanimated.View>
-        )}
-
-        {/* ── 7. TRENDY PICKS (Horizontal Carousel - Image 4) ── */}
-        {catalogList.length > 0 && (
-        <Reanimated.View style={catalogAnimatedStyle}>
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Trendy Picks</Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                <Text style={styles.viewAllBtn}>Explore →</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.trendyPicksScrollContent}
-            >
-              {(catalogList.length > 4 ? catalogList.slice(4, 12) : catalogList).map((item) => (
-                <MemoizedTrendyPickCard
-                  key={item.id}
-                  item={item}
-                  isFav={isFavorite(item.id)}
-                  onPress={handleProductPress}
-                  onHold={handleProductHold}
-                  onToggleWishlist={toggleWishlist}
-                  onShare={handleProductShare}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        </Reanimated.View>
-        )}
-
-        {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
-        {isContentExpanded && (
-          <Reanimated.View style={catalogAnimatedStyle}>
-            {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
-            <CuratedCategoryGroupSection
-              sectionTitle="Earn More on Beauty"
-              exploreTitle="Explore More"
-              brands={BEAUTY_BRANDS}
-              essentialsTitle="Beauty Essentials"
-              essentials={getLiveCategoryEssentials(['cosmetic', 'beauty', 'skin', 'makeup'])}
-              categoryId="Cosmetic"
-              isFavorite={isFavorite}
-              onProductPress={handleProductPress}
-              onProductHold={handleProductHold}
-              onToggleWishlist={toggleWishlist}
-              onProductShare={handleProductShare}
-              onCategoryPress={handleCategoryPress}
-            />
-
-            {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
-            <CuratedCategoryGroupSection
-              sectionTitle="Earn More on Fashion"
-              exploreTitle="Explore More"
-              brands={FASHION_BRANDS}
-              essentialsTitle="Fashion Essentials"
-              essentials={getLiveCategoryEssentials(['fashion', 'apparel', 'cloth'])}
-              categoryId="Fashion"
-              isFavorite={isFavorite}
-              onProductPress={handleProductPress}
-              onProductHold={handleProductHold}
-              onToggleWishlist={toggleWishlist}
-              onProductShare={handleProductShare}
-              onCategoryPress={handleCategoryPress}
-            />
-
-            {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
-            <CuratedCategoryGroupSection
-              sectionTitle="Earn More on Bags"
-              exploreTitle="Explore More"
-              brands={BAG_BRANDS}
-              essentialsTitle="Bag Essentials"
-              essentials={getLiveCategoryEssentials(['bag'])}
-              categoryId="Bags"
-              isFavorite={isFavorite}
-              onProductPress={handleProductPress}
-              onProductHold={handleProductHold}
-              onToggleWishlist={toggleWishlist}
-              onProductShare={handleProductShare}
-              onCategoryPress={handleCategoryPress}
-            />
-
-            {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
-            <CuratedCategoryGroupSection
-              sectionTitle="Earn More on Shoeswear"
-              exploreTitle="Explore More"
-              brands={SHOES_BRANDS}
-              essentialsTitle="Shoeswear Essentials"
-              essentials={getLiveCategoryEssentials(['shoe', 'footwear', 'sneaker'])}
-              categoryId="Shoeswear"
-              isFavorite={isFavorite}
-              onProductPress={handleProductPress}
-              onProductHold={handleProductHold}
-              onToggleWishlist={toggleWishlist}
-              onProductShare={handleProductShare}
-              onCategoryPress={handleCategoryPress}
-            />
-
-            {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
-            <CuratedCategoryGroupSection
-              sectionTitle="Earn More on Perfumes"
-              exploreTitle="Explore More"
-              brands={PERFUME_BRANDS}
-              essentialsTitle="Perfume Essentials"
-              essentials={getLiveCategoryEssentials(['perfume', 'fragrance'])}
-              categoryId="Cosmetic"
-              isFavorite={isFavorite}
-              onProductPress={handleProductPress}
-              onProductHold={handleProductHold}
-              onToggleWishlist={toggleWishlist}
-              onProductShare={handleProductShare}
-              onCategoryPress={handleCategoryPress}
-            />
           </Reanimated.View>
-        )}
-        </>
-        )}
+        </View>
 
-        {/* Generous bottom spacing for floating bottom navigation bar */}
-        <View style={{ height: 130 }} />
-      </ScrollView>
-    </Animated.View>
+        <ScrollView
+          style={styles.mainScrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={Platform.OS === 'android'}
+          bounces
+          overScrollMode="never"
+          refreshControl={
+            <RefreshControl
+              refreshing={isMallRefreshing}
+              onRefresh={refreshMallCatalog}
+              tintColor="#7C3AED"
+              colors={['#7C3AED']}
+            />
+          }
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
+          keyboardShouldPersistTaps="handled"
+        >
 
-    {/* Premium Shimmer Skeleton Overlay (Cross-fades out smoothly to reveal catalog) */}
-    {isInitialLoading && (
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFillObject,
-          { opacity: skeletonOpacity, backgroundColor: '#ffffff', zIndex: 100 },
-        ]}
-        pointerEvents="none"
-      >
-        <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
+          {search.trim().length > 0 || sortBy !== 'popularity' ? (
+            <View style={styles.sectionWrap}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>
+                  {search.trim().length > 0
+                    ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
+                    : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
+                </Text>
+                {sortBy !== 'popularity' && (
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setSortBy('popularity')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {filteredProducts.length === 0 ? (
+                <View style={styles.emptySearchContainer}>
+                  <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
+                  <Text style={styles.emptySearchSubtitle}>
+                    Try a different product name, brand or category
+                  </Text>
+                </View>
+              ) : (
+                renderProductGrid(filteredProducts)
+              )}
+            </View>
+          ) : (
+            <>
+              {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
+              <MallHeroBannerCarousel
+                isActive={isActive}
+                appWidth={appWidth}
+                bannerAnimatedStyle={bannerAnimatedStyle}
+                onCategoryPress={handleCategoryPress}
+              />
+
+              {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
+              <Reanimated.View style={categoriesAnimatedStyle}>
+                <View style={styles.sectionWrap}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
+                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                      <Text style={styles.viewAllBtn}>View All →</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.categoriesRow}>
+                    {CATEGORY_ITEMS.map((cat) => (
+                      <TouchableOpacity
+                        key={cat.id}
+                        style={styles.categoryPillCard}
+                        activeOpacity={0.88}
+                        onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
+                      >
+                        {/* Top Portion with Color & Labels */}
+                        <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
+                          <Text
+                            style={[
+                              styles.categoryPillTitle,
+                              cat.titleColor && { color: cat.titleColor },
+                            ]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.8}
+                          >
+                            {cat.label}
+                          </Text>
+                          <Text style={styles.categoryPillDiscount}>
+                            {cat.discount}
+                          </Text>
+                        </View>
+
+                        {/* Bottom Portion with Image (or Split for Fashion) */}
+                        <View style={styles.categoryPillBottom}>
+                          {cat.isSplit ? (
+                            <View style={styles.splitCategoryImages}>
+                              <Image
+                                source={{ uri: cat.splitLeftImage }}
+                                style={styles.splitImgLeft}
+                                contentFit="cover"
+                                transition={150}
+                                cachePolicy="memory-disk"
+                              />
+                              <Image
+                                source={{ uri: cat.splitRightImage }}
+                                style={styles.splitImgRight}
+                                contentFit="cover"
+                                transition={150}
+                                cachePolicy="memory-disk"
+                              />
+                            </View>
+                          ) : (
+                            <Image
+                              source={{ uri: cat.bottomImage }}
+                              style={styles.categorySingleImg}
+                              contentFit="cover"
+                              transition={150}
+                              cachePolicy="memory-disk"
+                            />
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </Reanimated.View>
+
+              {/* ── 4. FEATURED PRIVILEGES (2-Column Grid - Images 1 & 2) ── */}
+              <Reanimated.View style={catalogAnimatedStyle}>
+                <View style={styles.sectionWrap}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>Featured Privileges</Text>
+                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                      <Text style={styles.viewAllBtn}>View All →</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {catalogList.length === 0 && isMallLoading ? (
+                    <View style={styles.emptySearchContainer}>
+                      <ActivityIndicator size="small" color="#7C3AED" />
+                      <Text style={[styles.emptySearchSubtitle, { marginTop: 10 }]}>Loading Cikka Mall products…</Text>
+                    </View>
+                  ) : catalogList.length === 0 ? (
+                    <View style={styles.emptySearchContainer}>
+                      <Text style={styles.emptySearchTitle}>
+                        {mallCatalogError ? 'Unable to load Cikka Mall catalog' : 'No products available yet'}
+                      </Text>
+                      <Text style={styles.emptySearchSubtitle}>
+                        {mallCatalogError?.message || 'Sellers are adding products. Pull down to refresh or tap retry.'}
+                      </Text>
+                      <TouchableOpacity
+                        style={{
+                          marginTop: 14,
+                          backgroundColor: '#09090b',
+                          paddingHorizontal: 18,
+                          paddingVertical: 10,
+                          borderRadius: 12,
+                        }}
+                        activeOpacity={0.85}
+                        onPress={refreshMallCatalog}
+                      >
+                        <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
+                          Retry Catalog
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    renderProductGrid(catalogList.slice(0, 8))
+                  )}
+                </View>
+              </Reanimated.View>
+
+
+              {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
+              {catalogList.length > 0 && (
+              <Reanimated.View style={catalogAnimatedStyle}>
+                <View style={styles.sectionWrap}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>Trending 🔥</Text>
+                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                      <Text style={styles.viewAllBtn}>View All →</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {renderProductGrid(
+                    liveTrendingProducts && liveTrendingProducts.length >= 2
+                      ? liveTrendingProducts.slice(0, 4)
+                      : catalogList.slice(0, 4)
+                  )}
+                </View>
+              </Reanimated.View>
+              )}
+
+              {/* ── 7. TRENDY PICKS (Horizontal Carousel - Image 4) ── */}
+              {catalogList.length > 0 && (
+              <Reanimated.View style={catalogAnimatedStyle}>
+                <View style={styles.sectionWrap}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>Trendy Picks</Text>
+                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                      <Text style={styles.viewAllBtn}>Explore →</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.trendyPicksScrollContent}
+                  >
+                    {(catalogList.length > 4 ? catalogList.slice(4, 12) : catalogList).map((item) => (
+                      <MemoizedTrendyPickCard
+                        key={item.id}
+                        item={item}
+                        isFav={isFavorite(item.id)}
+                        onPress={handleProductPress}
+                        onHold={handleProductHold}
+                        onToggleWishlist={toggleWishlist}
+                        onShare={handleProductShare}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              </Reanimated.View>
+              )}
+
+              {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
+              {isContentExpanded && (
+                <Reanimated.View style={catalogAnimatedStyle}>
+                  {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
+                  <CuratedCategoryGroupSection
+                    sectionTitle="Earn More on Beauty"
+                    exploreTitle="Explore More"
+                    brands={BEAUTY_BRANDS}
+                    essentialsTitle="Beauty Essentials"
+                    essentials={getLiveCategoryEssentials(['cosmetic', 'beauty', 'skin', 'makeup'])}
+                    categoryId="Cosmetic"
+                    isFavorite={isFavorite}
+                    onProductPress={handleProductPress}
+                    onProductHold={handleProductHold}
+                    onToggleWishlist={toggleWishlist}
+                    onProductShare={handleProductShare}
+                    onCategoryPress={handleCategoryPress}
+                  />
+
+                  {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
+                  <CuratedCategoryGroupSection
+                    sectionTitle="Earn More on Fashion"
+                    exploreTitle="Explore More"
+                    brands={FASHION_BRANDS}
+                    essentialsTitle="Fashion Essentials"
+                    essentials={getLiveCategoryEssentials(['fashion', 'apparel', 'cloth'])}
+                    categoryId="Fashion"
+                    isFavorite={isFavorite}
+                    onProductPress={handleProductPress}
+                    onProductHold={handleProductHold}
+                    onToggleWishlist={toggleWishlist}
+                    onProductShare={handleProductShare}
+                    onCategoryPress={handleCategoryPress}
+                  />
+
+                  {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
+                  <CuratedCategoryGroupSection
+                    sectionTitle="Earn More on Bags"
+                    exploreTitle="Explore More"
+                    brands={BAG_BRANDS}
+                    essentialsTitle="Bag Essentials"
+                    essentials={getLiveCategoryEssentials(['bag'])}
+                    categoryId="Bags"
+                    isFavorite={isFavorite}
+                    onProductPress={handleProductPress}
+                    onProductHold={handleProductHold}
+                    onToggleWishlist={toggleWishlist}
+                    onProductShare={handleProductShare}
+                    onCategoryPress={handleCategoryPress}
+                  />
+
+                  {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
+                  <CuratedCategoryGroupSection
+                    sectionTitle="Earn More on Shoeswear"
+                    exploreTitle="Explore More"
+                    brands={SHOES_BRANDS}
+                    essentialsTitle="Shoeswear Essentials"
+                    essentials={getLiveCategoryEssentials(['shoe', 'footwear', 'sneaker'])}
+                    categoryId="Shoeswear"
+                    isFavorite={isFavorite}
+                    onProductPress={handleProductPress}
+                    onProductHold={handleProductHold}
+                    onToggleWishlist={toggleWishlist}
+                    onProductShare={handleProductShare}
+                    onCategoryPress={handleCategoryPress}
+                  />
+
+                  {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
+                  <CuratedCategoryGroupSection
+                    sectionTitle="Earn More on Perfumes"
+                    exploreTitle="Explore More"
+                    brands={PERFUME_BRANDS}
+                    essentialsTitle="Perfume Essentials"
+                    essentials={getLiveCategoryEssentials(['perfume', 'fragrance'])}
+                    categoryId="Cosmetic"
+                    isFavorite={isFavorite}
+                    onProductPress={handleProductPress}
+                    onProductHold={handleProductHold}
+                    onToggleWishlist={toggleWishlist}
+                    onProductShare={handleProductShare}
+                    onCategoryPress={handleCategoryPress}
+                  />
+                </Reanimated.View>
+              )}
+            </>
+          )}
+
+          {/* Generous bottom spacing for floating bottom navigation bar */}
+          <View style={{ height: 130 }} />
+        </ScrollView>
       </Animated.View>
-    )}
+
+      {/* Premium Shimmer Skeleton Overlay (Cross-fades out smoothly to reveal catalog) */}
+      {isInitialLoading && (
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFillObject,
+            { opacity: skeletonOpacity, backgroundColor: '#ffffff', zIndex: 100 },
+          ]}
+          pointerEvents="none"
+        >
+          <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
+        </Animated.View>
+      )}
 
 
 
@@ -1712,9 +1708,16 @@ const styles = StyleSheet.create({
       overscrollBehaviorY: 'none',
     } as any),
   },
+  fixedHeaderContainer: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
+    zIndex: 30,
+  },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 12,
     paddingBottom: 130,
     gap: 22,
   },
@@ -1824,6 +1827,8 @@ const styles = StyleSheet.create({
     color: '#09090b',
     backgroundColor: 'transparent',
     zIndex: 2,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   smartSearchRow: {

@@ -56,9 +56,22 @@ function MallRoute({
       case 'track-order':
         router.push('/(main)/orders' as any);
         break;
-      case 'mall-category':
-        router.push({ pathname: '/(main)/mall-category' as any, params: data } as any);
+      case 'mall-category': {
+        const cleanParams: Record<string, any> = {};
+        if (data && typeof data === 'object') {
+          for (const [k, v] of Object.entries(data)) {
+            if (v !== undefined && v !== null) {
+              if (Array.isArray(v)) {
+                cleanParams[k] = JSON.stringify(v);
+              } else {
+                cleanParams[k] = String(v);
+              }
+            }
+          }
+        }
+        router.push({ pathname: '/(main)/mall-category' as any, params: cleanParams } as any);
         break;
+      }
       case 'mall-product':
         router.push({ pathname: '/(main)/mall-product' as any, params: data } as any);
         break;

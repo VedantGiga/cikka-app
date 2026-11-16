@@ -62,14 +62,19 @@ export const navigateToMainTab = (
   const normalizedTab = normalizeMainTab(tab) || 'home';
   setGlobalLastActiveTab(normalizedTab, data);
 
-  if (isTabsLayoutMounted()) {
+  try {
     if (typeof router.canDismiss === 'function' && router.canDismiss()) {
       router.dismissAll();
     }
-    return;
-  }
+  } catch {}
 
-  router.replace(buildTabUrl(normalizedTab, data));
+  try {
+    router.replace(buildTabUrl(normalizedTab, data));
+  } catch {
+    try {
+      (router as any).navigate(buildTabUrl(normalizedTab, data));
+    } catch {}
+  }
 };
 
 /**

@@ -15,10 +15,10 @@ import {
   Share,
   Vibration,
   Easing,
+  FlatList,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { FlashList } from '@shopify/flash-list';
-import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
   MallProduct,
@@ -28,6 +28,7 @@ import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -68,7 +69,8 @@ const MallCategoryProductCard = React.memo(({
   onShare,
   onToggleWishlist,
 }: MallCategoryProductCardProps) => {
-  const ciPts = getCIPointsForPrice(item.price, 1);
+  const numericPrice = Number(item.price || 0);
+  const ciPts = getCIPointsForPrice(numericPrice, 1);
   const isLeft = index % 2 === 0;
 
   return (
@@ -90,7 +92,7 @@ const MallCategoryProductCard = React.memo(({
         {/* Card Image Container */}
         <View style={styles.cardImageWrap}>
           <Image
-            source={{ uri: item.image }}
+            source={{ uri: item.image || '' }}
             style={styles.cardImage}
             contentFit="cover"
             cachePolicy="memory-disk"
@@ -107,7 +109,7 @@ const MallCategoryProductCard = React.memo(({
             </Text>
             <View style={styles.cardRatingWrap}>
               <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{item.rating ? item.rating.toFixed(1) : '4.9'}</Text>
+              <Text style={styles.cardRatingScore}>{Number(item.rating || 4.9).toFixed(1)}</Text>
             </View>
           </View>
 
@@ -119,7 +121,7 @@ const MallCategoryProductCard = React.memo(({
           {/* Price & CI Points Badge Row */}
           <View style={styles.cardPriceRow}>
             <Text style={styles.cardPriceText}>
-              ₹{item.price.toLocaleString('en-IN')}
+              ₹{numericPrice.toLocaleString('en-IN')}
             </Text>
             <View style={styles.cardPointsBadge}>
               <Text style={styles.cardPointsBadgeText}>
@@ -147,13 +149,23 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const initialBrand = data?.brand as string | undefined;
   const initialBgColor = data?.bgColor as string | undefined;
   const showcaseBrands = useMemo(() => {
-    return (data?.showcaseBrands as string[] | undefined) || [];
+    const raw = data?.showcaseBrands;
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+      return raw.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [];
   }, [data?.showcaseBrands]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const [currentBrand, setCurrentBrand] = useState<string | undefined>(initialBrand);
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
+  const { cartCount } = useCart();
   const {
     products: catalogProducts,
     loading,
@@ -171,6 +183,35 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
   const [shareProduct, setShareProduct] = useState<MallProduct | null>(null);
 
+  // Dedicated Sort Dropdown Popover State (anchored right below the Sort button)
+  const filterBtnRef = useRef<View>(null);
+  const [isSortDropdownVisible, setIsSortDropdownVisible] = useState(false);
+  const [dropdownCoords, setDropdownCoords] = useState<{ top: number; right: number }>({
+    top: 110,
+    right: 16,
+  });
+
+  const toggleFilterDropdown = useCallback(() => {
+    if (isSortDropdownVisible) {
+      setIsSortDropdownVisible(false);
+      return;
+    }
+    setIsSortDropdownVisible(true);
+
+    if (filterBtnRef.current?.measureInWindow) {
+      filterBtnRef.current.measureInWindow((x, y, width, height) => {
+        if (y !== undefined && height !== undefined && y > 0) {
+          const windowWidth = Dimensions.get('window').width;
+          const rightOffset = Math.max(16, windowWidth - (x + width));
+          setDropdownCoords({
+            top: y + height + 6,
+            right: rightOffset,
+          });
+        }
+      });
+    }
+  }, [isSortDropdownVisible]);
+
   const isWishlistMode =
     selectedCategory.toLowerCase() === 'wishlist' ||
     selectedCategory.toLowerCase() === 'saved' ||
@@ -181,6 +222,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const isSpecialCategory = useMemo(() => {
     if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
+    if (typeof data?.isSpecial === 'string') return data.isSpecial === 'true';
     return Boolean(initialBrand || initialBgColor || (showcaseBrands && showcaseBrands.length > 0));
   }, [data?.isSpecial, initialBrand, initialBgColor, showcaseBrands]);
 
@@ -372,6 +414,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     });
   }, [onNavigate, selectedCategory, pageBgColor]);
 
+  const handleCartPress = useCallback(() => {
+    onNavigate?.('cart');
+  }, [onNavigate]);
+
   const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
     setPreviewProduct(product);
@@ -452,28 +498,42 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
               </View>
             )}
 
-            <Text style={styles.itemsCountText}>
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
-            </Text>
+            <View style={styles.itemsCountAndSortRow}>
+              <Text style={styles.itemsCountText}>
+                {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
+              </Text>
 
-            <View style={styles.sortRow}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChipsRow}>
-                {SORT_OPTIONS.map((opt) => {
-                  const isSelected = selectedSort === opt.id;
-                  return (
-                    <TouchableOpacity
-                      key={opt.id}
-                      style={[styles.sortChip, isSelected && styles.sortChipActive]}
-                      activeOpacity={0.8}
-                      onPress={() => setSelectedSort(opt.id)}
-                    >
-                      <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <TouchableOpacity
+                ref={filterBtnRef}
+                style={[
+                  styles.sortBtn,
+                  selectedSort !== 'popular' && styles.sortBtnActive,
+                ]}
+                activeOpacity={0.75}
+                onPress={toggleFilterDropdown}
+              >
+                <Text style={[styles.sortBtnText, selectedSort !== 'popular' && styles.sortBtnTextActive]}>
+                  Sort
+                </Text>
+                <Svg
+                  width={15}
+                  height={15}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={selectedSort !== 'popular' ? '#7C3AED' : '#475569'}
+                  strokeWidth={2.2}
+                >
+                  <Line x1="4" y1="21" x2="4" y2="14" />
+                  <Line x1="4" y1="10" x2="4" y2="3" />
+                  <Line x1="12" y1="21" x2="12" y2="12" />
+                  <Line x1="12" y1="8" x2="12" y2="3" />
+                  <Line x1="20" y1="21" x2="20" y2="16" />
+                  <Line x1="20" y1="12" x2="20" y2="3" />
+                  <Line x1="1" y1="14" x2="7" y2="14" />
+                  <Line x1="9" y1="8" x2="15" y2="8" />
+                  <Line x1="17" y1="16" x2="23" y2="16" />
+                </Svg>
+              </TouchableOpacity>
             </View>
           </View>
         ) : filteredProducts.length > 0 ? (
@@ -485,7 +545,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         ) : null}
       </View>
     );
-  }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort]);
+  }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort, toggleFilterDropdown]);
 
   const renderEmpty = useCallback(() => {
     if ((loading && !refreshing) || (!isWishlistMode && !error && (hasMore || loadingMore))) {
@@ -531,7 +591,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           }}
         >
           <Text style={styles.emptyCTAText}>
-            {error ? 'Retry Loading →' : 'Explore Luxury Mall →'}
+            {error ? 'Retry Loading →' : 'Browse All Products →'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -545,17 +605,47 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
       {/* Header Bar */}
       <View style={[styles.headerBar, { backgroundColor: pageBgColor, borderBottomColor: 'rgba(0,0,0,0.06)' }]}>
-        <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="15 18 9 12 15 6" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{headerTitle}</Text>
-        {!isWishlistMode ? (
+        <View style={[styles.headerLeftWrap, { width: isWishlistMode ? 36 : 80 }]}>
+          <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Polyline points="15 18 9 12 15 6" />
+            </Svg>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.headerTitle} numberOfLines={1}>{headerTitle}</Text>
+
+        <View style={[styles.headerIconsRow, { minWidth: isWishlistMode ? 36 : 80 }]}>
+          {!isWishlistMode && (
+            <TouchableOpacity
+              style={styles.headerWishlistBtn}
+              activeOpacity={0.8}
+              onPress={() => setSelectedCategory('Wishlist')}
+            >
+              <Svg
+                width={18}
+                height={18}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#09090b"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </Svg>
+              {wishlistCount > 0 && (
+                <View style={styles.headerWishlistBadge}>
+                  <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            style={styles.headerWishlistBtn}
+            style={styles.headerCartBtn}
             activeOpacity={0.8}
-            onPress={() => setSelectedCategory('Wishlist')}
+            onPress={handleCartPress}
           >
             <Svg
               width={18}
@@ -567,20 +657,20 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+              <Line x1="3" y1="6" x2="21" y2="6" />
+              <Path d="M16 10a4 4 0 0 1-8 0" />
             </Svg>
-            {wishlistCount > 0 && (
-              <View style={styles.headerWishlistBadge}>
-                <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
+            {cartCount > 0 && (
+              <View style={styles.headerCartBadge}>
+                <Text style={styles.headerCartBadgeText}>{cartCount}</Text>
               </View>
             )}
           </TouchableOpacity>
-        ) : (
-          <View style={styles.headerRightSpacer} />
-        )}
+        </View>
       </View>
 
-      <FlashList
+      <FlatList
         data={filteredProducts}
         renderItem={renderItem}
         numColumns={2}
@@ -601,6 +691,61 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           ) : null
         }
       />
+
+      {/* ── SORT & FILTER DROPDOWN POPOVER (Matching MallScreen Search Bar Dropdown) ── */}
+      <Modal
+        visible={isSortDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsSortDropdownVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <View
+              style={[
+                styles.sortDropdownCard,
+                {
+                  top: dropdownCoords.top,
+                  right: dropdownCoords.right,
+                },
+              ]}
+            >
+              <TouchableWithoutFeedback>
+                <View style={styles.sortDropdownInner}>
+                  {SORT_OPTIONS.map((opt, idx) => {
+                    const isSelected = selectedSort === opt.id;
+                    const isLast = idx === SORT_OPTIONS.length - 1;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[
+                          styles.sortDropdownItem,
+                          !isLast && styles.sortDropdownItemDivider,
+                          isSelected && styles.sortDropdownItemActive,
+                        ]}
+                        activeOpacity={0.7}
+                        onPress={() => {
+                          setSelectedSort(opt.id);
+                          setIsSortDropdownVisible(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.sortDropdownText,
+                            isSelected && styles.sortDropdownTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal
@@ -737,6 +882,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 8,
   },
+  itemsCountAndSortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
   itemsCountText: {
     fontSize: 12,
     fontFamily: 'Inter_700Bold',
@@ -744,31 +895,73 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  sortRow: {
+  sortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-  },
-  sortChipsRow: {
-    gap: 6,
-  },
-  sortChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E2E8F0',
   },
-  sortChipActive: {
-    backgroundColor: '#09090b',
-    borderColor: '#09090b',
+  sortBtnActive: {
+    backgroundColor: '#EDE9FE',
+    borderColor: '#DDD6FE',
   },
-  sortChipText: {
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
-    color: '#475569',
+  sortBtnText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#334155',
+    letterSpacing: -0.2,
   },
-  sortChipTextActive: {
-    color: '#ffffff',
+  sortBtnTextActive: {
+    color: '#7C3AED',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  sortDropdownCard: {
+    position: 'absolute',
+    width: 215,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.85)',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 16,
+    zIndex: 99999,
+  },
+  sortDropdownInner: {
+    backgroundColor: '#FFFFFF',
+  },
+  sortDropdownItem: {
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  sortDropdownItemDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  sortDropdownItemActive: {
+    backgroundColor: '#FAF5FF',
+  },
+  sortDropdownText: {
+    fontSize: 15,
+    fontFamily: 'Inter_700Bold',
+    color: '#1E293B',
+    letterSpacing: -0.2,
+  },
+  sortDropdownTextActive: {
+    color: '#7C3AED',
   },
   gridContainer: {
     width: '100%',
@@ -851,6 +1044,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.3,
   },
+  headerLeftWrap: {
+    width: 80,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  headerIconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
   headerRightSpacer: {
     width: 36,
     height: 36,
@@ -879,8 +1084,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
+    zIndex: 10,
   },
   headerWishlistBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+  },
+  headerCartBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    position: 'relative',
+  },
+  headerCartBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: '#8B5CF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 10,
+  },
+  headerCartBadgeText: {
     color: '#ffffff',
     fontSize: 9.5,
     fontFamily: 'Inter_800ExtraBold',
