@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
-import { MallProduct, MALL_PRODUCTS, optimizeImageUrl } from '@/data/mallCatalog';
+import { MallProduct, optimizeImageUrl } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 
 const CACHE_KEY = '@cikka_mall_live_products_cache_v3';
@@ -56,29 +56,6 @@ export interface BackendProduct {
   variants?: BackendProductVariant[];
 }
 
-const getCategoryFallbackImage = (cat?: string | null): string => {
-  const c = (cat || '').toLowerCase();
-  if (c.includes('shoe') || c.includes('footwear')) {
-    return 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1000&q=90';
-  }
-  if (c.includes('fashion') || c.includes('apparel') || c.includes('cloth')) {
-    return 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1000&q=90';
-  }
-  if (c.includes('cosmetic') || c.includes('beauty') || c.includes('skin')) {
-    return 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=1000&q=90';
-  }
-  if (c.includes('bag')) {
-    return 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=1000&q=90';
-  }
-  if (c.includes('watch')) {
-    return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=90';
-  }
-  if (c.includes('electronic') || c.includes('phone') || c.includes('audio')) {
-    return 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1000&q=90';
-  }
-  return 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000&q=90';
-};
-
 /**
  * Maps a PostgreSQL Prisma Product entity to the mobile app's MallProduct interface.
  */
@@ -118,7 +95,9 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     })
     .filter(Boolean);
 
-  const rawImage = resolvedImages[0] || getCategoryFallbackImage(raw.category);
+  // Seller uploads are served from `${API}/files/<key>`; products with no upload get no image
+  // (cards show their neutral background) rather than an unrelated stock photo.
+  const rawImage = resolvedImages[0] || '';
   const displayImage = rawImage.startsWith('http') ? optimizeImageUrl(rawImage, 600) : rawImage;
 
   const price = typeof raw.price === 'number' ? raw.price : parseFloat(raw.price || '0');
@@ -158,7 +137,7 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     reviews: (raw.id.charCodeAt(0) % 50) + 24,
     multiplier,
     image: displayImage,
-    images: resolvedImages.length > 0 ? resolvedImages : [displayImage],
+    images: resolvedImages.length > 0 ? resolvedImages : displayImage ? [displayImage] : [],
     description: displayDescription,
     colors: colorVariants.length > 0 ? colorVariants : undefined,
     sizes: sizeVariants.length > 0 ? sizeVariants : undefined,
@@ -172,20 +151,25 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
 };
 
 /**
- * In-memory cache holding the latest merged catalog for instant synchronous lookups.
- * Pre-seeded with curated MALL_PRODUCTS so products are always visible for testing.
+ * In-memory cache of the live seller catalog (every product loaded so far, newest first), shared by
+ * the listing screens and the product / reviews / pricing screens for instant synchronous lookups.
  */
-let memoryCatalogCache: MallProduct[] = [...MALL_PRODUCTS];
+let memoryCatalogCache: MallProduct[] = [];
 
-export const getInMemoryCatalog = (): MallProduct[] => {
-  if (memoryCatalogCache.length === 0) {
-    memoryCatalogCache = [...MALL_PRODUCTS];
-  }
-  return memoryCatalogCache;
-};
+export const getInMemoryCatalog = (): MallProduct[] => memoryCatalogCache;
 
 export const setInMemoryCatalog = (products: MallProduct[]) => {
-  memoryCatalogCache = products && products.length > 0 ? products : [...MALL_PRODUCTS];
+  memoryCatalogCache = Array.isArray(products) ? products : [];
+};
+
+/** Adds or replaces products in the in-memory catalog, keeping existing order. */
+export const upsertInMemoryCatalog = (products: MallProduct[]) => {
+  if (!products || products.length === 0) return;
+  const incoming = new Map(products.map((p) => [String(p.id), p]));
+  const updated = memoryCatalogCache.map((p) => incoming.get(String(p.id)) || p);
+  const known = new Set(updated.map((p) => String(p.id)));
+  const added = products.filter((p) => !known.has(String(p.id)));
+  memoryCatalogCache = [...updated, ...added];
 };
 
 /**
@@ -197,7 +181,7 @@ export const getCachedLiveProducts = async (): Promise<MallProduct[] | null> => 
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const clean = parsed.filter((p) => p && !isTestProductTitle(p?.title));
+      const clean = parsed.filter((p) => p && isDbProductId(p?.id) && !isTestProductTitle(p?.title));
       return clean.length > 0 ? clean : null;
     }
   } catch (err) {
@@ -219,26 +203,6 @@ export const saveCachedLiveProducts = async (products: MallProduct[]): Promise<v
   }
 };
 
-/**
- * Normalizes and caches verified purchasable catalog products.
- * Merges approved live backend products first, followed by curated mock products.
- */
-export const mergeCatalog = (liveProducts: MallProduct[]): MallProduct[] => {
-  const liveClean = Array.isArray(liveProducts)
-    ? liveProducts.filter((p) => isDbProductId(p?.id) && !isTestProductTitle(p?.title))
-    : [];
-
-  const liveTitles = new Set(liveClean.map((p) => (p.title || '').toLowerCase().trim()));
-  const existingIds = new Set(liveClean.map((p) => String(p.id)));
-  const remainingMock = MALL_PRODUCTS.filter(
-    (m) => !existingIds.has(String(m.id)) && !liveTitles.has((m.title || '').toLowerCase().trim())
-  );
-  const combined = [...liveClean, ...remainingMock];
-
-  setInMemoryCatalog(combined);
-  return combined;
-};
-
 export interface FetchProductsFilter {
   category?: string;
   q?: string;
@@ -246,129 +210,98 @@ export interface FetchProductsFilter {
   limit?: number;
 }
 
-/**
- * Fetches approved products from GET /api/products?status=ACTIVE.
- */
-export const fetchActiveProductsFromApi = async (
-  filters: FetchProductsFilter = {}
-): Promise<MallProduct[]> => {
-  const queryParams = new URLSearchParams();
-  queryParams.set('status', 'ACTIVE'); // ONLY Admin-approved products
+export interface MallProductsPage {
+  products: MallProduct[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
 
+/** Default page size for the public mall catalog. */
+export const MALL_PAGE_SIZE = 20;
+
+const toFriendlyCatalogError = (err: any): Error => {
+  const rawMsg = String(err?.message || err || '');
+  if (!rawMsg || /<!doctype|<html\b/i.test(rawMsg)) {
+    return new Error('Cikka Mall catalog is temporarily unavailable. Please try again.');
+  }
+  if (/abort|timed? ?out|network request failed|failed to fetch/i.test(rawMsg)) {
+    return new Error('Could not reach Cikka Mall. Check your connection and try again.');
+  }
+  return err instanceof Error ? err : new Error(rawMsg);
+};
+
+/**
+ * Fetches one page of the public seller catalog: GET /api/mall/products?page=&limit=&category=&q=
+ * Response: `{ data: BackendProduct[], meta: { total, page, limit, totalPages } }`.
+ */
+export const fetchMallProductsPage = async (
+  filters: FetchProductsFilter = {}
+): Promise<MallProductsPage> => {
+  const page = Math.max(1, filters.page || 1);
+  const limit = Math.max(1, filters.limit || MALL_PAGE_SIZE);
+  const queryParams = new URLSearchParams();
+  queryParams.set('page', String(page));
+  queryParams.set('limit', String(limit));
   if (filters.category && filters.category.toLowerCase() !== 'all') {
     queryParams.set('category', filters.category);
   }
   if (filters.q && filters.q.trim().length > 0) {
     queryParams.set('q', filters.q.trim());
   }
-  if (filters.page) {
-    queryParams.set('page', String(filters.page));
-  }
-  if (filters.limit) {
-    queryParams.set('limit', String(filters.limit));
-  } else {
-    queryParams.set('limit', '50');
-  }
 
-  const queryStr = queryParams.toString();
-  const candidateEndpoints = [
-    `/products?${queryStr}`,
-    `/mall/products?${queryStr}`,
-    `/products/mall?${queryStr}`,
-  ];
+  let response: { data?: BackendProduct[]; meta?: { total?: number; page?: number; totalPages?: number } };
   try {
-    let response: { data: BackendProduct[]; meta?: any } | null = null;
-    let lastEndpointErr: any = null;
-    for (const endpoint of candidateEndpoints) {
-      try {
-        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint, { timeoutMs: 3500 });
-        lastEndpointErr = null;
-        break;
-      } catch (err: any) {
-        lastEndpointErr = err;
-        const msg = String(err?.message || '');
-        const status = Number(err?.status || err?.statusCode || 0);
-        const shouldTryNextEndpoint =
-          status === 401 ||
-          status === 403 ||
-          status === 404 ||
-          status >= 500 ||
-          /Authentication required|Missing or malformed Authorization|401|403|404|500|Internal server error|Cannot GET/i.test(msg);
-        if (!shouldTryNextEndpoint) {
-          throw err;
-        }
-      }
-    }
-    if (lastEndpointErr || !response) {
-      throw lastEndpointErr || new Error('Unable to load Cikka Mall products');
-    }
-    const rawList = Array.isArray(response?.data)
-      ? response.data
-      : Array.isArray(response)
-      ? (response as BackendProduct[])
-      : [];
-
-    if (rawList.length === 0) {
-      return [];
-    }
-
-    const cleanRawList = rawList.filter(
-      (item) => isDbProductId(item?.id) && !isTestProductTitle(item?.name)
-    );
-    const mapped = cleanRawList.map(mapBackendProductToMallProduct);
-    console.log(
-      `[MallService] Loaded ${mapped.length} approved seller products:`,
-      mapped.map((p) => `${p.title} (₹${p.price})`).join(', ')
-    );
-    return mapped;
+    response = await apiRequest(`/mall/products?${queryParams.toString()}`);
   } catch (err: any) {
-    const rawMsg = String(err?.message || err || 'Unable to load Cikka Mall products');
-    const cleanMsg = /<!doctype|<html\b/i.test(rawMsg)
-      ? 'Cikka Mall catalog service is temporarily unavailable'
-      : rawMsg;
-    console.warn('[MallService] fetchActiveProductsFromApi error:', cleanMsg);
-    if (cleanMsg !== rawMsg) {
-      throw new Error(cleanMsg);
-    }
-    throw err;
+    const friendly = toFriendlyCatalogError(err);
+    console.warn('[MallService] fetchMallProductsPage error:', friendly.message);
+    throw friendly;
   }
+
+  const rawList = Array.isArray(response?.data) ? response.data : [];
+  const products = rawList
+    .filter((item) => isDbProductId(item?.id) && !isTestProductTitle(item?.name))
+    .map(mapBackendProductToMallProduct);
+  const total = Number(response?.meta?.total ?? rawList.length) || 0;
+  const totalPages = Number(response?.meta?.totalPages ?? (rawList.length < limit ? page : page + 1)) || page;
+
+  return { products, page: Number(response?.meta?.page) || page, totalPages, total };
 };
 
 /**
- * Fetches a single live product by ID (checks in-memory catalog, then remote API).
+ * Fetches the first page of approved seller products (convenience wrapper).
+ */
+export const fetchActiveProductsFromApi = async (
+  filters: FetchProductsFilter = {}
+): Promise<MallProduct[]> => {
+  const { products } = await fetchMallProductsPage(filters);
+  return products;
+};
+
+/**
+ * Resolves a single live product by ID: in-memory catalog first, then the public catalog.
+ * (GET /api/products/:id requires a seller/admin token, so the app pages the mall catalog.)
  */
 export const fetchProductById = async (id: string): Promise<MallProduct | undefined> => {
-  // 1. Search in-memory catalog / MALL_PRODUCTS first
-  const inMem = getInMemoryCatalog();
-  const existing =
-    inMem.find((p) => String(p.id) === String(id)) ||
-    MALL_PRODUCTS.find((p) => String(p.id) === String(id));
+  const idStr = String(id);
+  const existing = getInMemoryCatalog().find((p) => String(p.id) === idStr);
   if (existing) return existing;
+  if (!isDbProductId(idStr)) return undefined;
 
-  // 2. Query backend directly for UUID products
-  if (isDbProductId(id)) {
-    try {
-      const rawResp = await apiRequest<BackendProduct | { data?: BackendProduct }>(`/products/${encodeURIComponent(id)}`);
-      const raw = (rawResp as any)?.id ? (rawResp as BackendProduct) : (rawResp as any)?.data;
-      if (raw && isDbProductId(raw.id)) {
-        const mapped = mapBackendProductToMallProduct(raw);
-        setInMemoryCatalog([mapped, ...memoryCatalogCache.filter((p) => p.id !== mapped.id)]);
-        return mapped;
-      }
-    } catch (err) {
-      console.warn(`[MallService] Could not fetch product ${id}:`, err);
-    }
-  }
-
-  // 3. Fallback to active catalog endpoints if single-product query failed
   try {
-    const publicList = await fetchActiveProductsFromApi();
-    const matched = publicList.find((p) => p.id === id);
-    if (matched) {
-      setInMemoryCatalog(mergeCatalog(publicList));
-      return matched;
-    }
-  } catch {}
-
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const result = await fetchMallProductsPage({ page, limit: 60 });
+      upsertInMemoryCatalog(result.products);
+      const matched = result.products.find((p) => String(p.id) === idStr);
+      if (matched) return matched;
+      totalPages = result.totalPages;
+      page += 1;
+    } while (page <= totalPages && page <= 10);
+  } catch (err) {
+    console.warn(`[MallService] Could not fetch product ${idStr}:`, err);
+  }
   return undefined;
 };

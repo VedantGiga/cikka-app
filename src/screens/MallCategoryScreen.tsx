@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -22,12 +22,10 @@ import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
   MallProduct,
-  MALL_PRODUCTS,
   getCIPointsForPrice,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
-import { getInMemoryCatalog } from '@/services/mallService';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
@@ -156,7 +154,16 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const [currentBrand, setCurrentBrand] = useState<string | undefined>(initialBrand);
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
-  const { products: catalogProducts, loading, error, refreshing, refresh } = useMallProducts();
+  const {
+    products: catalogProducts,
+    loading,
+    error,
+    refreshing,
+    refresh,
+    loadMore,
+    loadingMore,
+    hasMore,
+  } = useMallProducts();
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
@@ -305,10 +312,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, []);
 
   const filteredProducts = useMemo(() => {
-    const rawCatalog = catalogProducts && catalogProducts.length > 0
-      ? catalogProducts
-      : (getInMemoryCatalog().length > 0 ? getInMemoryCatalog() : MALL_PRODUCTS);
-    const baseList = (rawCatalog || []).filter((p) => isDbProductId(p?.id));
+    const baseList = (catalogProducts || []).filter((p) => isDbProductId(p?.id));
     let list: MallProduct[] = [];
     if (isWishlistMode) {
       list = baseList.filter((p) => wishlist.has(p.id));
@@ -350,6 +354,13 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     matchesBrand,
     matchesCategoryFilter,
   ]);
+
+  // Filters run over the products loaded so far; keep paging while a sparse filter can't fill a screen.
+  useEffect(() => {
+    if (!isWishlistMode && !error && hasMore && !loadingMore && !loading && filteredProducts.length < 6) {
+      loadMore();
+    }
+  }, [isWishlistMode, error, hasMore, loadingMore, loading, filteredProducts.length, loadMore]);
 
   const handleProductPress = useCallback((p: MallProduct) => {
     onNavigate?.('mall-product', {
@@ -477,7 +488,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort]);
 
   const renderEmpty = useCallback(() => {
-    if (loading && !refreshing) {
+    if ((loading && !refreshing) || (!isWishlistMode && !error && (hasMore || loadingMore))) {
       return (
         <View style={styles.emptyStateBox}>
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginBottom: 14 }} />
@@ -525,7 +536,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         </TouchableOpacity>
       </View>
     );
-  }, [isWishlistMode, loading, refreshing, error, refresh]);
+  }, [isWishlistMode, loading, refreshing, error, refresh, hasMore, loadingMore]);
 
   return (
     <View style={[styles.container, { backgroundColor: pageBgColor }]}>
@@ -580,7 +591,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
-        ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+        onEndReached={isWishlistMode ? undefined : loadMore}
+        onEndReachedThreshold={0.6}
+        ListFooterComponent={
+          filteredProducts.length > 0 || loadingMore ? (
+            <View style={{ height: 60, alignItems: 'center', justifyContent: 'center' }}>
+              {loadingMore ? <ActivityIndicator size="small" color="#7C3AED" /> : null}
+            </View>
+          ) : null
+        }
       />
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}

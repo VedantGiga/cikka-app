@@ -108,14 +108,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
         return rawProduct;
       }
     }
-    const catalog = getInMemoryCatalog();
-    return catalog[0] || ({
+    return ({
       id: rawId || '',
       title: 'Loading product...',
       brand: 'Cikka Mall',
       category: 'Curated',
       price: 0,
-      rating: 4.9,
+      rating: 0,
       image: '',
     } as MallProduct);
   }, [data, rawRouteId, resolvedLiveProduct]);
@@ -123,142 +122,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const heroScrollRef = useRef<ScrollView>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
+  // Seller-uploaded gallery (https://api.cikka.club/api/files/...), falling back to the card image.
   const productImages = useMemo(() => {
-    if (product.images && Array.isArray(product.images) && product.images.length > 1) {
-      return product.images;
-    }
-    const t = (product.title || '').toLowerCase();
-    const b = (product.brand || '').toLowerCase();
-    const cat = (product.category || '').toLowerCase();
-
-    if (t.includes('iphone') || b.includes('apple')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
-        'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80',
-        'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=800&q=80',
-      ];
-    }
-    if (t.includes('neverfull') || t.includes('canvas') || b.includes('louis vuitton')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-        'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-        'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-      ];
-    }
-    if (t.includes('jordan') || b.includes('nike') || t.includes('air max')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1552346154-21d32810aba3?w=800&q=80',
-        'https://images.unsplash.com/photo-1607522370275-f14206abe5d3?w=800&q=80',
-        'https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?w=800&q=80',
-      ];
-    }
-    if (t.includes('sony') || t.includes('headphone') || t.includes('wh-1000xm5') || b.includes('volta')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-        'https://images.unsplash.com/photo-1484704849700-f032a568e944?w=800&q=80',
-      ];
-    }
-    if (
-      t.includes('sauvage') ||
-      t.includes('parfum') ||
-      t.includes('perfume') ||
-      b.includes('dior') ||
-      b.includes('tom ford') ||
-      b.includes('chanel') ||
-      b.includes('creed') ||
-      b.includes('saint laurent') ||
-      b.includes('ysl') ||
-      b.includes('armani') ||
-      b.includes('jo malone') ||
-      b.includes('versace') ||
-      b.includes('maison')
-    ) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=800&q=80',
-        'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80',
-        'https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800&q=80',
-      ];
-    }
-    if (t.includes('dyson') || t.includes('airwrap')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
-        'https://images.unsplash.com/photo-1527799820374-dcf8d9d4a388?w=800&q=80',
-        'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=800&q=80',
-      ];
-    }
-    if (t.includes('rolex') || t.includes('watch') || t.includes('chronograph') || b.includes('prestige')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=80',
-        'https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=80',
-        'https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=80',
-      ];
-    }
-    if (t.includes('samsung') || t.includes('galaxy') || t.includes('fold') || t.includes('oled tv')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=800&q=80',
-        'https://images.unsplash.com/photo-1580910051074-3eb694886505?w=800&q=80',
-        'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=800&q=80',
-      ];
-    }
-    if (t.includes('aviator') || t.includes('sunglasses') || b.includes('ray-ban')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&q=80',
-        'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=800&q=80',
-        'https://images.unsplash.com/photo-1473496169904-658ba7c44d8a?w=800&q=80',
-      ];
-    }
-    if (t.includes('ring') || t.includes('diamond') || b.includes('finejewel')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=800&q=80',
-        'https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=800&q=80',
-        'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=800&q=80',
-      ];
-    }
-    if (t.includes('jacket') || t.includes('trucker') || b.includes('levi')) {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=800&q=80',
-        'https://images.unsplash.com/photo-1523381294911-8d3cead13475?w=800&q=80',
-        'https://images.unsplash.com/photo-1548883354-7622d03aca27?w=800&q=80',
-      ];
-    }
-    if (t.includes('puma') || t.includes('sneaker') || t.includes('running') || cat === 'shoeswear') {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
-        'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=800&q=80',
-        'https://images.unsplash.com/photo-1460353581641-37baddab0fa2?w=800&q=80',
-      ];
-    }
-    if (cat === 'bags') {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80',
-        'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=800&q=80',
-        'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&q=80',
-      ];
-    }
-    if (cat === 'cosmetic') {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800&q=80',
-        'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80',
-        'https://images.unsplash.com/photo-1571781926291-c477ebfd024b?w=800&q=80',
-      ];
-    }
-    if (cat === 'electronics') {
-      return [
-        product.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-        'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=800&q=80',
-        'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=800&q=80',
-      ];
-    }
-
-    if (product.image) {
-      return [
-        product.image,
-        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80',
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
-      ];
-    }
-    return [];
+    const gallery = Array.isArray(product.images)
+      ? product.images.filter((url) => typeof url === 'string' && url.trim().length > 0)
+      : [];
+    if (gallery.length > 0) return gallery;
+    return product.image ? [product.image] : [];
   }, [product]);
 
   const handleHeroScroll = useCallback(
