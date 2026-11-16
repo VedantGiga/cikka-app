@@ -1,3 +1,44 @@
+import '@/utils/applyGlobalFont';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  Pressable,
+  ScrollView,
+  TextInput,
+  Keyboard,
+  Dimensions,
+  Animated,
+  Platform,
+  StatusBar,
+  Modal,
+  Share,
+  ActivityIndicator,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+  Vibration,
+  Easing,
+  InteractionManager,
+  RefreshControl,
+} from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
+import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
+import Reanimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
+  withDelay,
+  Easing as ReanimatedEasing,
+} from 'react-native-reanimated';
+import { useResponsive } from '../hooks/useResponsive';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -6,37 +47,7 @@ import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/Pr
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useMallProducts } from '@/hooks/useMallProducts';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import '@/utils/applyGlobalFont';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Dimensions,
-  Easing,
-  InteractionManager,
-  Modal,
-  Platform,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View
-} from 'react-native';
-import Reanimated, {
-  Easing as ReanimatedEasing,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming
-} from 'react-native-reanimated';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { useNavScrollHandlers } from '../context/NavVisibilityContext';
-import { useResponsive } from '../hooks/useResponsive';
+import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
 
 import {
   BAG_BRANDS,
@@ -95,92 +106,16 @@ export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
 ];
 
 /**
- * Isolated, high-performance smart search ticker.
- * Sliding upward animation running strictly on UI thread without re-rendering MallScreen.
+ * Isolated, high-performance smart search ticker using continuous native reel mechanism.
+ * Zero state updates during rotation = ZERO re-renders and silky smooth 60fps transitions.
  */
-const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => {
-  const [wordIdx, setWordIdx] = useState(0);
-  const slideAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = setInterval(() => {
-      slideAnim.setValue(0);
-      Animated.timing(slideAnim, {
-        toValue: 1,
-        duration: 400,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setWordIdx((prev) => (prev + 1) % MALL_SMART_SEARCH_ITEMS.length);
-          slideAnim.setValue(0);
-        }
-      });
-    }, 2800);
-    return () => clearInterval(timer);
-  }, [isActive, slideAnim]);
-
-  const currentWord = MALL_SMART_SEARCH_ITEMS[wordIdx];
-  const nextWord = MALL_SMART_SEARCH_ITEMS[(wordIdx + 1) % MALL_SMART_SEARCH_ITEMS.length];
-
-  return (
-    <View style={styles.smartSearchRow} pointerEvents="none">
-      <Text style={styles.smartSearchPrefixText}>search by </Text>
-      <View style={styles.smartSearchClipper}>
-        {/* Outgoing word smoothly sliding UP */}
-        <Animated.View
-          style={[
-            styles.smartSearchWordWrapper,
-            {
-              transform: [
-                {
-                  translateY: slideAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, -22],
-                  }),
-                },
-              ],
-              opacity: slideAnim.interpolate({
-                inputRange: [0, 0.75, 1],
-                outputRange: [1, 0.2, 0],
-              }),
-            },
-          ]}
-        >
-          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-            {currentWord}
-          </Text>
-        </Animated.View>
-
-        {/* Incoming word smoothly sliding UP from below */}
-        <Animated.View
-          style={[
-            styles.smartSearchWordWrapper,
-            {
-              transform: [
-                {
-                  translateY: slideAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [22, 0],
-                  }),
-                },
-              ],
-              opacity: slideAnim.interpolate({
-                inputRange: [0, 0.25, 1],
-                outputRange: [0, 0.8, 1],
-              }),
-            },
-          ]}
-        >
-          <Text style={styles.smartSearchWordText} numberOfLines={1}>
-            {nextWord}
-          </Text>
-        </Animated.View>
-      </View>
-    </View>
-  );
-});
+const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => (
+  <SmartSearchTicker
+    prefix="search by "
+    items={MALL_SMART_SEARCH_ITEMS}
+    isActive={isActive}
+  />
+));
 
 /* ── CURATED CATEGORY STRIPE THEMES (Hoisted to avoid re-creation on render) ── */
 const CATEGORY_STRIPE_THEMES: Record<string, {
@@ -748,7 +683,21 @@ const MallHeroBannerCarousel = React.memo(({
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
   const [search, setSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
+  const searchTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
+
+  // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
+  useEffect(() => {
+    if (!isActive) {
+      Keyboard.dismiss();
+      searchInputRef.current?.blur();
+      setIsSearchFocused(false);
+      if (!search) {
+        searchTickerOpacity.setValue(1);
+      }
+    }
+  }, [isActive, search, searchTickerOpacity]);
 
   // Exchange Flow State
   const [exchangeState, setExchangeState] = useState<{
@@ -1097,52 +1046,41 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
       {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
 
       {/* Main Catalog View */}
-      <Animated.View style={{ flex: 1 }}>
+      <Animated.View style={{ flex: 1, backgroundColor: '#ffffff' }}>
         {/* Safe Area Top Offset */}
         <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
-        <ScrollView
-          style={styles.mainScrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
-          bounces={false}
-          overScrollMode="never"
-          onScroll={onScrollHandler}
-          scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
-        >
-          {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
-          {exchangeState && (
-            <View style={styles.exchangeStickyBanner}>
-              <View style={styles.exchangeBannerRow}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.exchangeBadgePill}>
-                    <Text style={styles.exchangeBadgePillText}>EXCHANGE MODE</Text>
-                  </View>
-                  <Text style={styles.exchangeBannerTitle} numberOfLines={1}>
-                    Replacing Order #{exchangeState.originalOrderId.slice(-6).toUpperCase()}
-                  </Text>
-                  <Text style={styles.exchangeBannerCredit}>
-                    Credit Applied: ₹{Number(exchangeState.originalOrderPrice || 0).toLocaleString('en-IN')}
-                  </Text>
-                  <Text style={styles.exchangeBannerSubtitle}>
-                    Browse Cikka Mall for your replacement. Differential computed automatically.
-                  </Text>
+        {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
+        {exchangeState && (
+          <View style={styles.exchangeStickyBanner}>
+            <View style={styles.exchangeBannerRow}>
+              <View style={{ flex: 1 }}>
+                <View style={styles.exchangeBadgePill}>
+                  <Text style={styles.exchangeBadgePillText}>EXCHANGE MODE</Text>
                 </View>
-                <TouchableOpacity
-                  style={styles.exchangeExitBtn}
-                  onPress={() => setExchangeState(null)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.exchangeExitBtnText}>Exit</Text>
-                </TouchableOpacity>
+                <Text style={styles.exchangeBannerTitle} numberOfLines={1}>
+                  Replacing Order #{exchangeState.originalOrderId.slice(-6).toUpperCase()}
+                </Text>
+                <Text style={styles.exchangeBannerCredit}>
+                  Credit Applied: ₹{Number(exchangeState.originalOrderPrice || 0).toLocaleString('en-IN')}
+                </Text>
+                <Text style={styles.exchangeBannerSubtitle}>
+                  Browse Cikka Mall for your replacement. Differential computed automatically.
+                </Text>
               </View>
+              <TouchableOpacity
+                style={styles.exchangeExitBtn}
+                onPress={() => setExchangeState(null)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.exchangeExitBtnText}>Exit</Text>
+              </TouchableOpacity>
             </View>
-          )}
+          </View>
+        )}
 
-          {/* ── 1. HEADER + SEARCH BAR (Image 1) ── */}
+        {/* ── 1. FIXED/STICKY HEADER + SEARCH BAR (Won't scroll with page content) ── */}
+        <View style={styles.fixedHeaderContainer}>
           <Reanimated.View style={headerAnimatedStyle}>
             {/* Header Bar */}
             <View style={styles.headerBar}>
@@ -1214,29 +1152,80 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
             <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
               <View style={styles.searchBarInner}>
-                <TouchableOpacity
-                  style={styles.searchBarLeftClickArea}
-                  activeOpacity={0.9}
-                  onPress={() => searchInputRef.current?.focus()}
-                >
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
-                    <Circle cx={11} cy={11} r={8} />
-                    <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </Svg>
+                <View style={styles.searchBarLeftClickArea}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      searchTickerOpacity.setValue(0);
+                      setIsSearchFocused(true);
+                      searchInputRef.current?.focus();
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                      <Circle cx={11} cy={11} r={8} />
+                      <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </Svg>
+                  </TouchableOpacity>
 
-                  <View style={styles.searchInputContainer}>
-                    {!search ? <MallSmartSearchTicker isActive={isActive} /> : null}
+                  <Pressable
+                    style={styles.searchInputContainer}
+                    onPress={() => {
+                      if (!isActive) {
+                        searchInputRef.current?.blur();
+                        return;
+                      }
+                      searchTickerOpacity.setValue(0);
+                      setIsSearchFocused(true);
+                      searchInputRef.current?.focus();
+                    }}
+                  >
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        StyleSheet.absoluteFillObject,
+                        {
+                          opacity: searchTickerOpacity,
+                          display: isSearchFocused || !!search ? 'none' : 'flex',
+                        },
+                      ]}
+                    >
+                      <MallSmartSearchTicker isActive={isActive && !isSearchFocused && !search} />
+                    </Animated.View>
 
                     <TextInput
                       ref={searchInputRef}
                       style={styles.searchInput}
                       value={search}
-                      onChangeText={setSearch}
+                      onChangeText={(text) => {
+                        setSearch(text);
+                        if (text) searchTickerOpacity.setValue(0);
+                      }}
+                      onTouchStart={() => {
+                        searchTickerOpacity.setValue(0);
+                        setIsSearchFocused(true);
+                      }}
+                      onFocus={() => {
+                        searchTickerOpacity.setValue(0);
+                        setIsSearchFocused(true);
+                      }}
+                      onBlur={() => {
+                        setIsSearchFocused(false);
+                        if (!search) {
+                          Animated.timing(searchTickerOpacity, {
+                            toValue: 1,
+                            duration: 150,
+                            useNativeDriver: true,
+                          }).start();
+                        }
+                      }}
                       returnKeyType="search"
                       autoCapitalize="none"
+                      cursorColor="#7C3AED"
+                      selectionColor="rgba(124, 58, 237, 0.25)"
                     />
-                  </View>
-                </TouchableOpacity>
+                  </Pressable>
+                </View>
 
                 {search.length > 0 && (
                   <TouchableOpacity
@@ -1285,6 +1274,22 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </TouchableOpacity>
               </View>
             </View>
+          </Reanimated.View>
+        </View>
+
+        <ScrollView
+          style={styles.mainScrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={Platform.OS === 'android'}
+          bounces={false}
+          overScrollMode="never"
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
+          keyboardShouldPersistTaps="handled"
+        >
 
           {search.trim().length > 0 || sortBy !== 'popularity' ? (
             <View style={styles.sectionWrap}>
@@ -1576,7 +1581,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         </ScrollView>
       </Animated.View>
 
-      {/* Premium Shimmer Skeleton Overlay (Mounts instantly at 0ms, cross-fades out smoothly) */}
+      {/* Premium Shimmer Skeleton Overlay (Cross-fades out smoothly to reveal catalog) */}
       {isInitialLoading && (
         <Animated.View
           style={[
@@ -1690,9 +1695,16 @@ const styles = StyleSheet.create({
       overscrollBehaviorY: 'none',
     } as any),
   },
+  fixedHeaderContainer: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
+    zIndex: 30,
+  },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 12,
     paddingBottom: 130,
     gap: 22,
   },
@@ -1802,6 +1814,8 @@ const styles = StyleSheet.create({
     color: '#09090b',
     backgroundColor: 'transparent',
     zIndex: 2,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   smartSearchRow: {
