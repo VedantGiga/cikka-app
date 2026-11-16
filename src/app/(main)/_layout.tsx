@@ -14,16 +14,16 @@ export default function MainLayout() {
         navigationBarColor: '#ffffff',
       }}
     >
-      <Stack.Screen
-        name="(tabs)"
+      <Stack.Screen 
+        name="(tabs)" 
         options={{
           animation: 'none',
           animationDuration: 0,
         }}
       />
       <Stack.Screen name="wallet" />
-      <Stack.Screen
-        name="add-card"
+      <Stack.Screen 
+        name="add-card" 
         options={{
           animation: 'none',
           animationDuration: 0,
@@ -31,8 +31,8 @@ export default function MainLayout() {
         }}
       />
       <Stack.Screen name="schedule-options" />
-      <Stack.Screen
-        name="payment-options"
+      <Stack.Screen 
+        name="payment-options" 
         options={{
           animation: 'none',
           animationDuration: 0,
@@ -44,8 +44,8 @@ export default function MainLayout() {
       <Stack.Screen name="payment-processing" />
       <Stack.Screen name="otp-verification" />
       <Stack.Screen name="mall-order-placed" />
-      <Stack.Screen
-        name="mall-category"
+      <Stack.Screen 
+        name="mall-category" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
@@ -53,58 +53,58 @@ export default function MainLayout() {
       />
       <Stack.Screen name="mall-product" />
       <Stack.Screen name="ratings-reviews" />
-      <Stack.Screen
-        name="rate-review"
+      <Stack.Screen 
+        name="rate-review" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
-      <Stack.Screen
-        name="cart"
+      <Stack.Screen 
+        name="cart" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="notifications" />
-      <Stack.Screen
-        name="orders"
+      <Stack.Screen 
+        name="orders" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
-      <Stack.Screen
-        name="favorites"
+      <Stack.Screen 
+        name="favorites" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="saved-cards" />
-      <Stack.Screen
-        name="payment-history"
+      <Stack.Screen 
+        name="payment-history" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
-      <Stack.Screen
-        name="history"
+      <Stack.Screen 
+        name="history" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           animationDuration: isWeb ? 0 : 280,
         }}
       />
       <Stack.Screen name="profile" />
-      <Stack.Screen
-        name="reward-product"
-        options={{
+      <Stack.Screen 
+        name="reward-product" 
+        options={{ 
           presentation: 'card',
           animation: 'none',
           animationDuration: 0,
-        }}
+        }} 
       />
       <Stack.Screen name="reward-cart" />
       <Stack.Screen name="reward-checkout" />
@@ -124,29 +124,29 @@ export default function MainLayout() {
       <Stack.Screen name="gst-payment" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="cikka-pay-service" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="bill-pay" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen
-        name="coupon-success"
-        options={{
+      <Stack.Screen 
+        name="coupon-success" 
+        options={{ 
           presentation: 'modal',
           animation: isWeb ? 'none' : 'slide_from_bottom',
-        }}
+        }} 
       />
-      <Stack.Screen
-        name="help-support"
+      <Stack.Screen 
+        name="help-support" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
-      <Stack.Screen
-        name="support-concierge"
+      <Stack.Screen 
+        name="support-concierge" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
-      <Stack.Screen
-        name="help-center"
+      <Stack.Screen 
+        name="help-center" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View, Keyboard } from 'react-native';
+import { setAndroidNavBarDark } from '../../../utils/navigationBar';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -16,7 +17,6 @@ import {
 } from '../../../utils/activeTabState';
 import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
-import { setAndroidNavBarDark } from '../../../utils/navigationBar';
 import HomeRoute from './home';
 import MallRoute from './mall';
 import PayRoute from './pay';
