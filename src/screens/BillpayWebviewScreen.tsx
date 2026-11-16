@@ -9,7 +9,7 @@ import '@/utils/applyGlobalFont';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { useRouter } from 'expo-router';
 import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw } from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -23,6 +23,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import type {
   FileDownloadEvent,
   ShouldStartLoadRequest,
@@ -49,42 +50,301 @@ type ScreenState =
   | { kind: 'error'; code: BillpaySessionErrorCode | 'WEBVIEW'; message: string };
 
 /**
- * Setu's pre-built screens close themselves by calling `window.Android.unload()` (Android)
- * or `window.webkit.messageHandlers.ios_observer.postMessage(...)` (iOS). Both are shimmed
- * to forward to ReactNativeWebView.postMessage. Idempotent, so it is injected both before
- * and after content load (Android may not support document-start injection everywhere).
+ * Script generator injected into Setu's pre-built BillPay screens to:
+ * 1. Shim bridge handlers (Android.unload, ios_observer) so Setu can close the WebView cleanly.
+ * 2. Remove the bottom navigation buttons: "Pay bills", "Transactions", "Complaints", "Saved bills".
+ * 3. Remove the inner back button (←) and category title text (e.g. "Electricity") located strictly above
+ *    the search bar, because Cikka's top bar already provides native navigation and title.
+ * 4. KEEP THE GOLD COINS IMAGE / ILLUSTRATION FULLY VISIBLE AND INTACT.
+ * 5. Clean up excessive bottom padding so the biller lists fill the screen seamlessly.
  */
-const BRIDGE_SHIM = `
+const getInjectedSetuScript = (category?: string) => `
 (function () {
-  if (window.__cikkaBillpayBridge) { return; }
-  window.__cikkaBillpayBridge = true;
-  var send = function (msg) {
+  window.__cikkaCategory = ${JSON.stringify(category || '')};
+
+  // ── 1. BRIDGE SHIM ──
+  if (!window.__cikkaBillpayBridge) {
+    window.__cikkaBillpayBridge = true;
+    var send = function (msg) {
+      try {
+        if (window.ReactNativeWebView) { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); }
+      } catch (e) {}
+    };
     try {
-      if (window.ReactNativeWebView) { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); }
+      window.Android = window.Android || {};
+      window.Android.unload = function () { send({ type: 'unload' }); };
     } catch (e) {}
-  };
-  try {
-    window.Android = window.Android || {};
-    window.Android.unload = function () { send({ type: 'unload' }); };
-  } catch (e) {}
-  try {
-    window.webkit = window.webkit || {};
-    window.webkit.messageHandlers = window.webkit.messageHandlers || {};
-    var handlers = window.webkit.messageHandlers;
-    if (!handlers.ios_observer || typeof handlers.ios_observer.postMessage !== 'function') {
-      var observer = { postMessage: function (payload) { send({ type: 'ios_observer', payload: payload }); } };
-      try { handlers.ios_observer = observer; } catch (e) {}
-      if (handlers.ios_observer !== observer) {
-        try { Object.defineProperty(handlers, 'ios_observer', { value: observer, configurable: true }); } catch (e) {}
+    try {
+      window.webkit = window.webkit || {};
+      window.webkit.messageHandlers = window.webkit.messageHandlers || {};
+      var handlers = window.webkit.messageHandlers;
+      if (!handlers.ios_observer || typeof handlers.ios_observer.postMessage !== 'function') {
+        var observer = { postMessage: function (payload) { send({ type: 'ios_observer', payload: payload }); } };
+        try { handlers.ios_observer = observer; } catch (e) {}
+        if (handlers.ios_observer !== observer) {
+          try { Object.defineProperty(handlers, 'ios_observer', { value: observer, configurable: true }); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+
+  // ── 2. CLEAN SETU UI ──
+  var categoryList = [
+    'electricity', 'mobile postpaid', 'mobile recharge', 'water', 'piped gas', 'gas',
+    'lpg gas', 'book cylinder', 'book a cylinder', 'broadband postpaid', 'broadband',
+    'dth', 'cable tv', 'credit card', 'loan repayment', 'loan', 'insurance',
+    'life insurance', 'general insurance', 'health insurance', 'recurring deposit',
+    'mutual funds', 'fastag', 'metro', 'metro card', 'ev charging', 'municipal taxes',
+    'taxes', 'municipal services', 'housing society', 'traffic challan', 'challan',
+    'education fees', 'education', 'school fees', 'clubs and associations',
+    'hospital and pathology', 'hospital', 'subscription', 'subscriptions',
+    'donation', 'national pension system', 'nps', 'pay bills'
+  ];
+  if (window.__cikkaCategory) {
+    var catClean = String(window.__cikkaCategory).toLowerCase().trim();
+    if (catClean && categoryList.indexOf(catClean) === -1) {
+      categoryList.push(catClean);
+    }
+  }
+
+  function isCategoryText(raw) {
+    if (!raw) return false;
+    var t = String(raw).replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
+    if (!t) return false;
+    for (var i = 0; i < categoryList.length; i++) {
+      var c = categoryList[i];
+      if (
+        t === c ||
+        t === c + ' bill' ||
+        t === c + ' bills' ||
+        t === c + ' payment' ||
+        t === c + ' recharge' ||
+        t === 'pay ' + c ||
+        t === 'pay ' + c + ' bill'
+      ) {
+        return true;
       }
     }
+    return false;
+  }
+
+  function isCoinsElement(el) {
+    if (!el) return false;
+    if (el.tagName === 'IMG') return true;
+    if (el.querySelector && el.querySelector('img')) return true;
+    var cls = (el.className || '').toString().toLowerCase();
+    if (cls.indexOf('coin') !== -1 || cls.indexOf('illustration') !== -1) return true;
+    return false;
+  }
+
+  function cleanSetuUI() {
+    try {
+      // A. CSS Rules: Suppress bottom navs, footers, inner back buttons
+      var styleId = '__cikka_setu_clean_ui';
+      if (!document.getElementById(styleId)) {
+        var style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = [
+          'nav[class*="bottom" i],',
+          'nav[class*="footer" i],',
+          'nav[class*="tab" i],',
+          'div[class*="bottom-nav" i],',
+          'div[class*="bottomNav" i],',
+          'div[class*="BottomNav" i],',
+          'div[class*="footer-nav" i],',
+          'div[class*="footerNav" i],',
+          'div[class*="tab-bar" i],',
+          'div[class*="tabBar" i],',
+          'div[class*="navigation-bar" i],',
+          'div[class*="bottom_navigation" i],',
+          'div[class*="bottomBar" i],',
+          'div[class*="bottom-bar" i],',
+          'footer[class*="bottom" i],',
+          'footer[class*="nav" i],',
+          'button[aria-label*="back" i]:not(:has(img)),',
+          'a[aria-label*="back" i]:not(:has(img)),',
+          '[data-testid*="bottom-nav" i],',
+          '[data-testid*="bottom_nav" i],',
+          '[data-testid*="tab-bar" i],',
+          '[aria-label*="bottom navigation" i],',
+          '[role="navigation"][class*="bottom" i],',
+          '[data-cikka-hidden="true"] {',
+          '  display: none !important;',
+          '  visibility: hidden !important;',
+          '  height: 0 !important;',
+          '  min-height: 0 !important;',
+          '  max-height: 0 !important;',
+          '  padding: 0 !important;',
+          '  margin: 0 !important;',
+          '  opacity: 0 !important;',
+          '  pointer-events: none !important;',
+          '  overflow: hidden !important;',
+          '}',
+          'body, #root, #__next, [class*="layout" i], [class*="container" i], [class*="content" i] {',
+          '  padding-bottom: 8px !important;',
+          '  margin-bottom: 0 !important;',
+          '}'
+        ].join('\\n');
+        (document.head || document.documentElement).appendChild(style);
+      }
+
+      // B. DOM TreeWalker: Immediately clear any text nodes holding "Electricity", "← Electricity", "←", etc.
+      try {
+        var walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null, false);
+        var tNode;
+        while ((tNode = walker.nextNode())) {
+          var val = (tNode.nodeValue || '').trim();
+          if (!val) continue;
+          var norm = val.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
+          if (isCategoryText(norm) || val === '←' || val === '\\u2190' || val === '‹' || val === '\\u2039') {
+            tNode.nodeValue = '';
+            var pEl = tNode.parentElement;
+            if (pEl && !isCoinsElement(pEl) && pEl.tagName !== 'BODY' && pEl.tagName !== 'HTML') {
+              pEl.style.setProperty('display', 'none', 'important');
+              pEl.style.setProperty('visibility', 'hidden', 'important');
+              pEl.style.setProperty('height', '0px', 'important');
+              pEl.setAttribute('data-cikka-hidden', 'true');
+            }
+          }
+        }
+      } catch (e) {}
+
+      // C. Element-Level Scanning: Target back buttons & category banners strictly above search input
+      var searchInput = document.querySelector('input');
+      var searchTop = 320;
+      if (searchInput) {
+        var sRect = searchInput.getBoundingClientRect();
+        if (sRect.top > 0) searchTop = sRect.top;
+      }
+
+      var topCandidates = document.querySelectorAll('h1, h2, h3, h4, div, span, p, button, a, [role="button"]');
+      for (var i = 0; i < topCandidates.length; i++) {
+        var el = topCandidates[i];
+        if (isCoinsElement(el)) continue; // Always preserve coins image / illustration
+
+        var r = el.getBoundingClientRect();
+        if (r.top >= searchTop + 8) continue; // Below or at search bar -> do not hide
+
+        // Left side elements (title and back button)
+        if (r.left < window.innerWidth * 0.75) {
+          var raw = (el.innerText || el.textContent || '').trim();
+          var normEl = raw.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
+
+          // Category title match
+          if (isCategoryText(normEl)) {
+            el.style.setProperty('display', 'none', 'important');
+            el.style.setProperty('visibility', 'hidden', 'important');
+            el.style.setProperty('height', '0px', 'important');
+            el.setAttribute('data-cikka-hidden', 'true');
+          }
+
+          // Back arrow glyph match
+          if (raw === '←' || raw === '\\u2190' || raw === '‹' || raw === '\\u2039' || normEl === 'back') {
+            el.style.setProperty('display', 'none', 'important');
+            el.style.setProperty('visibility', 'hidden', 'important');
+            el.style.setProperty('height', '0px', 'important');
+            el.setAttribute('data-cikka-hidden', 'true');
+          }
+
+          // Back button with SVG arrow icon
+          if ((el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button') && el.querySelector('svg')) {
+            if (!normEl || normEl === 'back') {
+              el.style.setProperty('display', 'none', 'important');
+              el.style.setProperty('visibility', 'hidden', 'important');
+              el.style.setProperty('height', '0px', 'important');
+              el.setAttribute('data-cikka-hidden', 'true');
+            }
+          }
+        }
+      }
+
+      // D. Remove standalone SVG back icons on top-left
+      var svgs = document.querySelectorAll('svg');
+      for (var s = 0; s < svgs.length; s++) {
+        var svgEl = svgs[s];
+        var svgRect = svgEl.getBoundingClientRect();
+        if (svgRect.top > 0 && svgRect.top < searchTop && svgRect.left < window.innerWidth * 0.35 && svgRect.width < 45 && svgRect.height < 45) {
+          var pBtn = svgEl.closest('button, a, [role="button"]') || svgEl;
+          if (!pBtn.querySelector('img')) {
+            pBtn.style.setProperty('display', 'none', 'important');
+            pBtn.style.setProperty('visibility', 'hidden', 'important');
+            pBtn.style.setProperty('height', '0px', 'important');
+            pBtn.setAttribute('data-cikka-hidden', 'true');
+          }
+        }
+      }
+
+      // E. EXPLICITLY PRESERVE AND SHOW THE COINS IMAGE / ILLUSTRATION
+      var images = document.querySelectorAll('img');
+      for (var im = 0; im < images.length; im++) {
+        var imgEl = images[im];
+        imgEl.style.removeProperty('display');
+        imgEl.style.setProperty('visibility', 'visible', 'important');
+        imgEl.style.setProperty('opacity', '1', 'important');
+        if (imgEl.parentElement && imgEl.parentElement.style.display === 'none') {
+          imgEl.parentElement.style.removeProperty('display');
+          imgEl.parentElement.style.setProperty('visibility', 'visible', 'important');
+          imgEl.parentElement.style.setProperty('opacity', '1', 'important');
+        }
+      }
+
+      // F. Hide bottom navigation buttons (Pay bills, Transactions, Complaints, Saved bills)
+      var targetBottomKeywords = ['pay bills', 'transactions', 'complaints', 'saved bills'];
+      var navs = document.querySelectorAll('nav, footer, [role="navigation"], [class*="bottom" i], [class*="footer" i], [class*="tab" i]');
+      for (var n = 0; n < navs.length; n++) {
+        var nav = navs[n];
+        var nText = (nav.innerText || nav.textContent || '').toLowerCase();
+        var matches = 0;
+        for (var k = 0; k < targetBottomKeywords.length; k++) {
+          if (nText.indexOf(targetBottomKeywords[k]) !== -1) matches++;
+        }
+        if (matches >= 2) {
+          nav.style.setProperty('display', 'none', 'important');
+          nav.style.setProperty('visibility', 'hidden', 'important');
+          nav.style.setProperty('height', '0px', 'important');
+          nav.setAttribute('data-cikka-hidden', 'true');
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Run immediately
+  cleanSetuUI();
+
+  // Run on DOM ready & window load
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', cleanSetuUI);
+  }
+  window.addEventListener('load', cleanSetuUI);
+
+  // Continuously apply on React DOM mutations
+  try {
+    var observer = new MutationObserver(function () {
+      cleanSetuUI();
+    });
+    observer.observe(document.documentElement || document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
   } catch (e) {}
+
+  // Fast polling for initial 6 seconds
+  var checks = 0;
+  var timer = setInterval(function () {
+    cleanSetuUI();
+    checks++;
+    if (checks > 60) clearInterval(timer);
+  }, 100);
 })();
 true;
 `;
 
+const INJECTED_SETU_SCRIPT = getInjectedSetuScript();
+const BRIDGE_SHIM = INJECTED_SETU_SCRIPT;
+
 /** Does a message from the page ask us to close the webview? */
-export const isUnloadMessage = (raw: string): boolean => {
+const isUnloadMessage = (raw: string): boolean => {
   if (raw === 'unload') return true;
   let msg: any;
   try {
@@ -151,7 +411,7 @@ const errorCopy = (code: BillpaySessionErrorCode | 'WEBVIEW', fallback: string) 
   }
 };
 
-export default function BillpayWebviewScreen({
+export function BillpayWebviewScreen({
   title,
   setuCategory,
   billerId,
@@ -169,6 +429,10 @@ export default function BillpayWebviewScreen({
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const isWeb = Platform.OS === 'web';
+  const injectedScript = useMemo(
+    () => getInjectedSetuScript(setuCategory || title),
+    [setuCategory, title]
+  );
 
   const close = useCallback(() => {
     if (closedRef.current) return;
@@ -247,7 +511,9 @@ export default function BillpayWebviewScreen({
 
   const onNavigationStateChange = useCallback((nav: WebViewNavigation) => {
     canGoBackRef.current = nav.canGoBack;
-  }, []);
+    webviewRef.current?.injectJavaScript(injectedScript);
+    setAndroidNavBarDark();
+  }, [injectedScript]);
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
@@ -346,8 +612,12 @@ export default function BillpayWebviewScreen({
         domStorageEnabled
         setSupportMultipleWindows={false}
         javaScriptCanOpenWindowsAutomatically={false}
-        injectedJavaScriptBeforeContentLoaded={BRIDGE_SHIM}
-        injectedJavaScript={BRIDGE_SHIM}
+        injectedJavaScriptBeforeContentLoaded={injectedScript}
+        injectedJavaScript={injectedScript}
+        onLoadEnd={() => {
+          webviewRef.current?.injectJavaScript(injectedScript);
+          setAndroidNavBarDark();
+        }}
         onMessage={onMessage}
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         onNavigationStateChange={onNavigationStateChange}
@@ -365,6 +635,10 @@ export default function BillpayWebviewScreen({
       />
     );
   };
+
+  useEffect(() => {
+    setAndroidNavBarDark();
+  }, []);
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 12) }]}>
@@ -549,3 +823,5 @@ const styles = StyleSheet.create({
     color: '#09090B',
   },
 });
+
+export default BillpayWebviewScreen;

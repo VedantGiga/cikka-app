@@ -1353,10 +1353,15 @@ export const getSpecialSellerBgColor = (brand?: string | null): string => {
  * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
  * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
  * 3. Invariant: 6 CI Points = ₹1 (CI_POINTS_PER_RUPEE = 6).
- *    - Normal Seller: usual 8–9% rewards (~8%) -> total * 0.42-0.48 CI Points.
- *    - Special Seller (e.g. AERAA): 2x rewards / committed 25% reward:
+ *    - Normal Seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV.
+ *      Reward (INR) = GSV * 0.085 -> CI Points = (GSV * 0.085) * 6 = GSV * 0.51.
+ *      (e.g., ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI Points).
+ *    - Special Seller (e.g. AERAA): Committed 25% reward:
  *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
  */
+export const NORMAL_SELLER_COMMISSION_RATE = 0.22; // 22% Cikka Commission Rate of Net Base
+export const NORMAL_SELLER_BUYER_REWARD_RATE = 0.085; // 8.5% of GSV (Gross Selling Price)
+
 export const getCIPointsForPrice = (
   price: number,
   qty = 1,
@@ -1373,23 +1378,15 @@ export const getCIPointsForPrice = (
 
   let pts = 0;
   if (isSpecial) {
-    // Special seller: committed 25% rewards (2x rewards) at 6 CI Points = ₹1 -> total * 1.5
+    // Special seller: committed 25% rewards at 6 CI Points = ₹1 -> total * 0.25 * 6 = total * 1.5
     pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
   } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
     pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
   } else {
-    // Normal seller: usual 8-9% rewards (~8%)
-    let rate = 0.44;
-    if (total >= 100000) {
-      rate = 0.48;
-    } else if (total >= 40000) {
-      rate = 0.46;
-    } else if (total >= 15000) {
-      rate = 0.44;
-    } else {
-      rate = 0.42;
-    }
-    pts = Math.round(total * rate);
+    // Normal seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV
+    // CI Points = (GSV * 0.085) * 6 = GSV * 0.51
+    // e.g. ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI points
+    pts = Math.round(total * NORMAL_SELLER_BUYER_REWARD_RATE * (CI_POINTS_PER_RUPEE || 6));
   }
   return pts.toLocaleString('en-IN');
 };

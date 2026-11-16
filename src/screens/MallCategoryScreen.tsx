@@ -236,10 +236,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     return s === 'wishlist' || s === 'saved' || s === 'favorites';
   }, [selectedCategory]);
 
-  const isAeraaSpecial = Boolean(
-    (brandName && isSpecialSellerBrand(brandName)) ||
-    (selectedCategory && isSpecialSellerBrand(selectedCategory))
-  );
+  const isAeraaSpecial = useMemo(() => {
+    return Boolean(
+      (currentBrand && isSpecialSellerBrand(currentBrand)) ||
+      (initialBrand && isSpecialSellerBrand(initialBrand)) ||
+      (selectedCategory && isSpecialSellerBrand(selectedCategory)) ||
+      (showcaseBrands && showcaseBrands.some((sb) => isSpecialSellerBrand(sb)))
+    );
+  }, [currentBrand, initialBrand, selectedCategory, showcaseBrands]);
 
   const isSpecialCategory = useMemo(() => {
     if (isAeraaSpecial) return true;

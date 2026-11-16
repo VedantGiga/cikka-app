@@ -28,6 +28,11 @@
     "android": {
       "package": "com.cikka.app",
       "icon": "./assets/images/icon.png",
+      "navigationBar": {
+        "visible": "always",
+        "barStyle": "dark-content",
+        "backgroundColor": "#ffffff"
+      },
       "intentFilters": [
         {
           "action": "VIEW",
@@ -74,6 +79,14 @@
         }
       ],
       "expo-font",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "hidden": false,
+          "style": "dark"
+        }
+      ],
       "expo-web-browser",
       [
         "expo-build-properties",

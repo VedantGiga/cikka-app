@@ -8,6 +8,7 @@ import {
   Easing,
   PanResponder,
   Platform,
+  Vibration,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -214,6 +215,9 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   ).current;
 
   const handleStartAuth = useCallback(() => {
+    try {
+      Vibration.vibrate(10);
+    } catch (_) {}
     onNavigate?.('auth-mobile');
   }, [onNavigate]);
 
