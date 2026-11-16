@@ -15,6 +15,7 @@ import {
   Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 
@@ -237,6 +238,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
     return <HdfcBankLogo size={size} />;
   };
 
+  const insets = useSafeAreaInsets();
   const [modalVisible, setModalVisible] = useState(visible);
   const isClosing = useRef(false);
   const blurAnim = useRef(new Animated.Value(0)).current;
@@ -341,6 +343,7 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
           style={[
             styles.sheetContainer,
             {
+              paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
               transform: [{ translateY: sheetTranslateY }],
             },
           ]}

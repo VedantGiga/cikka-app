@@ -11,8 +11,10 @@ import {
   StyleSheet, Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 
 import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
@@ -24,6 +26,7 @@ export interface MallOrderPlacedScreenProps {
 }
 
 export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: MallOrderPlacedScreenProps) {
+  const insets = useSafeAreaInsets();
   // If this is a Reward Store redemption, show the dedicated RewardOrderPlacedScreen matching Image 4
   if (data?.redemptionId || data?.isReward) {
     return <RewardOrderPlacedScreen onNavigate={onNavigate} onBack={onBack} data={data} />;
@@ -346,7 +349,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
       {/* ── STEP 3: ORDER PLACED! ── */}
       {currentStep === 'order-placed' && (
-        <View style={styles.containerCenter}>
+        <View style={[styles.containerCenter, { paddingTop: insets.top > 0 ? insets.top + 16 : 40, paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 24) }]}>
           {/* CONTINUOUS RIPPLE WAVE ICON */}
           <View style={styles.packageIconWrap}>
             {/* Wave 3 */}
@@ -509,7 +512,13 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
             transform: [{ translateY: dotY2 }]
           }]} />
 
-          <ScrollView contentContainerStyle={styles.rewardsScrollContent} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={[
+              styles.rewardsScrollContent,
+              { paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 36) },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
             <View style={{ width: '100%', alignItems: 'center' }}>
               {/* Header Checkmark Squircle (Scale/Pop Entrance) */}
               <Animated.View style={[styles.checkSquircleWrap, { transform: [{ scale: checkScale }] }]}>

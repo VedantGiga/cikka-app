@@ -16,6 +16,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import Svg, { Path, Line, Circle } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MallProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
@@ -72,6 +73,7 @@ const formatRelativeDate = (dateStr: string) => {
 };
 
 export default function RatingsReviewsScreen({ onNavigate, onBack, data }: RatingsReviewsScreenProps) {
+  const insets = useSafeAreaInsets();
   // ── Resolve Product Data ──
   const product: MallProduct = useMemo(() => {
     const rawId = Array.isArray(data?.id) ? data.id[0] : data?.id;
@@ -630,11 +632,11 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           </View>
         )}
 
-        <View style={{ height: 80 }} />
+        <View style={{ height: Math.max(insets.bottom + 70, 90) }} />
       </ScrollView>
 
       {/* ── STICKY BOTTOM WRITE A REVIEW BAR ── */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 24) }]}>
         <TouchableOpacity
           style={styles.bottomWriteBtn}
           activeOpacity={0.88}

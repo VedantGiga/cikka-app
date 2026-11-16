@@ -264,8 +264,8 @@ function SmoothDrawerModal({
         <Animated.View
           style={[
             styles.bottomSheetContainer,
-            { paddingBottom: Math.max(insets.bottom + 16, 28) },
             containerStyle,
+            { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) },
             { transform: [{ translateY: combinedTranslateY }] },
           ]}
         >
@@ -1633,7 +1633,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                   <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </Svg>
-                <Text style={styles.menuTitle}>Luxury Wishlist</Text>
+                <Text style={styles.menuTitle}>Favorites</Text>
               </View>
               <View style={styles.menuRight}>
                 <Text style={styles.menuSubText}>Saved Deals</Text>
@@ -2247,7 +2247,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           onRequestClose={() => setSelectedMandate(null)}
         >
           {selectedMandate && (
-            <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }]}>
               {/* Header bar with Back Chevron and Title */}
               <View style={styles.mandateScreenHeaderBar}>
                 <TouchableOpacity
@@ -4956,7 +4956,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 36,
     borderTopRightRadius: 36,
     padding: 20,
-    paddingBottom: 28,
+    paddingBottom: 4,
   },
   photoSheetHeader: {
     flexDirection: 'row',
@@ -5007,17 +5007,17 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     width: '100%',
-    height: 48,
+    height: 50,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#18181B',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+    marginTop: 8,
   },
   cancelBtnText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#FFFFFF',
   },
 
   /* ── Metal Cards Carousel (Exact match to Reference Screenshot & Profile Menu.html) ── */

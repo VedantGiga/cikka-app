@@ -254,7 +254,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   const insets = useSafeAreaInsets();
 
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
-  const bottomNavPadding = Math.max(insets.bottom + 12, Platform.OS === 'android' ? 32 : 24);
+  const bottomNavPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);
 
   const filteredBanks = CIKKA_BANKS.filter((b) =>
     b.name.toLowerCase().includes(search.toLowerCase())

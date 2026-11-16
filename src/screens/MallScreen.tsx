@@ -466,7 +466,7 @@ interface CuratedCategoryGroupProps {
   onProductHold: (p: MallProduct, layout: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
-  onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => void;
+  onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => void;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -490,6 +490,7 @@ const CuratedCategoryGroupSection = React.memo(({
   else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
   else if (sTitle.includes('perfume')) themeKey = 'perfumes';
   const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
+  const brandNames = brands.map((b) => b.name);
 
   return (
     <View style={styles.curatedGroupSection}>
@@ -502,7 +503,7 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.beautyPartnerHeaderRow}>
           <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
             <Text style={[styles.beautyPartnerExploreBtn, { color: theme.accentColor }]}>
               {exploreTitle} →
             </Text>
@@ -525,7 +526,7 @@ const CuratedCategoryGroupSection = React.memo(({
                 },
               ]}
               activeOpacity={0.88}
-              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg, true)}
+              onPress={() => onCategoryPress(categoryId, item.name, theme.productsBg, true, brandNames)}
             >
               <View style={styles.beautyBrandImageWrap}>
                 <Image
@@ -562,8 +563,8 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true)}>
-            <Text style={styles.viewAllBtn}>View All →</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
+            <Text style={styles.viewAllBtn}>See All →</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.gridContainer}>
@@ -854,90 +855,49 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const { insets } = useResponsive();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
 
-  // Premium Shimmer Skeleton Loading: Appears instantly (0ms) on mount,
-  // then smoothly cross-fades out once catalog layout has stabilized
+  // Premium Shimmer Skeleton Loading: Displays a clean 350ms shimmer on initial open,
+  // then smoothly cross-fades out and guarantees content is 100% visible.
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const skeletonOpacity = useRef(new Animated.Value(1)).current;
-  const contentOpacity = useRef(new Animated.Value(0)).current;
-  const hasLoadedRef = useRef(false);
+  const hasDismissedSkeletonRef = useRef(false);
 
   useEffect(() => {
-    if (isActive && !hasLoadedRef.current) {
-      hasLoadedRef.current = true;
-      const timer = setTimeout(() => {
-        Animated.parallel([
-          Animated.timing(skeletonOpacity, {
-            toValue: 0,
-            duration: 250,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(contentOpacity, {
-            toValue: 1,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]).start(() => {
+    if (isActive && !hasDismissedSkeletonRef.current) {
+      hasDismissedSkeletonRef.current = true;
+
+      // Smooth fade-out after 350ms initial shimmer
+      const fadeTimer = setTimeout(() => {
+        Animated.timing(skeletonOpacity, {
+          toValue: 0,
+          duration: 250,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => {
           setIsInitialLoading(false);
         });
-      }, 300);
+      }, 350);
 
-      return () => clearTimeout(timer);
+      // Hard fail-safe: Unconditionally unmount skeleton overlay at 500ms
+      // so it can NEVER get stuck on screen under any device or Hermes condition
+      const failSafeTimer = setTimeout(() => {
+        setIsInitialLoading(false);
+      }, 500);
+
+      return () => {
+        clearTimeout(fadeTimer);
+        clearTimeout(failSafeTimer);
+      };
     }
   }, [isActive]);
 
-  // Progressive Staged Rendering: Mount top fold (Hero carousel, Privileges, Trendy picks) in 0ms,
-  // then mount deep curated category stripes after initial interactions complete.
-  const [isContentExpanded, setIsContentExpanded] = useState(false);
+  // Curated category stripes mount immediately with the top fold
+  const [isContentExpanded] = useState(true);
 
-  useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
-      setIsContentExpanded(true);
-    });
-    return () => task.cancel();
-  }, []);
-
-  // Smooth 60fps GPU enter animation on UI thread
-  const screenProgress = useSharedValue(0);
-  const bannerProgress = useSharedValue(0);
-  const catalogProgress = useSharedValue(0);
-  const hasAnimatedEntranceRef = useRef(false);
-
-  useEffect(() => {
-    if (isActive) {
-      if (hasAnimatedEntranceRef.current) {
-        // Retain 1 on return visits to avoid replaying entrance animation
-        screenProgress.value = 1;
-        bannerProgress.value = 1;
-        catalogProgress.value = 1;
-        return;
-      }
-      hasAnimatedEntranceRef.current = true;
-      screenProgress.value = 0;
-      bannerProgress.value = 0;
-      catalogProgress.value = 0;
-
-      screenProgress.value = withTiming(1, {
-        duration: 220,
-        easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-      });
-      bannerProgress.value = withDelay(
-        30,
-        withTiming(1, {
-          duration: 240,
-          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-        })
-      );
-      catalogProgress.value = withDelay(
-        60,
-        withTiming(1, {
-          duration: 260,
-          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-        })
-      );
-    }
-  }, [isActive]);
+  // Smooth 60fps GPU entrance initialized to 1 for instant visibility
+  const screenProgress = useSharedValue(1);
+  const bannerProgress = useSharedValue(1);
+  const catalogProgress = useSharedValue(1);
+  const hasAnimatedEntranceRef = useRef(true);
 
   const headerAnimatedStyle = useAnimatedStyle(() => ({
     opacity: screenProgress.value,
@@ -996,12 +956,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     setIsPreviewVisible(false);
   }, []);
 
-  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean) => {
+  const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => {
     if (onNavigate) {
       const payload: Record<string, any> = { category: category || 'All' };
       if (brand && brand !== 'undefined') payload.brand = brand;
       if (bgColor) payload.bgColor = bgColor;
       if (isSpecial !== undefined) payload.isSpecial = String(isSpecial);
+      if (showcaseBrands && showcaseBrands.length > 0) payload.showcaseBrands = showcaseBrands;
       onNavigate('mall-category', payload);
     }
   }, [onNavigate]);
@@ -1099,40 +1060,34 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare]);
 
   const getLiveCategoryEssentials = useCallback(
-    (catId: string, fallback: CuratedEssentialItem[]): CuratedEssentialItem[] => {
-      const catLower = catId.toLowerCase();
-      const liveMatching = liveCatalogProducts.filter((p) => {
-        const pCat = (p.category || '').toLowerCase();
-        if (catLower === 'cosmetic') {
-          return pCat.includes('cosmetic') || pCat.includes('beauty') || pCat.includes('skin');
-        }
-        if (catLower === 'fashion') {
-          return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth');
-        }
-        if (catLower === 'shoeswear') {
-          return pCat.includes('shoe') || pCat.includes('footwear');
-        }
-        if (catLower === 'bags') {
-          return pCat.includes('bag');
-        }
-        return pCat.includes(catLower);
+    (catId: string, fallback: CuratedEssentialItem[], showcaseBrandNames?: string[]): CuratedEssentialItem[] => {
+      if (!showcaseBrandNames || showcaseBrandNames.length === 0) {
+        return fallback.slice(0, 8);
+      }
+      const bSet = new Set(showcaseBrandNames.map((b) => b.toLowerCase().trim()));
+      const liveMatching = (liveCatalogProducts || []).filter((p) => {
+        const pBrand = (p.brand || '').toLowerCase().trim();
+        return Array.from(bSet).some((b) => pBrand.includes(b) || (b === 'mac' && pBrand.includes('m · a · c')));
       });
 
-      if (liveMatching.length === 0) return fallback || [];
+      if (liveMatching.length > 0) {
+        const liveMapped = liveMatching.map((p) => ({
+          id: p.id,
+          rewardBadge: `${p.multiplier || 10}X Points`,
+          brand: p.brand,
+          title: p.title,
+          price: p.price,
+          ciText: `Earn +${getCIPointsForPrice(p.price, 1, true)} CI`,
+          image: p.image,
+          rating: p.rating || 4.9,
+          category: p.category,
+        }));
+        const existingIds = new Set(liveMapped.map((p) => p.id));
+        const rest = fallback.filter((f) => !existingIds.has(f.id));
+        return [...liveMapped, ...rest].slice(0, 8);
+      }
 
-      const liveAsEssentials: CuratedEssentialItem[] = liveMatching.map((p) => ({
-        id: p.id,
-        rewardBadge: `${p.multiplier || 10}X Points`,
-        brand: p.brand,
-        title: p.title,
-        price: p.price,
-        ciText: `Earn +${getCIPointsForPrice(p.price, 1, true)} CI`,
-        image: p.image,
-        rating: p.rating || 4.9,
-        category: p.category,
-      }));
-
-      return liveAsEssentials.slice(0, 8);
+      return fallback.slice(0, 8);
     },
     [liveCatalogProducts]
   );
@@ -1141,8 +1096,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     <View style={styles.screenContainer}>
       {isActive && <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />}
 
-      {/* Main Catalog View with smooth cross-fade transition */}
-      <Animated.View style={{ flex: 1, opacity: isInitialLoading ? contentOpacity : 1 }}>
+      {/* Main Catalog View */}
+      <Animated.View style={{ flex: 1 }}>
         {/* Safe Area Top Offset */}
         <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
 
@@ -1330,7 +1285,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </TouchableOpacity>
               </View>
             </View>
-          </Reanimated.View>
 
           {search.trim().length > 0 || sortBy !== 'popularity' ? (
             <View style={styles.sectionWrap}>
@@ -1539,7 +1493,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={BEAUTY_BRANDS}
                     essentialsTitle="Beauty Essentials"
-                    essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS)}
+                    essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS, BEAUTY_BRANDS.map((b) => b.name))}
                     categoryId="Cosmetic"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1555,7 +1509,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={FASHION_BRANDS}
                     essentialsTitle="Fashion Essentials"
-                    essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS)}
+                    essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS, FASHION_BRANDS.map((b) => b.name))}
                     categoryId="Fashion"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1571,7 +1525,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={BAG_BRANDS}
                     essentialsTitle="Bag Essentials"
-                    essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS)}
+                    essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS, BAG_BRANDS.map((b) => b.name))}
                     categoryId="Bags"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1587,7 +1541,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={SHOES_BRANDS}
                     essentialsTitle="Shoeswear Essentials"
-                    essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS)}
+                    essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS, SHOES_BRANDS.map((b) => b.name))}
                     categoryId="Shoeswear"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1603,7 +1557,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={PERFUME_BRANDS}
                     essentialsTitle="Perfume Essentials"
-                    essentials={getLiveCategoryEssentials('Cosmetic', PERFUME_ESSENTIALS)}
+                    essentials={getLiveCategoryEssentials('Perfumes', PERFUME_ESSENTIALS, PERFUME_BRANDS.map((b) => b.name))}
                     categoryId="Cosmetic"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1634,6 +1588,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           <MallSkeleton topInset={insets.top || 24} isActive={isActive} />
         </Animated.View>
       )}
+
+
 
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
       <Modal

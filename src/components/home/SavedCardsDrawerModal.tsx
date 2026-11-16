@@ -8,6 +8,7 @@ import {
   Dimensions,
   Easing,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -131,7 +132,7 @@ export default function SavedCardsDrawerModal({
         <Animated.View
           style={[
             styles.bottomSheetContainer,
-            { paddingBottom: Math.max(insets.bottom + 16, 28) },
+            { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) },
             { transform: [{ translateY: sheetAnim }] },
           ]}
         >
@@ -291,7 +292,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 18,
-    paddingBottom: 28,
     borderTopWidth: 1,
     borderColor: '#e2e8f0',
     shadowColor: '#000',

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal';
@@ -13,6 +14,7 @@ export interface CouponDetailScreenProps {
 }
 
 export default function CouponDetailScreen({ onNavigate, onBack, data }: CouponDetailScreenProps) {
+  const insets = useSafeAreaInsets();
   const [copiedKey, setCopiedKey] = useState<'code' | 'pin' | 'link' | null>(null);
   const [shareVisible, setShareVisible] = useState(false);
 
@@ -58,7 +60,7 @@ export default function CouponDetailScreen({ onNavigate, onBack, data }: CouponD
     <View style={styles.container}>
       <LinearGradient colors={['#06060A', '#0D0B14', '#06060A']} style={StyleSheet.absoluteFill} />
 
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top + 8 : (Platform.OS === 'android' ? 44 : 52) }]}>
         {onBack ? (
           <TouchableOpacity onPress={onBack} style={styles.headerBtn} activeOpacity={0.8}>
             <CikkaIcon name="ArrowLeft" color="#FFFFFF" size={18} />
@@ -77,7 +79,13 @@ export default function CouponDetailScreen({ onNavigate, onBack, data }: CouponD
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollBody,
+          { paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 32) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.passCard}>
           <Text style={styles.passEyebrow}>CIKKA REWARD STORE</Text>
           <Text style={styles.passBrand}>{brandName}</Text>

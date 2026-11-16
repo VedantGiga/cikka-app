@@ -19,6 +19,7 @@ import {
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 
@@ -58,6 +59,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
   productImage,
   onReviewSubmitted,
 }) => {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [rating, setRating] = useState<number>(5);
   const [title, setTitle] = useState<string>('');
@@ -515,7 +517,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
                 )}
               </TouchableOpacity>
 
-              <View style={{ height: 36 }} />
+              <View style={{ height: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }} />
             </ScrollView>
           </Animated.View>
         </KeyboardAvoidingView>

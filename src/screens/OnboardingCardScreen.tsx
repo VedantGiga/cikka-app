@@ -11,6 +11,7 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Platform,
   ScrollView,
   StatusBar,
@@ -18,6 +19,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  UIManager,
   Vibration,
   View,
 } from 'react-native';
@@ -65,15 +67,21 @@ export default function OnboardingCardScreen({
   const [focusedField, setFocusedField] = useState<'last4' | 'expiry' | 'cvv' | 'cardholder' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Keyboard avoidance: responsive scale & lift so cardholder field is never covered
+  // Keyboard avoidance: responsive scale & lift so all fields, CTA button, and PCI-DSS notice stay fully visible
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const keyboardAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const onKeyboardShow = (e: any) => {
       const height = e?.endCoordinates?.height || 280;
       setKeyboardHeight(height);
+      if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+        UIManager.setLayoutAnimationEnabledExperimental(true);
+      }
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setIsKeyboardOpen(true);
       Animated.timing(keyboardAnim, {
         toValue: 1,
         duration: 250,
@@ -83,10 +91,15 @@ export default function OnboardingCardScreen({
     };
 
     const onKeyboardHide = () => {
+      if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+        UIManager.setLayoutAnimationEnabledExperimental(true);
+      }
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setIsKeyboardOpen(false);
       setKeyboardHeight(0);
       Animated.timing(keyboardAnim, {
         toValue: 0,
-        duration: 200,
+        duration: 220,
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: true,
       }).start();
@@ -104,6 +117,19 @@ export default function OnboardingCardScreen({
       subHide2.remove();
     };
   }, []);
+
+  const handleFieldFocus = (field: 'last4' | 'expiry' | 'cvv' | 'cardholder') => {
+    setFocusedField(field);
+    setTimeout(() => {
+      if (field === 'cardholder') {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      } else if (field === 'expiry' || field === 'cvv') {
+        scrollViewRef.current?.scrollTo({ y: 70, animated: true });
+      } else if (field === 'last4') {
+        scrollViewRef.current?.scrollTo({ y: 35, animated: true });
+      }
+    }, 120);
+  };
 
   // 3D floating and metallic sheen physics engine
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -236,11 +262,11 @@ export default function OnboardingCardScreen({
       // Dynamic keyboard responsive transforms: scales down and shifts upward so cardholder input is never hidden
       const cardKeyboardScale = keyboardAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: [1, 0.74],
+        outputRange: [1, 0.65],
       });
       const cardKeyboardShiftY = keyboardAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: [0, -32],
+        outputRange: [0, -10],
       });
 
       // Metallic sheen sweep
@@ -307,8 +333,10 @@ export default function OnboardingCardScreen({
               contentContainerStyle={[
                 styles.scrollContent,
                 {
-                  paddingTop: topPadding,
-                  paddingBottom: keyboardHeight > 0 ? keyboardHeight + 110 : bottomPadding + 28,
+                  paddingTop: isKeyboardOpen ? Math.max(insets.top, 16) + 4 : topPadding,
+                  paddingBottom: isKeyboardOpen
+                    ? (Platform.OS === 'ios' ? 40 : Math.max(keyboardHeight * 0.45, 60))
+                    : bottomPadding + 28,
                 },
               ]}
               showsVerticalScrollIndicator={false}
@@ -317,20 +345,20 @@ export default function OnboardingCardScreen({
               {/* Header Title with smooth animation */}
               <Animated.View
                 style={[
-                  styles.headerWrap,
+                  isKeyboardOpen ? styles.headerWrapCompact : styles.headerWrap,
                   { opacity: headerOpacity, transform: [{ translateY: headerTranslateY }] },
                 ]}
               >
                 <Text style={styles.title}>Add your first card on Cikka</Text>
-                <Text style={styles.subtitle}>
+                <Text style={[styles.subtitle, isKeyboardOpen && styles.subtitleCompact]}>
                   Link your primary credit card to unlock instant rewards and tracking.
                 </Text>
               </Animated.View>
 
-              {/* Interactive Floating Card Preview - stays in view, scales gracefully in place */}
+              {/* Interactive Floating Card Preview - stays in view, scales gracefully in place (zoom out) */}
               <Animated.View
                 style={[
-                  styles.cardStage,
+                  isKeyboardOpen ? styles.cardStageCompact : styles.cardStage,
                   {
                     opacity: cardOpacity,
                     transform: [
@@ -510,7 +538,7 @@ export default function OnboardingCardScreen({
                       placeholderTextColor="#52525B"
                       returnKeyType="next"
                       onSubmitEditing={() => expiryRef.current?.focus()}
-                      onFocus={() => setFocusedField('last4')}
+                      onFocus={() => handleFieldFocus('last4')}
                       onBlur={() => setFocusedField(null)}
                     />
                 </TouchableOpacity>
@@ -534,7 +562,7 @@ export default function OnboardingCardScreen({
                     placeholderTextColor="#52525B"
                     returnKeyType="next"
                     onSubmitEditing={() => cvvRef.current?.focus()}
-                    onFocus={() => setFocusedField('expiry')}
+                    onFocus={() => handleFieldFocus('expiry')}
                     onBlur={() => setFocusedField(null)}
                   />
                 </View>
@@ -557,7 +585,7 @@ export default function OnboardingCardScreen({
                     placeholderTextColor="#52525B"
                     returnKeyType="next"
                     onSubmitEditing={() => cardholderRef.current?.focus()}
-                    onFocus={() => setFocusedField('cvv')}
+                    onFocus={() => handleFieldFocus('cvv')}
                     onBlur={() => setFocusedField(null)}
                   />
                 </View>
@@ -579,12 +607,7 @@ export default function OnboardingCardScreen({
                   autoCapitalize="characters"
                   returnKeyType="done"
                   onSubmitEditing={handleSubmit}
-                  onFocus={() => {
-                    setFocusedField('cardholder');
-                    setTimeout(() => {
-                      scrollViewRef.current?.scrollToEnd({ animated: true });
-                    }, 100);
-                  }}
+                  onFocus={() => handleFieldFocus('cardholder')}
                   onBlur={() => setFocusedField(null)}
                 />
               </View>
@@ -659,6 +682,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     alignItems: 'center',
   },
+  headerWrapCompact: {
+    width: '100%',
+    marginBottom: 2,
+    alignItems: 'center',
+  },
   title: {
     fontSize: 22,
     fontFamily: 'Inter_700Bold',
@@ -675,8 +703,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 320,
   },
+  subtitleCompact: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    opacity: 0.75,
+  },
   cardStage: {
     marginVertical: 8,
+    height: CARD_HEIGHT + 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardStageCompact: {
+    marginTop: 0,
+    marginBottom: 4,
+    height: Math.round(CARD_HEIGHT * 0.65) + 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

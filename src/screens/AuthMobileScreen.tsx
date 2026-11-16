@@ -288,7 +288,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           styles.bottomSheet,
           {
             minHeight: Math.max(350, SCREEN_HEIGHT * 0.43),
-            paddingBottom: Math.max(insets.bottom + 18, 32),
+            paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 30),
             transform: [{ translateY: sheetTranslateY }],
           },
         ]}
@@ -443,7 +443,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             style={[
               styles.modalSheet,
               {
-                paddingBottom: Math.max(insets.bottom + 18, 28),
+                paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 28),
                 transform: [{ translateY: legalSheetAnim }],
               },
             ]}

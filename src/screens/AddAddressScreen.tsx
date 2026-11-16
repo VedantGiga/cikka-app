@@ -808,7 +808,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
           styles.footer,
           {
             paddingTop: keyboardHeight > 0 ? 10 : 12,
-            paddingBottom: keyboardHeight > 0 ? 10 : Math.max(insets.bottom + 12, 20),
+            paddingBottom: keyboardHeight > 0 ? 10 : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24),
           },
         ]}
       >

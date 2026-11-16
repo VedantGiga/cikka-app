@@ -367,7 +367,7 @@ export default function BillpayWebviewScreen({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 12) }]}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>

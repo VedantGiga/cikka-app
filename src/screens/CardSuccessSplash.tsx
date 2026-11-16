@@ -70,8 +70,8 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     // Master Entrance Animation: Emerge from top & execute slow, attractive 3D vertical flip
     Animated.timing(entranceProgress, {
       toValue: 1,
-      duration: 1250,
-      easing: Easing.bezier(0.12, 0.95, 0.22, 1),
+      duration: 2000,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) {
@@ -134,13 +134,13 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
           Animated.sequence([
             Animated.timing(floatAnim, {
               toValue: 1,
-              duration: 2800,
+              duration: 4800,
               easing: Easing.inOut(Easing.sin),
               useNativeDriver: true,
             }),
             Animated.timing(floatAnim, {
               toValue: 0,
-              duration: 2800,
+              duration: 4800,
               easing: Easing.inOut(Easing.sin),
               useNativeDriver: true,
             }),
@@ -529,14 +529,14 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 
         {/* Minimal Clean Typography with Exact Sequential Reveal */}
         <View style={styles.textWrap}>
-          {/* Step 1: "Card added" */}
+          {/* Step 1: "Card linked and added" */}
           <Animated.View
             style={{
               opacity: headlineOpacity,
               transform: [{ translateY: headlineTranslateY }],
             }}
           >
-            <Text style={styles.headline}>Card added</Text>
+            <Text style={styles.headline}>Card linked and added</Text>
           </Animated.View>
 
           {/* Step 2: "Your card is ready to earn CI Points." */}
@@ -558,7 +558,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         style={[
           styles.footerWrap,
           {
-            paddingBottom: Math.max(insets.bottom, 24),
+            paddingBottom: Math.max(insets.bottom + 18, 36),
             opacity: buttonOpacity,
             transform: [
               { translateY: buttonTranslateY },
@@ -608,8 +608,8 @@ const styles = StyleSheet.create({
     left: 0,
     borderRadius: 20,
     overflow: 'hidden',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.75,

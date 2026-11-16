@@ -1056,7 +1056,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       </ScrollView>
 
       {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <TouchableOpacity
           style={[styles.confirmBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.confirmBtnDisabled]}
           onPress={handleStartRedemption}
@@ -1832,17 +1832,14 @@ const styles = StyleSheet.create({
   addAddressToggleBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(139, 92, 246, 0.4)',
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    backgroundColor: '#27272a',
     alignItems: 'center',
     justifyContent: 'center',
   },
   addAddressToggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#C4B5FD',
+    color: '#ffffff',
   },
   sheetForm: {
     gap: 10,

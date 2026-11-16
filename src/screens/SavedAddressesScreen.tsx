@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
@@ -276,7 +277,7 @@ export default function SavedAddressesScreen({
       )}
 
       {/* Sticky Bottom Add Address Footer */}
-      <View style={[styles.stickyFooter, { paddingBottom: Math.max(insets.bottom + 14, 22) }]}>
+      <View style={[styles.stickyFooter, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <TouchableOpacity
           style={styles.addCtaBtn}
           activeOpacity={0.88}

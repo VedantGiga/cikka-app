@@ -77,7 +77,7 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
 
   const htmlContent = getAuthWelcomeFilmHtml(
     Math.max(insets.top, 24),
-    Math.max(insets.bottom, 16),
+    Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 24),
     firstName
   );
 

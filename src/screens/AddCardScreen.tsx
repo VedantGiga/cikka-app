@@ -285,7 +285,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 20,
+            paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 38 : 28),
           },
         ]}
         keyboardShouldPersistTaps="handled"

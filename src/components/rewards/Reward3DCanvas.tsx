@@ -14,7 +14,7 @@ export interface Reward3DCanvasRef {
 }
 
 export const Reward3DCanvas = forwardRef<Reward3DCanvasRef, Reward3DCanvasProps>(
-  ({ cashbackAmount, ciPointsAmount, billTitle, subtitleCashback, subtitleCiPoints, onExploreStore, onClose, onStageChange }, ref) => {
+  ({ cashbackAmount, ciPointsAmount, hasCashback, billTitle, subtitleCashback, subtitleCiPoints, onExploreStore, onClose, onStageChange }, ref) => {
     const webViewRef = useRef<WebView>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -22,11 +22,12 @@ export const Reward3DCanvas = forwardRef<Reward3DCanvasRef, Reward3DCanvasProps>
       return getReward3DHtmlSource({
         cashbackAmount,
         ciPointsAmount,
+        hasCashback,
         billTitle,
         subtitleCashback,
         subtitleCiPoints,
       });
-    }, [cashbackAmount, ciPointsAmount, billTitle, subtitleCashback, subtitleCiPoints]);
+    }, [cashbackAmount, ciPointsAmount, hasCashback, billTitle, subtitleCashback, subtitleCiPoints]);
 
     const handleMessageData = useCallback((rawData: any) => {
       try {
@@ -35,8 +36,8 @@ export const Reward3DCanvas = forwardRef<Reward3DCanvasRef, Reward3DCanvasProps>
 
         if (data.type === 'EXPLORE_STORE') {
           onExploreStore?.({
-            cashback: data.cashback ?? (cashbackAmount || 2347),
-            ciPoints: data.ciPoints ?? (ciPointsAmount || 2347),
+            cashback: data.cashback ?? (cashbackAmount ?? 0),
+            ciPoints: data.ciPoints ?? (ciPointsAmount ?? 0),
           });
         } else if (data.type === 'CLOSE') {
           onClose?.();
@@ -131,13 +132,17 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#050408',
     overflow: 'hidden',
+    zIndex: 100,
+    elevation: 50,
   },
   webView: {
     backgroundColor: '#050408',
     width: '100%',
     height: '100%',
+    zIndex: 100,
   },
   webViewContainer: {
     backgroundColor: '#050408',
+    zIndex: 100,
   },
 });

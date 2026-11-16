@@ -662,7 +662,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
           <View
             style={[
               styles.prefSheet,
-              { paddingBottom: Math.max(insets.bottom + 18, 28) },
+              { paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 28) },
             ]}
           >
             <View style={styles.prefHandle} />

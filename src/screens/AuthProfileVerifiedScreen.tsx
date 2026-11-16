@@ -43,7 +43,7 @@ export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVer
 
   const htmlContent = getAuthProfileVerifiedHtml(
     Math.max(insets.top, 24),
-    Math.max(insets.bottom, 16)
+    Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 24)
   );
 
   return (

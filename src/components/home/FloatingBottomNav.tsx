@@ -319,7 +319,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const totalNavWidth = Math.min(width - 28, 440);
   const navOffsetLeft = (width - totalNavWidth) / 2;
   const navOffsetRight = navOffsetLeft;
-  const navBottomOffset = Math.max(insets.bottom + 10, 26);
+  const navBottomOffset = Math.max(insets.bottom + 10, Platform.OS === 'android' ? 36 : 26);
 
   // Circle diameter: 68px. Gap between dock and circle: 10px.
   // Dock width = totalNavWidth - 68 - 10 = totalNavWidth - 78
