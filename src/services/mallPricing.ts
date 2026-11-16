@@ -1,5 +1,5 @@
 import { apiRequest, isApiError } from '@/api/client';
-import { MALL_PRODUCTS, type MallProduct } from '@/data/mallCatalog';
+import { type MallProduct } from '@/data/mallCatalog';
 
 /**
  * Cikka Mall server pricing (backend spec 003).
@@ -146,7 +146,7 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   const lines: MallQuoteLine[] = [];
 
   for (const it of request.items) {
-    const prod = inMemory.find((p) => p.id === it.productId) || MALL_PRODUCTS.find((p) => p.id === it.productId);
+    const prod = inMemory.find((p) => p.id === it.productId);
     const unitPrice = prod ? Number(prod.price) : 100;
     const unitMrp = (prod as any)?.mrp ? Number((prod as any).mrp) : prod?.originalPrice ? Number(prod.originalPrice) : unitPrice;
     const qty = Math.max(1, Number(it.qty) || 1);

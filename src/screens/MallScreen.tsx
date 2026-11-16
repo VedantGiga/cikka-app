@@ -56,24 +56,16 @@ import {
   CategoryPillItem,
   SearchBrandItem,
   MALL_SMART_SEARCH_ITEMS,
-  MALL_PRODUCTS,
   getCIPointsForPrice,
   getProductDiscount,
   BANNERS,
   CATEGORY_ITEMS,
   SEARCH_BRANDS,
-  TRENDING_PRODUCTS,
-  TRENDY_PICKS,
   BEAUTY_BRANDS,
-  BEAUTY_ESSENTIALS,
   FASHION_BRANDS,
-  FASHION_ESSENTIALS,
   BAG_BRANDS,
-  BAG_ESSENTIALS,
   SHOES_BRANDS,
-  SHOES_ESSENTIALS,
   PERFUME_BRANDS,
-  PERFUME_ESSENTIALS,
 } from '@/data/mallCatalog';
 
 export {
@@ -83,23 +75,15 @@ export {
   CategoryPillItem,
   SearchBrandItem,
   MALL_SMART_SEARCH_ITEMS,
-  MALL_PRODUCTS,
   getCIPointsForPrice,
   BANNERS,
   CATEGORY_ITEMS,
   SEARCH_BRANDS,
-  TRENDING_PRODUCTS,
-  TRENDY_PICKS,
   BEAUTY_BRANDS,
-  BEAUTY_ESSENTIALS,
   FASHION_BRANDS,
-  FASHION_ESSENTIALS,
   BAG_BRANDS,
-  BAG_ESSENTIALS,
   SHOES_BRANDS,
-  SHOES_ESSENTIALS,
   PERFUME_BRANDS,
-  PERFUME_ESSENTIALS,
 };
 
 export interface MallScreenProps {
@@ -500,6 +484,7 @@ const CuratedCategoryGroupSection = React.memo(({
       </LinearGradient>
 
       {/* Essentials Products Container with 10% theme tint + 90% white background till next strip */}
+      {essentials.length > 0 && (
       <View
         style={[
           styles.curatedProductsSection,
@@ -535,6 +520,7 @@ const CuratedCategoryGroupSection = React.memo(({
           ))}
         </View>
       </View>
+      )}
     </View>
   );
 });
@@ -774,10 +760,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     error: mallCatalogError,
     refreshing: isMallRefreshing,
     refresh: refreshMallCatalog,
+    loadMore: loadMoreMallCatalog,
+    loadingMore: isMallLoadingMore,
+    hasMore: mallCatalogHasMore,
   } = useMallProducts({ autoFetch: true });
 
+  // Search and sort run over the loaded catalog, so pull in the remaining pages while either is active.
+  const isSearchOrSortActive = search.trim().length > 0 || sortBy !== 'popularity';
+  useEffect(() => {
+    if (isSearchOrSortActive && mallCatalogHasMore && !isMallLoadingMore && !mallCatalogError) {
+      loadMoreMallCatalog();
+    }
+  }, [isSearchOrSortActive, mallCatalogHasMore, isMallLoadingMore, mallCatalogError, loadMoreMallCatalog]);
+
   const catalogList = useMemo(() => {
-    return liveCatalogProducts && liveCatalogProducts.length > 0 ? liveCatalogProducts : MALL_PRODUCTS;
+    return liveCatalogProducts || [];
   }, [liveCatalogProducts]);
 
   const filteredProducts = useMemo(() => {
@@ -1015,19 +1012,17 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     );
   }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare]);
 
+  // Live seller products for a curated category strip (up to 8). Empty → the strip shows only its brand row.
   const getLiveCategoryEssentials = useCallback(
-    (catId: string, fallback: CuratedEssentialItem[], showcaseBrandNames?: string[]): CuratedEssentialItem[] => {
-      if (!showcaseBrandNames || showcaseBrandNames.length === 0) {
-        return fallback.slice(0, 8);
-      }
-      const bSet = new Set(showcaseBrandNames.map((b) => b.toLowerCase().trim()));
-      const liveMatching = (liveCatalogProducts || []).filter((p) => {
-        const pBrand = (p.brand || '').toLowerCase().trim();
-        return Array.from(bSet).some((b) => pBrand.includes(b) || (b === 'mac' && pBrand.includes('m · a · c')));
-      });
-
-      if (liveMatching.length >= 8) {
-        return liveMatching.slice(0, 8).map((p) => ({
+    (categoryKeywords: string[]): CuratedEssentialItem[] => {
+      const keys = categoryKeywords.map((k) => k.toLowerCase());
+      return catalogList
+        .filter((p) => {
+          const pCat = (p.category || '').toLowerCase();
+          return keys.some((k) => pCat.includes(k));
+        })
+        .slice(0, 8)
+        .map((p) => ({
           id: p.id,
           rewardBadge: `${p.multiplier || 10}X Points`,
           brand: p.brand,
@@ -1038,11 +1033,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           rating: p.rating || 4.9,
           category: p.category,
         }));
-      }
-
-      return fallback.slice(0, 8);
     },
-    [liveCatalogProducts]
+    [catalogList]
   );
 
   return (
@@ -1286,8 +1278,16 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}
-          bounces={false}
+          bounces
           overScrollMode="never"
+          refreshControl={
+            <RefreshControl
+              refreshing={isMallRefreshing}
+              onRefresh={refreshMallCatalog}
+              tintColor="#7C3AED"
+              colors={['#7C3AED']}
+            />
+          }
           onScroll={onScrollHandler}
           scrollEventThrottle={16}
           onScrollEndDrag={onScrollEndHandler}
@@ -1317,7 +1317,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 <View style={styles.emptySearchContainer}>
                   <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
                   <Text style={styles.emptySearchSubtitle}>
-                    Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
+                    Try a different product name, brand or category
                   </Text>
                 </View>
               ) : (
@@ -1415,13 +1415,18 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     </TouchableOpacity>
                   </View>
 
-                  {catalogList.length === 0 && !isMallLoading ? (
+                  {catalogList.length === 0 && isMallLoading ? (
+                    <View style={styles.emptySearchContainer}>
+                      <ActivityIndicator size="small" color="#7C3AED" />
+                      <Text style={[styles.emptySearchSubtitle, { marginTop: 10 }]}>Loading Cikka Mall products…</Text>
+                    </View>
+                  ) : catalogList.length === 0 ? (
                     <View style={styles.emptySearchContainer}>
                       <Text style={styles.emptySearchTitle}>
                         {mallCatalogError ? 'Unable to load Cikka Mall catalog' : 'No products available yet'}
                       </Text>
                       <Text style={styles.emptySearchSubtitle}>
-                        {mallCatalogError?.message || 'Pull down to refresh or tap retry to load approved store items.'}
+                        {mallCatalogError?.message || 'Sellers are adding products. Pull down to refresh or tap retry.'}
                       </Text>
                       <TouchableOpacity
                         style={{
@@ -1447,6 +1452,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
 
               {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
+              {catalogList.length > 0 && (
               <Reanimated.View style={catalogAnimatedStyle}>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
@@ -1463,8 +1469,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   )}
                 </View>
               </Reanimated.View>
+              )}
 
               {/* ── 7. TRENDY PICKS (Horizontal Carousel - Image 4) ── */}
+              {catalogList.length > 0 && (
               <Reanimated.View style={catalogAnimatedStyle}>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
@@ -1492,6 +1500,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   </ScrollView>
                 </View>
               </Reanimated.View>
+              )}
 
               {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
               {isContentExpanded && (
@@ -1502,7 +1511,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={BEAUTY_BRANDS}
                     essentialsTitle="Beauty Essentials"
-                    essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS, BEAUTY_BRANDS.map((b) => b.name))}
+                    essentials={getLiveCategoryEssentials(['cosmetic', 'beauty', 'skin', 'makeup'])}
                     categoryId="Cosmetic"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1518,7 +1527,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={FASHION_BRANDS}
                     essentialsTitle="Fashion Essentials"
-                    essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS, FASHION_BRANDS.map((b) => b.name))}
+                    essentials={getLiveCategoryEssentials(['fashion', 'apparel', 'cloth'])}
                     categoryId="Fashion"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1534,7 +1543,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={BAG_BRANDS}
                     essentialsTitle="Bag Essentials"
-                    essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS, BAG_BRANDS.map((b) => b.name))}
+                    essentials={getLiveCategoryEssentials(['bag'])}
                     categoryId="Bags"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1550,7 +1559,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={SHOES_BRANDS}
                     essentialsTitle="Shoeswear Essentials"
-                    essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS, SHOES_BRANDS.map((b) => b.name))}
+                    essentials={getLiveCategoryEssentials(['shoe', 'footwear', 'sneaker'])}
                     categoryId="Shoeswear"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -1566,7 +1575,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     exploreTitle="Explore More"
                     brands={PERFUME_BRANDS}
                     essentialsTitle="Perfume Essentials"
-                    essentials={getLiveCategoryEssentials('Perfumes', PERFUME_ESSENTIALS, PERFUME_BRANDS.map((b) => b.name))}
+                    essentials={getLiveCategoryEssentials(['perfume', 'fragrance'])}
                     categoryId="Cosmetic"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}

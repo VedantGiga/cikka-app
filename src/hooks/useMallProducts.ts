@@ -1,115 +1,152 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useAuth } from '@/context/AuthContext';
-import { MallProduct, MALL_PRODUCTS } from '@/data/mallCatalog';
-import { isDbProductId } from '@/services/mallPricing';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { MallProduct } from '@/data/mallCatalog';
 import {
-  fetchActiveProductsFromApi,
+  fetchMallProductsPage,
   getCachedLiveProducts,
   saveCachedLiveProducts,
-  mergeCatalog,
   getInMemoryCatalog,
-  fetchProductById,
+  setInMemoryCatalog,
+  upsertInMemoryCatalog,
+  MALL_PAGE_SIZE,
 } from '@/services/mallService';
 
 export interface UseMallProductsOptions {
   category?: string;
   searchQuery?: string;
   autoFetch?: boolean;
+  pageSize?: number;
 }
 
 export interface UseMallProductsResult {
   products: MallProduct[];
   trendingProducts: MallProduct[];
+  /** True while the first page is loading and nothing is on screen yet. */
   loading: boolean;
   refreshing: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
+  total: number;
   error: Error | null;
-  panRequired?: boolean;
   refresh: () => Promise<void>;
+  loadMore: () => Promise<void>;
   getProductById: (id: string) => MallProduct | undefined;
 }
 
+const dedupeById = (list: MallProduct[]): MallProduct[] => {
+  const seen = new Set<string>();
+  return list.filter((p) => {
+    const id = String(p.id);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
+
 /**
- * Custom SWR-style hook for Cikka Mall:
- * - Instant mount from in-memory cache / AsyncStorage / curated mock data (MALL_PRODUCTS)
- * - Background revalidation from GET /api/products?status=ACTIVE (approved seller products)
- * - Protected by PAN verification: only PAN-verified profiles receive live seller inventory
- * - Seamless merger: real approved products appear first, followed by curated mock items
- * - Local offline resilience & pull-to-refresh
+ * Live Cikka Mall catalog from the public seller endpoint GET /api/mall/products.
+ * - Renders instantly from the in-memory / AsyncStorage cache of previously loaded live products
+ * - Revalidates page 1 on mount and on pull-to-refresh
+ * - `loadMore()` fetches the next page (infinite scroll) until `meta.totalPages` is reached
+ * - Optional client-side category / search filtering over the loaded products
  */
 export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallProductsResult => {
-  const { category, searchQuery, autoFetch = true } = options;
-  const { user, token } = useAuth();
+  const { category, searchQuery, autoFetch = true, pageSize = MALL_PAGE_SIZE } = options;
 
-  // Initialize with in-memory catalog for instant synchronous 0ms render
-  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => {
-    const inMem = getInMemoryCatalog();
-    return inMem.length > 0 ? inMem : MALL_PRODUCTS;
-  });
-  const [loading, setLoading] = useState<boolean>(false);
+  const [allProducts, setAllProducts] = useState<MallProduct[]>(() => getInMemoryCatalog());
+  const [loading, setLoading] = useState<boolean>(() => autoFetch && getInMemoryCatalog().length === 0);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [page, setPage] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const [total, setTotal] = useState<number>(0);
   const [error, setError] = useState<Error | null>(null);
-  const [panRequired, setPanRequired] = useState<boolean>(() => !Boolean(user?.panVerified));
 
-  const loadLiveProducts = useCallback(async (isPullToRefresh = false) => {
-    if (isPullToRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const loadingMoreRef = useRef(false);
 
-    try {
-      // Step 1: Check offline persistent cache on initial mount
-      if (!isPullToRefresh) {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const loadFirstPage = useCallback(
+    async (isPullToRefresh: boolean) => {
+      const requestId = ++requestIdRef.current;
+      if (isPullToRefresh) {
+        setRefreshing(true);
+      } else if (getInMemoryCatalog().length === 0) {
+        // Show the offline cache while the network request runs, if we have one.
         const cached = await getCachedLiveProducts();
-        if (cached && cached.length > 0) {
-          const merged = mergeCatalog(cached);
-          setAllProducts(merged);
+        if (cached && cached.length > 0 && mountedRef.current && requestId === requestIdRef.current) {
+          setAllProducts(cached);
+        } else if (mountedRef.current) {
+          setLoading(true);
         }
       }
+      setError(null);
 
-      // Step 2: Fetch latest approved products from backend
-      const liveProducts = await fetchActiveProductsFromApi();
-
-      if (liveProducts && liveProducts.length > 0) {
-        setPanRequired(false);
-        await saveCachedLiveProducts(liveProducts);
-        const merged = mergeCatalog(liveProducts);
-        setAllProducts(merged);
-      } else {
-        setAllProducts(mergeCatalog([]));
-      }
-    } catch (err: any) {
-        const errMsg = String(err?.message || '');
-        if (
-          errMsg.includes('PAN') ||
-          errMsg.includes('PAN_VERIFICATION_REQUIRED') ||
-          errMsg.includes('403') ||
-          errMsg.includes('Authentication required')
-        ) {
-          setPanRequired(true);
+      try {
+        const result = await fetchMallProductsPage({ page: 1, limit: pageSize });
+        if (!mountedRef.current || requestId !== requestIdRef.current) return;
+        // Page 1 replaces the list; later pages already in memory are dropped so order stays correct.
+        setInMemoryCatalog(result.products);
+        setAllProducts(result.products);
+        setPage(1);
+        setTotalPages(result.totalPages);
+        setTotal(result.total);
+        saveCachedLiveProducts(result.products);
+      } catch (err: any) {
+        if (!mountedRef.current || requestId !== requestIdRef.current) return;
+        console.warn('[useMallProducts] Catalog load failed:', err?.message || err);
+        setError(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        if (mountedRef.current && requestId === requestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
         }
-        console.warn('[useMallProducts] Revalidation notice:', errMsg || err);
-        setError(err);
-        const fallback = getInMemoryCatalog();
-        setAllProducts(fallback.length > 0 ? fallback : mergeCatalog([]));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user?.id, user?.panVerified, token]);
+      }
+    },
+    [pageSize]
+  );
 
   useEffect(() => {
     if (autoFetch) {
-      loadLiveProducts(false);
+      loadFirstPage(false);
     }
-  }, [autoFetch, loadLiveProducts, user?.id, user?.panVerified, token]);
+  }, [autoFetch, loadFirstPage]);
 
   const refresh = useCallback(async () => {
-    await loadLiveProducts(true);
-  }, [loadLiveProducts]);
+    await loadFirstPage(true);
+  }, [loadFirstPage]);
 
-  // Apply optional category and search filters over the merged catalog
+  const hasMore = page > 0 && page < totalPages;
+
+  const loadMore = useCallback(async () => {
+    if (!hasMore || loadingMoreRef.current || loading || refreshing) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const requestId = requestIdRef.current;
+    try {
+      const result = await fetchMallProductsPage({ page: page + 1, limit: pageSize });
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      upsertInMemoryCatalog(result.products);
+      setAllProducts((prev) => dedupeById([...prev, ...result.products]));
+      setPage(result.page);
+      setTotalPages(result.totalPages);
+      setTotal(result.total);
+    } catch (err: any) {
+      if (!mountedRef.current) return;
+      console.warn('[useMallProducts] Next page failed:', err?.message || err);
+      setError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      loadingMoreRef.current = false;
+      if (mountedRef.current) setLoadingMore(false);
+    }
+  }, [hasMore, loading, refreshing, page, pageSize]);
+
   const filteredProducts = useMemo(() => {
     let result = allProducts;
 
@@ -135,14 +172,10 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
     return result;
   }, [allProducts, category, searchQuery]);
 
-  const trendingProducts = useMemo(() => {
-    return allProducts.slice(0, 8);
-  }, [allProducts]);
+  const trendingProducts = useMemo(() => allProducts.slice(0, 8), [allProducts]);
 
   const getProductById = useCallback(
-    (id: string): MallProduct | undefined => {
-      return allProducts.find((p) => p.id === id);
-    },
+    (id: string): MallProduct | undefined => allProducts.find((p) => p.id === id),
     [allProducts]
   );
 
@@ -151,9 +184,12 @@ export const useMallProducts = (options: UseMallProductsOptions = {}): UseMallPr
     trendingProducts,
     loading,
     refreshing,
+    loadingMore,
+    hasMore,
+    total,
     error,
-    panRequired,
     refresh,
+    loadMore,
     getProductById,
   };
 };
