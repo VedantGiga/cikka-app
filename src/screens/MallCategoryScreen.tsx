@@ -157,7 +157,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
-      } catch {}
+      } catch { }
       return raw.split(',').map((s) => s.trim()).filter(Boolean);
     }
     return [];
@@ -430,7 +430,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         title: `${prod.title} • Cikka Mall`,
         message: `Check out ${prod.title} on Cikka Mall\nPrice: ₹${prod.price.toLocaleString('en-IN')} (+${ciPts} CI Points)\n${url}`,
       });
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const renderItem = useCallback(
@@ -558,15 +558,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           {isWishlistMode
             ? 'No Favorites Yet'
             : error
-            ? 'Unable to Load Products'
-            : 'No Items Found'}
+              ? 'Unable to Load Products'
+              : 'No Items Found'}
         </Text>
         <Text style={styles.emptySub}>
           {isWishlistMode
             ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
             : error
-            ? error.message || 'Please check your connection and try again.'
-            : 'No products match this filter currently.'}
+              ? error.message || 'Please check your connection and try again.'
+              : 'No products match this filter currently.'}
         </Text>
         <TouchableOpacity
           style={styles.emptyCTA}

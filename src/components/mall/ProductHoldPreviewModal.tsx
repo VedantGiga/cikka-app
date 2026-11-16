@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
+  Image as RNImage,
   Modal,
   Platform,
   Pressable,
@@ -28,6 +29,14 @@ import Reanimated, {
 import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+
+const getDefaultRatio = (item: MallProduct | null) => {
+  if (!item) return 0.8;
+  const cat = (item.category || '').toLowerCase();
+  if (cat.includes('electr') || cat.includes('gadget') || cat.includes('tech')) return 1.0;
+  if (cat.includes('sneaker') || cat.includes('footwear') || cat.includes('shoe')) return 1.0;
+  return 0.8; // Fashion, apparel, catalog standard 4:5
+};
 
 export interface OriginLayout {
   x: number;
@@ -57,7 +66,12 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
 }) => {
   const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
+  const [imageRatio, setImageRatio] = useState<number>(() => getDefaultRatio(product));
   const isClosingRef = useRef(false);
+
+  // Compute responsive card width so the image fills edge-to-edge with ZERO side bars
+  const maxImgH = Math.min(Math.round(SCREEN_H * 0.52), 440);
+  const cardWidth = Math.min(SCREEN_W - 48, 348, Math.round(maxImgH * imageRatio));
 
   // Reanimated shared values running 100% on GPU/UI thread
   const backdropOpacity = useSharedValue(0);
@@ -72,6 +86,24 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       isClosingRef.current = false;
       setActiveProduct(product);
       setModalMode('preview');
+      const defRatio = getDefaultRatio(product);
+      setImageRatio(defRatio);
+
+      const url = product.image || (product.images && product.images[0]) || '';
+      if (url) {
+        RNImage.getSize(
+          url,
+          (w, h) => {
+            if (w > 0 && h > 0) {
+              const r = w / h;
+              if (r > 0.45 && r < 2.5) {
+                setImageRatio(r);
+              }
+            }
+          },
+          () => {}
+        );
+      }
 
       // Fluid 60fps Apple Peek & Pop spring running on GPU thread
       previewScale.value = 0.88;
@@ -196,7 +228,7 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
         {/* Mode 1: Product Preview Peek & Pop Card */}
         {modalMode === 'preview' && (
           <Reanimated.View
-            style={[styles.previewCardOuter, previewCardAnimatedStyle]}
+            style={[styles.previewCardOuter, { width: cardWidth }, previewCardAnimatedStyle]}
             pointerEvents="box-none"
           >
             <TouchableOpacity
@@ -211,13 +243,21 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
               }}
             >
               <View style={styles.previewCard}>
-                {/* Hero Product Image */}
-                <View style={styles.previewImageWrap}>
+                {/* Hero Product Image - Edge-to-Edge & Complete (No White Side Borders) */}
+                <View style={[styles.previewImageWrap, { aspectRatio: imageRatio }]}>
                   <Image
                     source={{ uri: imageUrl }}
                     style={styles.previewImage}
                     contentFit="cover"
-                    transition={150}
+                    onLoad={(e) => {
+                      if (e.source.width && e.source.height) {
+                        const r = e.source.width / e.source.height;
+                        if (r > 0.45 && r < 2.5) {
+                          setImageRatio(r);
+                        }
+                      }
+                    }}
+                    transition={120}
                   />
 
                   {onToggleWishlist && (
@@ -335,22 +375,21 @@ const styles = StyleSheet.create({
   },
   previewCard: {
     width: '100%',
-    backgroundColor: '#0F172A',
+    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 0,
     borderColor: 'transparent',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 28,
     elevation: Platform.OS === 'android' ? 6 : 0,
     ...(Platform.OS === 'web' ? ({ outline: 'none', border: 'none' } as any) : {}),
   },
   previewImageWrap: {
     width: '100%',
-    height: 246,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F8FAFC',
     position: 'relative',
     overflow: 'hidden',
     borderTopLeftRadius: 24,

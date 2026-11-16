@@ -30,6 +30,7 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
 import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useWallet } from '../context/WalletContext';
 
@@ -814,7 +815,7 @@ export default function PaymentOptionsScreen({
           ]}
         >
           {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
-          {overlayStage !== 'rewards' && (
+          {overlayStage === 'processing' && (
             <View style={StyleSheet.absoluteFill} pointerEvents="none">
               <LinearGradient
                 colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
@@ -873,69 +874,34 @@ export default function PaymentOptionsScreen({
                 <Text style={styles.procTitleText}>{procTitle}</Text>
                 <Text style={styles.procSubText}>{procSubtext}</Text>
               </View>
-
-              {/* iOS Home Indicator Bar */}
-              <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
             </View>
           )}
 
-          {/* ── OVERLAY STAGE 2: TELEMETRY COMPLETED STATE ── */}
+          {/* ── OVERLAY STAGE 2: TELEMETRY COMPLETED STATE (TRANX.HTML) ── */}
           {overlayStage === 'telemetry' && (
             <Animated.View
               style={[
-                styles.telemetryOverlayWrap,
+                StyleSheet.absoluteFill,
                 {
-                  paddingTop: topPadding + 20,
-                  paddingBottom: bottomPadding + 10,
+                  width: '100%',
+                  height: '100%',
                   opacity: telemetryFade,
-                  transform: [{ translateY: telemetryY }],
+                  zIndex: 99,
                 },
               ]}
               pointerEvents="box-none"
             >
-              <View style={styles.telemetryContentBox} pointerEvents="box-none">
-                {/* Header */}
-                <View style={styles.telemetryHeader}>
-                  <Text style={styles.telemetryStatusTag}>TRANSACTION COMPLETE</Text>
-                  <Text style={styles.telemetryMainAmount}>₹{amountInput}</Text>
-                  <Text style={styles.telemetryMethodText}>
-                    Settled via {selectedBank || (POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'Google Pay')} UPI
-                  </Text>
-                </View>
-
-                {/* Frameless Telemetry Details */}
-                <View style={styles.telemetryTableBox}>
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Payment ID (Cikka)</Text>
-                    <Text style={styles.telemetryValueMono}>CKA029CP1000123</Text>
-                  </View>
-
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Transaction ID (Partner)</Text>
-                    <Text style={styles.telemetryValueMono}>{partnerTxnId}</Text>
-                  </View>
-
-                  <View style={styles.telemetryDivider} />
-
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Date &amp; Time</Text>
-                    <Text style={styles.telemetryValueText}>{timestamp}</Text>
-                  </View>
-                </View>
-
-                {/* Get Rewards Button */}
-                <TouchableOpacity
-                  style={styles.getRewardsBtn}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-                  onPress={handleRevealRewards}
-                >
-                  <Text style={styles.getRewardsBtnText}>Get Rewards</Text>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="9 18 15 12 9 6" />
-                  </Svg>
-                </TouchableOpacity>
-              </View>
+              <TransactionCompleteCard
+                amount={amountInput || '2,845.00'}
+                paymentMethod={selectedBank ? (selectedBank.includes('Netbanking') ? selectedBank : `${selectedBank} Netbanking`) : (POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || (isDebitCardExpanded ? 'Debit Card' : 'Google Pay'))}
+                bank={resolveBankName(selectedBank || bankName)}
+                category={data?.category || 'Credit Card Bill'}
+                paymentId={data?.paymentId || 'CKA029CP1000123'}
+                partnerTxnId={partnerTxnId}
+                timestamp={timestamp}
+                onRevealRewards={handleRevealRewards}
+                onNavigate={onNavigate}
+              />
             </Animated.View>
           )}
 

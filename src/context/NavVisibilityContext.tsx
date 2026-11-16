@@ -28,18 +28,14 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   const isNavVisibleRef = useRef(true);
   const isForceHiddenRef = useRef(false);
   const lastScrollY = useRef(0);
-  const steadyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearSteadyTimer = useCallback(() => {
-    if (steadyTimer.current) {
-      clearTimeout(steadyTimer.current);
-      steadyTimer.current = null;
-    }
-  }, []);
+  const accumulatedDownScroll = useRef(0);
+  const accumulatedUpScroll = useRef(0);
+  const lastVisibilityToggleTime = useRef(0);
 
   const setNavVisibleDeduplicated = useCallback((visible: boolean) => {
     if (isNavVisibleRef.current !== visible) {
       isNavVisibleRef.current = visible;
+      lastVisibilityToggleTime.current = Date.now();
       setIsNavVisible(visible);
     }
   }, []);
@@ -50,52 +46,78 @@ export const NavVisibilityProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const resetNavScroll = useCallback(() => {
-    clearSteadyTimer();
     lastScrollY.current = 0;
+    accumulatedDownScroll.current = 0;
+    accumulatedUpScroll.current = 0;
     if (!isForceHiddenRef.current) {
       setNavVisibleDeduplicated(true);
     }
-  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
+  }, [setNavVisibleDeduplicated]);
 
   const onScrollHandler = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (isForceHiddenRef.current) return;
     const currentY = event.nativeEvent?.contentOffset?.y ?? 0;
-    const diff = currentY - lastScrollY.current;
+    const prevY = lastScrollY.current;
+    const diff = currentY - prevY;
+    lastScrollY.current = currentY;
 
-    // Ignore abnormal single-frame jump that happens on screen mount/tab switch
-    if (Math.abs(diff) > 200 && currentY < 150) {
-      lastScrollY.current = currentY;
+    // 1. SAFE TOP ZONE (currentY <= 70):
+    // Near or at the top (including pull-down / negative rubber-band overscroll):
+    // Lock navbar VISIBLE immediately. Downward diffs can NEVER hide the navbar in this zone.
+    if (currentY <= 70) {
+      accumulatedDownScroll.current = 0;
+      accumulatedUpScroll.current = 0;
+      setNavVisibleDeduplicated(true);
       return;
     }
 
-    // Cancel pending restore timer during active user scrolling
-    if (steadyTimer.current) {
-      clearSteadyTimer();
+    // 2. Ignore overscroll rebound settling artifacts from the top (e.g. spring returning from negative Y)
+    if (prevY <= 60 && diff > 0) {
+      return;
     }
 
-    if (currentY <= 15) {
-      // Reached near top — always show nav bar
-      setNavVisibleDeduplicated(true);
-    } else if (diff > 8 && currentY > 30) {
-      // User is scrolling down — hide nav bar smoothly
-      setNavVisibleDeduplicated(false);
-    } else if (diff < -8) {
-      // User is scrolling back up — show nav bar immediately
-      setNavVisibleDeduplicated(true);
-    }
+    // 3. Transition Cooldown: Allow in-flight transition (260ms) to run smoothly without
+    // micro-reversal jitter from finger liftoff or momentary touch tremors
+    const timeSinceToggle = Date.now() - lastVisibilityToggleTime.current;
+    const isCooldownActive = timeSinceToggle < 260;
 
-    lastScrollY.current = currentY;
-  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
+    // 4. User is scrolling UP (diff < 0):
+    if (diff < 0) {
+      accumulatedDownScroll.current = 0;
+      accumulatedUpScroll.current += Math.abs(diff);
+
+      // Fast swipe or sustained upward scroll: immediately show navbar smoothly
+      if (accumulatedUpScroll.current > 24 || diff < -25) {
+        if (!isNavVisibleRef.current && (!isCooldownActive || accumulatedUpScroll.current > 50)) {
+          setNavVisibleDeduplicated(true);
+        }
+      }
+    }
+    // 5. User is scrolling DOWN (diff > 0):
+    else if (diff > 0) {
+      accumulatedUpScroll.current = 0;
+      accumulatedDownScroll.current += diff;
+
+      // Only hide after an intentional, sustained downward scroll well past the top safe zone
+      // (Requires at least 48px of cumulative downward motion and currentY > 70)
+      if (accumulatedDownScroll.current > 48 && currentY > 70) {
+        if (isNavVisibleRef.current && (!isCooldownActive || accumulatedDownScroll.current > 80)) {
+          setNavVisibleDeduplicated(false);
+        }
+      }
+    }
+  }, [setNavVisibleDeduplicated]);
 
   const onScrollEndHandler = useCallback(() => {
     if (isForceHiddenRef.current) return;
-    clearSteadyTimer();
-    // Only restore nav if user is at/near the top.
-    // When scrolled down and holding/stopped, keep nav strictly hidden.
-    if (lastScrollY.current <= 15) {
+    accumulatedDownScroll.current = 0;
+    accumulatedUpScroll.current = 0;
+
+    // Whenever scroll velocity drops to 0 near top, lock navbar visible
+    if (lastScrollY.current <= 70) {
       setNavVisibleDeduplicated(true);
     }
-  }, [clearSteadyTimer, setNavVisibleDeduplicated]);
+  }, [setNavVisibleDeduplicated]);
 
   const effectiveNavVisible = isForceHidden ? false : isNavVisible;
 

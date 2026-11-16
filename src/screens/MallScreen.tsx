@@ -403,7 +403,6 @@ const MemoizedTrendyPickCard = React.memo(({
 /* ── REUSABLE MEMOIZED CURATED CATEGORY GROUP SECTION ── */
 interface CuratedCategoryGroupProps {
   sectionTitle: string;
-  exploreTitle: string;
   brands: CuratedBrandPartner[];
   essentialsTitle: string;
   essentials: CuratedEssentialItem[];
@@ -418,7 +417,6 @@ interface CuratedCategoryGroupProps {
 
 const CuratedCategoryGroupSection = React.memo(({
   sectionTitle,
-  exploreTitle,
   brands,
   essentialsTitle,
   essentials,
@@ -450,11 +448,6 @@ const CuratedCategoryGroupSection = React.memo(({
       >
         <View style={styles.beautyPartnerHeaderRow}>
           <Text style={styles.beautyPartnerTitle}>{sectionTitle}</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
-            <Text style={[styles.beautyPartnerExploreBtn, { color: theme.accentColor }]}>
-              {exploreTitle} →
-            </Text>
-          </TouchableOpacity>
         </View>
         <ScrollView
           horizontal
@@ -1499,7 +1492,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Beauty"
-                    exploreTitle="Explore More"
                     brands={BEAUTY_BRANDS}
                     essentialsTitle="Beauty Essentials"
                     essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS, BEAUTY_BRANDS.map((b) => b.name))}
@@ -1515,7 +1507,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Fashion"
-                    exploreTitle="Explore More"
                     brands={FASHION_BRANDS}
                     essentialsTitle="Fashion Essentials"
                     essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS, FASHION_BRANDS.map((b) => b.name))}
@@ -1531,7 +1522,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Bags"
-                    exploreTitle="Explore More"
                     brands={BAG_BRANDS}
                     essentialsTitle="Bag Essentials"
                     essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS, BAG_BRANDS.map((b) => b.name))}
@@ -1547,7 +1537,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Shoeswear"
-                    exploreTitle="Explore More"
                     brands={SHOES_BRANDS}
                     essentialsTitle="Shoeswear Essentials"
                     essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS, SHOES_BRANDS.map((b) => b.name))}
@@ -1563,7 +1552,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Perfumes"
-                    exploreTitle="Explore More"
                     brands={PERFUME_BRANDS}
                     essentialsTitle="Perfume Essentials"
                     essentials={getLiveCategoryEssentials('Perfumes', PERFUME_ESSENTIALS, PERFUME_BRANDS.map((b) => b.name))}
