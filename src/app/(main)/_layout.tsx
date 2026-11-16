@@ -11,6 +11,7 @@ export default function MainLayout() {
         animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'default' : 'fade_from_bottom'),
         animationDuration: isWeb ? 0 : 180,
         contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
+        navigationBarColor: '#ffffff',
       }}
     >
       <Stack.Screen 
@@ -24,8 +25,9 @@ export default function MainLayout() {
       <Stack.Screen 
         name="add-card" 
         options={{
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 260,
+          animation: 'none',
+          animationDuration: 0,
+          presentation: 'transparentModal',
         }}
       />
       <Stack.Screen name="schedule-options" />
@@ -108,6 +110,7 @@ export default function MainLayout() {
       <Stack.Screen name="reward-checkout" />
       <Stack.Screen name="coupon-detail" />
       <Stack.Screen name="mobile-recharge" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="mobile-postpaid" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="electricity" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="dth" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="cable-tv" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />

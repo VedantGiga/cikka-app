@@ -4,14 +4,13 @@ import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
-import { MallProduct, getCIPointsForPrice } from '@/data/mallCatalog';
+import { MallProduct, getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Dimensions,
   Image,
   Modal,
@@ -82,7 +81,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           setResolvedLiveProduct(fetched);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       active = false;
@@ -314,7 +313,11 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   }, [product]);
 
   const isAddedToBag = justAdded || isInCart(product.id, selectedSize) || isInCart(product.id);
-  const ciPts = getCIPointsForPrice(product.price, 1);
+  const isSpecial =
+    Boolean(data?.isSpecial === true || data?.isSpecial === 'true') ||
+    Boolean(data?.bgColor && data?.bgColor !== '#ffffff') ||
+    isSpecialSellerProduct(product);
+  const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<string | null>(null);
@@ -508,7 +511,9 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       .slice(0, 5);
   }, [product.id]);
 
-  const canvasBgColor = data?.bgColor || '#ffffff';
+  const canvasBgColor = (data?.bgColor && data.bgColor !== '#ffffff')
+    ? data.bgColor
+    : (isSpecial ? '#DBEAFE' : '#ffffff');
 
   return (
     <View style={styles.container}>
@@ -1005,7 +1010,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                   contentContainerStyle={styles.similarScroll}
                 >
                   {similarProducts.map((sim) => {
-                    const simPoints = getCIPointsForPrice(sim.price, 1);
+                    const simIsSpecial = isSpecialSellerProduct(sim);
+                    const simPoints = getCIPointsForPrice(sim.price, 1, simIsSpecial);
                     const isSimFav = isFavorite(sim.id);
 
                     return (
@@ -1858,11 +1864,13 @@ const styles = StyleSheet.create({
   similarSection: {
     gap: 12,
     paddingTop: 14,
+    marginHorizontal: -22,
   },
   similarHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 22,
   },
   similarHeading: {
     fontSize: 16,
@@ -1878,7 +1886,7 @@ const styles = StyleSheet.create({
   similarScroll: {
     gap: 12,
     paddingBottom: 6,
-    paddingHorizontal: 2,
+    paddingHorizontal: 22,
   },
   similarCardOuter: {
     width: 176,

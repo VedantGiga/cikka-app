@@ -1,9 +1,8 @@
 import type { useRouter } from 'expo-router';
 import {
-  isTabsLayoutMounted,
   MainTabName,
   normalizeMainTab,
-  setGlobalLastActiveTab,
+  setGlobalLastActiveTab
 } from './activeTabState';
 
 export type MainRouter = ReturnType<typeof useRouter>;
@@ -66,14 +65,14 @@ export const navigateToMainTab = (
     if (typeof router.canDismiss === 'function' && router.canDismiss()) {
       router.dismissAll();
     }
-  } catch {}
+  } catch { }
 
   try {
     router.replace(buildTabUrl(normalizedTab, data));
   } catch {
     try {
       (router as any).navigate(buildTabUrl(normalizedTab, data));
-    } catch {}
+    } catch { }
   }
 };
 
@@ -92,6 +91,11 @@ export const handleMainNavigate = (
     try {
       if (screen === 'auth') {
         router.replace('/(auth)/onboarding' as any);
+        return;
+      }
+
+      if (screen === 'add-card') {
+        router.push({ pathname: '/(main)/add-card', params: data } as any);
         return;
       }
 
@@ -124,7 +128,7 @@ export const handleMainNavigate = (
           } else {
             router.replace('/(auth)/onboarding' as any);
           }
-        } catch {}
+        } catch { }
       }, 50);
     }
   };

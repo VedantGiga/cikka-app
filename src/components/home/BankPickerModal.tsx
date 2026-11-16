@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import '@/utils/applyGlobalFont';
 import {
   View,
   Text,
@@ -10,12 +11,17 @@ import {
   Platform,
   TouchableWithoutFeedback,
   Image,
+  Animated,
+  Dimensions,
+  Easing,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import Svg, { Rect, Circle, Path, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 import CikkaBlurBackdrop from '../common/CikkaBlurBackdrop';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface BankItem {
   id: string;
@@ -252,6 +258,9 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const insets = useSafeAreaInsets();
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const [rendered, setRendered] = useState(visible);
 
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
   const bottomNavPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);
@@ -260,17 +269,65 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
     b.name.toLowerCase().includes(search.toLowerCase())
   );
 
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      sheetAnim.setValue(SCREEN_HEIGHT || 750);
+      backdropAnim.setValue(0);
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(sheetAnim, {
+          toValue: 0,
+          damping: 28,
+          stiffness: 240,
+          mass: 0.85,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (rendered) {
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetAnim, {
+          toValue: SCREEN_HEIGHT || 750,
+          duration: 220,
+          easing: Easing.bezier(0.32, 0, 0.67, 0),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setRendered(false);
+      });
+    }
+  }, [visible]);
+
+  if (!visible && !rendered) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible={true}
       transparent
-      animationType="slide"
+      animationType="none"
       statusBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <CikkaBlurBackdrop onPress={onClose} />
-        <View style={styles.sheet}>
+        {/* Stationary Ambient Blur Backdrop descending across full screen */}
+        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
+        <Animated.View
+          style={[
+            styles.sheet,
+            { transform: [{ translateY: sheetAnim }] },
+          ]}
+        >
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -347,7 +404,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               <Text style={styles.doneBtnText}>Done</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -384,13 +441,13 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: 'Inter_700Bold',
     fontSize: 17,
-    fontWeight: '700',
     color: '#09090b',
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontFamily: 'Inter_400Regular',
     fontSize: 12,
-    color: '#888',
+    color: '#64748b',
     marginTop: 2,
   },
   closeBtn: {
@@ -415,7 +472,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: 'Inter_500Medium',
     fontSize: 14,
-    color: '#111',
+    color: '#0f172a',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
   },
   list: {
     flex: 1,
@@ -453,17 +511,16 @@ const styles = StyleSheet.create({
   },
   bankName: {
     flex: 1,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 14.5,
-    fontWeight: '700',
-    color: '#111',
+    color: '#0f172a',
   },
   radioCircle: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: '#ccc',
+    borderColor: '#cbd5e1',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -486,7 +543,6 @@ const styles = StyleSheet.create({
   doneBtnText: {
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
-    fontWeight: '700',
     color: '#ffffff',
     letterSpacing: 0.2,
   },

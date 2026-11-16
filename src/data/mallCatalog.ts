@@ -1,4 +1,5 @@
 /* ── CIKKA MALL CATALOG DATA SERVICE & OPTIMIZED CONSTANTS ── */
+import { CI_POINTS_PER_RUPEE } from '@/constants/rewards';
 
 export interface MallProduct {
   id: string;
@@ -1325,22 +1326,68 @@ export const MALL_PRODUCTS: MallProduct[] = [
   },
 ];
 
+export const SPECIAL_SELLER_BRANDS = new Set(['aeraa', 'zara']);
+
+export const isSpecialSellerBrand = (brand?: string | null): boolean => {
+  if (!brand) return false;
+  const b = brand.trim().toLowerCase();
+  return b.includes('aeraa') || b.includes('zara');
+};
+
+export const isSpecialSellerProduct = (
+  product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): boolean => {
+  if (!product) return false;
+  if (product.isSpecialSeller === true) return true;
+};
+
+export const getSpecialSellerBgColor = (brand?: string | null): string => {
+  if (isSpecialSellerBrand(brand)) {
+    return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint
+  }
+  return '#ffffff'; // Normal sellers: pure white background
+};
+
 /* ── HELPER: CIKKA PLATFORM REWARDS & CI POINTS ENGINE ──
  * RULES:
  * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
  * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
+ * 3. Invariant: 6 CI Points = ₹1 (CI_POINTS_PER_RUPEE = 6).
+ *    - Normal Seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV.
+ *      Reward (INR) = GSV * 0.085 -> CI Points = (GSV * 0.085) * 6 = GSV * 0.51.
+ *      (e.g., ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI Points).
+ *    - Special Seller (e.g. AERAA): Committed 25% reward:
+ *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
  */
-export const getCIPointsForPrice = (price: number, qty = 1): string => {
+export const NORMAL_SELLER_COMMISSION_RATE = 0.22; // 22% Cikka Commission Rate of Net Base
+export const NORMAL_SELLER_BUYER_REWARD_RATE = 0.085; // 8.5% of GSV (Gross Selling Price)
+
+export const getCIPointsForPrice = (
+  price: number,
+  qty = 1,
+  isSpecialOrPercent: boolean | number = false,
+  brand?: string | null
+): string => {
   const total = (price || 0) * (qty || 1);
-  let rate = 0.42;
-  if (total >= 100000) {
-    rate = 0.48;
-  } else if (total >= 40000) {
-    rate = 0.46;
-  } else if (total >= 15000) {
-    rate = 0.44;
+  if (total <= 0) return '0';
+
+  const isSpecial =
+    isSpecialOrPercent === true ||
+    isSpecialOrPercent === 25 ||
+    (typeof brand === 'string' && isSpecialSellerBrand(brand));
+
+  let pts = 0;
+  if (isSpecial) {
+    // Special seller: committed 25% rewards at 6 CI Points = ₹1 -> total * 0.25 * 6 = total * 1.5
+    pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
+  } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
+    pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
+  } else {
+    // Normal seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV
+    // CI Points = (GSV * 0.085) * 6 = GSV * 0.51
+    // e.g. ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI points
+    pts = Math.round(total * NORMAL_SELLER_BUYER_REWARD_RATE * (CI_POINTS_PER_RUPEE || 6));
   }
-  const pts = Math.round(total * rate);
   return pts.toLocaleString('en-IN');
 };
 
@@ -1374,12 +1421,18 @@ export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = fa
   return isSpecialSeller ? baseCashback * 2 : baseCashback;
 };
 
-export const getCIPointsForBillPayment = (amount: number, category: 'credit_card' | 'utility' = 'credit_card'): number => {
+export const getCIPointsForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
   const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
   return calculateClientCikkaPayRewards(amount, category).ciPoints;
 };
 
-export const getCashbackForBillPayment = (amount: number, category: 'credit_card' | 'utility' = 'credit_card'): number => {
+export const getCashbackForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
   const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
   return calculateClientCikkaPayRewards(amount, category).cashback;
 };
@@ -1721,7 +1774,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Tailored Wool Blend Overcoat',
     price: 18990,
-    ciText: `+${getCIPointsForPrice(18990, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(18990, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&q=80', 450),
     rating: 4.9,
     category: 'Fashion',
@@ -1754,7 +1807,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Minimalist Silk Evening Shirt',
     price: 9490,
-    ciText: `+${getCIPointsForPrice(9490, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(9490, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=80', 450),
     rating: 4.8,
     category: 'Fashion',
@@ -1787,7 +1840,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Italian Pleated Trousers',
     price: 14500,
-    ciText: `+${getCIPointsForPrice(14500, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(14500, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80', 450),
     rating: 4.8,
     category: 'Fashion',

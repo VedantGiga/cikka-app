@@ -1,5 +1,4 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -21,13 +20,17 @@ import {
 import { Image } from 'expo-image';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
-  MallProduct,
   MALL_PRODUCTS,
+  MallProduct,
   getCIPointsForPrice,
+  getProductDiscount,
+  isSpecialSellerBrand,
+  isSpecialSellerProduct,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
+import '@/utils/applyGlobalFont';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
@@ -56,6 +59,7 @@ interface MallCategoryProductCardProps {
   item: MallProduct;
   isFav: boolean;
   index: number;
+  isSpecialZone?: boolean;
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onShare: (p: MallProduct) => void;
@@ -66,13 +70,16 @@ const MallCategoryProductCard = React.memo(({
   item,
   isFav,
   index,
+  isSpecialZone = false,
   onPress,
   onHold,
   onShare,
   onToggleWishlist,
 }: MallCategoryProductCardProps) => {
+  const isSpecial = isSpecialZone || isSpecialSellerProduct(item);
   const numericPrice = Number(item.price || 0);
-  const ciPts = getCIPointsForPrice(numericPrice, 1);
+  const ciPts = getCIPointsForPrice(numericPrice, 1, isSpecial);
+  const discount = getProductDiscount(item.id, item.title);
   const isLeft = index % 2 === 0;
 
   return (
@@ -80,6 +87,7 @@ const MallCategoryProductCard = React.memo(({
       collapsable={false}
       style={{
         flex: 1,
+        maxWidth: '50%',
         paddingLeft: isLeft ? 0 : 7,
         paddingRight: isLeft ? 7 : 0,
         marginBottom: 14,
@@ -87,7 +95,10 @@ const MallCategoryProductCard = React.memo(({
       }}
     >
       <HoldableCard
-        style={styles.cardContainer}
+        style={[
+          styles.cardContainer,
+          isSpecial ? styles.specialCardContainer : styles.normalCardContainer,
+        ]}
         onPress={() => onPress(item)}
         onHold={(origin) => onHold(item, origin)}
       >
@@ -100,10 +111,16 @@ const MallCategoryProductCard = React.memo(({
             cachePolicy="memory-disk"
             transition={150}
           />
+          {/* In Special Colourful Zone: Prominent discount tag (20% OFF, 25% OFF, 30% OFF, 40% OFF) */}
+          {isSpecial && (
+            <View style={styles.discountBadge}>
+              <Text style={styles.discountBadgeText}>{discount}% OFF</Text>
+            </View>
+          )}
         </View>
 
         {/* Card Info Container with Tinted Background */}
-        <View style={styles.cardInfoWrap}>
+        <View style={[styles.cardInfoWrap, !isSpecial && styles.normalCardInfoWrap]}>
           {/* Brand & Star Rating Row */}
           <View style={styles.cardBrandRow}>
             <Text style={styles.cardBrandText} numberOfLines={1}>
@@ -147,9 +164,18 @@ const MallCategoryProductCard = React.memo(({
 });
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
-  const initialCat = data?.category || 'All';
-  const initialBrand = data?.brand as string | undefined;
-  const initialBgColor = data?.bgColor as string | undefined;
+  const sanitizeParam = (val: any): string | undefined => {
+    if (val === undefined || val === null) return undefined;
+    if (Array.isArray(val)) return sanitizeParam(val[0]);
+    const str = String(val).trim();
+    if (str === '' || str === 'undefined' || str === 'null') return undefined;
+    return str;
+  };
+
+  const rawCat = sanitizeParam(data?.category);
+  const initialCat = rawCat || 'All';
+  const initialBrand = sanitizeParam(data?.brand);
+  const initialBgColor = sanitizeParam(data?.bgColor);
   const showcaseBrands = useMemo(() => {
     const raw = data?.showcaseBrands;
     if (Array.isArray(raw)) return raw;
@@ -205,19 +231,33 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     }
   }, [isSortDropdownVisible]);
 
-  const isWishlistMode =
-    selectedCategory.toLowerCase() === 'wishlist' ||
-    selectedCategory.toLowerCase() === 'saved' ||
-    selectedCategory.toLowerCase() === 'favorites';
+  const isWishlistMode = useMemo(() => {
+    const s = String(selectedCategory || '').toLowerCase();
+    return s === 'wishlist' || s === 'saved' || s === 'favorites';
+  }, [selectedCategory]);
 
-  // Strip theme color if opened from curated strips (initialBgColor), pure white for top category pills
-  const pageBgColor = initialBgColor || '#ffffff';
+  const isAeraaSpecial = useMemo(() => {
+    return Boolean(
+      (currentBrand && isSpecialSellerBrand(currentBrand)) ||
+      (initialBrand && isSpecialSellerBrand(initialBrand)) ||
+      (selectedCategory && isSpecialSellerBrand(selectedCategory)) ||
+      (showcaseBrands && showcaseBrands.some((sb) => isSpecialSellerBrand(sb)))
+    );
+  }, [currentBrand, initialBrand, selectedCategory, showcaseBrands]);
 
   const isSpecialCategory = useMemo(() => {
-    if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
-    if (typeof data?.isSpecial === 'string') return data.isSpecial === 'true';
-    return Boolean(initialBrand || initialBgColor || (showcaseBrands && showcaseBrands.length > 0));
-  }, [data?.isSpecial, initialBrand, initialBgColor, showcaseBrands]);
+    if (isAeraaSpecial) return true;
+    if (data?.isSpecial === true || data?.isSpecial === 'true') return true;
+    if (data?.isSpecial === false || data?.isSpecial === 'false') return false;
+    return Boolean(initialBgColor && initialBgColor !== '#ffffff') || Boolean(initialBrand || (showcaseBrands && showcaseBrands.length > 0));
+  }, [isAeraaSpecial, data?.isSpecial, initialBgColor, initialBrand, showcaseBrands]);
+
+  // Special sellers have their assigned special colour (#DBEAFE for AERAA); normal sellers have pure white #ffffff
+  const pageBgColor = useMemo(() => {
+    if (initialBgColor && initialBgColor !== '#ffffff') return initialBgColor;
+    if (isAeraaSpecial) return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint!
+    return '#ffffff'; // Normal sellers: pure white
+  }, [initialBgColor, isAeraaSpecial]);
 
   const categoryLabelShort = useMemo(() => {
     const catLower = (selectedCategory || 'all').toLowerCase();
@@ -241,9 +281,9 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         const b = currentBrand.toLowerCase() === 'zara' ? 'AERAA' : currentBrand.toUpperCase();
         return `${b} x CIKKA`;
       }
-      if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
-        const catKey = selectedCategory.toLowerCase();
-        let catLabel = selectedCategory.toUpperCase();
+      const catKey = String(selectedCategory || '').toLowerCase();
+      if (catKey && catKey !== 'all') {
+        let catLabel = String(selectedCategory).toUpperCase();
         if (catKey === 'cosmetic' || catKey === 'beauty') catLabel = 'BEAUTY';
         else if (catKey === 'shoeswear' || catKey === 'shoes') catLabel = 'SHOES';
         else if (catKey === 'perfumes' || catKey === 'perfume') catLabel = 'PERFUMES';
@@ -253,7 +293,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     }
 
     // 2. Normal Category: clean professional name only (e.g. "Cosmetics", "Fashion", "Bags", "Shoes")
-    const catLower = (selectedCategory || 'all').toLowerCase();
+    const catLower = String(selectedCategory || 'all').toLowerCase();
     switch (catLower) {
       case 'cosmetic':
       case 'cosmetics':
@@ -279,7 +319,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       case 'all':
         return 'All Products';
       default:
-        return selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase();
+        return selectedCategory ? selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase() : 'All Products';
     }
   }, [isWishlistMode, isSpecialCategory, currentBrand, selectedCategory]);
 
@@ -314,10 +354,11 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, []);
 
   const matchesCategoryFilter = useCallback((product: MallProduct, cat: string): boolean => {
+    if (!product) return false;
     const pCat = (product.category || '').toLowerCase();
     const pBrand = (product.brand || '').toLowerCase();
 
-    const catLower = (cat || 'all').trim().toLowerCase();
+    const catLower = String(cat || 'all').trim().toLowerCase();
     if (catLower === 'all') return true;
     if (catLower === 'fashion') {
       return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth') || pBrand.includes(catLower);
@@ -419,7 +460,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
-      const ciPts = getCIPointsForPrice(prod.price, 1);
+      const isProdSpecial = isSpecialCategory || isSpecialSellerProduct(prod);
+      const ciPts = getCIPointsForPrice(prod.price, 1, isProdSpecial);
       const { url } = buildProductShareMessage({
         id: prod.id,
         title: prod.title,
@@ -439,13 +481,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         item={item}
         isFav={isFavorite(item.id)}
         index={index}
+        isSpecialZone={isSpecialCategory}
         onPress={handleProductPress}
         onHold={handleProductHold}
         onShare={setShareProduct}
         onToggleWishlist={toggleWishlist}
       />
     ),
-    [isFavorite, handleProductPress, handleProductHold, toggleWishlist]
+    [isFavorite, handleProductPress, handleProductHold, toggleWishlist, isSpecialCategory]
   );
 
   const keyExtractor = useCallback((item: MallProduct) => `mall_cat_${item.id}`, []);
@@ -664,13 +707,19 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         renderItem={renderItem}
         numColumns={2}
         keyExtractor={keyExtractor}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          filteredProducts.length === 0 && styles.scrollContentEmpty,
+        ]}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
       />
 
       {/* ── SORT & FILTER DROPDOWN POPOVER (Matching MallScreen Search Bar Dropdown) ── */}
@@ -966,6 +1015,26 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
+  specialCardContainer: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(0,0,0,0.06)',
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  normalCardContainer: {
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
+    borderWidth: 1,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  normalCardInfoWrap: {
+    backgroundColor: '#F8FAFC',
+  },
   cardImageWrap: {
     width: '100%',
     height: 185,
@@ -1008,8 +1077,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: '#EF4444',
-    paddingHorizontal: 7.5,
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 7,
     zIndex: 10,

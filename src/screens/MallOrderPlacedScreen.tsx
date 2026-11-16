@@ -83,10 +83,11 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     rawCashback !== undefined && rawCashback !== null
       ? `₹${rawCashback}`
       : `₹${getCashbackForPrice(orderAmount, 1)}`;
+  const isSpecial = Boolean(data?.isSpecial === true || data?.isSpecial === 'true');
   const earnedCiPoints =
     rawCiPoints !== undefined && rawCiPoints !== null
       ? String(rawCiPoints)
-      : getCIPointsForPrice(orderAmount, 1).replace(/,/g, '');
+      : getCIPointsForPrice(orderAmount, 1, isSpecial).replace(/,/g, '');
 
   // Shipway Experience Live Tracking State
   const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Standard Express Delivery';

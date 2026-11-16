@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
 import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View, Keyboard } from 'react-native';
+import { setAndroidNavBarDark } from '../../../utils/navigationBar';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -74,7 +75,7 @@ const getUrlTabFromSegments = (
 function TabsLayoutInner() {
   const segments = useSegments();
   const router = useRouter();
-  const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string }>();
+  const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string; openAddCard?: string }>();
   const [isFromWelcome] = useState(() => localParams?.fromWelcome === 'true' || consumeWelcomeEntrance());
   const { resetNavScroll } = useNavScrollHandlers();
 
@@ -128,6 +129,7 @@ function TabsLayoutInner() {
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
   const activeTabRef = React.useRef<MainTabName>(activeTab);
   const addCardOpenRef = React.useRef(isAddCardOpen);
+  const addCardOriginTabRef = React.useRef<MainTabName>('home');
   const previousTabRef = React.useRef<MainTabName>('home');
   const isTabsFocusedRef = React.useRef(isTabsFocused);
   isTabsFocusedRef.current = isTabsFocused;
@@ -142,9 +144,38 @@ function TabsLayoutInner() {
     addCardOpenRef.current = isAddCardOpen;
   }, [isAddCardOpen]);
 
+  const handleToggleAddCard = React.useCallback((isOpen: boolean, fromTab?: MainTabName | string) => {
+    if (isOpen) {
+      if (fromTab === 'pay') {
+        addCardOriginTabRef.current = 'pay';
+      } else if (activeTabRef.current !== 'home') {
+        addCardOriginTabRef.current = activeTabRef.current;
+      }
+    }
+    addCardOpenRef.current = isOpen;
+    setIsAddCardOpen(isOpen);
+
+    if (!isOpen) {
+      addCardOriginTabRef.current = 'home';
+    }
+  }, []);
+
   const applyTabData = React.useCallback((tab: MainTabName, data?: any) => {
     if (!data || typeof data !== 'object') return;
-    if (tab === 'pay') {
+    if (tab === 'home') {
+      if (
+        data.openAddCard === 'true' ||
+        data.openAddCard === true ||
+        data.addCard === true ||
+        data.addCard === 'true'
+      ) {
+        const fromTab = data.from === 'pay' || data.fromTab === 'pay' ? 'pay' : undefined;
+        if (fromTab) {
+          addCardOriginTabRef.current = 'pay';
+        }
+        handleToggleAddCard(true, fromTab);
+      }
+    } else if (tab === 'pay') {
       const act = data.action || data.tab;
       if (typeof act === 'string') {
         setPayInitialAction(act.toLowerCase());
@@ -166,7 +197,13 @@ function TabsLayoutInner() {
         setProfileRouteData({ ...data, _ts: Date.now() });
       }
     }
-  }, []);
+  }, [handleToggleAddCard]);
+
+  React.useEffect(() => {
+    if (localParams?.openAddCard === 'true') {
+      handleToggleAddCard(true);
+    }
+  }, [localParams?.openAddCard, handleToggleAddCard]);
 
   React.useEffect(() => {
     registerTabsLayoutMounted(true);
@@ -301,11 +338,6 @@ function TabsLayoutInner() {
     setActiveTab(normalizedTab);
   }, [resetNavScroll]);
 
-  const handleToggleAddCard = React.useCallback((isOpen: boolean) => {
-    addCardOpenRef.current = isOpen;
-    setIsAddCardOpen(isOpen);
-  }, []);
-
   const handleClearPayAction = React.useCallback(() => {
     setPayInitialAction(null);
   }, []);
@@ -423,6 +455,10 @@ function TabsLayoutInner() {
     ...(Platform.OS === 'web' ? { visibility: isVisible ? 'visible' : 'hidden' } : null),
   });
 
+  React.useEffect(() => {
+    setAndroidNavBarDark();
+  }, [activeTab]);
+
   return (
     <View style={styles.container}>
       {isTabsFocused && (
@@ -474,6 +510,7 @@ function TabsLayoutInner() {
               isActive={activeTab === 'pay'}
               action={payInitialAction}
               onClearAction={handleClearPayAction}
+              onToggleAddCard={handleToggleAddCard}
             />
           </View>
         )}

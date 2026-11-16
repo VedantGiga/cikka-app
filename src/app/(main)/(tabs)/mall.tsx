@@ -60,7 +60,7 @@ function MallRoute({
         const cleanParams: Record<string, any> = {};
         if (data && typeof data === 'object') {
           for (const [k, v] of Object.entries(data)) {
-            if (v !== undefined && v !== null) {
+            if (v !== undefined && v !== null && v !== 'undefined' && v !== 'null') {
               if (Array.isArray(v)) {
                 cleanParams[k] = JSON.stringify(v);
               } else {

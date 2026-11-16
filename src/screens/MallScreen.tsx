@@ -38,68 +38,54 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useResponsive } from '../hooks/useResponsive';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
-import { useWishlist } from '@/context/WishlistContext';
-import { useCart } from '@/context/CartContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { MallSkeleton } from '@/components/mall/MallSkeleton';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
+import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
 
 import {
-  MallProduct,
-  CuratedBrandPartner,
-  CuratedEssentialItem,
-  CategoryPillItem,
-  SearchBrandItem,
-  MALL_SMART_SEARCH_ITEMS,
-  MALL_PRODUCTS,
-  getCIPointsForPrice,
-  getProductDiscount,
-  BANNERS,
-  CATEGORY_ITEMS,
-  SEARCH_BRANDS,
-  TRENDING_PRODUCTS,
-  TRENDY_PICKS,
-  BEAUTY_BRANDS,
-  BEAUTY_ESSENTIALS,
-  FASHION_BRANDS,
-  FASHION_ESSENTIALS,
   BAG_BRANDS,
   BAG_ESSENTIALS,
-  SHOES_BRANDS,
-  SHOES_ESSENTIALS,
+  BANNERS,
+  BEAUTY_BRANDS,
+  BEAUTY_ESSENTIALS,
+  CATEGORY_ITEMS,
+  CategoryPillItem,
+  CuratedBrandPartner,
+  CuratedEssentialItem,
+  FASHION_BRANDS,
+  FASHION_ESSENTIALS,
+  MALL_PRODUCTS,
+  MALL_SMART_SEARCH_ITEMS,
+  MallProduct,
   PERFUME_BRANDS,
   PERFUME_ESSENTIALS,
+  SEARCH_BRANDS,
+  SHOES_BRANDS,
+  SHOES_ESSENTIALS,
+  SearchBrandItem,
+  TRENDING_PRODUCTS,
+  TRENDY_PICKS,
+  getCIPointsForPrice,
+  getProductDiscount,
+  isSpecialSellerProduct,
 } from '@/data/mallCatalog';
 
 export {
-  MallProduct,
-  CuratedBrandPartner,
-  CuratedEssentialItem,
-  CategoryPillItem,
-  SearchBrandItem,
-  MALL_SMART_SEARCH_ITEMS,
-  MALL_PRODUCTS,
-  getCIPointsForPrice,
-  BANNERS,
-  CATEGORY_ITEMS,
-  SEARCH_BRANDS,
-  TRENDING_PRODUCTS,
-  TRENDY_PICKS,
-  BEAUTY_BRANDS,
-  BEAUTY_ESSENTIALS,
-  FASHION_BRANDS,
-  FASHION_ESSENTIALS,
   BAG_BRANDS,
-  BAG_ESSENTIALS,
-  SHOES_BRANDS,
-  SHOES_ESSENTIALS,
-  PERFUME_BRANDS,
-  PERFUME_ESSENTIALS,
+  BAG_ESSENTIALS, BANNERS, BEAUTY_BRANDS,
+  BEAUTY_ESSENTIALS, CATEGORY_ITEMS, CategoryPillItem, CuratedBrandPartner,
+  CuratedEssentialItem, FASHION_BRANDS,
+  FASHION_ESSENTIALS, MALL_PRODUCTS, MALL_SMART_SEARCH_ITEMS, MallProduct, PERFUME_BRANDS,
+  PERFUME_ESSENTIALS, SEARCH_BRANDS, SHOES_BRANDS,
+  SHOES_ESSENTIALS, SearchBrandItem, TRENDING_PRODUCTS,
+  TRENDY_PICKS, getCIPointsForPrice
 };
 
 export interface MallScreenProps {
@@ -202,7 +188,8 @@ const MemoizedMallProductCard = React.memo(({
   onToggleWishlist,
   onShare,
 }: MemoizedMallProductCardProps) => {
-  const ciPts = getCIPointsForPrice(product.price, 1);
+  const isSpecial = isSpecialSellerProduct(product);
+  const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
 
   return (
     <View style={{ flex: 1, position: 'relative' }}>
@@ -278,7 +265,8 @@ const MemoizedCuratedEssentialCard = React.memo(({
   onToggleWishlist,
   onShare,
 }: MemoizedCuratedEssentialCardProps) => {
-  const rewardPts = getCIPointsForPrice(item.price, 1);
+  // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
+  const rewardPts = getCIPointsForPrice(item.price, 1, true);
   const discount = getProductDiscount(item.id, item.title);
 
   return (
@@ -912,7 +900,12 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   const handleCategoryPress = useCallback((category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => {
     if (onNavigate) {
-      onNavigate('mall-category', { category, brand, bgColor, isSpecial, showcaseBrands });
+      const payload: Record<string, any> = { category: category || 'All' };
+      if (brand && brand !== 'undefined') payload.brand = brand;
+      if (bgColor) payload.bgColor = bgColor;
+      if (isSpecial !== undefined) payload.isSpecial = String(isSpecial);
+      if (showcaseBrands && showcaseBrands.length > 0) payload.showcaseBrands = showcaseBrands;
+      onNavigate('mall-category', payload);
     }
   }, [onNavigate]);
 
@@ -1019,18 +1012,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         return Array.from(bSet).some((b) => pBrand.includes(b) || (b === 'mac' && pBrand.includes('m · a · c')));
       });
 
-      if (liveMatching.length >= 8) {
-        return liveMatching.slice(0, 8).map((p) => ({
+      if (liveMatching.length > 0) {
+        const liveMapped = liveMatching.map((p) => ({
           id: p.id,
           rewardBadge: `${p.multiplier || 10}X Points`,
           brand: p.brand,
           title: p.title,
           price: p.price,
-          ciText: `+${getCIPointsForPrice(p.price, 1)} CI`,
+          ciText: `Earn +${getCIPointsForPrice(p.price, 1, true)} CI`,
           image: p.image,
           rating: p.rating || 4.9,
           category: p.category,
         }));
+        const existingIds = new Set(liveMapped.map((p) => p.id));
+        const rest = fallback.filter((f) => !existingIds.has(f.id));
+        return [...liveMapped, ...rest].slice(0, 8);
       }
 
       return fallback.slice(0, 8);
