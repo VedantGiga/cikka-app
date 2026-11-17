@@ -11,9 +11,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   Dimensions,
   Image,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +27,11 @@ import {
   View,
   useWindowDimensions
 } from 'react-native';
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,6 +59,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     insets.bottom,
     Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)
   ) + 8;
+  const maxExpandedHeroHeight = screenHeight - (safeBottomPadding + 68);
 
   const { isFavorite, toggleWishlist } = useWishlist();
   const { addToCart, cartCount, isInCart } = useCart();
@@ -120,7 +128,123 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   }, [data, rawRouteId, resolvedLiveProduct]);
 
   const heroScrollRef = useRef<ScrollView>(null);
+  const mainScrollRef = useRef<ScrollView>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  // ── INTERACTIVE PULL-DOWN FULL-IMAGE EXPANSION ──
+  const heroHeight = useSharedValue(heroImageHeight);
+  const [isImageExpanded, setIsImageExpanded] = useState(false);
+  const isExpandedRef = useRef(false);
+  const scrollYRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const startHeroHeightRef = useRef(heroImageHeight);
+
+  // Sync hero height on orientation/window dimension change
+  useEffect(() => {
+    if (!isExpandedRef.current) {
+      heroHeight.value = heroImageHeight;
+    } else {
+      heroHeight.value = maxExpandedHeroHeight;
+    }
+  }, [heroImageHeight, maxExpandedHeroHeight]);
+
+  const collapseImage = useCallback(() => {
+    heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
+    isExpandedRef.current = false;
+    setIsImageExpanded(false);
+    Vibration.vibrate(10);
+  }, [heroImageHeight]);
+
+  const expandImage = useCallback(() => {
+    heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
+    isExpandedRef.current = true;
+    setIsImageExpanded(true);
+    Vibration.vibrate(15);
+  }, [maxExpandedHeroHeight]);
+
+  const toggleExpand = useCallback(() => {
+    if (isExpandedRef.current) {
+      collapseImage();
+    } else {
+      expandImage();
+    }
+  }, [collapseImage, expandImage]);
+
+  // Android hardware back collapses full image first
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const onBackPress = () => {
+      if (isExpandedRef.current) {
+        collapseImage();
+        return true;
+      }
+      return false;
+    };
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, [collapseImage]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        const { dy, dx } = gestureState;
+        if (Math.abs(dy) <= Math.abs(dx) || Math.abs(dy) < 5) return false;
+
+        // When expanded: allow dragging UP to collapse
+        if (isExpandedRef.current) {
+          return dy < 0 || Math.abs(dy) > 6;
+        }
+
+        // When at rest: only allow dragging DOWN if user is at top of scroll
+        if (dy > 0 && scrollYRef.current <= 8) {
+          return true;
+        }
+
+        return false;
+      },
+      onPanResponderGrant: () => {
+        isDraggingRef.current = true;
+        startHeroHeightRef.current = heroHeight.value;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        const newHeight = startHeroHeightRef.current + gestureState.dy;
+        heroHeight.value = Math.min(Math.max(newHeight, heroImageHeight), maxExpandedHeroHeight);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        isDraggingRef.current = false;
+        const { dy, vy } = gestureState;
+
+        if (!isExpandedRef.current) {
+          if (dy > 55 || vy > 0.35) {
+            expandImage();
+          } else {
+            heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
+          }
+        } else {
+          if (dy < -35 || vy < -0.35) {
+            collapseImage();
+          } else {
+            heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
+          }
+        }
+      },
+      onPanResponderTerminate: () => {
+        isDraggingRef.current = false;
+        if (isExpandedRef.current) {
+          heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
+        } else {
+          heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
+        }
+      },
+    })
+  ).current;
+
+  const animatedHeroStyle = useAnimatedStyle(() => {
+    return {
+      height: heroHeight.value,
+    };
+  });
 
   const productImages = useMemo(() => {
     if (product.images && Array.isArray(product.images) && product.images.length > 1) {
@@ -522,14 +646,20 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
       <View style={styles.contentWrap}>
         {/* ── SCROLLABLE PRODUCT BODY ── */}
         <ScrollView
+          ref={mainScrollRef}
           style={[styles.mainScroll, { backgroundColor: canvasBgColor }]}
           showsVerticalScrollIndicator={false}
           bounces={false}
           nestedScrollEnabled={true}
+          scrollEnabled={!isImageExpanded}
+          onScroll={(e) => {
+            scrollYRef.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
         >
 
-          {/* 1. 🖼️ Visual Hero Carousel & Top Bar (60% Screen Height Cover) */}
-          <View style={[styles.heroSection, { height: heroImageHeight }]}>
+          {/* 1. 🖼️ Visual Hero Carousel & Top Bar (Expandable via Pull-Down) */}
+          <Reanimated.View style={[styles.heroSection, animatedHeroStyle]}>
             {/* Horizontal Swipeable Media Carousel (Swipe Left/Right) */}
             <ScrollView
               ref={heroScrollRef}
@@ -545,17 +675,17 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               onScroll={handleHeroScroll}
               onMomentumScrollEnd={handleHeroScrollEnd}
               scrollEventThrottle={16}
-              style={{ width: screenWidth, height: heroImageHeight }}
-              contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: heroImageHeight }}
+              style={{ width: screenWidth, height: '100%' }}
+              contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: '100%' }}
             >
               {productImages.map((imgUri, index) => (
                 <View
                   key={`hero-img-${index}`}
-                  style={{ width: screenWidth, height: heroImageHeight, overflow: 'hidden' }}
+                  style={{ width: screenWidth, height: '100%', overflow: 'hidden' }}
                 >
                   <Image
                     source={{ uri: imgUri }}
-                    style={{ width: screenWidth, height: heroImageHeight }}
+                    style={{ width: screenWidth, height: '100%' }}
                     resizeMode="cover"
                   />
                 </View>
@@ -574,6 +704,10 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               <TouchableOpacity
                 style={styles.floatingGlassBtn}
                 onPress={() => {
+                  if (isExpandedRef.current) {
+                    collapseImage();
+                    return;
+                  }
                   if (onBack) {
                     onBack();
                   } else if (onNavigate) {
@@ -634,75 +768,86 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 ))}
               </View>
             )}
-          </View>
+          </Reanimated.View>
 
           {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
           <View style={[styles.bottomSheetCanvas, { backgroundColor: canvasBgColor }]}>
+            {/* Gesture Section: Drag handle + Core Info + Description */}
+            <View {...panResponder.panHandlers}>
+              {/* Drag Handle at Top of White Sheet */}
+              <TouchableOpacity
+                style={styles.sheetHandleWrap}
+                activeOpacity={0.8}
+                onPress={toggleExpand}
+              >
+                <View style={styles.sheetHandlePill} />
+              </TouchableOpacity>
 
-            {/* 2. 🏷️ Core Product Info & Pricing */}
-            <View style={styles.coreInfoSection}>
-              {exchangeContext && (
-                <View style={styles.exchangeProductBanner}>
-                  <View style={styles.exchangePillBadge}>
-                    <Text style={styles.exchangePillBadgeText}>EXCHANGE REPLACEMENT</Text>
-                  </View>
-                  <Text style={styles.exchangeBannerMainText}>
-                    Replacing Order #{exchangeContext.originalOrderId.slice(-6).toUpperCase()}
-                  </Text>
-                  <Text style={styles.exchangeBannerCreditText}>
-                    Credit from Original Item: ₹{Number(exchangeContext.originalOrderPrice || 0).toLocaleString('en-IN')}
-                  </Text>
-                  <View style={styles.exchangeAdjustmentRow}>
-                    <Text style={styles.exchangeAdjustmentLabel}>Net Adjustment:</Text>
-                    <Text
-                      style={[
-                        styles.exchangeAdjustmentVal,
-                        exchangeDiff > 0 ? styles.diffPositive : exchangeDiff < 0 ? styles.diffNegative : styles.diffZero,
-                      ]}
-                    >
-                      {exchangeDiff > 0
-                        ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
-                        : exchangeDiff < 0
-                          ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
-                          : '₹0 (Even Exchange)'}
+              {/* 2. 🏷️ Core Product Info & Pricing */}
+              <View style={styles.coreInfoSection}>
+                {exchangeContext && (
+                  <View style={styles.exchangeProductBanner}>
+                    <View style={styles.exchangePillBadge}>
+                      <Text style={styles.exchangePillBadgeText}>EXCHANGE REPLACEMENT</Text>
+                    </View>
+                    <Text style={styles.exchangeBannerMainText}>
+                      Replacing Order #{exchangeContext.originalOrderId.slice(-6).toUpperCase()}
                     </Text>
+                    <Text style={styles.exchangeBannerCreditText}>
+                      Credit from Original Item: ₹{Number(exchangeContext.originalOrderPrice || 0).toLocaleString('en-IN')}
+                    </Text>
+                    <View style={styles.exchangeAdjustmentRow}>
+                      <Text style={styles.exchangeAdjustmentLabel}>Net Adjustment:</Text>
+                      <Text
+                        style={[
+                          styles.exchangeAdjustmentVal,
+                          exchangeDiff > 0 ? styles.diffPositive : exchangeDiff < 0 ? styles.diffNegative : styles.diffZero,
+                        ]}
+                      >
+                        {exchangeDiff > 0
+                          ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
+                          : exchangeDiff < 0
+                            ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
+                            : '₹0 (Even Exchange)'}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.brandRow}>
+                  <View style={styles.brandBadge}>
+                    <Text style={styles.brandBadgeText}>{product.brand || 'LUXURY EDIT'}</Text>
+                  </View>
+                  <View style={styles.multiplierBadge}>
+                    <Text style={styles.multiplierBadgeText}>{product.multiplier || 15}X Points</Text>
                   </View>
                 </View>
-              )}
 
-              <View style={styles.brandRow}>
-                <View style={styles.brandBadge}>
-                  <Text style={styles.brandBadgeText}>{product.brand || 'LUXURY EDIT'}</Text>
-                </View>
-                <View style={styles.multiplierBadge}>
-                  <Text style={styles.multiplierBadgeText}>{product.multiplier || 15}X Points</Text>
-                </View>
-              </View>
+                <Text style={styles.productTitle}>{product.title}</Text>
 
-              <Text style={styles.productTitle}>{product.title}</Text>
-
-              {/* Price & Rating Summary (Clean Photo 1 layout) */}
-              <View style={styles.priceRatingRow}>
-                <View style={styles.priceContainer}>
-                  <Text style={styles.priceValue}>₹{product.price.toLocaleString('en-IN')}</Text>
-                </View>
-                <View style={styles.ratingBox}>
-                  <Text style={styles.starIcon}>★</Text>
-                  <Text style={styles.ratingScore}>
-                    {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
-                  </Text>
-                  <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
+                {/* Price & Rating Summary (Clean Photo 1 layout) */}
+                <View style={styles.priceRatingRow}>
+                  <View style={styles.priceContainer}>
+                    <Text style={styles.priceValue}>₹{product.price.toLocaleString('en-IN')}</Text>
+                  </View>
+                  <View style={styles.ratingBox}>
+                    <Text style={styles.starIcon}>★</Text>
+                    <Text style={styles.ratingScore}>
+                      {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                    </Text>
+                    <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
+                  </View>
                 </View>
               </View>
-            </View>
 
-            {/* 3. 📝 Product Description & Highlights */}
-            <View style={styles.descriptionSection}>
-              <Text style={styles.descriptionText}>
-                {product.description || (product.specs && product.specs.length > 0
-                  ? product.specs.join(' · ') + '. Designed for elite comfort, premium craftsmanship, and luxury exclusivity.'
-                  : 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.')}
-              </Text>
+              {/* 3. 📝 Product Description & Highlights */}
+              <View style={styles.descriptionSection}>
+                <Text style={styles.descriptionText}>
+                  {product.description || (product.specs && product.specs.length > 0
+                    ? product.specs.join(' · ') + '. Designed for elite comfort, premium craftsmanship, and luxury exclusivity.'
+                    : 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.')}
+                </Text>
+              </View>
             </View>
 
             {/* 4. 🎨 Color Selector (Photo 1 exact design) */}
@@ -1318,15 +1463,27 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingHorizontal: 22,
-    paddingTop: 24,
+    paddingTop: 10,
     marginTop: -28,
-    gap: 18,
+    gap: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -12 },
     shadowOpacity: 0.08,
     shadowRadius: 28,
     elevation: 8,
     zIndex: 15,
+  },
+  sheetHandleWrap: {
+    width: '100%',
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  sheetHandlePill: {
+    width: 44,
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#CBD5E1',
   },
   coreInfoSection: {
     gap: 8,
