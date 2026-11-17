@@ -1339,6 +1339,10 @@ export const isSpecialSellerProduct = (
 ): boolean => {
   if (!product) return false;
   if (product.isSpecialSeller === true) return true;
+  if (isSpecialSellerBrand(product.brand)) return true;
+  const name = String(product.title || product.name || '').trim().toLowerCase();
+  if (name.includes('aeraa') || name.includes('zara')) return true;
+  return false;
 };
 
 export const getSpecialSellerBgColor = (brand?: string | null): string => {

@@ -2616,10 +2616,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             ) : activeCategory === 'New Brands' ? (
               /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
               <View style={styles.gridContainer}>
-                {/* 1. COUPONS: Trending Brands */}
+                {/* 1. COUPONS: Trending Offers */}
                 <View style={styles.feedSection}>
                   <View style={styles.feedHeaderRow}>
-                    <Text style={styles.feedTitle}>Trending Brands</Text>
+                    <Text style={styles.feedTitle}>Trending Offers</Text>
                     <Text style={styles.feedSubtitle}>Most redeemed vouchers today</Text>
                   </View>
                   {renderGridRows(mixedBatch1)}

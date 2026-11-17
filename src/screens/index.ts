@@ -25,6 +25,7 @@ export { default as PaymentProcessingScreen } from './PaymentProcessingScreen';
 export { default as PaymentSuccessScreen } from './PaymentSuccessScreen';
 export { default as PaymentHistoryScreen } from './PaymentHistoryScreen';
 export { default as PayScreen } from './PayScreen';
+export { default as PaySeeAllScreen } from './PaySeeAllScreen';
 export { default as ProfileScreen } from './ProfileScreen';
 export { default as RatingsReviewsScreen } from './RatingsReviewsScreen';
 export { default as RewardCartScreen } from './RewardCartScreen';

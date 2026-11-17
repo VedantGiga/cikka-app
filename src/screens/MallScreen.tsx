@@ -1460,10 +1460,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </View>
               </Reanimated.View>
 
-              {/* ── 7. TRENDY PICKS (Horizontal Carousel - Image 4) ── */}
+              {/* ── 7. TRENDY PICKS (Horizontal Carousel - Full Screen Width Bleed) ── */}
               <Reanimated.View style={catalogAnimatedStyle}>
-                <View style={styles.sectionWrap}>
-                  <View style={styles.sectionHeaderRow}>
+                <View style={styles.trendySectionWrap}>
+                  <View style={styles.trendyHeaderRow}>
                     <Text style={styles.sectionTitle}>Trendy Picks</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
                       <Text style={styles.viewAllBtn}>Explore →</Text>
@@ -2284,8 +2284,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  /* ── 7. TRENDY PICKS (Image 4) ── */
+  /* ── 7. TRENDY PICKS (Full Screen Width Bleed) ── */
+  trendySectionWrap: {
+    marginHorizontal: -16,
+  },
+  trendyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
   trendyPicksScrollContent: {
+    paddingHorizontal: 16,
     gap: 12,
     paddingVertical: 4,
   },

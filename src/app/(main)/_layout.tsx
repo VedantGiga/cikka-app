@@ -123,6 +123,7 @@ export default function MainLayout() {
       <Stack.Screen name="taxes" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="gst-payment" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="cikka-pay-service" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="pay-see-all" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen name="bill-pay" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen 
         name="coupon-success" 

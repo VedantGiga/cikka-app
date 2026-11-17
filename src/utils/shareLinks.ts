@@ -24,12 +24,36 @@ export function buildReferralShareMessage(code?: string | null): {
   };
 }
 
-export function buildMallProductUrl(productId: string | number): string {
-  return `${CIKKA_WEB_ORIGIN}/mall/${encodeURIComponent(String(productId))}`;
+export interface ProductShareMeta {
+  title?: string;
+  brand?: string;
+  price?: number;
+  points?: number;
+  image?: string;
 }
 
-export function buildRewardProductUrl(productId: string | number): string {
-  return `${CIKKA_WEB_ORIGIN}/rewards/product/${encodeURIComponent(String(productId))}`;
+export function buildMallProductUrl(productId: string | number, meta?: ProductShareMeta): string {
+  const base = `${CIKKA_WEB_ORIGIN}/mall/${encodeURIComponent(String(productId))}`;
+  if (!meta) return base;
+  const params = new URLSearchParams();
+  if (meta.title) params.set('title', meta.title);
+  if (meta.brand) params.set('brand', meta.brand);
+  if (meta.price !== undefined) params.set('price', String(Math.round(meta.price)));
+  if (meta.image) params.set('image', meta.image);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+export function buildRewardProductUrl(productId: string | number, meta?: ProductShareMeta): string {
+  const base = `${CIKKA_WEB_ORIGIN}/rewards/product/${encodeURIComponent(String(productId))}`;
+  if (!meta) return base;
+  const params = new URLSearchParams();
+  if (meta.title) params.set('title', meta.title);
+  if (meta.brand) params.set('brand', meta.brand);
+  if (meta.points !== undefined) params.set('points', String(Math.round(meta.points)));
+  if (meta.image) params.set('image', meta.image);
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
 }
 
 export function buildCouponBrandUrl(brandId: string | number): string {
@@ -42,24 +66,37 @@ export function buildProductShareMessage(opts: {
   brand?: string;
   price?: number;
   points?: number;
+  image?: string;
   isRewardStore?: boolean;
 }): { url: string; message: string } {
   const isReward = Boolean(opts.isRewardStore);
-  const url = isReward ? buildRewardProductUrl(opts.id) : buildMallProductUrl(opts.id);
+  const url = isReward
+    ? buildRewardProductUrl(opts.id, {
+        title: opts.title,
+        brand: opts.brand,
+        points: opts.points,
+        image: opts.image,
+      })
+    : buildMallProductUrl(opts.id, {
+        title: opts.title,
+        brand: opts.brand,
+        price: opts.price,
+        image: opts.image,
+      });
   const label = opts.brand ? `${opts.brand} ${opts.title}` : opts.title;
 
   if (isReward) {
     const pts = Math.round(Number(opts.points ?? opts.price ?? 0));
     return {
       url,
-      message: `${label}\nRedeem for ${pts.toLocaleString('en-IN')} CI Points on Cikka Reward Store\n${url}`,
+      message: `${label}\nRedeem for ${pts.toLocaleString('en-IN')} CI Points on Cikka Reward Store\n\n${url}`,
     };
   }
 
   const rupeePrice = Math.round(Number(opts.price ?? 0));
   return {
     url,
-    message: `${label} — ₹${rupeePrice.toLocaleString('en-IN')} on Cikka Mall\n${url}`,
+    message: `${label} — ₹${rupeePrice.toLocaleString('en-IN')} on Cikka Mall\n\n${url}`,
   };
 }
 

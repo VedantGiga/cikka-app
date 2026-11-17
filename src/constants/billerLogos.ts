@@ -4,6 +4,8 @@ export { BANK_IMAGE_MAP };
 
 export const BILLER_IMAGE_MAP: Record<string, any> = {
   tatapower: require('../../assets/images/billers/tatapower.png'),
+  torrentpower: require('../../assets/images/billers/torrent-power.png'),
+  bharatconnect: require('../../assets/images/billers/bharat-connect.jpg'),
   lic: require('../../assets/images/billers/lic.png'),
   airtel: require('../../assets/images/billers/airtel.png'),
   adani: require('../../assets/images/billers/adani.png'),
@@ -12,6 +14,13 @@ export const BILLER_IMAGE_MAP: Record<string, any> = {
   vi: require('../../assets/images/billers/vi.png'),
   fastag: require('../../assets/images/billers/fastag.png'),
   bbps: require('../../assets/images/billers/bbps.png'),
+};
+
+export const OTT_IMAGE_MAP: Record<string, any> = {
+  amazonPrime: require('../../assets/images/ott/amazon-prime.jpg'),
+  jioHotstar: require('../../assets/images/ott/jio-hotstar.jpg'),
+  sonyLiv: require('../../assets/images/ott/sony-liv.jpg'),
+  zee5: require('../../assets/images/ott/zee5.jpg'),
 };
 
 export const BRAND_IMAGE_MAP: Record<string, any> = {
@@ -65,7 +74,12 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('cikka') || n.includes('welcome') || n.includes('onboarding') || n.includes('cancellation') || n.includes('restor')) return BRAND_IMAGE_MAP.cikka;
   if (n.includes('pro annual') || n.includes('milestone') || n.includes('bonus') || n.includes('accelerator')) return BRAND_IMAGE_MAP.coin;
 
-  // 4. Bills Agents / Utilities / Telecom / Broadband / Gas / Insurance
+  // 4. Bills Agents / Utilities / Telecom / Broadband / Gas / Insurance / OTT
+  if (n.includes('amazon') || n.includes('prime')) return OTT_IMAGE_MAP.amazonPrime;
+  if (n.includes('hotstar') || n.includes('disney') || (n.includes('jio') && n.includes('hotstar'))) return OTT_IMAGE_MAP.jioHotstar;
+  if (n.includes('sony') || n.includes('liv')) return OTT_IMAGE_MAP.sonyLiv;
+  if (n.includes('zee') || n.includes('zee5')) return OTT_IMAGE_MAP.zee5;
+  if (n.includes('torrent')) return BILLER_IMAGE_MAP.torrentpower;
   if (n.includes('lic') || n.includes('insurance') || n.includes('policy')) return BILLER_IMAGE_MAP.lic;
   if (n.includes('tata') || n.includes('tpddl') || n.includes('power')) return BILLER_IMAGE_MAP.tatapower;
   if (n.includes('airtel') || n.includes('bharti')) return BILLER_IMAGE_MAP.airtel;
@@ -74,6 +88,7 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('jio') || n.includes('reliance')) return BILLER_IMAGE_MAP.jio;
   if (n.includes('vi ') || n.includes('vi.') || n.includes('vodafone') || n.includes('idea')) return BILLER_IMAGE_MAP.vi;
   if (n.includes('fastag') || cat.includes('fastag')) return BILLER_IMAGE_MAP.fastag;
+  if (n.includes('bharat connect') || n.includes('bharatconnect')) return BILLER_IMAGE_MAP.bharatconnect;
   if (n.includes('bbps') || n.includes('bharat billpay')) return BILLER_IMAGE_MAP.bbps;
 
   // 5. Fallback by Category
