@@ -37,7 +37,24 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, useNavVisibility, useNavScrollHandlers } from '../../../context/NavVisibilityContext';
+
+const ManagedFloatingBottomNav = React.memo<{
+  isAddCardOpen: boolean;
+  activeTab: number;
+  onTabPress: (index: number) => void;
+  onActionSelect: (actionName: string) => void;
+}>(({ isAddCardOpen, activeTab, onTabPress, onActionSelect }) => {
+  const { isNavVisible } = useNavVisibility();
+  return (
+    <FloatingBottomNav
+      visible={!isAddCardOpen && isNavVisible}
+      activeTab={activeTab}
+      onTabPress={onTabPress}
+      onActionSelect={onActionSelect}
+    />
+  );
+});
 
 const getUrlTabFromSegments = (
   segments: string[],
@@ -60,7 +77,7 @@ function TabsLayoutInner() {
   const router = useRouter();
   const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string; openAddCard?: string }>();
   const [isFromWelcome] = useState(() => localParams?.fromWelcome === 'true' || consumeWelcomeEntrance());
-  const { isNavVisible, resetNavScroll } = useNavVisibility();
+  const { resetNavScroll } = useNavScrollHandlers();
 
   const isTabsFocused = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
   const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
@@ -563,8 +580,8 @@ function TabsLayoutInner() {
 
       {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
       {activeTab !== 'profile' && (
-        <FloatingBottomNav
-          visible={!isAddCardOpen && isNavVisible}
+        <ManagedFloatingBottomNav
+          isAddCardOpen={isAddCardOpen}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
           onTabPress={handleNavTabPress}
           onActionSelect={handleNavActionSelect}

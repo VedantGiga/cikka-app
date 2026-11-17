@@ -183,7 +183,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
-      } catch {}
+      } catch { }
       return raw.split(',').map((s) => s.trim()).filter(Boolean);
     }
     return [];

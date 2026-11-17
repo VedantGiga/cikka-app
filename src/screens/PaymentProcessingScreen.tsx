@@ -24,6 +24,7 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
 import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
@@ -46,9 +47,9 @@ export default function PaymentProcessingScreen({
   const bottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // Extract payment details from route params
-  const rawAmount = data?.amount || '28,450.00';
-  const cleanAmount = rawAmount.replace('₹', '').trim() || '28,450.00';
-  const numAmount = parseFloat(cleanAmount.replace(/,/g, '')) || 28450;
+  const rawAmount = data?.amount || '2,845.00';
+  const cleanAmount = rawAmount.replace('₹', '').trim() || '2,845.00';
+  const numAmount = parseFloat(cleanAmount.replace(/,/g, '')) || 2845;
   const method = data?.method || 'Google Pay';
 
   // Stage state: 'processing' -> 'telemetry' -> 'rewards'
@@ -307,7 +308,7 @@ export default function PaymentProcessingScreen({
       <StatusBar barStyle={stage === 'rewards' ? 'dark-content' : 'light-content'} />
 
       {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
-      {stage !== 'rewards' && (
+      {stage === 'processing' && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient
             colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
@@ -368,69 +369,36 @@ export default function PaymentProcessingScreen({
             <Text style={styles.procTitleText}>{procTitle}</Text>
             <Text style={styles.procSubText}>{procSubtext}</Text>
           </View>
-
-          {/* iOS Home Indicator Bar */}
-          <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
         </View>
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* ── SCREEN 2: PAYMENT SUCCESSFUL TELEMETRY STATE ── */}
+      {/* ── SCREEN 2: PAYMENT SUCCESSFUL TELEMETRY STATE (TRANX.HTML) ── */}
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'telemetry' && (
         <Animated.View
           style={[
-            styles.telemetryContainer,
+            StyleSheet.absoluteFill,
             {
-              paddingTop: topPadding + 20,
-              paddingBottom: bottomPadding + 10,
+              width: '100%',
+              height: '100%',
               opacity: telemetryFade,
-              transform: [{ translateY: telemetryY }],
+              zIndex: 99,
             },
           ]}
           pointerEvents="box-none"
         >
-          <View style={styles.telemetryContent} pointerEvents="box-none">
-            {/* Success Status Header */}
-            <View style={styles.telemetryHeader}>
-              <Text style={styles.telemetryStatusTag}>TRANSACTION COMPLETE</Text>
-              <Text style={styles.telemetryMainAmount}>₹{cleanAmount}</Text>
-              <Text style={styles.telemetryMethodText}>Settled via {method} UPI</Text>
-            </View>
-
-            {/* Frameless Executive Telemetry Table */}
-            <View style={styles.telemetryTableBox}>
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Payment ID (Cikka)</Text>
-                <Text style={styles.telemetryValueMono}>CKA029CP1000123</Text>
-              </View>
-
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Transaction ID (Partner)</Text>
-                <Text style={styles.telemetryValueMono}>{partnerTxnId}</Text>
-              </View>
-
-              <View style={styles.telemetryDivider} />
-
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Date &amp; Time</Text>
-                <Text style={styles.telemetryValueText}>{timestamp}</Text>
-              </View>
-            </View>
-
-            {/* Action Button: Get Rewards */}
-            <TouchableOpacity
-              style={styles.getRewardsBtn}
-              activeOpacity={0.7}
-              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              onPress={handleRevealRewards}
-            >
-              <Text style={styles.getRewardsBtnText}>Get Rewards</Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="9 18 15 12 9 6" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
+          <TransactionCompleteCard
+            amount={cleanAmount}
+            paymentMethod={method}
+            bank={resolveBankName(data?.bank || data?.cardName || data?.billerName)}
+            category={data?.category || 'Credit Card Bill'}
+            paymentId={data?.paymentId || 'CKA029CP1000123'}
+            partnerTxnId={partnerTxnId}
+            timestamp={timestamp}
+            onRevealRewards={handleRevealRewards}
+            onNavigate={onNavigate}
+          />
         </Animated.View>
       )}
 

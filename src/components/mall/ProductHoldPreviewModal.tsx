@@ -29,6 +29,14 @@ import Svg, { Line, Path, Polygon, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
+const getDefaultRatio = (item: MallProduct | null) => {
+  if (!item) return 0.8;
+  const cat = (item.category || '').toLowerCase();
+  if (cat.includes('electr') || cat.includes('gadget') || cat.includes('tech')) return 1.0;
+  if (cat.includes('sneaker') || cat.includes('footwear') || cat.includes('shoe')) return 1.0;
+  return 0.8; // Fashion, apparel, catalog standard 4:5
+};
+
 export interface OriginLayout {
   x: number;
   y: number;
@@ -59,9 +67,18 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
 }) => {
   const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
-  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  const [imageRatio, setImageRatio] = useState<number>(() => getDefaultRatio(product));
   const isClosingRef = useRef(false);
   const pendingCallbackRef = useRef<(() => void) | null>(null);
+
+  // Responsive card width (fits inside screen comfortably, max 348)
+  const cardWidth = Math.min(SCREEN_W - 44, 348);
+  const maxImageHeight = Math.min(440, Math.round(SCREEN_H * 0.50));
+  const minImageHeight = 300;
+  const dynamicImageHeight = Math.max(
+    minImageHeight,
+    Math.min(maxImageHeight, Math.round(cardWidth / (imageRatio || 0.8)))
+  );
 
   // Reanimated shared values running 100% on GPU/UI thread
   const backdropOpacity = useSharedValue(0);
@@ -76,242 +93,241 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       isClosingRef.current = false;
       setActiveProduct(product);
       setModalMode('preview');
+      const defRatio = getDefaultRatio(product);
+      setImageRatio(defRatio);
 
-      // Fluid 60fps Apple Peek & Pop spring running on GPU thread
-      previewScale.value = 0.88;
-      previewOpacity.value = 0;
-      backdropOpacity.value = 0;
-      shareMorphProgress.value = 0;
+      const url = product.image || (product.images && product.images[0]) || '';
+      if (url) {
+                if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                  const img = new (window as any).Image();
+                  img.src = url;
+                  img.onload = () => {
+                    if (img.naturalWidth && img.naturalHeight && img.naturalHeight > 0) {
+                      const r = img.naturalWidth / img.naturalHeight;
+                      if (r > 0.45 && r < 2.5) setImageRatio(r);
+                    }
+                  };
+                } else {
+                  RNImage.getSize(
+                    url,
+                    (w, h) => {
+                      if (w > 0 && h > 0) {
+                        const r = w / h;
+                        if (r > 0.45 && r < 2.5) {
+                          setImageRatio(r);
+                        }
+                      }
+      },
+      () => { }
+          );
+}
+      }
 
-      backdropOpacity.value = withTiming(1, { duration: 160 });
-      previewOpacity.value = withTiming(1, { duration: 130 });
-      previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
+// Fluid 60fps Apple Peek & Pop spring running on GPU thread
+previewScale.value = 0.88;
+previewOpacity.value = 0;
+backdropOpacity.value = 0;
+shareMorphProgress.value = 0;
+
+backdropOpacity.value = withTiming(1, { duration: 160 });
+previewOpacity.value = withTiming(1, { duration: 130 });
+previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
     }
   }, [visible, product]);
 
-  const p = activeProduct || product;
-  const imageUrl =
-    p?.image ||
-    (p as any)?.imageUrl ||
-    (p as any)?.img ||
-    'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80';
+const p = activeProduct || product;
+const imageUrl =
+  p?.image ||
+  (p as any)?.imageUrl ||
+  (p as any)?.img ||
+  'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80';
 
-  useEffect(() => {
-    setAspectRatio(null);
-    if (imageUrl) {
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        const img = new (window as any).Image();
-        img.src = imageUrl;
-        img.onload = () => {
-          if (img.naturalWidth && img.naturalHeight && img.naturalHeight > 0) {
-            setAspectRatio(img.naturalWidth / img.naturalHeight);
-          }
-        };
-      } else {
-        RNImage.getSize(
-          imageUrl,
-          (w, h) => {
-            if (w && h && h > 0) {
-              setAspectRatio(w / h);
-            }
-          },
-          () => { }
-        );
-      }
-    }
-  }, [imageUrl]);
-
-  const handleFinishClose = () => {
-    isClosingRef.current = false;
-    onClose();
-    setModalMode('preview');
-    const cb = pendingCallbackRef.current;
-    pendingCallbackRef.current = null;
-    if (typeof cb === 'function') {
-      try {
-        cb();
-      } catch (err) {
-        console.error('Error executing preview close callback:', err);
-      }
-    }
-  };
-
-  const closeWithAnimation = (onDone?: unknown) => {
-    if (isClosingRef.current) return;
-    isClosingRef.current = true;
-    pendingCallbackRef.current = typeof onDone === 'function' ? (onDone as () => void) : null;
-    backdropOpacity.value = withTiming(0, { duration: 140 });
-    previewOpacity.value = withTiming(0, { duration: 120 });
-    previewScale.value = withTiming(0.92, { duration: 140 }, (finished) => {
-      if (finished) {
-        runOnJS(handleFinishClose)();
-      }
-    });
-  };
-
-  const handleOpenShare = () => {
+const handleFinishClose = () => {
+  isClosingRef.current = false;
+  onClose();
+  setModalMode('preview');
+  const cb = pendingCallbackRef.current;
+  pendingCallbackRef.current = null;
+  if (typeof cb === 'function') {
     try {
-      Vibration.vibrate(20);
-    } catch (_) { }
-    setModalMode('share');
-    shareMorphProgress.value = 0;
-    shareMorphProgress.value = withSpring(1, {
-      damping: 22,
-      stiffness: 250,
-      mass: 0.75,
-    });
+      cb();
+    } catch (err) {
+      console.error('Error executing preview close callback:', err);
+    }
+  }
+};
+
+const closeWithAnimation = (onDone?: unknown) => {
+  if (isClosingRef.current) return;
+  isClosingRef.current = true;
+  pendingCallbackRef.current = typeof onDone === 'function' ? (onDone as () => void) : null;
+  backdropOpacity.value = withTiming(0, { duration: 140 });
+  previewOpacity.value = withTiming(0, { duration: 120 });
+  previewScale.value = withTiming(0.92, { duration: 140 }, (finished) => {
+    if (finished) {
+      runOnJS(handleFinishClose)();
+    }
+  });
+};
+
+const handleOpenShare = () => {
+  try {
+    Vibration.vibrate(20);
+} catch (_) { }
+setModalMode('share');
+shareMorphProgress.value = 0;
+shareMorphProgress.value = withSpring(1, {
+  damping: 22,
+  stiffness: 250,
+  mass: 0.75,
+});
   };
 
-  const backdropAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: backdropOpacity.value,
-  }));
+const backdropAnimatedStyle = useAnimatedStyle(() => ({
+  opacity: backdropOpacity.value,
+}));
 
-  const previewCardAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: previewOpacity.value,
-    transform: [
-      { translateX: previewTranslateX.value },
-      { translateY: previewTranslateY.value },
-      { scale: previewScale.value },
-    ],
-  }));
+const previewCardAnimatedStyle = useAnimatedStyle(() => ({
+  opacity: previewOpacity.value,
+  transform: [
+    { translateX: previewTranslateX.value },
+    { translateY: previewTranslateY.value },
+    { scale: previewScale.value },
+  ],
+}));
 
-  const shareModalAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: shareMorphProgress.value,
-    transform: [
-      { scale: interpolate(shareMorphProgress.value, [0, 1], [0.93, 1]) },
-      { translateY: interpolate(shareMorphProgress.value, [0, 1], [14, 0]) },
-    ],
-  }));
+const shareModalAnimatedStyle = useAnimatedStyle(() => ({
+  opacity: shareMorphProgress.value,
+  transform: [
+    { scale: interpolate(shareMorphProgress.value, [0, 1], [0.93, 1]) },
+    { translateY: interpolate(shareMorphProgress.value, [0, 1], [14, 0]) },
+  ],
+}));
 
-  if (!visible && !activeProduct) return null;
-  if (!p) return null;
+if (!visible && !activeProduct) return null;
+if (!p) return null;
 
-  const brandName = p.brand ? p.brand.toUpperCase() : 'OFFICIAL STORE';
-  const formattedRating = p.rating ? p.rating.toFixed(1) : '4.9';
-  const specsText =
-    p.specs && p.specs.length > 0
-      ? p.specs.join(' • ')
-      : 'Premium Quality • Official Cikka Mall';
+const brandName = p.brand ? p.brand.toUpperCase() : 'OFFICIAL STORE';
+const formattedRating = p.rating ? p.rating.toFixed(1) : '4.9';
+const specsText =
+  p.specs && p.specs.length > 0
+    ? p.specs.join(' • ')
+    : 'Premium Quality • Official Cikka Mall';
 
-  const isReward = isRewardStore || Boolean((p as any).ptsNum);
-  const ciPts = getCIPointsForPrice(p.price, 1);
-  const requiredCIPoints = (p as any).ptsNum
-    ? Math.round(Number((p as any).ptsNum)).toLocaleString('en-IN')
-    : Math.round((p.price || 0) * 6).toLocaleString('en-IN');
+const isReward = isRewardStore || Boolean((p as any).ptsNum);
+const ciPts = getCIPointsForPrice(p.price, 1);
+const requiredCIPoints = (p as any).ptsNum
+  ? Math.round(Number((p as any).ptsNum)).toLocaleString('en-IN')
+  : Math.round((p.price || 0) * 6).toLocaleString('en-IN');
 
-  const cardWidth = Math.min(SCREEN_W - 40, 348);
-  const maxImageHeight = Math.min(440, Math.round(SCREEN_H * 0.50));
-  const minImageHeight = 320;
-
-  const dynamicImageHeight = aspectRatio
-    ? Math.max(minImageHeight, Math.min(maxImageHeight, Math.round(cardWidth / aspectRatio)))
-    : Math.min(400, Math.round(SCREEN_H * 0.46));
-
-return (
-  <Modal
-    visible={visible}
-    transparent
-    animationType="none"
-    onRequestClose={() => closeWithAnimation()}
-    statusBarTranslucent
-  >
-    <View style={styles.modalRoot}>
-      {/* Buttery-smooth blurred backdrop running on UI thread */}
-      <Reanimated.View style={[StyleSheet.absoluteFill, backdropAnimatedStyle]} pointerEvents="box-none">
-        {Platform.OS === 'web' ? (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: 'rgba(5, 5, 12, 0.65)',
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-              } as any,
-            ]}
-          />
-        ) : Platform.OS === 'ios' ? (
-          <>
-            <BlurView
-              intensity={28}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5, 5, 12, 0.42)' }]} />
-          </>
-        ) : (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: 'rgba(8, 10, 16, 0.82)' },
-            ]}
-          />
-        )}
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => closeWithAnimation()} />
-      </Reanimated.View>
-
-      {/* Mode 1: Product Preview Peek & Pop Card showing 100% full uncropped image */}
-      {modalMode === 'preview' && (
-        <Reanimated.View
-          style={[styles.previewCardOuter, previewCardAnimatedStyle]}
-          pointerEvents="box-none"
-        >
-          <View style={styles.previewCardBox}>
-            <TouchableOpacity
-              style={[styles.previewCard, isReward && styles.previewCardReward]}
-              activeOpacity={0.96}
-              onPress={() => {
-                closeWithAnimation(() => {
-                  if (onPressProduct && p) {
-                    onPressProduct(p);
-                  }
-                });
-              }}
+              return (
+            <Modal
+              visible={visible}
+              transparent
+              animationType="none"
+              onRequestClose={() => closeWithAnimation()}
+              statusBarTranslucent
             >
-              {/* Hero Product Image: fills 100% width edge-to-edge without side borders */}
+              <View style={styles.modalRoot}>
+                {/* Buttery-smooth blurred backdrop running on UI thread */}
+                <Reanimated.View style={[StyleSheet.absoluteFill, backdropAnimatedStyle]} pointerEvents="box-none">
+                  {Platform.OS === 'web' ? (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor: 'rgba(5, 5, 12, 0.65)',
+                  backdropFilter: 'blur(10px)',
+                  WebkitBackdropFilter: 'blur(10px)',
+                } as any,
+              ]}
+            />
+              ) : Platform.OS === 'ios' ? (
+              <>
+                <BlurView
+                  intensity={28}
+                  tint="dark"
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5, 5, 12, 0.42)' }]} />
+              </>
+              ) : (
               <View
                 style={[
-                  styles.previewImageWrap,
-                  { height: dynamicImageHeight },
-                  isReward && styles.previewImageWrapReward,
+                  StyleSheet.absoluteFill,
+                  { backgroundColor: 'rgba(8, 10, 16, 0.82)' },
                 ]}
-              >
-                <Image
-                  source={{ uri: imageUrl }}
-                  style={styles.previewImage}
-                  contentFit="cover"
-                  contentPosition="center"
-                  transition={150}
-                  onLoad={(e) => {
-                    const w = e.source?.width;
-                    const h = e.source?.height;
-                    if (w && h && h > 0) {
-                      setAspectRatio(w / h);
+              />
+          )}
+              <Pressable style={StyleSheet.absoluteFill} onPress={() => closeWithAnimation()} />
+            </Reanimated.View>
+
+                  {/* Mode 1: Product Preview Peek & Pop Card showing 100% full uncropped image */}
+                  {modalMode === 'preview' && (
+                    <Reanimated.View
+                      style={[styles.previewCardOuter, { width: cardWidth }, previewCardAnimatedStyle]}
+                      pointerEvents="box-none"
+                    >
+            <View style={styles.previewCardBox}>
+              <TouchableOpacity
+                style={[styles.previewCard, isReward && styles.previewCardReward]}
+                activeOpacity={0.96}
+                onPress={() => {
+                  closeWithAnimation(() => {
+                    if (onPressProduct && p) {
+                      onPressProduct(p);
                     }
-                  }}
-                />
+                  });
+                }}
+              >
+                {/* Hero Product Image: fills 100% width edge-to-edge without side borders */}
+                <View
+                  style={[
+                    styles.previewImageWrap,
+                    { height: dynamicImageHeight },
+                    isReward && styles.previewImageWrapReward,
+                  ]}
+                >
+                  <Image
+                    source={{ uri: imageUrl }}
+                    style={styles.previewImage}
+                    contentFit="cover"
+                    contentPosition="center"
+                    transition={120}
+                    onLoad={(e) => {
+                      const w = e.source?.width;
+                      const h = e.source?.height;
+                      if (w && h && h > 0) {
+                        const r = w / h;
+                        if (r > 0.45 && r < 2.5) {
+                          setImageRatio(r);
+                        }
+                      }
+                    }}
+                  />
+                </View >
+
+          {/* Card Meta & Info */}
+          <View style={[styles.previewBody, isReward && styles.previewBodyReward]}>
+            <View style={styles.previewBrandRow}>
+              <Text style={[styles.previewBrandText, isReward && styles.previewBrandTextReward]}>
+                {brandName}
+              </Text>
+              <View style={styles.previewRatingWrap}>
+                <Text style={styles.previewStar}>★</Text>
+                <Text style={[styles.previewRatingScore, isReward && styles.previewRatingScoreReward]}>
+                  {formattedRating}
+                </Text>
               </View>
+            </View>
 
-              {/* Card Meta & Info */}
-              <View style={[styles.previewBody, isReward && styles.previewBodyReward]}>
-                <View style={styles.previewBrandRow}>
-                  <Text style={[styles.previewBrandText, isReward && styles.previewBrandTextReward]}>
-                    {brandName}
-                  </Text>
-                  <View style={styles.previewRatingWrap}>
-                    <Text style={styles.previewStar}>★</Text>
-                    <Text style={[styles.previewRatingScore, isReward && styles.previewRatingScoreReward]}>
-                      {formattedRating}
-                    </Text>
-                  </View>
-                </View>
+          <Text style={[styles.previewTitle, isReward && styles.previewTitleReward]} numberOfLines={2}>
+            {p.title}
+          </Text>
 
-                <Text style={[styles.previewTitle, isReward && styles.previewTitleReward]} numberOfLines={2}>
-                  {p.title}
-                </Text>
-
-                <Text style={[styles.previewSubtitle, isReward && styles.previewSubtitleReward]} numberOfLines={1}>
-                  {specsText}
-                </Text>
+          <Text style={[styles.previewSubtitle, isReward && styles.previewSubtitleReward]} numberOfLines={1}>
+            {specsText}
+          </Text>
 
                 {isReward ? (
                   <View style={styles.previewPriceRow}>
@@ -325,13 +341,13 @@ return (
                     </View>
                   </View>
                 ) : (
-                  <View style={styles.previewPriceRow}>
-                    <View>
-                      <Text style={styles.previewPriceLabel}>EXCLUSIVE PRICE</Text>
-                      <Text style={styles.previewPriceValue}>
-                        ₹{p.price.toLocaleString('en-IN')}
-                      </Text>
-                    </View>
+                <View style={styles.previewPriceRow}>
+                  <View>
+                    <Text style={styles.previewPriceLabel}>EXCLUSIVE PRICE</Text>
+                    <Text style={styles.previewPriceValue}>
+                      ₹{p.price.toLocaleString('en-IN')}
+                    </Text>
+                  </View>
 
                     <View style={styles.previewOfferPill}>
                       <Text style={styles.previewOfferPillText}>
@@ -339,71 +355,75 @@ return (
                       </Text>
                     </View>
                   </View>
-                )}
-              </View>
-            </TouchableOpacity>
+          )}
+      </View>
+    </TouchableOpacity>
 
-            {/* Solid white circular wishlist button over top right of image */}
-            {onToggleWishlist && !isReward && (
-              <AnimatedHeartButton
-                isFav={isFav}
-                onPress={onToggleWishlist}
-                size={18}
-                buttonSize={38}
-                backgroundColor="rgba(255, 255, 255, 0.95)"
-                activeColor="#F43F5E"
-                inactiveStroke="#1E293B"
-                style={styles.previewHeartBtn}
-              />
-            )}
-          </View>
+  {/* Solid white circular wishlist button over top right of image */ }
+{
+  onToggleWishlist && !isReward && (
+    <AnimatedHeartButton
+      isFav={isFav}
+      onPress={onToggleWishlist}
+      size={18}
+      buttonSize={38}
+      backgroundColor="rgba(255, 255, 255, 0.95)"
+      activeColor="#F43F5E"
+      inactiveStroke="#1E293B"
+      style={styles.previewHeartBtn}
+    />
+  )
+}
+            </View >
 
-          {/* Circular Direct Share Button Below Card */}
-          <View style={styles.previewShareCenterWrap}>
-            <TouchableOpacity
-              style={styles.previewShareCircleBtn}
-              activeOpacity={0.8}
-              onPress={handleOpenShare}
-              accessibilityLabel="Share Product"
-              accessibilityRole="button"
-            >
-              <Svg
-                width={22}
-                height={22}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                <Polyline points="16 6 12 2 8 6" />
-                <Line x1="12" y1="2" x2="12" y2="15" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-        </Reanimated.View>
-      )}
-
-      {/* Mode 2: Direct Share Modal */}
-      {modalMode === 'share' && (
-        <Reanimated.View
-          style={[styles.previewCardOuter, shareModalAnimatedStyle]}
-          pointerEvents="box-none"
+        {/* Circular Direct Share Button Below Card */}
+            <View style={styles.previewShareCenterWrap}>
+        <TouchableOpacity
+          style={styles.previewShareCircleBtn}
+          activeOpacity={0.8}
+          onPress={handleOpenShare}
+          accessibilityLabel="Share Product"
+          accessibilityRole="button"
         >
-          <MallShareModal
-            visible={true}
-            product={p}
-            onClose={() => closeWithAnimation()}
-            isDirectContent={true}
-            isRewardStore={isReward}
-          />
-        </Reanimated.View>
-      )}
-    </View>
-  </Modal>
-);
+<Svg
+  width={22}
+  height={22}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#FFFFFF"
+  strokeWidth={2.2}
+  strokeLinecap="round"
+  strokeLinejoin="round"
+>
+  <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+  <Polyline points="16 6 12 2 8 6" />
+  <Line x1="12" y1="2" x2="12" y2="15" />
+</Svg>
+              </TouchableOpacity >
+            </View >
+          </Reanimated.View >
+        )}
+
+{/* Mode 2: Direct Share Modal */ }
+{
+  modalMode === 'share' && (
+    <Reanimated.View
+      style={[styles.previewCardOuter, shareModalAnimatedStyle]}
+      pointerEvents="box-none"
+    >
+      <MallShareModal
+        visible={true}
+        product={p}
+        onClose={() => closeWithAnimation()}
+        isDirectContent={true}
+        isRewardStore={isReward}
+      />
+    </Reanimated.View>
+  )
+}
+      </View >
+    </Modal >
+  );
 };
 
 const styles = StyleSheet.create({
@@ -433,7 +453,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 28,
     elevation: Platform.OS === 'android' ? 6 : 0,
     ...(Platform.OS === 'web' ? ({ outline: 'none', border: 'none' } as any) : {}),
@@ -443,7 +463,7 @@ const styles = StyleSheet.create({
   },
   previewImageWrap: {
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
     position: 'relative',
     overflow: 'hidden',
     borderTopLeftRadius: 24,

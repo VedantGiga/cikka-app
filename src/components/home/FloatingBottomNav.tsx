@@ -291,24 +291,37 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const navTranslateY = useRef(new Animated.Value(visible ? 0 : 100)).current;
   const navOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const prevVisibleRef = useRef(visible);
+  const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
     if (prevVisibleRef.current === visible) return;
     prevVisibleRef.current = visible;
-    Animated.parallel([
+
+    // Cleanly interrupt any active running animation before starting the new one
+    if (activeAnimRef.current) {
+      activeAnimRef.current.stop();
+      activeAnimRef.current = null;
+    }
+
+    const anim = Animated.parallel([
       Animated.timing(navTranslateY, {
         toValue: visible ? 0 : 120,
-        duration: visible ? 320 : 280,
+        duration: visible ? 280 : 200,
         easing: Easing.bezier(0.16, 1, 0.3, 1),
         useNativeDriver: true,
       }),
       Animated.timing(navOpacity, {
         toValue: visible ? 1 : 0,
-        duration: visible ? 280 : 220,
+        duration: visible ? 240 : 160,
         easing: Easing.bezier(0.16, 1, 0.3, 1),
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+
+    activeAnimRef.current = anim;
+    anim.start(() => {
+      activeAnimRef.current = null;
+    });
   }, [visible]);
 
   const { width, height, insets } = useResponsive();
@@ -1079,6 +1092,11 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
     zIndex: 150,
+    ...Platform.select({
+      web: {
+        willChange: 'transform, opacity',
+      } as any,
+    }),
   },
   navInnerRow: {
     flexDirection: 'row',

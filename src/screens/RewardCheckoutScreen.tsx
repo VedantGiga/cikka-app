@@ -785,7 +785,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         <Text style={styles.headerTitle}>Redeem Reward</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 100, Platform.OS === 'android' ? 148 : 128) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* ORDER SUMMARY */}
         <Text style={styles.sectionLabel}>ORDER SUMMARY</Text>
         <View style={styles.orderSummaryCard}>
@@ -794,7 +800,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </View>
           <View style={styles.productInfoArea}>
             <Text style={styles.brandText}>{item.cat || 'CIKKA REWARDS PARTNER'}</Text>
-            <Text style={styles.productTitleText} numberOfLines={1}>
+            <Text style={styles.productTitleText} numberOfLines={2}>
               {item.title}
             </Text>
             <View style={styles.ptsRow}>
@@ -894,7 +900,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
           {deliveryOption === 'express' && (
             <View style={styles.breakdownRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap', marginRight: 8 }}>
                 <Text style={styles.breakdownLabel}>Express 2-Day Delivery</Text>
                 <View style={styles.twoDayPill}>
                   <Text style={styles.twoDayPillText}>AIR PRIORITY</Text>
@@ -905,7 +911,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           )}
 
           <View style={styles.breakdownRowGrand}>
-            <View>
+            <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={styles.payableLabel}>Total Amount Payable</Text>
               <Text style={styles.payableSub}>
                 {deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Direct Cikka S2S Payment'}
@@ -917,7 +923,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
         {/* DELIVERY SPEED */}
         <Text style={styles.sectionLabel}>DELIVERY SPEED</Text>
-        <View style={styles.deliverySpeedRow}>
+        <View style={styles.deliverySpeedCol}>
           {/* Standard Delivery */}
           <TouchableOpacity
             style={[
@@ -927,13 +933,15 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             onPress={() => setDeliveryOption('standard')}
             activeOpacity={0.85}
           >
-            <View style={styles.optionRadioOuter}>
+            <View style={[styles.optionRadioOuter, deliveryOption === 'standard' && styles.optionRadioOuterActive]}>
               {deliveryOption === 'standard' && <View style={styles.optionRadioInner} />}
             </View>
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={styles.optionContentArea}>
+              <View style={styles.optionHeaderRow}>
                 <Text style={styles.optionTitle}>Standard Delivery</Text>
-                <Text style={styles.optionFreeBadge}>FREE</Text>
+                <View style={styles.freeBadgeWrap}>
+                  <Text style={styles.optionFreeBadge}>FREE</Text>
+                </View>
               </View>
               <Text style={styles.optionSubtitle}>Estimated delivery: 3–5 Business Days</Text>
             </View>
@@ -948,18 +956,20 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             onPress={() => setDeliveryOption('express')}
             activeOpacity={0.85}
           >
-            <View style={styles.optionRadioOuter}>
+            <View style={[styles.optionRadioOuter, deliveryOption === 'express' && styles.optionRadioOuterActive]}>
               {deliveryOption === 'express' && <View style={styles.optionRadioInner} />}
             </View>
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={styles.optionContentArea}>
+              <View style={styles.optionHeaderRow}>
+                <View style={styles.optionTitleWithBadge}>
                   <Text style={styles.optionTitle}>Express 2-Day</Text>
                   <View style={styles.twoDayBadge}>
                     <Text style={styles.twoDayBadgeText}>2 DAYS</Text>
                   </View>
                 </View>
-                <Text style={styles.optionPriceBadge}>+₹50.00</Text>
+                <View style={styles.priceBadgeWrap}>
+                  <Text style={styles.optionPriceBadge}>+₹50.00</Text>
+                </View>
               </View>
               <Text style={styles.optionSubtitle}>Guaranteed delivery within 2 days</Text>
             </View>
@@ -1027,13 +1037,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             <View style={styles.cardIconBox}>
               <CikkaIcon name="CreditCard" color="#A78BFA" size={18} />
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.cardSelectTitle}>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={styles.cardSelectTitle} numberOfLines={1}>
                 {cardsList[selectedCardIdx]
                   ? `${cardsList[selectedCardIdx].bankName} Credit Card`
                   : 'Tokenized Credit Card'}
               </Text>
-              <Text style={styles.cardSelectSub}>
+              <Text style={styles.cardSelectSub} numberOfLines={2}>
                 {cardsList[selectedCardIdx]
                   ? `•••• •••• •••• ${cardsList[selectedCardIdx].last} · RBI CoF Tokenized`
                   : 'Pay Platform Fee directly via saved card'}
@@ -1073,14 +1083,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               <ActivityIndicator color="#fff" size="small" />
             ) : !rewardAvailable || !hasSufficientPoints ? (
               <>
-                <Text style={styles.confirmBtnTextDisabled}>
+                <Text style={styles.confirmBtnTextDisabled} numberOfLines={1}>
                   {!rewardAvailable ? 'Not available to redeem' : 'Not enough CI Points'}
                 </Text>
                 <CikkaIcon name="AlertCircle" color="#94A3B8" size={18} />
               </>
             ) : (
               <>
-                <Text style={styles.confirmBtnText}>
+                <Text style={styles.confirmBtnText} numberOfLines={1} adjustsFontSizeToFit>
                   Pay Platform Fee (₹{grandTotalPayable.toFixed(2)}) & Redeem
                 </Text>
                 <CikkaIcon name="CheckCircle2" color="#fff" size={18} />
@@ -1937,78 +1947,114 @@ const styles = StyleSheet.create({
   },
 
   /* ── Delivery Speed Selection ── */
+  deliverySpeedCol: {
+    gap: 10,
+    marginBottom: 16,
+  },
   deliverySpeedRow: {
     flexDirection: 'row',
     gap: 12,
     marginBottom: 16,
   },
   deliveryOptionCard: {
-    flex: 1,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: 1.5,
     backgroundColor: '#110D1B',
   },
   deliveryOptionActive: {
-    borderColor: 'transparent',
+    borderColor: '#8B5CF6',
     backgroundColor: 'rgba(139, 92, 246, 0.12)',
   },
   deliveryOptionInactive: {
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   optionRadioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 2,
-    borderColor: 'transparent',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 12,
+  },
+  optionRadioOuterActive: {
+    borderColor: '#8B5CF6',
   },
   optionRadioInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: '#8B5CF6',
   },
+  optionContentArea: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  optionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  optionTitleWithBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
   optionTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: '#fff',
   },
   optionSubtitle: {
-    fontSize: 10.5,
-    color: 'rgba(255, 255, 255, 0.5)',
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.55)',
     marginTop: 3,
+  },
+  freeBadgeWrap: {
+    flexShrink: 0,
+    marginLeft: 8,
   },
   optionFreeBadge: {
     fontSize: 11,
     fontWeight: '800',
     color: '#10B981',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+  },
+  priceBadgeWrap: {
+    flexShrink: 0,
+    marginLeft: 8,
   },
   optionPriceBadge: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#A78BFA',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    color: '#C4B5FD',
+    backgroundColor: 'rgba(139, 92, 246, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.35)',
   },
   twoDayBadge: {
     backgroundColor: '#F59E0B',
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
   },
   twoDayBadgeText: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '900',
     color: '#000',
     letterSpacing: 0.5,
