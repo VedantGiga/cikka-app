@@ -40,7 +40,7 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
   try {
     const trimmed = rawUrl.trim();
     const isCustomScheme = /^cikkaapp:\/\//i.test(trimmed);
-    const isCikkaWeb = /^https?:\/\/(www\.)?cikka\.club(\/|$)/i.test(trimmed);
+    const isCikkaWeb = /^https?:\/\/([a-z0-9-]+\.)?cikka\.club(\/|$)/i.test(trimmed);
     if (!isCustomScheme && !isCikkaWeb) return null;
 
     let pathPart = '';
@@ -64,11 +64,16 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
       });
     }
 
-    const segments = pathPart
+    const rawSegments = pathPart
       .replace(/^\/+|\/+$/g, '')
       .split('/')
       .filter(Boolean)
       .map((s) => decodeURIComponent(s));
+
+    // Strip leading 'api' if requested via api.cikka.club/api/mall/...
+    const segments = rawSegments.length > 0 && rawSegments[0].toLowerCase() === 'api'
+      ? rawSegments.slice(1)
+      : rawSegments;
 
     if (segments.length === 0) {
       return { pathname: '/(main)/(tabs)/home', params: queryParams };

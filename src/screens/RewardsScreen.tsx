@@ -8,6 +8,7 @@ import { useWallet } from '@/context/WalletContext';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { HubbleAppService } from '@/services/hubbleService';
 import { isDbProductId } from '@/services/mallPricing';
+import { rupeesToCiPoints } from '@/constants/rewards';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
@@ -159,8 +160,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   const combinedProducts = useMemo(() => {
     const liveRewards = (mallProducts || []).map((p) => {
-      // Standard Cikka valuation: 1 CI Point = ₹1 Face Value
-      const points = Math.round(p.price);
+      // Canonical Cikka Valuation: 6 CI Points = ₹1
+      const points = rupeesToCiPoints(p.price);
       return {
         id: p.id,
         cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),

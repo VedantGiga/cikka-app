@@ -18,6 +18,7 @@ import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { type MallProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
+import { rupeesToCiPoints } from '@/constants/rewards';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -81,7 +82,7 @@ const isClothingProduct = (title?: string, cat?: string, brand?: string, desc?: 
 const CLOTHING_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 
 const mapMallProductToRewardItem = (p: MallProduct) => {
-  const points = Math.round(Number(p.price || 0));
+  const points = rupeesToCiPoints(Number(p.price || 0));
   const isClothing = isClothingProduct(p.title, p.category, p.brand, p.description);
   const resolvedSizes =
     p.sizes && p.sizes.length > 0 && !(p.sizes.length === 1 && p.sizes[0] === 'Standard')
