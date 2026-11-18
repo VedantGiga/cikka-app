@@ -1,9 +1,24 @@
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
-import { HoldableCard } from '@/components/mall/HoldableCard';
-import MallShareModal from '@/components/mall/MallShareModal';
-import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
-import { useCart } from '@/context/CartContext';
-import { useWishlist } from '@/context/WishlistContext';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ScrollView,
+  Dimensions,
+  StatusBar,
+  Platform,
+  Animated,
+  ActivityIndicator,
+  Modal,
+  Share,
+  Vibration,
+  Easing,
+  FlatList,
+  TouchableWithoutFeedback,
+} from 'react-native';
+import { Image } from 'expo-image';
+import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
   MALL_PRODUCTS,
   MallProduct,
@@ -16,25 +31,13 @@ import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
 import '@/utils/applyGlobalFont';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
+import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
+import { HoldableCard } from '@/components/mall/HoldableCard';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
+import MallShareModal from '@/components/mall/MallShareModal';
 import { buildProductShareMessage } from '@/utils/shareLinks';
-import { Image } from 'expo-image';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Dimensions,
-  FlatList,
-  Modal,
-  Platform,
-  ScrollView,
-  Share,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View
-} from 'react-native';
-import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
