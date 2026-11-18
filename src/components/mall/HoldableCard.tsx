@@ -64,7 +64,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
     >
       <Animated.View style={[{ flex: 1, transform: [{ scale }] }]}>
         <Pressable
-          style={[style, Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : null]}
+          style={[style, Platform.OS === 'web' ? ({ cursor: 'pointer', outlineStyle: 'none' } as any) : null]}
           onPress={onPress}
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}

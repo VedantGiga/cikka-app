@@ -1,4 +1,7 @@
+import { createBillpaySession } from '@/api/billpay';
+import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -7,6 +10,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   Easing,
@@ -55,6 +59,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       ? user.name.toUpperCase()
       : 'CIKKA MEMBER'
   );
+
+  // Headless Setu BBPS Proxy State
+  const [isFetchingBill, setIsFetchingBill] = useState(false);
+  const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
+  const hasCompletedLinkingRef = useRef(false);
 
   // Animation drivers
   const cardFloatAnim = useRef(new Animated.Value(0)).current;
@@ -241,21 +250,59 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     outputRange: [0, 0.16, 0.12, 0],
   });
 
-  const handleLinkCardSubmit = async () => {
+  const finishCardAddition = async (billData?: FetchedBillData) => {
+    if (hasCompletedLinkingRef.current) return;
+    hasCompletedLinkingRef.current = true;
+
+    setProxySessionUrl(null);
+    setIsFetchingBill(false);
+
     try {
       Vibration.vibrate([25, 30, 25]);
     } catch (e) {}
+
+    let formattedDue = '₹0.00';
+    let formattedMinDue = '₹0.00';
+    let parsedDueDate = new Date();
+    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+    let dueText = 'in 25 days';
+
+    if (billData?.billAmount) {
+      const numAmt = parseFloat(billData.billAmount.replace(/,/g, ''));
+      formattedDue = !isNaN(numAmt) ? `₹${numAmt.toLocaleString('en-IN')}` : `₹${billData.billAmount}`;
+      if (billData.minDue) {
+        const numMin = parseFloat(billData.minDue.replace(/,/g, ''));
+        formattedMinDue = !isNaN(numMin) ? `₹${numMin.toLocaleString('en-IN')}` : `₹${billData.minDue}`;
+      }
+      if (billData.dueDate) {
+        const d = new Date(billData.dueDate);
+        if (!isNaN(d.getTime())) {
+          parsedDueDate = d;
+          const diff = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+          dueText = diff > 0 ? `in ${diff} days` : 'Due today';
+        } else {
+          dueText = billData.dueDate;
+        }
+      }
+    }
 
     try {
       await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: last4 || '4820',
+        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
         expiry: expiry || '12/28',
-        cardholder: (cardholder || 'CIKKA MEMBER').toUpperCase(),
+        cardholder: (cardholder || billData?.customerName || 'CIKKA MEMBER').toUpperCase(),
         network: (selectedBank.network.toLowerCase() as any) || 'visa',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
         color: selectedBank.bgGradient[1],
+        dueAmount: formattedDue,
+        minDue: formattedMinDue,
+        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueText,
+        dueDay: parsedDueDate.getDate(),
+        dueMonthIdx: parsedDueDate.getMonth(),
+        dueYear: parsedDueDate.getFullYear(),
       });
     } catch (e) {
       console.warn('Card submission error:', e);
@@ -265,6 +312,62 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       onNavigate('pay');
     } else if (onBack) {
       onBack();
+    }
+  };
+
+  const handleLinkCardSubmit = async () => {
+    if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    setIsFetchingBill(true);
+    hasCompletedLinkingRef.current = false;
+
+    const bankMeta = getBillerForBank(selectedBank.id);
+    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+    const cleanPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
+
+    try {
+      // 1. Request Setu prefilled session from backend with fallback cascade
+      let session: { link: string; sessionId: string } | null = null;
+      try {
+        session = await createBillpaySession({
+          categoryName: 'Credit Card',
+          billerId: bankMeta.billerId,
+          billParams: [
+            { name: bankMeta.paramName, value: cleanLast4 },
+            ...(cleanPhone ? [{ name: 'Mobile Number', value: cleanPhone }] : []),
+          ],
+        });
+      } catch (firstErr: any) {
+        console.warn('[AddCard] Specific biller session failed, retrying category session:', firstErr?.message);
+        try {
+          session = await createBillpaySession({ categoryName: 'Credit Card' });
+        } catch (secondErr: any) {
+          console.warn('[AddCard] Category session failed, trying generic session:', secondErr?.message);
+          try {
+            session = await createBillpaySession({});
+          } catch (thirdErr: any) {
+            console.warn('[AddCard] All BBPS session endpoints unavailable:', thirdErr?.message);
+          }
+        }
+      }
+
+      if (session?.link) {
+        // 2. Mount Headless Webview Proxy to fetch the bill silently offscreen
+        setProxySessionUrl(session.link);
+
+        // Safety fallback timer: if headless fetch doesn't resolve within 7s, save card safely
+        setTimeout(() => {
+          if (!hasCompletedLinkingRef.current) {
+            console.warn('[AddCard] Headless BBPS timeout, completing with default schedule');
+            finishCardAddition();
+          }
+        }, 7000);
+      } else {
+        // Direct addition fallback if session could not be created
+        await finishCardAddition();
+      }
+    } catch (err) {
+      console.warn('[AddCard] Could not initialize BBPS session, falling back to instant card save:', err);
+      await finishCardAddition();
     }
   };
 
@@ -600,12 +703,22 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               style={styles.submitCardBtn}
               onPress={handleLinkCardSubmit}
               activeOpacity={0.88}
+              disabled={isFetchingBill}
             >
-              <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="5" y1="12" x2="19" y2="12" />
-                <Polyline points="12 5 19 12 12 19" />
-              </Svg>
+              {isFetchingBill ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <ActivityIndicator size="small" color="#ffffff" />
+                  <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Line x1="5" y1="12" x2="19" y2="12" />
+                    <Polyline points="12 5 19 12 12 19" />
+                  </Svg>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -615,11 +728,18 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       <BankPickerModal
         visible={showBankPicker}
         onClose={() => setShowBankPicker(false)}
-        selectedBank={selectedBank}
+        selectedBankId={selectedBank.id}
         onSelectBank={(bank) => {
           setSelectedBank(bank);
           setShowBankPicker(false);
         }}
+      />
+
+      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
+      <HeadlessSetuBillFetcher
+        sessionUrl={proxySessionUrl}
+        onSuccess={(data) => finishCardAddition(data)}
+        onError={() => finishCardAddition()}
       />
     </View>
   );

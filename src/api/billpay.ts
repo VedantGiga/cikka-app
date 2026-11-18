@@ -28,10 +28,16 @@ export type BillpaySessionErrorCode =
   | 'UNAUTHORIZED'
   | 'UNKNOWN';
 
+export interface BillpayParam {
+  name: string;
+  value: string;
+}
+
 export interface CreateBillpaySessionOptions {
   /** Setu category name, pre-filters the biller list (see constants/billpayCategories.ts) */
   categoryName?: string;
   billerId?: string;
+  billParams?: BillpayParam[];
   /** Deep-link into Setu's transactions or complaints screen */
   redirectTo?: BillpayRedirectTo;
   /** Optional transaction / BBPS reference ID for Dispute Center prefill */

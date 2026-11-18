@@ -240,14 +240,13 @@ const MemoizedMallProductCard = React.memo(({
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
   const cardBg = isSpecial ? '#DBEAFE' : '#EDF3F9';
-  const cardBorder = isSpecial ? 'rgba(96, 165, 250, 0.45)' : '#E2E8F0';
 
   return (
     <View style={{ flex: 1, position: 'relative' }}>
       <HoldableCard
         style={[
           styles.cardContainer,
-          { backgroundColor: cardBg, borderColor: cardBorder },
+          { backgroundColor: cardBg, borderWidth: 0, borderColor: 'transparent', shadowOpacity: 0, elevation: 0 },
         ]}
         onPress={() => onPress(product, isSpecial ? '#DBEAFE' : '#ffffff')}
         onHold={(origin) => onHold(product, origin)}
@@ -330,12 +329,10 @@ const MemoizedCuratedEssentialCard = React.memo(({
           styles.cardContainer,
           {
             backgroundColor: '#FFFFFF',
-            borderColor: 'rgba(0,0,0,0.06)',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.04,
-            shadowRadius: 6,
-            elevation: 2,
+            borderWidth: 0,
+            borderColor: 'transparent',
+            shadowOpacity: 0,
+            elevation: 0,
           },
         ]}
         onPress={() => onPress(item as any)}
@@ -1855,32 +1852,60 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         >
 
           {search.trim().length > 0 || sortBy !== 'popularity' ? (
-            <View style={styles.sectionWrap}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>
-                  {search.trim().length > 0
-                    ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
-                    : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
-                </Text>
-                {sortBy !== 'popularity' && (
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => setSortBy('popularity')}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
-                  </TouchableOpacity>
+            <View
+              style={[
+                styles.sectionWrap,
+                search.trim().length > 0 && {
+                  minHeight: Math.max(380, appHeight - (insets.top || 24) - 240),
+                  justifyContent: 'space-between',
+                },
+              ]}
+            >
+              <View>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>
+                    {search.trim().length > 0
+                      ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
+                      : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
+                  </Text>
+                  {sortBy !== 'popularity' && (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => setSortBy('popularity')}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {filteredProducts.length === 0 ? (
+                  <View style={styles.emptySearchContainer}>
+                    <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
+                    <Text style={styles.emptySearchSubtitle}>
+                      Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
+                    </Text>
+                  </View>
+                ) : (
+                  renderProductGrid(filteredProducts)
                 )}
               </View>
-              {filteredProducts.length === 0 ? (
-                <View style={styles.emptySearchContainer}>
-                  <Text style={styles.emptySearchTitle}>No products found for "{search}"</Text>
-                  <Text style={styles.emptySearchSubtitle}>
-                    Try searching for Apple, Nike, Sony, Shoeswear, or Electronics
+
+              {search.trim().length > 0 && (
+                <View style={styles.searchBharatFooter}>
+                  <Text style={styles.searchBharatFooterText}>
+                    Built in Ahmedabad, for Bharat
                   </Text>
+                  <View style={styles.indiaFlagWrap}>
+                    <Svg width={18} height={12} viewBox="0 0 24 16">
+                      <Rect width="24" height="5.33" y="0" fill="#FF9933" />
+                      <Rect width="24" height="5.33" y="5.33" fill="#FFFFFF" />
+                      <Rect width="24" height="5.33" y="10.67" fill="#138808" />
+                      <Circle cx="12" cy="8" r="2.2" stroke="#000088" strokeWidth="0.6" fill="none" />
+                      <Circle cx="12" cy="8" r="0.6" fill="#000088" />
+                      <Circle cx="12" cy="8" r="1.6" stroke="#000088" strokeWidth="0.3" strokeDasharray="0.4,0.4" fill="none" />
+                    </Svg>
+                  </View>
                 </View>
-              ) : (
-                renderProductGrid(filteredProducts)
               )}
             </View>
           ) : (
@@ -2139,7 +2164,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           )}
 
           {/* Generous bottom spacing for floating bottom navigation bar */}
-          <View style={{ height: 130 }} />
+          <View style={{ height: search.trim().length > 0 ? 6 : 130 }} />
         </ScrollView>
       </Animated.View>
 
@@ -2443,6 +2468,33 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
   },
+  searchBharatFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 32,
+    paddingBottom: 6,
+    transform: [{ translateY: 45 }],
+    width: '100%',
+  },
+  searchBharatFooterText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#9CA3AF',
+    letterSpacing: 0.3,
+    textAlign: 'center',
+  },
+  indiaFlagWrap: {
+    width: 18,
+    height: 12,
+    borderRadius: 2,
+    overflow: 'hidden',
+    borderWidth: 0.5,
+    borderColor: 'rgba(0, 0, 0, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   filterBtn: {
     width: 32,
     height: 32,
@@ -2690,8 +2742,8 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: '#EDF3F9',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 0,
+    borderColor: 'transparent',
   },
   cardImageWrap: {
     width: '100%',
@@ -2699,8 +2751,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     position: 'relative',
     overflow: 'hidden',
-    borderTopLeftRadius: 23,
-    borderTopRightRadius: 23,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   cardImage: {
     width: '100%',
@@ -2867,8 +2919,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: '#EDF3F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 0,
   },
   trendyPickImgWrap: {
     width: '100%',

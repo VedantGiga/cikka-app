@@ -1,24 +1,9 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  StatusBar,
-  Platform,
-  Animated,
-  ActivityIndicator,
-  Modal,
-  Share,
-  Vibration,
-  Easing,
-  FlatList,
-  TouchableWithoutFeedback,
-} from 'react-native';
-import { Image } from 'expo-image';
-import Svg, { Path, Polyline, Line } from 'react-native-svg';
+import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
+import { HoldableCard } from '@/components/mall/HoldableCard';
+import MallShareModal from '@/components/mall/MallShareModal';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
+import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
 import {
   MALL_PRODUCTS,
   MallProduct,
@@ -31,13 +16,25 @@ import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
 import '@/utils/applyGlobalFont';
-import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
-import { useWishlist } from '@/context/WishlistContext';
-import { useCart } from '@/context/CartContext';
-import { HoldableCard } from '@/components/mall/HoldableCard';
-import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
-import MallShareModal from '@/components/mall/MallShareModal';
 import { buildProductShareMessage } from '@/utils/shareLinks';
+import { Image } from 'expo-image';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  FlatList,
+  Modal,
+  Platform,
+  ScrollView,
+  Share,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
+} from 'react-native';
+import Svg, { Line, Path, Polyline } from 'react-native-svg';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -1007,28 +1004,22 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   specialCardContainer: {
     backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(0,0,0,0.06)',
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: 'transparent',
+    borderWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   normalCardContainer: {
     backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
-    borderWidth: 1,
+    borderColor: 'transparent',
+    borderWidth: 0,
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -1041,8 +1032,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     position: 'relative',
     overflow: 'hidden',
-    borderTopLeftRadius: 23,
-    borderTopRightRadius: 23,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   cardImage: {
     width: '100%',
