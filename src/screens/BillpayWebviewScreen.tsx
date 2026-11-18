@@ -19,10 +19,13 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
+  Vibration,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { saveSelectedBiller } from '@/utils/selectedBillersStore';
 import type {
@@ -532,6 +535,30 @@ const errorCopy = (code: BillpaySessionErrorCode | 'WEBVIEW', fallback: string) 
   }
 };
 
+const ReceiptIcon = ({ color, size = 18 }: { color: string; size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+    <Path d="M8 7h8" />
+    <Path d="M8 11h8" />
+    <Path d="M8 15h5" />
+  </Svg>
+);
+
+const TransactionsIcon = ({ color, size = 18 }: { color: string; size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx="12" cy="12" r="10" />
+    <Polyline points="12 6 12 12 16 14" />
+  </Svg>
+);
+
+const ComplaintsIcon = ({ color, size = 18 }: { color: string; size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <Line x1="12" y1="8" x2="12" y2="12" />
+    <Line x1="12" y1="16" x2="12.01" y2="16" />
+  </Svg>
+);
+
 export function BillpayWebviewScreen({
   title,
   setuCategory,
@@ -542,12 +569,15 @@ export function BillpayWebviewScreen({
   onNavigate,
 }: BillpayWebviewScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const router = useRouter();
   const { logout } = useAuth();
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
+  const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>('bills');
+  const [canGoBackState, setCanGoBackState] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const isWeb = Platform.OS === 'web';
   const injectedScript = useMemo(
@@ -604,15 +634,106 @@ export function BillpayWebviewScreen({
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
+  const handleTabPress = useCallback(
+    async (tab: 'bills' | 'transactions' | 'complaints') => {
+      if (tab === activeNavTab) return;
+      try {
+        Vibration.vibrate(8);
+      } catch { }
+      setActiveNavTab(tab);
+      setState({ kind: 'loading' });
+
+      try {
+        let res;
+        if (tab === 'bills') {
+          res = await createBillpaySession({
+            categoryName: setuCategory,
+            billerId,
+            transactionRef,
+          });
+        } else if (tab === 'transactions') {
+          res = await createBillpaySession({
+            redirectTo: 'transactions',
+          });
+        } else if (tab === 'complaints') {
+          res = await createBillpaySession({
+            redirectTo: 'disputes',
+            transactionRef,
+          });
+        }
+        if (res?.link) {
+          setState({ kind: 'ready', link: res.link });
+          if (isWeb) {
+            Linking.openURL(res.link).catch(() => { });
+          }
+        }
+      } catch (err: unknown) {
+        const code: BillpaySessionErrorCode =
+          err instanceof BillpaySessionError ? err.code : 'UNKNOWN';
+        const message = err instanceof Error ? err.message : '';
+        setState({ kind: 'error', code, message });
+      }
+    },
+    [activeNavTab, setuCategory, billerId, transactionRef, isWeb]
+  );
+
+  const displayTitle = useMemo(() => {
+    if (activeNavTab === 'transactions') return 'Transactions';
+    if (activeNavTab === 'complaints') return 'Disputes & Complaints';
+    return title;
+  }, [activeNavTab, title]);
+
+  const isAndroid = Platform.OS === 'android';
+  const isAndroid3Button = isAndroid && insets.bottom >= 28;
+
+  // Responsive bottom offset for the floating dock:
+  // - On Android 3-button nav: float cleanly above the 3 system buttons with 10dp clearance (insets.bottom + 10)
+  // - On gesture nav: float 10dp above the gesture bar (Math.max(insets.bottom + 10, 26))
+  // - On iOS: float cleanly above home indicator (Math.max(insets.bottom, 12) + 6)
+  const navBottomOffset = useMemo(() => {
+    if (isAndroid) {
+      if (isAndroid3Button) {
+        return insets.bottom + 10;
+      }
+      return Math.max(insets.bottom + 10, 26);
+    }
+    return Math.max(insets.bottom, 12) + 6;
+  }, [isAndroid, isAndroid3Button, insets.bottom]);
+
+  // Responsive container bottom padding:
+  // Ensures clean white background behind Android 3-button bar or gesture bar
+  const containerPaddingBottom = useMemo(() => {
+    if (isAndroid) {
+      return isAndroid3Button ? Math.max(insets.bottom, 48) : Math.max(insets.bottom, 24);
+    }
+    return Math.max(insets.bottom, 12);
+  }, [isAndroid, isAndroid3Button, insets.bottom]);
+
+  // Responsive dock width and tab label font size for 360px-440px screens:
+  const dockWidth = useMemo(() => {
+    if (screenWidth < 360) return screenWidth - 20;
+    if (screenWidth < 400) return screenWidth - 28;
+    return Math.min(screenWidth - 32, 420);
+  }, [screenWidth]);
+
+  const tabFontSize = useMemo(() => {
+    if (screenWidth < 380) return 11.5;
+    return 12.5;
+  }, [screenWidth]);
+
   // Android hardware back: go back inside Setu's screens first, then close.
   const handleBack = useCallback(() => {
+    if (activeNavTab !== 'bills') {
+      handleTabPress('bills');
+      return true;
+    }
     if (state.kind === 'ready' && !isWeb && canGoBackRef.current && webviewRef.current) {
       webviewRef.current.goBack();
       return true;
     }
     close();
     return true;
-  }, [state.kind, isWeb, close]);
+  }, [activeNavTab, handleTabPress, state.kind, isWeb, close]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', handleBack);
@@ -632,6 +753,7 @@ export function BillpayWebviewScreen({
 
   const onNavigationStateChange = useCallback((nav: WebViewNavigation) => {
     canGoBackRef.current = nav.canGoBack;
+    setCanGoBackState(nav.canGoBack);
     webviewRef.current?.injectJavaScript(injectedScript);
     setAndroidNavBarDark();
   }, [injectedScript]);
@@ -657,7 +779,7 @@ export function BillpayWebviewScreen({
             category: parsed.category || setuCategory || title || 'Electricity',
           });
         }
-      } catch {}
+      } catch { }
     },
     [close, setuCategory, title]
   );
@@ -781,187 +903,347 @@ export function BillpayWebviewScreen({
   }, []);
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 24 : 12) }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <View style={[styles.container, { paddingBottom: containerPaddingBottom }]}>
+        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>
-        <View style={styles.headerInner}>
-          <TouchableOpacity
-            style={styles.backButton}
-            activeOpacity={0.7}
-            onPress={handleBack}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityLabel="Back"
-          >
-            <ChevronLeft size={22} color="#0F172A" strokeWidth={2.4} />
-          </TouchableOpacity>
+        <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>
+          <View style={styles.headerInner}>
+            <TouchableOpacity
+              style={styles.backButton}
+              activeOpacity={0.7}
+              onPress={handleBack}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityLabel="Back"
+            >
+              <ChevronLeft size={22} color="#0F172A" strokeWidth={2.4} />
+            </TouchableOpacity>
 
-          <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {title}
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {displayTitle}
+              </Text>
+            </View>
+
+            <View style={styles.headerSpacer} />
+          </View>
+        </View>
+
+        {Boolean(transactionRef?.trim()) && (
+          <View style={styles.refBanner}>
+            <Text style={styles.refBannerLabel}>Txn Ref</Text>
+            <Text style={styles.refBannerValue} selectable numberOfLines={1}>
+              {transactionRef?.trim()}
             </Text>
           </View>
+        )}
 
-          <View style={styles.headerSpacer} />
-        </View>
-      </View>
+        <View style={styles.body}>{renderBody()}</View>
 
-      {Boolean(transactionRef?.trim()) && (
-        <View style={styles.refBanner}>
-          <Text style={styles.refBannerLabel}>Txn Ref</Text>
-          <Text style={styles.refBannerValue} selectable numberOfLines={1}>
-            {transactionRef?.trim()}
-          </Text>
-        </View>
+        {/* Floating navigation dock placed on top of that bottom white space */}
+        {!(activeNavTab === 'bills' && canGoBackState) && (
+          <View
+            style={[
+              styles.floatingNavWrapper,
+              { bottom: navBottomOffset },
+            ]}
+            pointerEvents="box-none"
+          >
+              <View style={[styles.dockPill, { width: dockWidth }]}>
+                <View style={styles.tabsTrack}>
+                  {/* Tab 1: Pay Bills */}
+                  <TouchableOpacity
+                    style={[
+                      styles.tabButton,
+                      activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
+                    ]}
+                    activeOpacity={0.85}
+                    onPress={() => handleTabPress('bills')}
+                    accessibilityRole="tab"
+                    accessibilityLabel="Pay Bills"
+                  >
+                    <ReceiptIcon
+                      color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                      size={17}
+                    />
+                    <Text
+                      style={[
+                        styles.tabLabel,
+                        activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
+                        { fontSize: tabFontSize },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Pay Bills
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Tab 2: Transactions */}
+                  <TouchableOpacity
+                    style={[
+                      styles.tabButton,
+                      activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
+                    ]}
+                    activeOpacity={0.85}
+                    onPress={() => handleTabPress('transactions')}
+                    accessibilityRole="tab"
+                    accessibilityLabel="Transactions"
+                  >
+                    <TransactionsIcon
+                      color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                      size={17}
+                    />
+                    <Text
+                      style={[
+                        styles.tabLabel,
+                        activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
+                        { fontSize: tabFontSize },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Transactions
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Tab 3: Complaints */}
+                  <TouchableOpacity
+                    style={[
+                      styles.tabButton,
+                      activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
+                    ]}
+                    activeOpacity={0.85}
+                    onPress={() => handleTabPress('complaints')}
+                    accessibilityRole="tab"
+                    accessibilityLabel="Complaints"
+                  >
+                    <ComplaintsIcon
+                      color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                      size={17}
+                    />
+                    <Text
+                      style={[
+                        styles.tabLabel,
+                        activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
+                        { fontSize: tabFontSize },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Complaints
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
       )}
-
-      <View style={styles.body}>{renderBody()}</View>
-    </View>
-  );
+          </View>
+        );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
+        const styles = StyleSheet.create({
+          container: {
+          flex: 1,
+        backgroundColor: '#FFFFFF',
   },
-  header: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    paddingBottom: 12,
-    zIndex: 10,
+        header: {
+          backgroundColor: '#FFFFFF',
+        borderBottomWidth: 1,
+        borderBottomColor: '#F1F5F9',
+        paddingBottom: 12,
+        zIndex: 10,
   },
-  headerInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    height: 48,
+        headerInner: {
+          flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        height: 48,
   },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+        backButton: {
+          width: 38,
+        height: 38,
+        borderRadius: 10,
+        backgroundColor: '#F8FAFC',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 12,
   },
-  headerSpacer: {
-    width: 38,
-    height: 38,
-    marginLeft: 12,
+        headerSpacer: {
+          width: 38,
+        height: 38,
+        marginLeft: 12,
   },
-  headerTitleWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+        headerTitleWrap: {
+          flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
   },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.4,
-    textAlign: 'center',
+        headerTitle: {
+          fontSize: 20,
+        fontWeight: '800',
+        color: '#0F172A',
+        letterSpacing: -0.4,
+        textAlign: 'center',
   },
-  refBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    gap: 8,
+        refBanner: {
+          flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        backgroundColor: '#F8FAFC',
+        borderBottomWidth: 1,
+        borderBottomColor: '#E2E8F0',
+        gap: 8,
   },
-  refBannerLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
+        refBannerLabel: {
+          fontSize: 12,
+        fontWeight: '600',
+        color: '#64748B',
   },
-  refBannerValue: {
-    flexShrink: 1,
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#09090B',
+        refBannerValue: {
+          flexShrink: 1,
+        fontSize: 12.5,
+        fontWeight: '700',
+        color: '#09090B',
   },
-  body: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+        body: {
+          flex: 1,
+        backgroundColor: '#F8FAFC',
   },
-  webview: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
+        webview: {
+          flex: 1,
+        backgroundColor: '#FFFFFF',
   },
-  centerState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-    backgroundColor: '#F8FAFC',
+        centerState: {
+          flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 32,
+        backgroundColor: '#F8FAFC',
   },
-  stateIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#FEF2F2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
+        stateIcon: {
+          width: 60,
+        height: 60,
+        borderRadius: 30,
+        backgroundColor: '#FEF2F2',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 16,
   },
-  stateIconNeutral: {
-    backgroundColor: '#F1F5F9',
+        stateIconNeutral: {
+          backgroundColor: '#F1F5F9',
   },
-  stateTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-    textAlign: 'center',
-    marginBottom: 8,
+        stateTitle: {
+          fontSize: 18,
+        fontWeight: '800',
+        color: '#0F172A',
+        textAlign: 'center',
+        marginBottom: 8,
   },
-  stateBody: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginTop: 12,
+        stateBody: {
+          fontSize: 14,
+        fontWeight: '500',
+        color: '#64748B',
+        textAlign: 'center',
+        lineHeight: 20,
+        marginTop: 12,
   },
-  primaryBtn: {
-    marginTop: 24,
-    height: 48,
-    paddingHorizontal: 24,
-    borderRadius: 14,
-    backgroundColor: '#09090B',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minWidth: 200,
+        primaryBtn: {
+          marginTop: 24,
+        height: 48,
+        paddingHorizontal: 24,
+        borderRadius: 14,
+        backgroundColor: '#09090B',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        minWidth: 200,
   },
-  primaryBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFFFFF',
+        primaryBtnText: {
+          fontSize: 14,
+        fontWeight: '800',
+        color: '#FFFFFF',
   },
-  secondaryBtn: {
-    marginTop: 12,
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 200,
+        secondaryBtn: {
+          marginTop: 12,
+        height: 44,
+        paddingHorizontal: 20,
+        borderRadius: 14,
+        backgroundColor: '#F1F5F9',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 200,
   },
-  secondaryBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#09090B',
+        secondaryBtnText: {
+          fontSize: 13,
+        fontWeight: '700',
+        color: '#09090B',
+  },
+
+        /* Floating Bottom Navigation Bar (Placed on that bottom white space) */
+        floatingNavWrapper: {
+          position: 'absolute',
+        left: 0,
+        right: 0,
+        alignItems: 'center',
+        zIndex: 100,
+  },
+        dockPill: {
+          flexDirection: 'row',
+        alignItems: 'center',
+        height: 64,
+        borderRadius: 32,
+        backgroundColor: '#343142',
+        paddingHorizontal: 6,
+        shadowColor: '#000',
+        shadowOffset: {width: 0, height: 10 },
+        shadowOpacity: 0.32,
+        shadowRadius: 24,
+        elevation: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+        tabsTrack: {
+          flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: '100%',
+        gap: 4,
+  },
+        tabButton: {
+          flex: 1,
+        height: 50,
+        borderRadius: 25,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 4,
+        gap: 5,
+  },
+        tabButtonActive: {
+          backgroundColor: '#FFFFFF',
+        shadowColor: '#000',
+        shadowOffset: {width: 0, height: 2 },
+        shadowOpacity: 0.18,
+        shadowRadius: 6,
+        elevation: 4,
+  },
+        tabButtonInactive: {
+          backgroundColor: 'transparent',
+  },
+        tabLabel: {
+          fontSize: 12.5,
+        fontWeight: '700',
+        letterSpacing: -0.2,
+  },
+        tabLabelActive: {
+          color: '#181524',
+  },
+        tabLabelInactive: {
+          color: 'rgba(255, 255, 255, 0.72)',
+        fontWeight: '600',
   },
 });
 
-export default BillpayWebviewScreen;
+        export default BillpayWebviewScreen;
