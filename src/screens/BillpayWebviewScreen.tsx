@@ -24,6 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import { saveSelectedBiller } from '@/utils/selectedBillersStore';
 import type {
   FileDownloadEvent,
   ShouldStartLoadRequest,
@@ -130,21 +131,38 @@ const getInjectedSetuScript = (category?: string) => `
 
   function isCoinsElement(el) {
     if (!el) return false;
-    if (el.tagName === 'IMG') return true;
-    if (el.querySelector && el.querySelector('img')) return true;
+    var src = (el.getAttribute && el.getAttribute('src') || '').toLowerCase();
+    var alt = (el.getAttribute && el.getAttribute('alt') || '').toLowerCase();
     var cls = (el.className || '').toString().toLowerCase();
-    if (cls.indexOf('coin') !== -1 || cls.indexOf('illustration') !== -1) return true;
+    if (src.indexOf('cikka') !== -1 || alt.indexOf('cikka') !== -1 || cls.indexOf('cikka') !== -1 || cls.indexOf('merchant') !== -1) {
+      return false;
+    }
+    if (src.indexOf('bharat') !== -1 || src.indexOf('connect') !== -1 || src.indexOf('bbps') !== -1 ||
+        alt.indexOf('bharat') !== -1 || alt.indexOf('connect') !== -1 || alt.indexOf('bbps') !== -1) {
+      return false;
+    }
+    if (cls.indexOf('coin') !== -1 || cls.indexOf('illustration') !== -1 || src.indexOf('coin') !== -1 || alt.indexOf('coin') !== -1) {
+      return true;
+    }
     return false;
   }
 
   function cleanSetuUI() {
     try {
-      // A. CSS Rules: Suppress bottom navs, footers, inner back buttons
+      // A. CSS Rules: Suppress bottom navs, footers, inner back buttons, and Cikka merchant logo
       var styleId = '__cikka_setu_clean_ui';
       if (!document.getElementById(styleId)) {
         var style = document.createElement('style');
         style.id = styleId;
         style.textContent = [
+          'img[src*="cikka" i],',
+          'img[alt*="cikka" i],',
+          'img[title*="cikka" i],',
+          '[class*="merchant" i][class*="logo" i],',
+          '[data-testid*="merchant-logo" i],',
+          '[id*="merchant-logo" i],',
+          '[class*="merchant-logo" i],',
+          '[class*="cikka" i],',
           'nav[class*="bottom" i],',
           'nav[class*="footer" i],',
           'nav[class*="tab" i],',
@@ -258,6 +276,59 @@ const getInjectedSetuScript = (category?: string) => `
         }
       }
 
+      // D0. Remove Cikka / Merchant logo and its black container box on top-left
+      var merchantCandidates = document.querySelectorAll('img, svg, picture, [role="img"], [class*="logo" i], [class*="merchant" i], [class*="brand" i]');
+      for (var mc = 0; mc < merchantCandidates.length; mc++) {
+        var mEl = merchantCandidates[mc];
+        var mSrc = (mEl.getAttribute && mEl.getAttribute('src') || '').toLowerCase();
+        var mAlt = (mEl.getAttribute && mEl.getAttribute('alt') || '').toLowerCase();
+        var mTitle = (mEl.getAttribute && mEl.getAttribute('title') || '').toLowerCase();
+        var mCls = (mEl.className || '').toString().toLowerCase();
+
+        // Always preserve Bharat Connect & BBPS logos
+        if (mSrc.indexOf('bharat') !== -1 || mSrc.indexOf('connect') !== -1 || mSrc.indexOf('bbps') !== -1 ||
+            mAlt.indexOf('bharat') !== -1 || mAlt.indexOf('connect') !== -1 || mAlt.indexOf('bbps') !== -1) {
+          continue;
+        }
+
+        // Always preserve Coins
+        if (mCls.indexOf('coin') !== -1 || mCls.indexOf('illustration') !== -1 || mSrc.indexOf('coin') !== -1 || mAlt.indexOf('coin') !== -1) {
+          continue;
+        }
+
+        var mRect = mEl.getBoundingClientRect();
+        if (mRect.top >= searchTop) continue; // Keep billers in list below search bar
+
+        var isCikkaLogo = mSrc.indexOf('cikka') !== -1 ||
+                          mAlt.indexOf('cikka') !== -1 ||
+                          mTitle.indexOf('cikka') !== -1 ||
+                          mCls.indexOf('cikka') !== -1 ||
+                          mCls.indexOf('merchant') !== -1 ||
+                          (mEl.parentElement && (mEl.parentElement.className || '').toString().toLowerCase().indexOf('merchant') !== -1);
+
+        var isTopLeftHeaderLogo = mRect.top >= 0 && mRect.top < searchTop && mRect.left < window.innerWidth * 0.45 && mRect.width > 0 && mRect.width < 140;
+
+        if (isCikkaLogo || isTopLeftHeaderLogo) {
+          mEl.style.setProperty('display', 'none', 'important');
+          mEl.style.setProperty('visibility', 'hidden', 'important');
+          mEl.style.setProperty('height', '0px', 'important');
+          mEl.style.setProperty('width', '0px', 'important');
+          mEl.setAttribute('data-cikka-hidden', 'true');
+
+          // Hide black square wrapper container
+          var pBox = mEl.parentElement;
+          while (pBox && pBox.tagName !== 'BODY' && pBox.tagName !== 'HTML') {
+            var pr = pBox.getBoundingClientRect();
+            if (pr.width > window.innerWidth * 0.65) break;
+            pBox.style.setProperty('display', 'none', 'important');
+            pBox.style.setProperty('visibility', 'hidden', 'important');
+            pBox.style.setProperty('height', '0px', 'important');
+            pBox.setAttribute('data-cikka-hidden', 'true');
+            pBox = pBox.parentElement;
+          }
+        }
+      }
+
       // D. Remove standalone SVG back icons on top-left
       var svgs = document.querySelectorAll('svg');
       for (var s = 0; s < svgs.length; s++) {
@@ -274,14 +345,30 @@ const getInjectedSetuScript = (category?: string) => `
         }
       }
 
-      // E. EXPLICITLY PRESERVE AND SHOW THE COINS IMAGE / ILLUSTRATION
+      // E. EXPLICITLY PRESERVE AND SHOW THE COINS IMAGE / ILLUSTRATION & BHARAT CONNECT
       var images = document.querySelectorAll('img');
       for (var im = 0; im < images.length; im++) {
         var imgEl = images[im];
+        if (imgEl.getAttribute('data-cikka-hidden') === 'true') continue;
+        if (imgEl.parentElement && imgEl.parentElement.getAttribute('data-cikka-hidden') === 'true') continue;
+
+        var iSrc = (imgEl.getAttribute('src') || '').toLowerCase();
+        var iAlt = (imgEl.getAttribute('alt') || '').toLowerCase();
+        var iCls = (imgEl.className || '').toString().toLowerCase();
+
+        // Never restore Cikka logo
+        if (iSrc.indexOf('cikka') !== -1 || iAlt.indexOf('cikka') !== -1 || iCls.indexOf('cikka') !== -1 || iCls.indexOf('merchant') !== -1) {
+          continue;
+        }
+        var iRect = imgEl.getBoundingClientRect();
+        if (iRect.top >= 0 && iRect.top < searchTop && iRect.left < window.innerWidth * 0.45 && iRect.width < 140) {
+          continue;
+        }
+
         imgEl.style.removeProperty('display');
         imgEl.style.setProperty('visibility', 'visible', 'important');
         imgEl.style.setProperty('opacity', '1', 'important');
-        if (imgEl.parentElement && imgEl.parentElement.style.display === 'none') {
+        if (imgEl.parentElement && imgEl.parentElement.getAttribute('data-cikka-hidden') !== 'true' && imgEl.parentElement.style.display === 'none') {
           imgEl.parentElement.style.removeProperty('display');
           imgEl.parentElement.style.setProperty('visibility', 'visible', 'important');
           imgEl.parentElement.style.setProperty('opacity', '1', 'important');
@@ -304,6 +391,40 @@ const getInjectedSetuScript = (category?: string) => `
           nav.style.setProperty('height', '0px', 'important');
           nav.setAttribute('data-cikka-hidden', 'true');
         }
+      }
+
+      // G. Detect biller selection inside Setu BBPS webview
+      if (!window.__cikka_biller_listener_attached) {
+        window.__cikka_biller_listener_attached = true;
+        document.addEventListener('click', function(e) {
+          try {
+            var target = e.target;
+            var card = target.closest('[data-biller-id], [class*="biller" i], [class*="item" i], [class*="card" i], li, button, a');
+            if (card) {
+              var txt = (card.innerText || card.textContent || '').trim();
+              var lines = txt.split('\\n').map(function(s){ return s.trim(); }).filter(Boolean);
+              if (lines.length > 0) {
+                var name = lines[0];
+                if (lines.length > 1 && (name.length < 4 || name.toLowerCase() === 'saved' || name.toLowerCase() === 'popular')) {
+                  name = lines[1];
+                }
+                var img = card.querySelector('img');
+                var logoUrl = img ? img.src : '';
+                if (name && name.length >= 3 && name.length <= 70 && !name.toLowerCase().includes('back') && !name.toLowerCase().includes('search')) {
+                  var payload = {
+                    type: 'cikka_biller_selected',
+                    billerName: name,
+                    logoUrl: logoUrl,
+                    category: '${category || ''}'
+                  };
+                  if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+                    window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+                  }
+                }
+              }
+            }
+          } catch (err) {}
+        }, true);
       }
     } catch (e) {}
   }
@@ -517,9 +638,28 @@ export function BillpayWebviewScreen({
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      if (isUnloadMessage(event.nativeEvent.data)) close();
+      const data = event.nativeEvent.data;
+      if (isUnloadMessage(data)) {
+        close();
+        return;
+      }
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed && parsed.type === 'cikka_biller_selected' && parsed.billerName) {
+          const cat = (parsed.category || setuCategory || title || '').toLowerCase();
+          let serviceId = 'electricity';
+          if (cat.includes('loan')) serviceId = 'loan-repayment';
+          else if (cat.includes('insurance')) serviceId = 'insurance';
+          else if (cat.includes('electric')) serviceId = 'electricity';
+          saveSelectedBiller(serviceId, {
+            name: parsed.billerName,
+            logoUrl: parsed.logoUrl,
+            category: parsed.category || setuCategory || title || 'Electricity',
+          });
+        }
+      } catch {}
     },
-    [close]
+    [close, setuCategory, title]
   );
 
   // iOS: downloads (e.g. the payment receipt) open in the system browser / viewer.

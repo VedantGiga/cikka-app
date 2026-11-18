@@ -83,7 +83,7 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('lic') || n.includes('insurance') || n.includes('policy')) return BILLER_IMAGE_MAP.lic;
   if (n.includes('tata') || n.includes('tpddl') || n.includes('power')) return BILLER_IMAGE_MAP.tatapower;
   if (n.includes('airtel') || n.includes('bharti')) return BILLER_IMAGE_MAP.airtel;
-  if (n.includes('adani')) return BILLER_IMAGE_MAP.adani;
+  if (n.includes('adani') || n.includes('aeml') || n.includes('seepz')) return BILLER_IMAGE_MAP.adani;
   if (n.includes('act') || n.includes('atria')) return BILLER_IMAGE_MAP.act;
   if (n.includes('jio') || n.includes('reliance')) return BILLER_IMAGE_MAP.jio;
   if (n.includes('vi ') || n.includes('vi.') || n.includes('vodafone') || n.includes('idea')) return BILLER_IMAGE_MAP.vi;

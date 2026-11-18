@@ -1,9 +1,8 @@
 import { Platform } from 'react-native';
 
 /**
- * Safely sets the Android system 3-button navigation bar style.
- * 'dark' style turns the navigation icons (back, home, recents) to dark/black.
- * 'light' style turns the navigation icons to light/white.
+ * Safely sets the Android system 3-button navigation bar to transparent
+ * with proper icon contrast (dark or light buttons).
  */
 export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): Promise<void> {
   if (Platform.OS !== 'android') return;
@@ -11,18 +10,20 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
   try {
     const NavigationBar = await import('expo-navigation-bar');
     const buttonStyle = style === 'dark' ? 'dark' : 'light';
-    const bgColor = style === 'dark' ? '#ffffff' : '#050507';
-    const borderColor = style === 'dark' ? '#e2e8f0' : '#1e1e24';
 
     if (NavigationBar) {
-      if (typeof NavigationBar.setButtonStyleAsync === 'function') {
-        await NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {});
+      if (typeof NavigationBar.setPositionAsync === 'function') {
+        await NavigationBar.setPositionAsync('absolute').catch(() => {});
       }
       if (typeof NavigationBar.setBackgroundColorAsync === 'function') {
-        await NavigationBar.setBackgroundColorAsync(bgColor).catch(() => {});
+        // Transparent navigation bar background
+        await NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {});
       }
       if (typeof NavigationBar.setBorderColorAsync === 'function') {
-        await NavigationBar.setBorderColorAsync(borderColor).catch(() => {});
+        await NavigationBar.setBorderColorAsync('#00000000').catch(() => {});
+      }
+      if (typeof NavigationBar.setButtonStyleAsync === 'function') {
+        await NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {});
       }
     }
   } catch {

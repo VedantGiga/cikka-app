@@ -8,6 +8,10 @@ import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls'
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
+import {
+  SelectedBillerItem,
+  subscribeSelectedBillers,
+} from '@/utils/selectedBillersStore';
 import '@/utils/applyGlobalFont';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { BlurView } from 'expo-blur';
@@ -100,6 +104,16 @@ export default function PayScreen({
   // Card Art Modal State
   const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
   const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
+
+  // Selected Service Billers (Electricity, Loan Repayment, Insurance)
+  const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
+
+  useEffect(() => {
+    const unsub = subscribeSelectedBillers((billers) => {
+      setSelectedBillers(billers);
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     if (isActive) {
@@ -602,12 +616,32 @@ export default function PayScreen({
                   {['electricity', 'loan-repayment', 'insurance'].map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
+                    const selBiller = selectedBillers[id];
                     return (
-                      <PayServiceTile
-                        key={item.id}
-                        item={item}
-                        onPress={() => handleServicePress(item.name, item.route)}
-                      />
+                      <React.Fragment key={id}>
+                        {selBiller && (
+                          <PayServiceTile
+                            key={`biller-${id}-${selBiller.name}`}
+                            item={{
+                              id: `biller-${id}`,
+                              name: selBiller.shortName || selBiller.name,
+                              category: 'services',
+                              categoryName: selBiller.category,
+                              isImage: true,
+                              imageSource: selBiller.logoUrl
+                                ? { uri: selBiller.logoUrl }
+                                : getBankOrBillerLogo(selBiller.name, selBiller.category),
+                              route: item.route,
+                            }}
+                            onPress={() => handleServicePress(selBiller.name, item.route)}
+                          />
+                        )}
+                        <PayServiceTile
+                          key={item.id}
+                          item={item}
+                          onPress={() => handleServicePress(item.name, item.route)}
+                        />
+                      </React.Fragment>
                     );
                   })}
                 </View>

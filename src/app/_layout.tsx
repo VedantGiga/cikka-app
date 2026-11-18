@@ -140,7 +140,8 @@ function RootSecurityWrapper() {
           headerShown: false,
           contentStyle: { backgroundColor: '#09090B', width: '100%', flex: 1 },
           animation: 'none',
-          navigationBarColor: '#ffffff',
+          navigationBarColor: 'transparent',
+          navigationBarTranslucent: true,
         }}
       >
         <Stack.Screen name="index" options={{ animation: 'none' }} />

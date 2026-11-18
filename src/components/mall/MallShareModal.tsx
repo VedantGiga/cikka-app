@@ -35,7 +35,7 @@ import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { copyToClipboard } from '@/utils/clipboard';
-import { buildProductShareMessage } from '@/utils/shareLinks';
+import { buildProductShareMessage, CIKKA_WEB_ORIGIN } from '@/utils/shareLinks';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -76,6 +76,10 @@ export function MallShareModal({
       scaleAnim.setValue(0.92);
       opacityAnim.setValue(0);
 
+      if (productImage) {
+        Image.prefetch(productImage).catch(() => {});
+      }
+
       Animated.parallel([
         Animated.spring(scaleAnim, {
           toValue: 1,
@@ -115,7 +119,9 @@ export function MallShareModal({
   if (!product) return null;
 
   const ciPts = getCIPointsForPrice(product.price, 1);
-  const rewardPoints = Number((product as any).ptsNum ?? product.price ?? 0);
+  const rewardPoints = Number(
+    (product as any).ptsNum ?? (product.price ? Math.round(product.price * 6) : 0)
+  );
   const rewardPtsDisplay = `${Math.round(rewardPoints).toLocaleString('en-IN')} CI Pts`;
   const productImage =
     product.image ||
@@ -133,7 +139,10 @@ export function MallShareModal({
     isRewardStore,
   });
   const fullUrl = sharedPayload.url;
-  const shareUrl = fullUrl.replace(/^https?:\/\//, '');
+  const cleanProductUrl = isRewardStore
+    ? `${CIKKA_WEB_ORIGIN}/rewards/product/${encodeURIComponent(String(product.id || 'p1'))}`
+    : `${CIKKA_WEB_ORIGIN}/mall/${encodeURIComponent(String(product.id || 'p1'))}`;
+  const shareDisplayUrl = cleanProductUrl.replace(/^https?:\/\//, '');
   const shareTitle = isRewardStore
     ? `${product.title} • Cikka Reward Store`
     : `${product.title} • Cikka Mall`;
@@ -153,16 +162,30 @@ export function MallShareModal({
   const captureAestheticSharePass = async (): Promise<string | null> => {
     if (!shareCardCanvasRef.current) return null;
     try {
-      await new Promise((r) => setTimeout(r, 120));
-      const uri = await captureRef(shareCardCanvasRef, {
-        format: 'png',
-        quality: 1.0,
-        result: 'tmpfile',
-      });
+      await new Promise((r) => setTimeout(r, 200));
+      let uri: string | null = null;
+      if (typeof shareCardCanvasRef.current.capture === 'function') {
+        uri = await shareCardCanvasRef.current.capture();
+      } else {
+        uri = await captureRef(shareCardCanvasRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+      }
       return uri;
     } catch (e) {
-      console.warn('[MallShareModal] captureRef failed:', e);
-      return null;
+      console.warn('[MallShareModal] captureRef failed, retrying with fallback:', e);
+      try {
+        return await captureRef(shareCardCanvasRef, {
+          format: 'png',
+          quality: 0.95,
+          result: 'tmpfile',
+        });
+      } catch (err) {
+        console.warn('[MallShareModal] fallback captureRef failed:', err);
+        return null;
+      }
     }
   };
 
@@ -277,11 +300,17 @@ export function MallShareModal({
 
       const encoded = encodeURIComponent(shareText);
       const waUrl = `whatsapp://send?text=${encoded}`;
-      const supported = await Linking.canOpenURL(waUrl);
+      const supported = await Linking.canOpenURL(waUrl).catch(() => false);
       if (supported) {
         await Linking.openURL(waUrl);
       } else {
-        await Linking.openURL(`https://wa.me/?text=${encoded}`);
+        const webWaUrl = `https://api.whatsapp.com/send?text=${encoded}`;
+        const webSupported = await Linking.canOpenURL(webWaUrl).catch(() => false);
+        if (webSupported) {
+          await Linking.openURL(webWaUrl);
+        } else {
+          await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+        }
       }
     } catch (_) {
       await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
@@ -325,7 +354,7 @@ export function MallShareModal({
 
       const encoded = encodeURIComponent(shareText);
       const xUrl = `twitter://post?message=${encoded}`;
-      const supported = await Linking.canOpenURL(xUrl);
+      const supported = await Linking.canOpenURL(xUrl).catch(() => false);
       if (supported) {
         await Linking.openURL(xUrl);
       } else {
@@ -352,7 +381,7 @@ export function MallShareModal({
       await Share.share({
         title: shareTitle,
         message: shareText,
-        url: uri || fullUrl,
+        url: fullUrl,
       });
     } catch (_) {
     } finally {
@@ -470,7 +499,7 @@ export function MallShareModal({
             <Text style={styles.fieldLabel}>PRODUCT LINK</Text>
             <View style={styles.linkBar}>
               <Text style={styles.linkText} numberOfLines={1}>
-                {shareUrl}
+                {shareDisplayUrl}
               </Text>
               <TouchableOpacity
                 style={[styles.copyPillBtn, copied && styles.copyPillBtnSuccess]}
@@ -580,11 +609,11 @@ export function MallShareModal({
 
       <View style={styles.qrMatrixWrap}>
         <QRCode
-          value={fullUrl}
+          value={cleanProductUrl}
           size={132}
           color="#09090B"
           backgroundColor="#FFFFFF"
-          ecl="H"
+          ecl="M"
           quietZone={2}
         />
         <View style={styles.qrLogoCenterBadge} pointerEvents="none">
@@ -628,7 +657,7 @@ const renderAestheticShareCard = () => (
         <View style={styles.shotHeaderTagWrap}>
           <View style={styles.shotHeaderDot} />
           <Text style={styles.shotHeaderTag}>
-            {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA PRIVILEGE MALL'}
+            {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
           </Text>
         </View>
 
@@ -670,7 +699,7 @@ const renderAestheticShareCard = () => (
         </Text>
 
         <Text style={styles.shotSubtitleText} numberOfLines={1}>
-          {product.specs?.join(' • ') || 'Premium Quality • Official Cikka Privilege'}
+          {product.specs?.join(' • ') || 'Premium Quality • Official Cikka Mall'}
         </Text>
 
         {/* Price & Reward Row */}
@@ -693,30 +722,6 @@ const renderAestheticShareCard = () => (
             <Text style={styles.shotRewardPillText}>
               {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
             </Text>
-          </View>
-        </View>
-
-        {/* Minimal Divider */}
-        <View style={styles.shotDivider} />
-
-        {/* Footer Bar with Link Watermark & QR Code */}
-        <View style={styles.shotFooterRow}>
-          <View style={styles.shotFooterLeft}>
-            <Text style={styles.shotFooterSite}>cikka.com/mall</Text>
-            <Text style={styles.shotFooterTagline}>
-              Scan or open link to view & earn CI Points
-            </Text>
-          </View>
-
-          <View style={styles.shotQrWrap}>
-            <QRCode
-              value={fullUrl}
-              size={44}
-              color="#0F172A"
-              backgroundColor="#FFFFFF"
-              ecl="M"
-              quietZone={1}
-            />
           </View>
         </View>
       </View>
@@ -749,8 +754,9 @@ return (
           </BlurView>
 
           {renderCardContent()}
-          {renderAestheticShareCard()}
         </View>
+
+        {renderAestheticShareCard()}
       </Modal>
     )}
   </>
@@ -1071,19 +1077,20 @@ qrCopyFullBtnText: {
 /* ── Aesthetic White Background Share Pass Canvas (Offscreen for ViewShot) ── */
 offscreenCapture: {
   position: 'absolute',
-    top: 0,
-      left: 0,
-        zIndex: -999,
-          opacity: 0.01,
-  },
+  left: -9999,
+  top: -9999,
+  width: 360,
+  opacity: 1,
+},
 aestheticShotCanvas: {
   width: 360,
-    backgroundColor: '#FFFFFF',
-      borderRadius: 24,
-        padding: 18,
-          borderWidth: 1,
-            borderColor: '#E2E8F0',
-  },
+  backgroundColor: '#FFFFFF',
+  borderRadius: 24,
+  padding: 18,
+  paddingBottom: 22,
+  borderWidth: 1,
+  borderColor: '#E2E8F0',
+},
 shotHeader: {
   flexDirection: 'row',
     alignItems: 'center',
@@ -1233,20 +1240,21 @@ shotFooterSite: {
       color: '#64748B',
         marginBottom: 2,
   },
-shotFooterTagline: {
-  fontSize: 9.5,
+  shotFooterTagline: {
+    fontSize: 9.5,
     fontFamily: 'Inter_500Medium',
-      color: '#94A3B8',
+    color: '#94A3B8',
   },
-shotQrWrap: {
-  width: 52,
-    height: 52,
-      backgroundColor: '#FFFFFF',
-        borderRadius: 8,
-          borderWidth: 1,
-            borderColor: '#E2E8F0',
-              alignItems: 'center',
-                justifyContent: 'center',
+  shotQrWrap: {
+    width: 72,
+    height: 72,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
   },
 });
 

@@ -1,4 +1,4 @@
-export const CIKKA_WEB_ORIGIN = 'https://cikka.club';
+export const CIKKA_WEB_ORIGIN = 'https://api.cikka.club';
 export const CIKKA_APP_SCHEME = 'cikkaapp://';
 
 export const PLAY_STORE_ANDROID_URI = 'market://details?id=com.cikka.app';

@@ -267,6 +267,7 @@ export function renderServiceIconSvg(iconType?: string, size = 24) {
 
 export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58 }) => {
   const isTorrent = item.id === 'torrent-power';
+  const isBiller = isTorrent || item.id.startsWith('biller-') || item.category === 'services';
   const squircleSize = isTorrent ? size - 3 : size;
   const squircleRadius = isTorrent ? 21 : 22;
 
@@ -307,7 +308,7 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
                   borderRadius: squircleRadius,
                 },
               ]}
-              contentFit={isTorrent ? 'contain' : 'cover'}
+              contentFit={isBiller ? 'contain' : 'cover'}
               transition={150}
             />
           ) : (
