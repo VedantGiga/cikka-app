@@ -18,6 +18,8 @@ export interface MallProduct {
   colors?: string[];
   sizes?: string[];
   sale?: boolean;
+  isSpecialSeller?: boolean;
+  sellerBusinessCategory?: string | null;
   /**
    * Backend ProductVariant rows (live products only). Used to send the real `variantId`
    * for the selected size/colour; prices always come from POST /mall/quote.
@@ -1345,9 +1347,9 @@ export const isSpecialSellerProduct = (
   return false;
 };
 
-export const getSpecialSellerBgColor = (brand?: string | null): string => {
-  if (isSpecialSellerBrand(brand)) {
-    return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint
+export const getSpecialSellerBgColor = (brand?: string | null, isSpecialSeller?: boolean): string => {
+  if (isSpecialSeller || isSpecialSellerBrand(brand)) {
+    return '#DBEAFE'; // Special Seller assigned luxury sky tint
   }
   return '#ffffff'; // Normal sellers: pure white background
 };

@@ -645,9 +645,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     if (isSpecialSellerProduct(prod)) return true;
     if (Array.isArray(itemsList)) {
       for (const it of itemsList) {
-        if (isSpecialSellerProduct(it) || isSpecialSellerProduct(it?.product)) return true;
-        if (isSpecialSellerBrand(it?.brand || it?.product?.brand)) return true;
-        const n = String(it?.name || it?.title || '').toLowerCase();
+        const itemAny = it as any;
+        if (isSpecialSellerProduct(itemAny) || isSpecialSellerProduct(itemAny?.product)) return true;
+        if (isSpecialSellerBrand(itemAny?.brand || itemAny?.product?.brand)) return true;
+        const n = String(itemAny?.name || itemAny?.title || '').toLowerCase();
         if (n.includes('aeraa') || n.includes('zara')) return true;
       }
     }

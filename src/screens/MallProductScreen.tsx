@@ -37,6 +37,7 @@ import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 export interface MallProductScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -942,8 +943,15 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
             <View style={styles.trustBadgesGrid}>
               <View style={styles.trustBadgeItem}>
                 <View style={[styles.trustIconCircle, { backgroundColor: '#d1fae5' }]}>
-                  <Svg width={18} height={18} fill="none" stroke="#047857" strokeWidth={2.2} viewBox="0 0 24 24">
-                    <Path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 01-1.043 3.296 3.745 3.745 0 01-3.296 1.043A3.745 3.745 0 0112 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 01-3.296-1.043 3.745 3.745 0 01-1.043-3.296A3.745 3.745 0 013 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 011.043-3.296 3.746 3.746 0 013.296-1.043A3.746 3.746 0 0112 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 013.296 1.043A3.746 3.746 0 0112 21z" />
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                    <Path
+                      fill="#059669"
+                      d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"
+                    />
+                    <Path
+                      fill="#ffffff"
+                      d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"
+                    />
                   </Svg>
                 </View>
                 <Text style={styles.trustTitle}>Verified Seller</Text>
@@ -1223,9 +1231,13 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
         <View style={[styles.bottomFixedBar, { backgroundColor: canvasBgColor, paddingBottom: safeBottomPadding }]}>
           {/* CI Points Earned (No Price) */}
           <View style={styles.pointsEarnedBlock}>
-            <View style={styles.purplePulseDot} />
+            <Image
+              source={CI_COIN_IMAGE}
+              style={styles.pointsCoinIcon}
+              resizeMode="contain"
+            />
             <View style={styles.pointsTextBlock}>
-              <Text style={styles.livePointsValue}>+{ciPts} Pts</Text>
+              <Text style={styles.livePointsValue}>{ciPts}</Text>
               <Text style={styles.pointsSubLabel}>EARNED ON PURCHASE</Text>
             </View>
           </View>
@@ -2160,33 +2172,29 @@ const styles = StyleSheet.create({
   pointsEarnedBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
   },
-  purplePulseDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#7c3aed',
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 6,
-    elevation: 3,
+  pointsCoinIcon: {
+    width: 28,
+    height: 28,
   },
   pointsTextBlock: {
     flexDirection: 'column',
+    justifyContent: 'center',
   },
   livePointsValue: {
-    fontSize: 14.5,
+    fontSize: 17.5,
     fontWeight: '900',
     color: '#7c3aed',
-    lineHeight: 18,
+    lineHeight: 21,
+    letterSpacing: -0.2,
   },
   pointsSubLabel: {
     fontSize: 9.5,
     fontWeight: '700',
     color: '#94a3b8',
     letterSpacing: 0.5,
+    marginTop: 1,
   },
   addToBagCTA: {
     height: 44,

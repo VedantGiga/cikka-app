@@ -18,6 +18,8 @@ import {
 import { BlurView } from 'expo-blur';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+import * as IntentLauncher from 'expo-intent-launcher';
 import Svg, {
   Path,
   Line,
@@ -164,27 +166,112 @@ export function MallShareModal({
     }
   };
 
+  const shareImageAndTextNative = async (
+    uri: string,
+    text: string,
+    title: string,
+    targetPackage?: string
+  ) => {
+    if (Platform.OS === 'ios') {
+      await Share.share({
+        title,
+        message: text,
+        url: uri,
+      });
+      return true;
+    }
+
+    if (Platform.OS === 'android') {
+      try {
+        const contentUri = await FileSystem.getContentUriAsync(uri);
+        if (targetPackage) {
+          try {
+            await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+              type: 'image/png',
+              packageName: targetPackage,
+              flags: 1, // Intent.FLAG_GRANT_READ_URI_PERMISSION
+              extra: {
+                'android.intent.extra.TEXT': text,
+                'android.intent.extra.STREAM': contentUri,
+              },
+            });
+            return true;
+          } catch (_) {
+            // Target package not installed, fall through to chooser
+          }
+        }
+
+        // Generic Android share chooser with BOTH image and caption text
+        await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+          type: 'image/png',
+          flags: 1, // Intent.FLAG_GRANT_READ_URI_PERMISSION
+          extra: {
+            'android.intent.extra.TEXT': text,
+            'android.intent.extra.STREAM': contentUri,
+          },
+        });
+        return true;
+      } catch (intentErr) {
+        console.warn('[MallShareModal] Android IntentLauncher share failed:', intentErr);
+      }
+    }
+
+    // Fallback if IntentLauncher is unavailable
+    if (uri && (await Sharing.isAvailableAsync())) {
+      await Sharing.shareAsync(uri, {
+        mimeType: 'image/png',
+        dialogTitle: text,
+        UTI: 'public.png',
+      });
+      return true;
+    }
+
+    await Share.share({ title, message: text });
+    return true;
+  };
+
   const shareToWhatsApp = async () => {
     setSharingPass(true);
     try {
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
-      if (Platform.OS === 'ios' && uri) {
-        await Share.share({
-          message: shareText,
-          url: uri,
-          title: shareTitle,
-        });
-        return;
-      }
+      if (uri) {
+        if (Platform.OS === 'android') {
+          try {
+            const contentUri = await FileSystem.getContentUriAsync(uri);
+            let launched = false;
+            try {
+              await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+                type: 'image/png',
+                packageName: 'com.whatsapp',
+                flags: 1,
+                extra: {
+                  'android.intent.extra.TEXT': shareText,
+                  'android.intent.extra.STREAM': contentUri,
+                },
+              });
+              launched = true;
+            } catch (_) {
+              try {
+                await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+                  type: 'image/png',
+                  packageName: 'com.whatsapp.w4b',
+                  flags: 1,
+                  extra: {
+                    'android.intent.extra.TEXT': shareText,
+                    'android.intent.extra.STREAM': contentUri,
+                  },
+                });
+                launched = true;
+              } catch (_) {}
+            }
 
-      if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: shareTitle,
-          UTI: 'public.png',
-        });
+            if (launched) return;
+          } catch (_) {}
+        }
+
+        await shareImageAndTextNative(uri, shareText, shareTitle);
         return;
       }
 
@@ -209,12 +296,8 @@ export function MallShareModal({
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
-      if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: shareTitle,
-          UTI: 'public.png',
-        });
+      if (uri) {
+        await shareImageAndTextNative(uri, shareText, shareTitle, 'com.instagram.android');
         return;
       }
 
@@ -235,12 +318,8 @@ export function MallShareModal({
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
-      if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: shareTitle,
-          UTI: 'public.png',
-        });
+      if (uri) {
+        await shareImageAndTextNative(uri, shareText, shareTitle, 'com.twitter.android');
         return;
       }
 
@@ -265,12 +344,8 @@ export function MallShareModal({
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
-      if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: shareTitle,
-          UTI: 'public.png',
-        });
+      if (uri) {
+        await shareImageAndTextNative(uri, shareText, shareTitle);
         return;
       }
 

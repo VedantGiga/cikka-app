@@ -2945,7 +2945,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       color="#FFFFFF"
                       fontWeight="900"
                       digitHeight={34}
-                      digitWidth={16}
+                      digitWidth={21}
                     />
                   )}
                 </View>
@@ -4529,21 +4529,23 @@ const styles = StyleSheet.create({
   },
   pointsPriceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
   },
   pointsOldText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.35)',
     textDecorationLine: 'line-through',
+    includeFontPadding: false,
   },
   pointsNewText: {
     fontSize: 26,
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.3,
+    includeFontPadding: false,
   },
   pointsOfferBadge: {
     fontSize: 12,
