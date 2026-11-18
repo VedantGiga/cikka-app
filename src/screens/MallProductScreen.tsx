@@ -4,7 +4,14 @@ import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
-import { MallProduct, getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
+import {
+  MallProduct,
+  getCIPointsForPrice,
+  isSpecialSellerProduct,
+  getRedemptionPointsForPrice,
+  SPECIAL_SELLER_COMMISSION_RATE,
+  NORMAL_SELLER_COMMISSION_RATE,
+} from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -442,6 +449,8 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     Boolean(data?.bgColor && data?.bgColor !== '#ffffff') ||
     isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
+  // Dual Calculator Mode 1 redemption points:
+  const redemptionPts = getRedemptionPointsForPrice(product.price, isSpecial);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [selectedReviewPhoto, setSelectedReviewPhoto] = useState<string | null>(null);
@@ -837,6 +846,16 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                     </Text>
                     <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
                   </View>
+                </View>
+
+                {/* CI Points Redemption (Dual Calculator Mode 1) */}
+                <View style={styles.pointsRedemptionRow}>
+                  <Text style={styles.pointsRedemptionText}>
+                    Or redeem with{' '}
+                    <Text style={styles.pointsRedemptionHighlight}>
+                      {redemptionPts.toLocaleString('en-IN')} CI Pts
+                    </Text>
+                  </Text>
                 </View>
               </View>
 
@@ -1599,6 +1618,37 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#7c3aed',
+  },
+  pointsRedemptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  pointsRedemptionText: {
+    fontSize: 12.5,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  pointsRedemptionHighlight: {
+    color: '#7c3aed',
+    fontWeight: '800',
+  },
+  redemptionDiscountBadge: {
+    backgroundColor: '#EDE9FE',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  specialDiscountBadge: {
+    backgroundColor: '#DBEAFE',
+  },
+  redemptionDiscountText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#6D28D9',
+    letterSpacing: 0.2,
   },
   ratingBox: {
     flexDirection: 'row',

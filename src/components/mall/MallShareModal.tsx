@@ -1,39 +1,33 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  Dimensions,
-  Image,
-  Modal,
-  Platform,
-  Animated,
-  Linking,
-  Share,
-  Vibration,
-  Easing,
-} from 'react-native';
-import { BlurView } from 'expo-blur';
-import ViewShot, { captureRef } from 'react-native-view-shot';
-import * as Sharing from 'expo-sharing';
-import Svg, {
-  Path,
-  Line,
-  Circle,
-  Polyline,
-  Rect,
-  Defs,
-  LinearGradient,
-  Stop,
-} from 'react-native-svg';
-import QRCode from 'react-native-qrcode-svg';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
+import '@/utils/applyGlobalFont';
 import { copyToClipboard } from '@/utils/clipboard';
 import { buildProductShareMessage, CIKKA_WEB_ORIGIN } from '@/utils/shareLinks';
+import { BlurView } from 'expo-blur';
+import * as Sharing from 'expo-sharing';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  Linking,
+  Modal,
+  Platform,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  Vibration,
+  View,
+} from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import Svg, {
+  Circle,
+  Line,
+} from 'react-native-svg';
+import ViewShot, { captureRef } from 'react-native-view-shot';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -75,7 +69,7 @@ export function MallShareModal({
       opacityAnim.setValue(0);
 
       if (productImage) {
-        Image.prefetch(productImage).catch(() => {});
+        Image.prefetch(productImage).catch(() => { });
       }
 
       Animated.parallel([
@@ -116,10 +110,12 @@ export function MallShareModal({
   if (!visible && !product) return null;
   if (!product) return null;
 
-  const ciPts = getCIPointsForPrice(product.price, 1);
-  const rewardPoints = Number(
-    (product as any).ptsNum ?? (product.price ? Math.round(product.price * 6) : 0)
-  );
+  const isSpecial = isSpecialSellerProduct(product);
+  const ciPts = (product as any).ciPts || getCIPointsForPrice(product.price, 1, isSpecial);
+  const rawPts = (product as any).ptsNum ?? (product as any).pts;
+  const rewardPoints = rawPts !== undefined && rawPts !== null
+    ? (typeof rawPts === 'number' ? rawPts : Number(String(rawPts).replace(/[^0-9]/g, '')) || 0)
+    : (product.price ? Math.round(product.price * 6) : 0);
   const rewardPtsDisplay = `${Math.round(rewardPoints).toLocaleString('en-IN')} CI Pts`;
   const productImage =
     product.image ||
@@ -458,192 +454,195 @@ export function MallShareModal({
                 disabled={sharingPass}
                 onPress={shareMore}
               >
-                  <View style={[styles.socialIconBox, styles.socialIconBoxMore]}>
-                    <Svg
-                      width={20}
-                      height={20}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#334155"
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <Circle cx="18" cy="5" r="3" />
-                      <Circle cx="6" cy="12" r="3" />
-                      <Circle cx="18" cy="19" r="3" />
-                      <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                      <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                    </Svg>
-                  </View>
-                  <Text style={styles.socialLabel}>More</Text>
+                <View style={[styles.socialIconBox, styles.socialIconBoxMore]}>
+                  <Svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#334155"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Circle cx="18" cy="5" r="3" />
+                    <Circle cx="6" cy="12" r="3" />
+                    <Circle cx="18" cy="19" r="3" />
+                    <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  </Svg>
+                </View>
+                <Text style={styles.socialLabel}>More</Text>
               </TouchableOpacity>
             </View>
-        </View>
-      </View >
+          </View>
+        </View >
       )
-}
+      }
 
-{/* TAB 2: QR Code View */ }
-{
-  activeTab === 'qr' && (
-    <View style={styles.qrContentWrap}>
-      <Text style={styles.qrHeaderLabel}>SCAN TO VIEW PRIVILEGE PRODUCT</Text>
+      {/* TAB 2: QR Code View */}
+      {
+        activeTab === 'qr' && (
+          <View style={styles.qrContentWrap}>
+            <Text style={styles.qrHeaderLabel}>SCAN TO VIEW PRIVILEGE PRODUCT</Text>
 
-      <View style={styles.qrMatrixWrap}>
-        <QRCode
-          value={cleanProductUrl}
-          size={132}
-          color="#09090B"
-          backgroundColor="#FFFFFF"
-          ecl="M"
-          quietZone={2}
-        />
-        <View style={styles.qrLogoCenterBadge} pointerEvents="none">
-          <CikkaLogo size={22} variant="purple" />
-        </View>
-      </View>
+            <View style={styles.qrMatrixWrap}>
+              <QRCode
+                value={cleanProductUrl}
+                size={132}
+                color="#09090B"
+                backgroundColor="#FFFFFF"
+                ecl="M"
+                quietZone={2}
+              />
+              <View style={styles.qrLogoCenterBadge} pointerEvents="none">
+                <CikkaLogo size={22} variant="purple" />
+              </View>
+            </View>
 
-      <Text style={styles.qrSubtitle}>
-        Scan with any smartphone camera to open directly in Cikka Mall
-      </Text>
-
-      {/* Full Width Copy Link Button */}
-      <TouchableOpacity
-        style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
-        activeOpacity={0.85}
-        onPress={copyLink}
-      >
-        <Text style={styles.qrCopyFullBtnText}>
-          {copied ? 'Copied to Clipboard! ✓' : 'Copy Product Link'}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  )
-}
-                    </Animated.View >
-                    );
-
-/**
- * Premium & Aesthetic White Background Product Card PNG
- * Minimal text, luxury editorial typography, hero image, CI Coin logo & QR Code.
- */
-const renderAestheticShareCard = () => (
-  <View style={styles.offscreenCapture} pointerEvents="none" collapsable={false}>
-    <ViewShot
-      ref={shareCardCanvasRef}
-      options={{ format: 'png', quality: 1.0 }}
-      style={styles.aestheticShotCanvas}
-    >
-      {/* Luxury Top Header */}
-      <View style={styles.shotHeader}>
-        <View style={styles.shotHeaderTagWrap}>
-          <View style={styles.shotHeaderDot} />
-          <Text style={styles.shotHeaderTag}>
-            {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
-          </Text>
-        </View>
-
-        <View style={styles.shotCikkaBrandWrap}>
-          <Image
-            source={CIKKA_LOGO_IMAGE}
-            style={styles.shotCikkaLogo}
-            resizeMode="contain"
-          />
-          <Text style={styles.shotCikkaText}>CIKKA</Text>
-        </View>
-      </View>
-
-      {/* Hero Product Image */}
-      <View style={styles.shotImageWrap}>
-        <Image
-          source={{ uri: productImage }}
-          style={styles.shotImage}
-          resizeMode="cover"
-        />
-      </View>
-
-      {/* Product Details Section - Minimal & Aesthetic */}
-      <View style={styles.shotBody}>
-        <View style={styles.shotBrandRow}>
-          <Text style={styles.shotBrandText} numberOfLines={1}>
-            {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
-          </Text>
-          <View style={styles.shotRatingWrap}>
-            <Text style={styles.shotStar}>★</Text>
-            <Text style={styles.shotRatingScore}>
-              {product.rating ? product.rating.toFixed(1) : '4.9'}
+            <Text style={styles.qrSubtitle}>
+              Scan with any smartphone camera to open directly in Cikka Mall
             </Text>
-          </View>
-        </View>
 
-        <Text style={styles.shotTitleText} numberOfLines={2}>
-          {product.title}
-        </Text>
-
-        <Text style={styles.shotSubtitleText} numberOfLines={1}>
-          {product.specs?.join(' • ') || 'Premium Quality • Official Cikka Mall'}
-        </Text>
-
-        {/* Price & Reward Row */}
-        <View style={styles.shotPriceRow}>
-          <View>
-            <Text style={styles.shotPriceLabel}>
-              {isRewardStore ? 'REWARD PRICE' : 'EXCLUSIVE PRICE'}
-            </Text>
-            <Text style={styles.shotPriceValue}>
-              {isRewardStore ? rewardPtsDisplay : `₹${product.price.toLocaleString('en-IN')}`}
-            </Text>
-          </View>
-
-          <View style={styles.shotRewardPill}>
-            <Image
-              source={CI_COIN_IMAGE}
-              style={styles.shotCoinIcon}
-              resizeMode="contain"
-            />
-            <Text style={styles.shotRewardPillText}>
-              {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
-            </Text>
-          </View>
-        </View>
-      </View>
-    </ViewShot>
-  </View>
-);
-
-return (
-  <>
-    {isDirectContent ? (
-      <>
-        {renderCardContent()}
-        {renderAestheticShareCard()}
-      </>
-    ) : (
-      <Modal
-        visible={visible}
-        transparent
-        animationType="none"
-        onRequestClose={handleClose}
-        statusBarTranslucent
-      >
-        <View style={styles.modalRoot}>
-          <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill}>
+            {/* Full Width Copy Link Button */}
             <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={1}
-              onPress={handleClose}
-            />
-          </BlurView>
+              style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
+              activeOpacity={0.85}
+              onPress={copyLink}
+            >
+              <Text style={styles.qrCopyFullBtnText}>
+                {copied ? 'Copied to Clipboard! ✓' : 'Copy Product Link'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )
+      }
+    </Animated.View >
+  );
 
+  /**
+   * Premium & Aesthetic White Background Product Card PNG
+   * Minimal text, luxury editorial typography, hero image, CI Coin logo & QR Code.
+   */
+  const renderAestheticShareCard = () => (
+          <View style={styles.offscreenCapture} pointerEvents="none" collapsable={false}>
+            <ViewShot
+              ref={shareCardCanvasRef}
+              options={{ format: 'png', quality: 1.0 }}
+              style={[
+                styles.aestheticShotCanvas,
+                isRewardStore && styles.aestheticShotCanvasReward,
+              ]}
+            >
+              {/* Luxury Top Header */}
+              <View style={styles.shotHeader}>
+                <View style={styles.shotHeaderTagWrap}>
+                  <View style={[styles.shotHeaderDot, isRewardStore && styles.shotHeaderDotReward]} />
+                  <Text style={[styles.shotHeaderTag, isRewardStore && styles.shotHeaderTagReward]}>
+                    {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
+                  </Text>
+                </View>
+
+                  <View style={styles.shotCikkaBrandWrap}>
+                    <Image
+                      source={CIKKA_LOGO_IMAGE}
+                      style={styles.shotCikkaLogo}
+                      resizeMode="contain"
+                    />
+                    <Text style={[styles.shotCikkaText, isRewardStore && styles.shotCikkaTextReward]}>CIKKA</Text>
+                  </View>
+                </View>
+
+                {/* Hero Product Image */}
+                <View style={[styles.shotImageWrap, isRewardStore && styles.shotImageWrapReward]}>
+                  <Image
+                    source={{ uri: productImage }}
+                    style={styles.shotImage}
+                    resizeMode="cover"
+                  />
+                </View>
+
+                {/* Product Details Section - Minimal & Aesthetic */}
+                <View style={styles.shotBody}>
+                  <View style={styles.shotBrandRow}>
+                    <Text style={[styles.shotBrandText, isRewardStore && styles.shotBrandTextReward]} numberOfLines={1}>
+                      {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
+                    </Text>
+                    <View style={styles.shotRatingWrap}>
+                      <Text style={styles.shotStar}>★</Text>
+                      <Text style={[styles.shotRatingScore, isRewardStore && styles.shotRatingScoreReward]}>
+                        {product.rating ? product.rating.toFixed(1) : '4.9'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={[styles.shotTitleText, isRewardStore && styles.shotTitleTextReward]} numberOfLines={2}>
+                    {product.title}
+                  </Text>
+
+                  <Text style={[styles.shotSubtitleText, isRewardStore && styles.shotSubtitleTextReward]} numberOfLines={1}>
+                    {product.specs?.join(' • ') || (isRewardStore ? 'Official Reward Catalog • Zero Cash' : 'Premium Quality • Official Cikka Mall')}
+                  </Text>
+
+                  {/* Price & Reward Row */}
+                  <View style={styles.shotPriceRow}>
+                    <View>
+                      <Text style={[styles.shotPriceLabel, isRewardStore && styles.shotPriceLabelReward]}>
+                        {isRewardStore ? 'REWARD PRICE' : 'EXCLUSIVE PRICE'}
+                      </Text>
+                      <Text style={[styles.shotPriceValue, isRewardStore && styles.shotPriceValueReward]}>
+                        {isRewardStore ? rewardPtsDisplay : `₹${product.price.toLocaleString('en-IN')}`}
+                      </Text>
+                    </View>
+
+                    <View style={[styles.shotRewardPill, isRewardStore && styles.shotRewardPillReward]}>
+                      <Image
+                        source={CI_COIN_IMAGE}
+                        style={styles.shotCoinIcon}
+                        resizeMode="contain"
+                      />
+                      <Text style={[styles.shotRewardPillText, isRewardStore && styles.shotRewardPillTextReward]}>
+                        {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
+                      </Text>
+                    </View>
+                  </View>
+          </View>
+      </ViewShot>
+    </View>
+  );
+
+  return (
+    <>
+      {isDirectContent ? (
+        <>
           {renderCardContent()}
-        </View>
+          {renderAestheticShareCard()}
+        </>
+      ) : (
+        <Modal
+          visible={visible}
+          transparent
+          animationType="none"
+          onRequestClose={handleClose}
+          statusBarTranslucent
+        >
+          <View style={styles.modalRoot}>
+            <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill}>
+              <TouchableOpacity
+                style={StyleSheet.absoluteFill}
+                activeOpacity={1}
+                onPress={handleClose}
+              />
+            </BlurView>
 
-        {renderAestheticShareCard()}
-      </Modal>
-    )}
-  </>
-);
+            {renderCardContent()}
+          </View>
+
+          {renderAestheticShareCard()}
+        </Modal>
+      )}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -679,449 +678,492 @@ const styles = StyleSheet.create({
   },
   headerLeft: {
     flexDirection: 'row',
-  alignItems: 'center',
-  gap: 8,
-},
+    alignItems: 'center',
+    gap: 8,
+  },
   headerTitle: {
-  fontSize: 14,
-  fontFamily: 'Inter_800ExtraBold',
-  color: '#0F172A',
-  letterSpacing: -0.2,
-},
+    fontSize: 14,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
   closeBtn: {
-  width: 28,
-  height: 28,
-  borderRadius: 14,
-  backgroundColor: '#F1F5F9',
-  alignItems: 'center',
-  justifyContent: 'center',
-},
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   /* Switcher Tabs */
   tabSwitcher: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  padding: 3.5,
-  borderRadius: 12,
-  backgroundColor: '#F1F5F9',
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 3.5,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
   tabBtn: {
-  flex: 1,
-  paddingVertical: 6,
-  borderRadius: 8,
-  alignItems: 'center',
-  justifyContent: 'center',
-},
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tabBtnActive: {
-  backgroundColor: '#09090B',
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 1 },
-  shadowOpacity: 0.15,
-  shadowRadius: 2,
-  elevation: 2,
-},
+    backgroundColor: '#09090B',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    elevation: 2,
+  },
   tabBtnText: {
-  fontSize: 11,
-  fontFamily: 'Inter_700Bold',
-  color: '#64748B',
-},
+    fontSize: 11,
+    fontFamily: 'Inter_700Bold',
+    color: '#64748B',
+  },
   tabBtnTextActive: {
-  color: '#FFFFFF',
-},
+    color: '#FFFFFF',
+  },
 
   /* Product Compact Card */
   productCard: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 10,
-  padding: 10,
-  borderRadius: 14,
-  backgroundColor: '#F8FAFC',
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
   productThumbWrap: {
-  width: 48,
-  height: 48,
-  borderRadius: 10,
-  backgroundColor: '#FFFFFF',
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-  overflow: 'hidden',
-},
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
   productThumb: {
-  width: '100%',
-  height: '100%',
-},
+    width: '100%',
+    height: '100%',
+  },
   productInfoCol: {
-  flex: 1,
-  gap: 2,
-},
+    flex: 1,
+    gap: 2,
+  },
   productBrandText: {
-  fontSize: 9,
-  fontFamily: 'Inter_800ExtraBold',
-  color: '#64748B',
-  letterSpacing: 0.5,
-},
+    fontSize: 9,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748B',
+    letterSpacing: 0.5,
+  },
   productTitleText: {
-  fontSize: 11.5,
-  fontFamily: 'Inter_700Bold',
-  color: '#0F172A',
-},
+    fontSize: 11.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#0F172A',
+  },
   productPriceRow: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 6,
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   productPriceVal: {
-  fontSize: 12,
-  fontFamily: 'Inter_900Black',
-  color: '#0F172A',
-},
+    fontSize: 12,
+    fontFamily: 'Inter_900Black',
+    color: '#0F172A',
+  },
   productPointsBadge: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  backgroundColor: '#F3E8FF',
-  paddingHorizontal: 7,
-  paddingVertical: 2.5,
-  borderRadius: 8,
-  gap: 3.5,
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+    gap: 3.5,
+  },
   ciCoinBadge: {
-  width: 12,
-  height: 12,
-},
+    width: 12,
+    height: 12,
+  },
   productPointsVal: {
-  fontSize: 10,
-  fontFamily: 'Inter_800ExtraBold',
-  color: '#7E22CE',
-},
+    fontSize: 10,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#7E22CE',
+  },
 
   /* Tab Content */
   tabContent: {
-  gap: 16,
-  marginTop: 2,
-},
+    gap: 16,
+    marginTop: 2,
+  },
   fieldSection: {
-  gap: 7,
-},
+    gap: 7,
+  },
   fieldLabel: {
-  fontSize: 10,
-  fontFamily: 'Inter_800ExtraBold',
-  color: '#94A3B8',
-  letterSpacing: 0.8,
-},
+    fontSize: 10,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#94A3B8',
+    letterSpacing: 0.8,
+  },
   linkBar: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  paddingLeft: 12,
-  paddingRight: 5,
-  paddingVertical: 5,
-  borderRadius: 12,
-  backgroundColor: '#FFFFFF',
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-},
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 12,
+    paddingRight: 5,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
   linkText: {
-  flex: 1,
-  fontSize: 12,
-  fontFamily: 'Inter_500Medium',
-  color: '#334155',
-  marginRight: 8,
-},
+    flex: 1,
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
+    color: '#334155',
+    marginRight: 8,
+  },
   copyPillBtn: {
-  paddingHorizontal: 14,
-  paddingVertical: 6.5,
-  borderRadius: 8,
-  backgroundColor: '#09090B',
-  alignItems: 'center',
-  justifyContent: 'center',
-},
+    paddingHorizontal: 14,
+    paddingVertical: 6.5,
+    borderRadius: 8,
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   copyPillBtnSuccess: {
-  backgroundColor: '#10B981',
-},
+    backgroundColor: '#10B981',
+  },
   copyPillBtnText: {
-  fontSize: 11.5,
-  fontFamily: 'Inter_700Bold',
-  color: '#FFFFFF',
-},
+    fontSize: 11.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+  },
 
   /* Social Grid */
   socialGrid: {
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  marginTop: 2,
-},
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   socialBtn: {
-  alignItems: 'center',
-  gap: 6,
-},
+    alignItems: 'center',
+    gap: 6,
+  },
   socialIconBox: {
-  width: 48,
-  height: 48,
-  borderRadius: 13,
-  backgroundColor: '#FFFFFF',
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-  overflow: 'hidden',
-  alignItems: 'center',
-  justifyContent: 'center',
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 1 },
-  shadowOpacity: 0.05,
-  shadowRadius: 2,
-  elevation: 2,
-          },
-socialIconBoxMore: {
-  backgroundColor: '#F8FAFC',
-          },
-socialIconImg: {
-  width: '100%',
-    height: '100%',
-          },
-socialLabel: {
-  fontSize: 10,
-    fontFamily: 'Inter_700Bold',
-      color: '#1E293B',
-        textAlign: 'center',
-  },
-
-/* QR Code View */
-qrContentWrap: {
-  alignItems: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    alignItems: 'center',
     justifyContent: 'center',
-      paddingVertical: 10,
-        gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
-qrHeaderLabel: {
-  fontSize: 10,
-    fontFamily: 'Inter_800ExtraBold',
-      color: '#94A3B8',
-        letterSpacing: 0.8,
+  socialIconBoxMore: {
+    backgroundColor: '#F8FAFC',
   },
-qrMatrixWrap: {
-  width: 148,
-    height: 148,
-      backgroundColor: '#FFFFFF',
-        borderRadius: 16,
-          borderWidth: 1,
-            borderColor: '#E2E8F0',
-              padding: 6,
-                alignItems: 'center',
-                  justifyContent: 'center',
-                    position: 'relative',
-                      shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.06,
-    shadowRadius: 6,
-      elevation: 2,
+  socialIconImg: {
+    width: '100%',
+    height: '100%',
   },
-qrLogoCenterBadge: {
-  position: 'absolute',
-    width: 32,
-      height: 32,
-        borderRadius: 8,
-          backgroundColor: '#FFFFFF',
-            borderWidth: 1.5,
-              borderColor: '#F1F5F9',
-                alignItems: 'center',
-                  justifyContent: 'center',
-                    shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 1 },
-  shadowOpacity: 0.1,
-    shadowRadius: 3,
-      elevation: 3,
-  },
-qrSubtitle: {
-  fontSize: 10.5,
-    fontFamily: 'Inter_500Medium',
-      color: '#64748B',
-        textAlign: 'center',
-  },
-qrCopyFullBtn: {
-  width: '100%',
-    height: 44,
-      borderRadius: 12,
-        backgroundColor: '#09090B',
-          alignItems: 'center',
-            justifyContent: 'center',
-              marginTop: 2,
-  },
-qrCopyFullBtnText: {
-  fontSize: 13,
+  socialLabel: {
+    fontSize: 10,
     fontFamily: 'Inter_700Bold',
-      color: '#FFFFFF',
+    color: '#1E293B',
+    textAlign: 'center',
   },
 
-/* ── Aesthetic White Background Share Pass Canvas (Offscreen for ViewShot) ── */
-offscreenCapture: {
-  position: 'absolute',
-  left: -9999,
-  top: -9999,
-  width: 360,
-  opacity: 1,
-},
-aestheticShotCanvas: {
-  width: 360,
-  backgroundColor: '#FFFFFF',
-  borderRadius: 24,
-  padding: 18,
-  paddingBottom: 22,
-  borderWidth: 1,
-  borderColor: '#E2E8F0',
-},
-shotHeader: {
-  flexDirection: 'row',
+  /* QR Code View */
+  qrContentWrap: {
     alignItems: 'center',
-      justifyContent: 'space-between',
-        marginBottom: 12,
+    justifyContent: 'center',
+    paddingVertical: 10,
+    gap: 12,
   },
-shotHeaderTagWrap: {
-  flexDirection: 'row',
-    alignItems: 'center',
-      gap: 6,
-  },
-shotHeaderDot: {
-  width: 6,
-    height: 6,
-      borderRadius: 3,
-        backgroundColor: '#9333EA',
-  },
-shotHeaderTag: {
-  fontSize: 9.5,
+  qrHeaderLabel: {
+    fontSize: 10,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#64748B',
-        letterSpacing: 1.0,
+    color: '#94A3B8',
+    letterSpacing: 0.8,
   },
-shotCikkaBrandWrap: {
-  flexDirection: 'row',
+  qrMatrixWrap: {
+    width: 148,
+    height: 148,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 6,
     alignItems: 'center',
-      gap: 5,
+    justifyContent: 'center',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
-shotCikkaLogo: {
-  width: 16,
+  qrLogoCenterBadge: {
+    position: 'absolute',
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  qrSubtitle: {
+    fontSize: 10.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  qrCopyFullBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#09090B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  qrCopyFullBtnText: {
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+  },
+
+  /* ── Aesthetic White Background Share Pass Canvas (Offscreen for ViewShot) ── */
+  offscreenCapture: {
+    position: 'absolute',
+    left: -9999,
+    top: -9999,
+    width: 360,
+    opacity: 1,
+  },
+  aestheticShotCanvas: {
+    width: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 18,
+    paddingBottom: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  aestheticShotCanvasReward: {
+    backgroundColor: '#120E1C',
+    borderColor: 'rgba(168, 85, 247, 0.28)',
+  },
+  shotHeaderDotReward: {
+    backgroundColor: '#C084FC',
+  },
+  shotHeaderTagReward: {
+    color: '#C084FC',
+  },
+  shotCikkaTextReward: {
+    color: '#FFFFFF',
+  },
+  shotImageWrapReward: {
+    backgroundColor: '#120E1C',
+    borderColor: 'rgba(168, 85, 247, 0.2)',
+  },
+  shotBrandTextReward: {
+    color: '#A1A1AA',
+  },
+  shotRatingScoreReward: {
+    color: '#F4F4F5',
+  },
+  shotTitleTextReward: {
+    color: '#FFFFFF',
+  },
+  shotSubtitleTextReward: {
+    color: '#9CA3AF',
+  },
+  shotPriceLabelReward: {
+    color: '#A855F7',
+  },
+  shotPriceValueReward: {
+    color: '#C084FC',
+  },
+  shotRewardPillReward: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  shotRewardPillTextReward: {
+    color: '#34D399',
+  },
+  shotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  shotHeaderTagWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  shotHeaderDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#9333EA',
+  },
+  shotHeaderTag: {
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748B',
+    letterSpacing: 1.0,
+  },
+  shotCikkaBrandWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  shotCikkaLogo: {
+    width: 16,
     height: 16,
   },
-shotCikkaText: {
-  fontSize: 12,
+  shotCikkaText: {
+    fontSize: 12,
     fontFamily: 'Inter_900Black',
-      color: '#0F172A',
-        letterSpacing: 0.8,
+    color: '#0F172A',
+    letterSpacing: 0.8,
   },
-shotImageWrap: {
-  width: '100%',
+  shotImageWrap: {
+    width: '100%',
     height: 340,
-      borderRadius: 18,
-        backgroundColor: '#F8FAFC',
-          overflow: 'hidden',
-            borderWidth: 1,
-              borderColor: '#F1F5F9',
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
-shotImage: {
-  width: '100%',
+  shotImage: {
+    width: '100%',
     height: '100%',
   },
-shotBody: {
-  paddingTop: 14,
+  shotBody: {
+    paddingTop: 14,
   },
-shotBrandRow: {
-  flexDirection: 'row',
+  shotBrandRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-      justifyContent: 'space-between',
-        marginBottom: 4,
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
-shotBrandText: {
-  fontSize: 10.5,
+  shotBrandText: {
+    fontSize: 10.5,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#64748B',
-        letterSpacing: 0.8,
+    color: '#64748B',
+    letterSpacing: 0.8,
   },
-shotRatingWrap: {
-  flexDirection: 'row',
+  shotRatingWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
-      gap: 3,
+    gap: 3,
   },
-shotStar: {
-  color: '#F59E0B',
+  shotStar: {
+    color: '#F59E0B',
     fontSize: 12,
   },
-shotRatingScore: {
-  fontSize: 11.5,
+  shotRatingScore: {
+    fontSize: 11.5,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#0F172A',
+    color: '#0F172A',
   },
-shotTitleText: {
-  fontSize: 16.5,
+  shotTitleText: {
+    fontSize: 16.5,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#0F172A',
-        lineHeight: 22,
-          marginBottom: 4,
+    color: '#0F172A',
+    lineHeight: 22,
+    marginBottom: 4,
   },
-shotSubtitleText: {
-  fontSize: 11,
+  shotSubtitleText: {
+    fontSize: 11,
     fontFamily: 'Inter_500Medium',
-      color: '#94A3B8',
-        marginBottom: 12,
+    color: '#94A3B8',
+    marginBottom: 12,
   },
-shotPriceRow: {
-  flexDirection: 'row',
+  shotPriceRow: {
+    flexDirection: 'row',
     alignItems: 'flex-end',
-      justifyContent: 'space-between',
+    justifyContent: 'space-between',
   },
-shotPriceLabel: {
-  fontSize: 9,
+  shotPriceLabel: {
+    fontSize: 9,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#94A3B8',
-        letterSpacing: 0.8,
-          marginBottom: 2,
+    color: '#94A3B8',
+    letterSpacing: 0.8,
+    marginBottom: 2,
   },
-shotPriceValue: {
-  fontSize: 22,
+  shotPriceValue: {
+    fontSize: 22,
     fontFamily: 'Inter_900Black',
-      color: '#0F172A',
-        lineHeight: 26,
+    color: '#0F172A',
+    lineHeight: 26,
   },
-shotRewardPill: {
-  flexDirection: 'row',
+  shotRewardPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-      backgroundColor: '#F3E8FF',
-        paddingHorizontal: 11,
-          paddingVertical: 6,
-            borderRadius: 12,
-              gap: 5,
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 12,
+    gap: 5,
   },
-shotCoinIcon: {
-  width: 15,
+  shotCoinIcon: {
+    width: 15,
     height: 15,
   },
-shotRewardPillText: {
-  fontSize: 12,
+  shotRewardPillText: {
+    fontSize: 12,
     fontFamily: 'Inter_800ExtraBold',
-      color: '#7E22CE',
+    color: '#7E22CE',
   },
-shotDivider: {
-  height: 1,
+  shotDivider: {
+    height: 1,
     backgroundColor: '#F1F5F9',
-      marginVertical: 12,
+    marginVertical: 12,
   },
-shotFooterRow: {
-  flexDirection: 'row',
+  shotFooterRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-      justifyContent: 'space-between',
+    justifyContent: 'space-between',
   },
-shotFooterLeft: {
-  flex: 1,
+  shotFooterLeft: {
+    flex: 1,
     marginRight: 10,
   },
-shotFooterSite: {
-  fontSize: 11,
+  shotFooterSite: {
+    fontSize: 11,
     fontFamily: 'Inter_700Bold',
-      color: '#64748B',
-        marginBottom: 2,
+    color: '#64748B',
+    marginBottom: 2,
   },
   shotFooterTagline: {
     fontSize: 9.5,

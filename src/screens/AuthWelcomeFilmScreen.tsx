@@ -1,5 +1,6 @@
 import { getAuthWelcomeFilmHtml } from '@/components/auth/authWelcomeFilmHtmlSource';
 import { useAuth } from '@/context/AuthContext';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Platform, StyleSheet, View, Vibration } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,13 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
 
   const rawName = data?.registeredName || user?.name || '';
   const firstName = extractFirstName(rawName);
+
+  useEffect(() => {
+    setAndroidNavBarLight();
+    return () => {
+      setAndroidNavBarDark();
+    };
+  }, []);
 
   const handleMessageData = useCallback(
     (rawData: any) => {

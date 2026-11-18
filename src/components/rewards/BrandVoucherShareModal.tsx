@@ -224,23 +224,30 @@ export default function BrandVoucherShareModal({
   const shareToWhatsApp = async () => {
     setSharingPass(true);
     try {
+      const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
-      const encoded = encodeURIComponent(companionText);
-      const waUrl = `whatsapp://send?text=${encoded}`;
-      const supported = await Linking.canOpenURL(waUrl).catch(() => false);
-      if (supported) {
-        await Linking.openURL(waUrl);
-      } else {
-        const webWaUrl = `https://api.whatsapp.com/send?text=${encoded}`;
-        const webSupported = await Linking.canOpenURL(webWaUrl).catch(() => false);
-        if (webSupported) {
-          await Linking.openURL(webWaUrl);
-        } else {
-          await Share.share({ message: companionText, url: fullUrl, title: shareTitle });
-        }
+
+      if (Platform.OS === 'ios' && uri) {
+        await Share.share({
+          message: companionText,
+          url: uri,
+          title: shareTitle,
+        });
+        return;
       }
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
+      await Share.share({ message: companionText, title: shareTitle });
     } catch (_) {
-      await Share.share({ message: companionText, url: fullUrl, title: shareTitle });
+      await Share.share({ message: companionText, title: shareTitle });
     } finally {
       setSharingPass(false);
     }
@@ -271,17 +278,17 @@ export default function BrandVoucherShareModal({
   const shareToX = async () => {
     setSharingPass(true);
     try {
+      const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
-      const encoded = encodeURIComponent(companionText);
-      const xUrl = `twitter://post?message=${encoded}`;
-      const supported = await Linking.canOpenURL(xUrl).catch(() => false);
-      if (supported) {
-        await Linking.openURL(xUrl);
-      } else {
-        await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
+        return;
       }
+
+      await Share.share({ message: companionText, title: shareTitle });
     } catch (_) {
-      await Share.share({ message: companionText, url: fullUrl, title: shareTitle });
+      await Share.share({ message: companionText, title: shareTitle });
     } finally {
       setSharingPass(false);
     }
@@ -290,11 +297,30 @@ export default function BrandVoucherShareModal({
   const shareMore = async () => {
     setSharingPass(true);
     try {
+      const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
+
+      if (Platform.OS === 'ios' && uri) {
+        await Share.share({
+          title: shareTitle,
+          message: companionText,
+          url: uri,
+        });
+        return;
+      }
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
       await Share.share({
         title: shareTitle,
         message: companionText,
-        url: fullUrl,
       });
     } catch (_) { }
     finally {

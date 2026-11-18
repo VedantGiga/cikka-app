@@ -9,6 +9,9 @@ import { useMallProducts } from '@/hooks/useMallProducts';
 import { HubbleAppService } from '@/services/hubbleService';
 import { isDbProductId } from '@/services/mallPricing';
 import { rupeesToCiPoints } from '@/constants/rewards';
+import { getRedemptionPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
+import { HoldableCard } from '@/components/mall/HoldableCard';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
@@ -67,19 +70,20 @@ export interface RewardsScreenProps {
 interface RewardProductCardProps {
   item: any;
   onPress: (item: any) => void;
+  onHold: (item: any, origin: OriginLayout | null) => void;
   onShare: (item: any) => void;
   index: number;
 }
 
-const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardProductCardProps) => {
+const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }: RewardProductCardProps) => {
   const isLeft = index % 2 === 0;
   return (
     <View style={{ flex: 1, paddingLeft: isLeft ? 0 : 6, paddingRight: isLeft ? 6 : 0, marginBottom: 12 }}>
       <View style={{ position: 'relative' }}>
-        <TouchableOpacity
+        <HoldableCard
           style={styles.referenceProductCard}
-          activeOpacity={0.88}
           onPress={() => onPress(item)}
+          onHold={(origin) => onHold(item, origin)}
         >
           <View style={styles.cardImageArea}>
             <Image
@@ -113,7 +117,7 @@ const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardP
               <Text style={styles.cardPointsText}>{item.pts}</Text>
             </View>
           </View>
-        </TouchableOpacity>
+        </HoldableCard>
       </View>
     </View>
   );
@@ -155,13 +159,30 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
     }
   }, [tab, search, rewardsTickerOpacity]);
   const [shareItem, setShareItem] = useState<any | null>(null);
+  const [previewProduct, setPreviewProduct] = useState<any | null>(null);
+  const [isPreviewVisible, setIsPreviewVisible] = useState(false);
+  const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
+
+  const handleHoldProduct = useCallback((product: any, origin: OriginLayout | null) => {
+    setPreviewProduct(product);
+    setOriginLayout(origin);
+    setIsPreviewVisible(true);
+  }, []);
+
+  const handleClosePreview = useCallback(() => {
+    setIsPreviewVisible(false);
+    setPreviewProduct(null);
+    setOriginLayout(null);
+  }, []);
+
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const { products: mallProducts, refreshing, refresh } = useMallProducts();
 
   const combinedProducts = useMemo(() => {
     const liveRewards = (mallProducts || []).map((p) => {
-      // Canonical Cikka Valuation: 6 CI Points = ₹1
-      const points = rupeesToCiPoints(p.price);
+      // Dual Calculator Mode 1: P = ceil( 6 * (1 - c) * V )
+      const isSpecial = isSpecialSellerProduct(p);
+      const points = getRedemptionPointsForPrice(p.price, isSpecial);
       return {
         id: p.id,
         cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),
@@ -170,6 +191,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         shortTitle: p.title.length > 22 ? p.title.slice(0, 20) + '...' : p.title,
         pts: `${points.toLocaleString('en-IN')} Pts`,
         ptsNum: points,
+        mrpPrice: p.price,
+        isSpecialSeller: isSpecial,
         rating: p.rating || 5,
         desc: p.description || '',
         image: p.image,
@@ -219,9 +242,15 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   const renderProductItem = useCallback(
     ({ item, index }: { item: any; index: number }) => (
-      <RewardProductCard item={item} onPress={handleProductPress} onShare={handleProductShare} index={index} />
+      <RewardProductCard
+        item={item}
+        onPress={handleProductPress}
+        onHold={handleHoldProduct}
+        onShare={handleProductShare}
+        index={index}
+      />
     ),
-    [handleProductPress, handleProductShare]
+    [handleProductPress, handleHoldProduct, handleProductShare]
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
@@ -463,15 +492,26 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               id: shareItem.id,
               title: shareItem.title,
               brand: shareItem.brand || shareItem.cat,
-              price: shareItem.ptsNum || 0,
+              price: shareItem.mrpPrice || shareItem.price || 0,
               image: shareItem.image || shareItem.images?.[0],
               pts: shareItem.pts,
               ptsNum: shareItem.ptsNum,
+              isSpecialSeller: shareItem.isSpecialSeller,
             } as any)
             : null
         }
         isRewardStore={true}
         onClose={() => setShareItem(null)}
+      />
+
+      {/* ── HOLD / LONG-PRESS POP-UP PREVIEW FOR REWARD PRODUCTS (BG #120E1C) ── */}
+      <ProductHoldPreviewModal
+        visible={isPreviewVisible}
+        product={previewProduct}
+        originLayout={originLayout}
+        onClose={handleClosePreview}
+        isRewardStore={true}
+        onPressProduct={handleProductPress}
       />
     </View>
   );

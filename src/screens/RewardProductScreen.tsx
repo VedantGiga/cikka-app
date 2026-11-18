@@ -16,9 +16,15 @@ import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
-import { type MallProduct } from '@/data/mallCatalog';
+import { type MallProduct, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
-import { rupeesToCiPoints } from '@/constants/rewards';
+import {
+  rupeesToCiPoints,
+  calculateRewardProductPoints,
+  calculatePointsBoostPercentage,
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+} from '@/constants/rewards';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -82,7 +88,14 @@ const isClothingProduct = (title?: string, cat?: string, brand?: string, desc?: 
 const CLOTHING_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
 
 const mapMallProductToRewardItem = (p: MallProduct) => {
-  const points = rupeesToCiPoints(Number(p.price || 0));
+  const isSpecial = isSpecialSellerProduct(p);
+  const commRate = isSpecial ? SPECIAL_SELLER_COMMISSION_RATE : NORMAL_SELLER_COMMISSION_RATE;
+  // Dual Calculator Mode 1: P = ceil( 6 * (1 - c) * V )
+  const points = calculateRewardProductPoints(Number(p.price || 0), commRate);
+  const couponBaselinePoints = rupeesToCiPoints(Number(p.price || 0));
+  const pointsSaved = Math.max(0, couponBaselinePoints - points);
+  const boostPercent = calculatePointsBoostPercentage(commRate);
+
   const isClothing = isClothingProduct(p.title, p.category, p.brand, p.description);
   const resolvedSizes =
     p.sizes && p.sizes.length > 0 && !(p.sizes.length === 1 && p.sizes[0] === 'Standard')
@@ -98,6 +111,12 @@ const mapMallProductToRewardItem = (p: MallProduct) => {
     title: p.title,
     pts: `${points.toLocaleString('en-IN')} Pts`,
     ptsNum: points,
+    mrpPrice: p.price,
+    commissionRate: commRate,
+    isSpecialSeller: isSpecial,
+    couponBaselinePoints,
+    pointsSaved,
+    boostPercent,
     cash: '₹0 CASH',
     rating: p.rating || 5,
     desc: p.description || DEFAULT_ITEM.desc,
@@ -340,8 +359,10 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             {/* Title */}
             <Text style={styles.titleText}>{item.title}</Text>
 
-            {/* Points */}
-            <Text style={styles.pointsText}>{item.pts}</Text>
+            {/* Points (Dual Calculator Mode 1) */}
+            <View style={styles.pointsRowWrap}>
+              <Text style={styles.pointsText}>{item.pts}</Text>
+            </View>
 
             {/* Description */}
             <Text style={styles.descText} numberOfLines={2}>{item.desc}</Text>
@@ -443,9 +464,11 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           id: item.id,
           title: item.title,
           brand: item.brand,
-          price: item.ptsNum || 1000,
-          image: item.images[0],
+          price: item.mrpPrice || 0,
+          ptsNum: item.ptsNum,
           pts: item.pts,
+          image: item.images[0],
+          isSpecialSeller: item.isSpecialSeller,
         } as any}
         isRewardStore={true}
         onClose={() => setShareModalVisible(false)}
@@ -579,13 +602,19 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     lineHeight: 28,
   },
+  pointsRowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
   pointsText: {
     fontSize: 22,
     fontWeight: '800',
     color: '#C084FC',
     letterSpacing: -0.2,
-    marginBottom: 8,
   },
+
   descText: {
     fontSize: 12.5,
     lineHeight: 18,

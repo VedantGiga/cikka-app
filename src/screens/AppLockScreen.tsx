@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Delete, Fingerprint, KeyRound, Lock, ScanFace, Settings } from 'lucide-react-native';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 
 export interface AppLockScreenProps {
   onUnlockSuccess?: () => void;
@@ -42,6 +43,13 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
   const shakeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    setAndroidNavBarLight();
+    return () => {
+      setAndroidNavBarDark();
+    };
+  }, []);
 
   useEffect(() => {
     if (hasDeviceLock) {

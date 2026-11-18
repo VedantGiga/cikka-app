@@ -1,6 +1,6 @@
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -215,7 +215,8 @@ const specsText =
     : 'Premium Quality • Official Cikka Mall';
 
 const isReward = isRewardStore || Boolean((p as any).ptsNum);
-const ciPts = getCIPointsForPrice(p.price, 1);
+const isSpecial = isSpecialSellerProduct(p);
+const ciPts = (p as any).ciPts || getCIPointsForPrice(p.price, 1, isSpecial);
 const requiredCIPoints = (p as any).ptsNum
   ? Math.round(Number((p as any).ptsNum)).toLocaleString('en-IN')
   : Math.round((p.price || 0) * 6).toLocaleString('en-IN');
@@ -332,9 +333,11 @@ const requiredCIPoints = (p as any).ptsNum
                 {isReward ? (
                   <View style={styles.previewPriceRow}>
                     <View style={styles.previewRewardPtsWrap}>
-                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="#FCD34D">
-                        <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                      </Svg>
+                      <Image
+                        source={require('../../../assets/images/ci-coin.png')}
+                        style={{ width: 18, height: 18 }}
+                        contentFit="contain"
+                      />
                       <Text style={styles.previewRewardPtsValue}>
                         {requiredCIPoints} Pts
                       </Text>
@@ -459,7 +462,9 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ outline: 'none', border: 'none' } as any) : {}),
   },
   previewCardReward: {
-    backgroundColor: '#181724',
+    backgroundColor: '#120E1C',
+    borderWidth: 1,
+    borderColor: 'rgba(168, 85, 247, 0.22)',
   },
   previewImageWrap: {
     width: '100%',
@@ -472,7 +477,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   previewImageWrapReward: {
-    backgroundColor: '#181724',
+    backgroundColor: '#120E1C',
   },
   previewImage: {
     width: '100%',
@@ -502,7 +507,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 24,
   },
   previewBodyReward: {
-    backgroundColor: '#181724',
+    backgroundColor: '#120E1C',
   },
   previewBrandRow: {
     flexDirection: 'row',

@@ -31,6 +31,11 @@ import {
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  calculatePointsPurchasingPower,
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+} from '@/constants/rewards';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
@@ -442,10 +447,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   );
   const rewardAvailable = !!rewardProductId && !productUnavailable;
 
-  // Display values; canonical ratio: 6 CI Points = ₹1.
+  // Display values; canonical ratio: 6 CI Points = ₹1 with seller commission discount factor.
+  const commRate = (item as any)?.isSpecialSeller
+    ? SPECIAL_SELLER_COMMISSION_RATE
+    : (item as any)?.commissionRate || NORMAL_SELLER_COMMISSION_RATE;
   const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
   const ptsRequired = serverPoints ?? rawPtsNum;
-  const productValue = serverValue ?? (Number(data?.mrpValue) || (rawPtsNum ? Math.round(rawPtsNum / 6) : 0));
+  const productValue =
+    serverValue ??
+    (Number(data?.mrpValue) ||
+      Number((item as any)?.mrpPrice) ||
+      Number((item as any)?.price) ||
+      (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
   const hasSufficientPoints = userCiPoints === null ? true : userCiPoints >= ptsRequired;
 
   // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);

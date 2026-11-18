@@ -1,5 +1,12 @@
 /* ── CIKKA MALL CATALOG DATA SERVICE & OPTIMIZED CONSTANTS ── */
-import { CI_POINTS_PER_RUPEE } from '@/constants/rewards';
+import {
+  CI_POINTS_PER_RUPEE,
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+  calculateRewardProductPoints,
+  calculatePointsPurchasingPower,
+  calculatePointsBoostPercentage,
+} from '@/constants/rewards';
 
 export interface MallProduct {
   id: string;
@@ -1363,8 +1370,41 @@ export const getSpecialSellerBgColor = (brand?: string | null): string => {
  *    - Special Seller (e.g. AERAA): Committed 25% reward:
  *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
  */
-export const NORMAL_SELLER_COMMISSION_RATE = 0.22; // 22% Cikka Commission Rate of Net Base
+// Re-export canonical values
+export {
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+  calculateRewardProductPoints,
+  calculatePointsPurchasingPower,
+  calculatePointsBoostPercentage,
+};
+
 export const NORMAL_SELLER_BUYER_REWARD_RATE = 0.085; // 8.5% of GSV (Gross Selling Price)
+
+export const getCommissionRateForProduct = (
+  product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): number => {
+  return isSpecialSellerProduct(product)
+    ? SPECIAL_SELLER_COMMISSION_RATE
+    : NORMAL_SELLER_COMMISSION_RATE;
+};
+
+/**
+ * Dual Calculator Mode 1 for product points redemption:
+ * P = ceil( 6 * (1 - c) * V )
+ * Special seller (42% comm): 3,480 pts on ₹1,000 (saves 42% pts).
+ * Normal seller (22% comm): 4,680 pts on ₹1,000 (saves 22% pts).
+ */
+export const getRedemptionPointsForPrice = (
+  price: number,
+  isSpecialOrProduct?: boolean | { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): number => {
+  const isSpecial = typeof isSpecialOrProduct === 'boolean'
+    ? isSpecialOrProduct
+    : isSpecialSellerProduct(isSpecialOrProduct);
+  const commRate = isSpecial ? SPECIAL_SELLER_COMMISSION_RATE : NORMAL_SELLER_COMMISSION_RATE;
+  return calculateRewardProductPoints(price, commRate);
+};
 
 export const getCIPointsForPrice = (
   price: number,

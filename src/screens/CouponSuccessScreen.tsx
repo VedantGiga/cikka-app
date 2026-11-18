@@ -7,6 +7,7 @@ import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Reanimated from 'react-native-reanimated';
 import BrandVoucherShareModal from '@/components/rewards/BrandVoucherShareModal';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 
 const { height } = Dimensions.get('window');
 
@@ -28,6 +29,13 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
 
   const waveAnim = useRef(new Animated.Value(0)).current;
   const enterAnims = useRef([...Array(5)].map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    setAndroidNavBarLight();
+    return () => {
+      setAndroidNavBarDark();
+    };
+  }, []);
 
   useEffect(() => {
     // Looping wave pulse animation

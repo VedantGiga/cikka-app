@@ -1,6 +1,7 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { StyleSheet, View, StatusBar } from 'react-native';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
 
 export interface Reward3DExperienceScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -33,6 +34,13 @@ export default function Reward3DExperienceScreen({
 
   const cashbackAmount = data?.cashback ?? (numericAmount > 0 ? Math.round(numericAmount) : 2347);
   const ciPointsAmount = data?.ciPoints ?? (numericAmount > 0 ? Math.round(numericAmount) : 2347);
+
+  useEffect(() => {
+    setAndroidNavBarLight();
+    return () => {
+      setAndroidNavBarDark();
+    };
+  }, []);
 
   const handleExploreStore = useCallback((rewardData: { cashback: number; ciPoints: number }) => {
     if (onNavigate) {

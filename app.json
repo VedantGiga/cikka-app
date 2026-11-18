@@ -14,8 +14,7 @@
       "supportsTablet": true,
       "associatedDomains": [
         "applinks:cikka.club",
-        "applinks:www.cikka.club",
-        "applinks:api.cikka.club"
+        "applinks:www.cikka.club"
       ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -44,19 +43,7 @@
             { "scheme": "https", "host": "cikka.club", "pathPrefix": "/cikkamall" },
             { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewards" },
             { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewardstore" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/gift-cards" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/invite" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/mall" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/cikkamall" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/rewards" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/rewardstore" },
-            { "scheme": "https", "host": "api.cikka.club", "pathPrefix": "/gift-cards" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/invite" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/mall" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/cikkamall" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/rewards" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/rewardstore" },
-            { "scheme": "https", "host": "www.cikka.club", "pathPrefix": "/gift-cards" }
+            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/gift-cards" }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
