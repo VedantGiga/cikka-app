@@ -1,32 +1,31 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { SmartSearchTicker } from '@/components/common/SmartSearchTicker';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
+import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { useAuth } from '@/context/AuthContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useWallet } from '@/context/WalletContext';
+import { getRedemptionPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { HubbleAppService } from '@/services/hubbleService';
 import { isDbProductId } from '@/services/mallPricing';
-import { rupeesToCiPoints } from '@/constants/rewards';
-import { getRedemptionPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
-import { HoldableCard } from '@/components/mall/HoldableCard';
-import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import React, { useCallback, useMemo, useState, useRef } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   Dimensions,
+  Keyboard,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  Pressable,
-  Animated,
-  Keyboard,
   View,
 } from 'react-native';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';

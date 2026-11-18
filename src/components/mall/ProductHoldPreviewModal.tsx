@@ -1,6 +1,6 @@
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import MallShareModal from '@/components/mall/MallShareModal';
-import { getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
+import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -215,8 +215,7 @@ const specsText =
     : 'Premium Quality • Official Cikka Mall';
 
 const isReward = isRewardStore || Boolean((p as any).ptsNum);
-const isSpecial = isSpecialSellerProduct(p);
-const ciPts = (p as any).ciPts || getCIPointsForPrice(p.price, 1, isSpecial);
+const ciPts = getCIPointsForPrice(p.price, 1);
 const requiredCIPoints = (p as any).ptsNum
   ? Math.round(Number((p as any).ptsNum)).toLocaleString('en-IN')
   : Math.round((p.price || 0) * 6).toLocaleString('en-IN');
@@ -599,6 +598,21 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '900',
     color: '#C084FC',
+  },
+  previewSpecialBadge: {
+    marginLeft: 6,
+    backgroundColor: 'rgba(59, 130, 246, 0.22)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 0.5,
+    borderColor: 'rgba(96, 165, 250, 0.5)',
+  },
+  previewSpecialBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#93C5FD',
+    letterSpacing: 0.3,
   },
   previewShareCenterWrap: {
     alignItems: 'center',
