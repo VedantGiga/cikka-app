@@ -19,6 +19,7 @@ import {
   ActivityIndicator,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  LayoutChangeEvent,
   Vibration,
   Easing,
   InteractionManager,
@@ -119,7 +120,7 @@ const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) =
 ));
 
 /* ── CURATED CATEGORY STRIPE THEMES (Hoisted to avoid re-creation on render) ── */
-const CATEGORY_STRIPE_THEMES: Record<string, {
+export interface CategoryStripeTheme {
   bannerGradient: readonly [string, string, ...string[]];
   titleColor: string;
   festColor: string;
@@ -133,7 +134,9 @@ const CATEGORY_STRIPE_THEMES: Record<string, {
   cardBorder: string;
   accentColor: string;
   productsBg: string;
-}> = {
+}
+
+const CATEGORY_STRIPE_THEMES: Record<string, CategoryStripeTheme> = {
   beauty: {
     bannerGradient: ['#FCE7F3', '#FBCFE8', '#F9A8D4'],
     titleColor: '#831843',
@@ -209,6 +212,188 @@ const CATEGORY_STRIPE_THEMES: Record<string, {
     accentColor: '#c084fc',
     productsBg: '#F3E8FF', // richer, darker royal lilac tint (purple-100)
   },
+};
+
+/* ── CURATED DYNAMIC PALETTES FOR SELLER-CREATED CATEGORIES (Electronics, Home, Lifestyle, etc.) ── */
+const DYNAMIC_CATEGORY_PALETTES: CategoryStripeTheme[] = [
+  // 1. Electric Cyan / Sky (Tech / Electronics / Digital / Audio)
+  {
+    bannerGradient: ['#E0F2FE', '#BAE6FD', '#7DD3FC'],
+    titleColor: '#075985',
+    festColor: '#0284C7',
+    subtitleColor: '#0369A1',
+    heroBadgeBg: '#075985',
+    cardStripBg: '#0284C7',
+    festName: 'Electronics',
+    discountTag: 'Up to 50% Off',
+    bgGradient: ['#082f49', '#02131d'],
+    cardBg: '#0b3a5b',
+    cardBorder: 'rgba(56, 189, 248, 0.25)',
+    accentColor: '#38bdf8',
+    productsBg: '#E0F2FE',
+  },
+  // 2. Warm Tangerine / Amber (Home / Living / Kitchen / Furniture)
+  {
+    bannerGradient: ['#FFEDD5', '#FED7AA', '#FDBA74'],
+    titleColor: '#9A3412',
+    festColor: '#C2410C',
+    subtitleColor: '#EA580C',
+    heroBadgeBg: '#9A3412',
+    cardStripBg: '#C2410C',
+    festName: 'Home',
+    discountTag: 'Starting From ₹199',
+    bgGradient: ['#2e1505', '#140801'],
+    cardBg: '#3d1c07',
+    cardBorder: 'rgba(251, 146, 60, 0.25)',
+    accentColor: '#fb923c',
+    productsBg: '#FFEDD5',
+  },
+  // 3. Luxurious Violet / Indigo (Watches / Jewelry / Audio / Accessories)
+  {
+    bannerGradient: ['#EDE9FE', '#DDD6FE', '#C4B5FD'],
+    titleColor: '#4338CA',
+    festColor: '#4F46E5',
+    subtitleColor: '#6366F1',
+    heroBadgeBg: '#4338CA',
+    cardStripBg: '#4F46E5',
+    festName: 'Watches',
+    discountTag: 'Up to 40% Rewards',
+    bgGradient: ['#1e1b4b', '#0b092b'],
+    cardBg: '#272363',
+    cardBorder: 'rgba(129, 140, 248, 0.25)',
+    accentColor: '#818cf8',
+    productsBg: '#EDE9FE',
+  },
+  // 4. Emerald Teal / Mint (Sports / Fitness / Health / Outdoors)
+  {
+    bannerGradient: ['#CCFBF1', '#99F6E4', '#5EEAD4'],
+    titleColor: '#115E59',
+    festColor: '#0D9488',
+    subtitleColor: '#0F766E',
+    heroBadgeBg: '#115E59',
+    cardStripBg: '#0D9488',
+    festName: 'Sports',
+    discountTag: 'Up to 60% Off',
+    bgGradient: ['#042f2e', '#011616'],
+    cardBg: '#073d3c',
+    cardBorder: 'rgba(45, 212, 191, 0.25)',
+    accentColor: '#2dd4bf',
+    productsBg: '#CCFBF1',
+  },
+  // 5. Rose Gold / Coral Sunset (Jewelry / Gifts / Lifestyle)
+  {
+    bannerGradient: ['#FFE4E6', '#FECDD3', '#FDA4AF'],
+    titleColor: '#9F1239',
+    festColor: '#BE123C',
+    subtitleColor: '#E11D48',
+    heroBadgeBg: '#9F1239',
+    cardStripBg: '#BE123C',
+    festName: 'Lifestyle',
+    discountTag: 'Up to 45% Rewards',
+    bgGradient: ['#310b16', '#140308'],
+    cardBg: '#42101e',
+    cardBorder: 'rgba(251, 113, 133, 0.25)',
+    accentColor: '#fb7185',
+    productsBg: '#FFE4E6',
+  },
+];
+
+const getDynamicCategoryTheme = (categoryName: string, index: number): CategoryStripeTheme => {
+  const catLower = categoryName.toLowerCase();
+  let basePalette = DYNAMIC_CATEGORY_PALETTES[index % DYNAMIC_CATEGORY_PALETTES.length];
+
+  if (catLower.includes('electr') || catLower.includes('tech') || catLower.includes('gadget') || catLower.includes('audio')) {
+    basePalette = DYNAMIC_CATEGORY_PALETTES[0]; // Cyan / Tech
+  } else if (catLower.includes('home') || catLower.includes('liv') || catLower.includes('kitchen') || catLower.includes('decor')) {
+    basePalette = DYNAMIC_CATEGORY_PALETTES[1]; // Warm Tangerine
+  } else if (catLower.includes('watch') || catLower.includes('lux') || catLower.includes('jewel')) {
+    basePalette = DYNAMIC_CATEGORY_PALETTES[2]; // Indigo / Luxury
+  } else if (catLower.includes('sport') || catLower.includes('fit') || catLower.includes('health') || catLower.includes('well')) {
+    basePalette = DYNAMIC_CATEGORY_PALETTES[3]; // Teal / Sport
+  } else if (catLower.includes('life') || catLower.includes('gift')) {
+    basePalette = DYNAMIC_CATEGORY_PALETTES[4]; // Rose Gold / Coral
+  }
+
+  return {
+    ...basePalette,
+    festName: categoryName.replace(/fest/i, '').trim() || categoryName,
+    discountTag: basePalette.discountTag || 'Up to 50% Off',
+  };
+};
+
+const isIgnoredCategory = (cat?: string | null): boolean => {
+  if (!cat) return true;
+  const c = cat.toLowerCase().trim();
+  return (
+    c.includes('reward') ||
+    c.includes('point') ||
+    c.includes('cashback') ||
+    c === 'general' ||
+    c === 'curated' ||
+    c === 'special' ||
+    c === 'default' ||
+    c === 'test' ||
+    c === 'sample' ||
+    c === 'credit_card' ||
+    c === 'card' ||
+    c === 'all' ||
+    c === 'wishlist' ||
+    c === 'saved' ||
+    c === 'favorite' ||
+    c === 'favorites'
+  );
+};
+
+const isStandardCategory = (cat?: string | null, title?: string): boolean => {
+  if (!cat) return false;
+  const c = cat.toLowerCase().trim();
+  const t = (title || '').toLowerCase().trim();
+
+  // Apparel / Fashion detection via category OR product title
+  if (
+    c.includes('fashion') || c.includes('cloth') || c.includes('apparel') ||
+    t.includes('shirt') || t.includes('linen') || t.includes('jeans') || t.includes('dress') ||
+    t.includes('pant') || t.includes('t-shirt') || t.includes('trousers') || t.includes('hoodie') ||
+    t.includes('jacket') || t.includes('cotton')
+  ) {
+    return true;
+  }
+
+  // Cosmetics / Beauty detection via category OR product title
+  if (
+    c.includes('cosmetic') || c.includes('beauty') || c.includes('skin') ||
+    t.includes('makeup') || t.includes('lipstick') || t.includes('serum') || t.includes('cream')
+  ) {
+    return true;
+  }
+
+  // Bags detection
+  if (
+    c.includes('bag') || c.includes('purse') || c.includes('wallet') ||
+    t.includes('backpack') || t.includes('tote') || t.includes('handbag')
+  ) {
+    return true;
+  }
+
+  // Shoes detection
+  if (
+    c.includes('shoe') || c.includes('footwear') || c.includes('sneaker') ||
+    t.includes('sneaker') || t.includes('sandal') || t.includes('boots') || t.includes('loafers')
+  ) {
+    return true;
+  }
+
+  // Perfumes detection
+  if (
+    c.includes('perfume') || c.includes('fragrance') || c.includes('scent') ||
+    t.includes('parfum') || t.includes('cologne') || t.includes('eau de')
+  ) {
+    return true;
+  }
+
+  if (isIgnoredCategory(c)) return true;
+
+  return false;
 };
 
 const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
@@ -444,24 +629,54 @@ interface FestHeaderMotionAreaProps {
   theme: (typeof CATEGORY_STRIPE_THEMES)[string];
   primaryBrand?: CuratedBrandPartner;
   discountTag: string;
+  isInView?: boolean;
 }
 
 const FestHeaderMotionArea = React.memo(({
   theme,
   primaryBrand,
   discountTag,
+  isInView = false,
 }: FestHeaderMotionAreaProps) => {
   // Continuous Cloud Animations (Independent continuous horizontal drift & vertical float)
   const cloudTranslateX = useRef(new Animated.Value(0)).current;
   const cloudBob = useRef(new Animated.Value(0)).current;
 
   // 6-Second Wonder Motion Phase Transitions
-  const phase1Opacity = useRef(new Animated.Value(0)).current;
-  const phase1TranslateY = useRef(new Animated.Value(8)).current;
+  const phase1Opacity = useRef(new Animated.Value(1)).current;
+  const phase1TranslateY = useRef(new Animated.Value(0)).current;
   const phase2Opacity = useRef(new Animated.Value(0)).current;
   const phase2TranslateY = useRef(new Animated.Value(8)).current;
 
+  const animsRef = useRef<{
+    wonderMotion?: Animated.CompositeAnimation;
+    cloudDriftLoop?: Animated.CompositeAnimation;
+    cloudBobLoop?: Animated.CompositeAnimation;
+  }>({});
+
   useEffect(() => {
+    if (!isInView) {
+      // Pause & reset all animations when section is offscreen
+      animsRef.current.wonderMotion?.stop();
+      animsRef.current.cloudDriftLoop?.stop();
+      animsRef.current.cloudBobLoop?.stop();
+      phase1Opacity.setValue(1);
+      phase1TranslateY.setValue(0);
+      phase2Opacity.setValue(0);
+      phase2TranslateY.setValue(8);
+      cloudTranslateX.setValue(0);
+      cloudBob.setValue(0);
+      return;
+    }
+
+    // Reset initial values before starting fresh entrance
+    phase1Opacity.setValue(1);
+    phase1TranslateY.setValue(0);
+    phase2Opacity.setValue(0);
+    phase2TranslateY.setValue(8);
+    cloudTranslateX.setValue(0);
+    cloudBob.setValue(0);
+
     // 1. Continuous Cloud Horizontal Drift (infinite seamless loop over 360px track)
     const cloudDriftLoop = Animated.loop(
       Animated.timing(cloudTranslateX, {
@@ -471,6 +686,7 @@ const FestHeaderMotionArea = React.memo(({
         useNativeDriver: true,
       })
     );
+    animsRef.current.cloudDriftLoop = cloudDriftLoop;
     cloudDriftLoop.start();
 
     // 2. Gentle Cloud Bobbing (subtle organic breathing)
@@ -490,30 +706,16 @@ const FestHeaderMotionArea = React.memo(({
         }),
       ])
     );
+    animsRef.current.cloudBobLoop = cloudBobLoop;
     cloudBobLoop.start();
 
     // 3. Overall 6-Second Wonder Motion Loop:
-    //    Phase 1: "Fashion Fest" + "upto 65% off" (3.5s total: 350ms in, 2800ms hold, 350ms out)
+    //    Phase 1: "Fashion Fest" + "upto 65% off" (3.5s total: 2800ms hold when user reaches, 350ms out)
     //    Phase 2: "Powered by : xyz" (2.5s total: 300ms in, 1850ms hold, 350ms out)
-    //    Total = 3500ms + 2500ms = 6000ms
+    //    Phase 1: Return (350ms in)
     const wonderMotion = Animated.loop(
       Animated.sequence([
-        // Phase 1 Entrance (350ms)
-        Animated.parallel([
-          Animated.timing(phase1Opacity, {
-            toValue: 1,
-            duration: 350,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(phase1TranslateY, {
-            toValue: 0,
-            duration: 350,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]),
-        // Phase 1 Stay (holds for 2.8s)
+        // Phase 1 Stay (holds for 2.8s when user reaches section)
         Animated.delay(2800),
         // Phase 1 Smooth Vanish (350ms)
         Animated.parallel([
@@ -575,8 +777,25 @@ const FestHeaderMotionArea = React.memo(({
           duration: 0,
           useNativeDriver: true,
         }),
+
+        // Phase 1 Entrance back (350ms)
+        Animated.parallel([
+          Animated.timing(phase1Opacity, {
+            toValue: 1,
+            duration: 350,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(phase1TranslateY, {
+            toValue: 0,
+            duration: 350,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]),
       ])
     );
+    animsRef.current.wonderMotion = wonderMotion;
     wonderMotion.start();
 
     return () => {
@@ -584,7 +803,7 @@ const FestHeaderMotionArea = React.memo(({
       cloudDriftLoop.stop();
       cloudBobLoop.stop();
     };
-  }, []);
+  }, [isInView]);
 
   const brandName = primaryBrand?.name || theme.festName;
   const brandImage = primaryBrand?.image;
@@ -715,6 +934,7 @@ interface FestHeroDealSliderProps {
   products: CuratedEssentialItem[];
   theme: (typeof CATEGORY_STRIPE_THEMES)[string];
   onPress: (product: CuratedEssentialItem, bgColor: string) => void;
+  isInView?: boolean;
 }
 
 const HERO_CARD_WIDTH = 120;
@@ -723,14 +943,15 @@ const FestHeroDealSlider = React.memo(({
   products,
   theme,
   onPress,
+  isInView = false,
 }: FestHeroDealSliderProps) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const sliderRef = useRef<ScrollView>(null);
   const isInteractingRef = useRef(false);
 
-  // Auto-advance slide every 2.8s
+  // Auto-advance slide every 2.8s only when section is in view
   useEffect(() => {
-    if (products.length <= 1) return;
+    if (!isInView || products.length <= 1) return;
     const interval = setInterval(() => {
       if (isInteractingRef.current) return;
       setCurrentIndex((prev) => {
@@ -740,7 +961,7 @@ const FestHeroDealSlider = React.memo(({
       });
     }, 2800);
     return () => clearInterval(interval);
-  }, [products.length]);
+  }, [isInView, products.length]);
 
   const currentProduct = products[currentIndex] || products[0];
   const oldPrice = Math.round(currentProduct.price * 1.35);
@@ -836,6 +1057,10 @@ interface CuratedCategoryGroupProps {
   onToggleWishlist: (id: string) => void;
   onProductShare?: (p: MallProduct) => void;
   onCategoryPress: (category: string, brand?: string, bgColor?: string, isSpecial?: boolean, showcaseBrands?: string[]) => void;
+  isInView?: boolean;
+  onSectionLayout?: (themeKey: string, relativeY: number, height: number) => void;
+  customTheme?: CategoryStripeTheme;
+  customThemeKey?: string;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -851,14 +1076,20 @@ const CuratedCategoryGroupSection = React.memo(({
   onToggleWishlist,
   onProductShare,
   onCategoryPress,
+  isInView = false,
+  onSectionLayout,
+  customTheme,
+  customThemeKey,
 }: CuratedCategoryGroupProps) => {
   const sTitle = sectionTitle.toLowerCase();
-  let themeKey = 'beauty';
-  if (sTitle.includes('fashion')) themeKey = 'fashion';
-  else if (sTitle.includes('bag')) themeKey = 'bags';
-  else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
-  else if (sTitle.includes('perfume')) themeKey = 'perfumes';
-  const theme = CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
+  let themeKey = customThemeKey || 'beauty';
+  if (!customThemeKey) {
+    if (sTitle.includes('fashion')) themeKey = 'fashion';
+    else if (sTitle.includes('bag')) themeKey = 'bags';
+    else if (sTitle.includes('shoe')) themeKey = 'shoeswear';
+    else if (sTitle.includes('perfume')) themeKey = 'perfumes';
+  }
+  const theme = customTheme || CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
   const brandNames = brands.map((b) => b.name);
 
   // Top Deals item (Left hero card)
@@ -897,7 +1128,7 @@ const CuratedCategoryGroupSection = React.memo(({
       isBrand: Boolean(brands[0]),
     },
     {
-      title: brands[1]?.name || 'Trending Care',
+      title: brands[1]?.name || `${theme.festName} Trending`,
       name: brands[1]?.name,
       image: brands[1]?.image || essentials[2]?.image || topDeal.image,
       badgeText: cleanBadgeText(brands[1]?.reward, 'UP TO 60% OFF'),
@@ -920,7 +1151,13 @@ const CuratedCategoryGroupSection = React.memo(({
   ];
 
   return (
-    <View style={styles.curatedGroupSection}>
+    <View
+      style={styles.curatedGroupSection}
+      onLayout={(e) => {
+        const { y, height } = e.nativeEvent.layout;
+        onSectionLayout?.(themeKey, y, height);
+      }}
+    >
       {/* ── FEST PROMO BANNER (Adopted from Quick-Commerce Fest Layout) ── */}
       <View
         style={[
@@ -939,6 +1176,7 @@ const CuratedCategoryGroupSection = React.memo(({
             theme={theme}
             primaryBrand={brands[0]}
             discountTag={theme.discountTag}
+            isInView={isInView}
           />
 
           {/* Grid Layout: Left Hero Card ("Top DEALS") + Right 2x2 Grid of Subcategories/Brands */}
@@ -948,6 +1186,7 @@ const CuratedCategoryGroupSection = React.memo(({
               products={essentials && essentials.length > 0 ? essentials : [topDeal]}
               theme={theme}
               onPress={(item) => onProductPress(item as any, theme.productsBg)}
+              isInView={isInView}
             />
 
             {/* Right 2x2 Grid */}
@@ -1372,6 +1611,75 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     transform: [{ translateY: (1 - catalogProgress.value) * 16 }],
   }));
 
+  // Viewport visibility tracking for Curated Category Fests (Beauty, Fashion, etc.)
+  // Ensures animations (wonder motion & deal slider) only run when the user scrolls to each section
+  const [visibleFests, setVisibleFests] = useState<Record<string, boolean>>({});
+  const visibleFestsRef = useRef<Record<string, boolean>>({});
+  const curatedContainerYRef = useRef(0);
+  const festOffsetsRef = useRef<Record<string, { relativeY: number; height: number }>>({});
+  const lastScrollYRef = useRef(0);
+  const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
+
+  const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
+    lastScrollYRef.current = scrollY;
+    if (viewportHeight > 0) {
+      viewportHeightRef.current = viewportHeight;
+    }
+    const containerTop = curatedContainerYRef.current;
+    if (Object.keys(festOffsetsRef.current).length === 0) return;
+
+    let changed = false;
+    const nextVisible: Record<string, boolean> = { ...visibleFestsRef.current };
+
+    Object.entries(festOffsetsRef.current).forEach(([key, pos]) => {
+      const absTop = containerTop + pos.relativeY;
+      const absBottom = absTop + pos.height;
+      // In view when user has scrolled to the section:
+      // absTop enters viewport (within 60px) and section hasn't scrolled far past (200px below top)
+      const inView = (scrollY + viewportHeight >= absTop + 60) && (scrollY <= absBottom + 200);
+      if (!!nextVisible[key] !== inView) {
+        nextVisible[key] = inView;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      visibleFestsRef.current = nextVisible;
+      setVisibleFests({ ...nextVisible });
+    }
+  }, []);
+
+  const handleFestLayout = useCallback((themeKey: string, relativeY: number, height: number) => {
+    festOffsetsRef.current[themeKey] = { relativeY, height };
+    checkFestsInView(lastScrollYRef.current, viewportHeightRef.current);
+  }, [checkFestsInView]);
+
+  const handleCuratedContainerLayout = useCallback((e: LayoutChangeEvent) => {
+    curatedContainerYRef.current = e.nativeEvent.layout.y;
+    checkFestsInView(lastScrollYRef.current, viewportHeightRef.current);
+  }, [checkFestsInView]);
+
+  const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScrollHandler(event);
+    const scrollY = event.nativeEvent.contentOffset.y;
+    const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
+    checkFestsInView(scrollY, vH);
+  }, [onScrollHandler, checkFestsInView]);
+
+  const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScrollEndHandler();
+    const scrollY = event.nativeEvent.contentOffset.y;
+    const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
+    checkFestsInView(scrollY, vH);
+  }, [onScrollEndHandler, checkFestsInView]);
+
+  const handleMomentumScrollEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScrollEndHandler();
+    const scrollY = event.nativeEvent.contentOffset.y;
+    const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
+    checkFestsInView(scrollY, vH);
+  }, [onScrollEndHandler, checkFestsInView]);
+
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
   const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
@@ -1557,9 +1865,15 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           const rawCat = (p.sellerBusinessCategory || p.category || '').toLowerCase().trim();
 
           let sellerStripeKey = '';
-          if (rawCat.includes('fashion') || rawCat.includes('cloth') || rawCat.includes('apparel')) {
+          const pTitle = (p.title || '').toLowerCase();
+          const pBrand = (p.brand || '').toLowerCase();
+          if (
+            rawCat.includes('fashion') || rawCat.includes('cloth') || rawCat.includes('apparel') ||
+            pTitle.includes('linen') || pTitle.includes('shirt') || pTitle.includes('jeans') || pTitle.includes('dress') || pTitle.includes('pant') ||
+            pBrand.includes('aura vogue')
+          ) {
             sellerStripeKey = 'fashion';
-          } else if (rawCat.includes('cosmetic') || rawCat.includes('beauty') || rawCat.includes('skin')) {
+          } else if (rawCat.includes('cosmetic') || rawCat.includes('beauty') || rawCat.includes('skin') || pTitle.includes('makeup') || pTitle.includes('lipstick')) {
             sellerStripeKey = 'beauty';
           } else if (rawCat.includes('bag') || rawCat.includes('purse') || rawCat.includes('wallet')) {
             sellerStripeKey = 'bags';
@@ -1600,6 +1914,98 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const dynamicBagBrands = useMemo(() => getDynamicCategoryBrands('bags', BAG_BRANDS), [getDynamicCategoryBrands]);
   const dynamicShoesBrands = useMemo(() => getDynamicCategoryBrands('shoeswear', SHOES_BRANDS), [getDynamicCategoryBrands]);
   const dynamicPerfumeBrands = useMemo(() => getDynamicCategoryBrands('perfumes', PERFUME_BRANDS), [getDynamicCategoryBrands]);
+
+  // Dynamic Seller Categories (e.g. Electronics, Home, Watches, etc.)
+  // Automatically created and displayed below Perfumes whenever products exist in non-standard categories
+  const dynamicCategoryGroups = useMemo(() => {
+    if (!catalogList || catalogList.length === 0) return [];
+
+    const groupsMap = new Map<string, {
+      canonicalId: string;
+      displayName: string;
+      products: MallProduct[];
+    }>();
+
+    catalogList.forEach((p) => {
+      const rawCat = (p.sellerBusinessCategory || p.category || '').trim();
+      if (!rawCat || isIgnoredCategory(rawCat) || isStandardCategory(rawCat, p.title)) return;
+
+      const normKey = rawCat.toLowerCase();
+      const displayName = rawCat.charAt(0).toUpperCase() + rawCat.slice(1);
+
+      if (!groupsMap.has(normKey)) {
+        groupsMap.set(normKey, {
+          canonicalId: rawCat,
+          displayName,
+          products: [],
+        });
+      }
+      groupsMap.get(normKey)!.products.push(p);
+    });
+
+    const groups: {
+      categoryId: string;
+      sectionTitle: string;
+      essentialsTitle: string;
+      themeKey: string;
+      theme: CategoryStripeTheme;
+      brands: CuratedBrandPartner[];
+      essentials: CuratedEssentialItem[];
+    }[] = [];
+
+    let paletteIdx = 0;
+    groupsMap.forEach((g, normKey) => {
+      if (g.products.length === 0) return;
+
+      const themeKey = `dynamic_${normKey}`;
+      const theme = getDynamicCategoryTheme(g.displayName, paletteIdx++);
+
+      const brandMap = new Map<string, CuratedBrandPartner>();
+      g.products.forEach((p) => {
+        if (p.brand && p.brand.trim()) {
+          const bName = p.brand.trim();
+          const bKey = bName.toLowerCase();
+          if (!brandMap.has(bKey)) {
+            brandMap.set(bKey, {
+              id: `dyn_brand_${normKey}_${bKey}`,
+              name: bName,
+              category: g.displayName,
+              reward: p.multiplier ? `UP TO ${p.multiplier * 4}% OFF` : 'UP TO 50% OFF',
+              overlayTitle: bName.toUpperCase(),
+              image: p.image,
+            });
+          }
+        }
+      });
+
+      const brands = Array.from(brandMap.values());
+
+      const essentials: CuratedEssentialItem[] = g.products.slice(0, 8).map((p) => ({
+        id: p.id,
+        rewardBadge: p.multiplier ? `${p.multiplier}X Points` : 'TOP DEAL',
+        brand: p.brand,
+        title: p.title,
+        price: p.price,
+        rating: p.rating || 4.9,
+        reviews: p.reviews || 42,
+        image: p.image,
+        category: p.category,
+        ciText: `+${Math.round(p.price * 0.1)} CI`,
+      }));
+
+      groups.push({
+        categoryId: g.canonicalId,
+        sectionTitle: `Earn More on ${g.displayName}`,
+        essentialsTitle: `${g.displayName} Essentials`,
+        themeKey,
+        theme,
+        brands,
+        essentials,
+      });
+    });
+
+    return groups;
+  }, [catalogList]);
 
   return (
     <View style={styles.screenContainer}>
@@ -1844,10 +2250,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           removeClippedSubviews={Platform.OS === 'android'}
           bounces={false}
           overScrollMode="never"
-          onScroll={onScrollHandler}
+          onScroll={handleMainScroll}
           scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
+          onScrollEndDrag={handleScrollEndDrag}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
           keyboardShouldPersistTaps="handled"
         >
 
@@ -2079,7 +2485,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
               {/* ── 8-12. CURATED CATEGORY GROUPS (Progressively Staged: 0ms first-fold paint) ── */}
               {isContentExpanded && (
-                <Reanimated.View style={catalogAnimatedStyle}>
+                <Reanimated.View style={catalogAnimatedStyle} onLayout={handleCuratedContainerLayout}>
                   {/* ── 8. CURATED CATEGORY 1: BEAUTY & COSMETICS ── */}
                   <CuratedCategoryGroupSection
                     sectionTitle="Earn More on Beauty"
@@ -2093,6 +2499,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
+                    isInView={Boolean(isActive && visibleFests.beauty)}
+                    onSectionLayout={handleFestLayout}
                   />
 
                   {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
@@ -2109,6 +2517,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
+                    isInView={Boolean(isActive && visibleFests.fashion)}
+                    onSectionLayout={handleFestLayout}
                   />
 
                   {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
@@ -2125,6 +2535,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
+                    isInView={Boolean(isActive && visibleFests.bags)}
+                    onSectionLayout={handleFestLayout}
                   />
 
                   {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
@@ -2141,6 +2553,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
+                    isInView={Boolean(isActive && visibleFests.shoeswear)}
+                    onSectionLayout={handleFestLayout}
                   />
 
                   {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
@@ -2157,7 +2571,38 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
+                    isInView={Boolean(isActive && visibleFests.perfumes)}
+                    onSectionLayout={handleFestLayout}
                   />
+
+                  {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
+                  {dynamicCategoryGroups.map((group, gIdx) => {
+                    const prevBg = gIdx === 0
+                      ? CATEGORY_STRIPE_THEMES.perfumes.productsBg
+                      : dynamicCategoryGroups[gIdx - 1].theme.productsBg;
+
+                    return (
+                      <CuratedCategoryGroupSection
+                        key={`dynamic-group-${group.categoryId}`}
+                        sectionTitle={group.sectionTitle}
+                        brands={group.brands}
+                        essentialsTitle={group.essentialsTitle}
+                        essentials={group.essentials}
+                        categoryId={group.categoryId}
+                        previousSectionBg={prevBg}
+                        isFavorite={isFavorite}
+                        onProductPress={handleProductPress}
+                        onProductHold={handleProductHold}
+                        onToggleWishlist={toggleWishlist}
+                        onProductShare={handleProductShare}
+                        onCategoryPress={handleCategoryPress}
+                        isInView={Boolean(isActive && visibleFests[group.themeKey])}
+                        onSectionLayout={handleFestLayout}
+                        customTheme={group.theme}
+                        customThemeKey={group.themeKey}
+                      />
+                    );
+                  })}
                 </Reanimated.View>
               )}
             </>
