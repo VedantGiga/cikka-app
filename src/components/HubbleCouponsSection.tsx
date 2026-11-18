@@ -33,6 +33,7 @@ import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import { SmartSearchTicker } from './common/SmartSearchTicker';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
+import { RewardStoreAdCarousel } from './rewards/RewardStoreAdCarousel';
 
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -2616,6 +2617,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             ) : activeCategory === 'New Brands' ? (
               /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
               <View style={styles.gridContainer}>
+                {/* 0. ADVERTISEMENT HERO CAROUSEL (Directly above Trending Offers) */}
+                <RewardStoreAdCarousel
+                  onNavigate={onNavigate}
+                  style={styles.adCarouselContainer}
+                />
+
                 {/* 1. COUPONS: Trending Offers */}
                 <View style={styles.feedSection}>
                   <View style={styles.feedHeaderRow}>
@@ -3894,6 +3901,11 @@ const styles = StyleSheet.create({
   },
 
   // Discovery Feed Styles
+  adCarouselContainer: {
+    width: '100%',
+    marginBottom: 16,
+    marginTop: 2,
+  },
   feedSection: {
     marginBottom: 20,
   },

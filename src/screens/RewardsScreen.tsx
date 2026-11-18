@@ -1,6 +1,7 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { SmartSearchTicker } from '@/components/common/SmartSearchTicker';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
+import { RewardStoreAdCarousel } from '@/components/rewards/RewardStoreAdCarousel';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
@@ -456,6 +457,18 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             scrollEventThrottle={16}
             onScrollEndDrag={onScrollEndHandler}
             onMomentumScrollEnd={onScrollEndHandler}
+            ListHeaderComponent={
+              <View style={styles.productListHeader}>
+                <RewardStoreAdCarousel
+                  onNavigate={onNavigate}
+                  style={styles.adCarouselContainer}
+                />
+                <View style={styles.trendingHeaderRow}>
+                  <Text style={styles.trendingTitle}>Trending Offers</Text>
+                  <Text style={styles.trendingSubtitle}>Most popular rewards to redeem</Text>
+                </View>
+              </View>
+            }
             ListEmptyComponent={
               <View style={{ paddingVertical: 48, alignItems: 'center', paddingHorizontal: 24 }}>
                 <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center' }}>
@@ -871,6 +884,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 110,
+  },
+  productListHeader: {
+    marginBottom: 8,
+  },
+  adCarouselContainer: {
+    width: '100%',
+    marginBottom: 16,
+    marginTop: 2,
+  },
+  trendingHeaderRow: {
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  trendingTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  trendingSubtitle: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.55)',
+    marginTop: 2,
+    fontWeight: '500',
   },
 
   /* Reference Image 1 2-Column Product Card */
