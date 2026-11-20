@@ -28,6 +28,7 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
+import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -458,7 +459,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     data?.deliveryOption === 'express' || data?.deliveryMode === 'express' ? 'express' : 'standard'
   );
 
-  const { clearCart: clearCartContext } = useCart();
+  const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
@@ -601,7 +602,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     if (!data) return [];
 
     // CartScreen: CartContext items { product, qty, size, color, variantId }
-    const cartItems = parse(data.cartItems);
+    const parsedCart = parse(data?.cartItems);
+    const cartItems = parsedCart.length > 0 ? parsedCart : (contextCartItems || []);
     if (cartItems.length > 0) {
       return cartItems.map((ci: any) => {
         const product = ci.product || {};
@@ -610,8 +612,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           productId: product.id || ci.productId,
           variantId: ci.variantId || resolveVariantId(product, ci.size, ci.color),
           name: product.title || product.name || ci.name,
+          title: product.title || product.name || ci.name,
           qty: ci.qty || 1,
-          image: product.image || ci.image,
+          image: product.image || (Array.isArray(product.images) ? product.images[0] : '') || ci.image,
+          brand: product.brand || ci.brand || '',
+          price: product.price || ci.price || 0,
+          size: ci.size || '',
+          color: ci.color || '',
+          variant: ci.size ? `${ci.color ? `${ci.color} • ` : ''}Size ${ci.size}` : (ci.variant || ''),
         };
       });
     }
@@ -627,14 +635,30 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           id: productId,
           productId,
           variantId: it.variantId || resolveVariantId(source, it.selectedSize || it.size, it.selectedColor || it.color),
-          name: it.name || it.title || source?.title,
+          name: it.name || it.title || source?.title || source?.name,
+          title: it.name || it.title || source?.title || source?.name,
           qty: it.qty || 1,
-          image: it.image || source?.image,
+          image: it.image || source?.image || (Array.isArray(source?.images) ? source.images[0] : ''),
+          brand: source?.brand || it.brand || '',
+          price: source?.price || it.price || 0,
+          size: it.selectedSize || it.size || '',
+          color: it.selectedColor || it.color || '',
+          variant: (it.selectedSize || it.size) ? `${(it.selectedColor || it.color) ? `${it.selectedColor || it.color} • ` : ''}Size ${it.selectedSize || it.size}` : (it.variant || ''),
         };
       });
     }
     if (product?.id) {
-      return [{ id: product.id, productId: product.id, name: product.title || product.name, qty: 1, image: product.image }];
+      return [{
+        id: product.id,
+        productId: product.id,
+        name: product.title || product.name,
+        title: product.title || product.name,
+        qty: 1,
+        image: product.image || (Array.isArray(product.images) ? product.images[0] : ''),
+        brand: product.brand || '',
+        price: product.price || 0,
+        variant: 'Standard',
+      }];
     }
     return [];
   }, [data]);
@@ -1309,7 +1333,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       id: line.product_id || line.productId || line.id,
       productId: line.product_id || line.productId || line.id,
       variantId: line.variant_id || line.variantId,
-      name: line.name,
+      name: line.name || line.title,
+      title: line.title || line.name,
+      brand: line.brand || '',
+      image: line.image || (Array.isArray(line.images) ? line.images[0] : '') || '',
       price: Number(line.unit_price ?? line.price ?? 0),
       qty: Number(line.qty ?? 1),
     })),
@@ -1363,7 +1390,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     refreshWallet().catch(() => { });
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
-    onNavigate?.('mall-order-placed', {
+    const firstItem: any = itemsList[0] || {};
+    const fullShippingAddress = activeAddress?.fullAddr || (
+      [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
+    ) || '';
+
+    const variantLabel = itemsList.length > 1
+      ? `${itemsList.length} items`
+      : (firstItem.variant || (firstItem.size ? `Size ${firstItem.size}` : 'Standard'));
+
+    const placedPayload = {
       step: 'order-placed',
       total: formatRupees(paidTotal),
       finalTotal: paidTotal,
@@ -1374,7 +1410,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       ciPointsEarned: res?.ci_points_earned,
       cashbackEarned: res?.cashback_earned,
       orderProcessing: Boolean(res?.processing),
-    });
+      productTitle: firstItem.title || firstItem.name || 'Neverfull MM Monogram',
+      productBrand: firstItem.brand || 'LOUIS VUITTON',
+      productImage: firstItem.image || (Array.isArray(firstItem.images) ? firstItem.images[0] : ''),
+      productVariant: variantLabel,
+      productPrice: formatRupees(paidTotal),
+      shippingAddress: fullShippingAddress,
+      items: JSON.stringify(itemsList),
+      item: JSON.stringify(firstItem),
+    };
+
+    setGlobalLastPlacedOrder(placedPayload);
+    onNavigate?.('mall-order-placed', placedPayload);
   };
 
   /** Pricing errors from create-order / pay-with-card. Returns true when handled. */
@@ -1464,14 +1511,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         return;
       }
 
-      onNavigate?.('mall-order-placed', {
+      const firstExchangeItem: any = itemsList[0] || {};
+      const fullExchangeAddr = activeAddress?.fullAddr || (
+        [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
+      ) || '';
+
+      const exchangePayload = {
         step: 'order-placed',
         total: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
+        finalTotal: refundDue > 0 ? 0 : 0,
         paymentId: 'EXCHANGE_AUTO_PROCESSED',
         orderId: exchangeRef?.orderNumber || exchangeRef?.orderId,
         carrier: 'Shipway Automated Reverse + Forward Dispatch',
         paymentMethod: 'Exchange Credit Applied',
-      });
+        productTitle: firstExchangeItem.title || firstExchangeItem.name,
+        productBrand: firstExchangeItem.brand,
+        productImage: firstExchangeItem.image || (Array.isArray(firstExchangeItem.images) ? firstExchangeItem.images[0] : ''),
+        productVariant: firstExchangeItem.variant || 'Exchange Item',
+        productPrice: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
+        shippingAddress: fullExchangeAddr,
+        items: JSON.stringify(itemsList),
+        item: JSON.stringify(firstExchangeItem),
+      };
+
+      setGlobalLastPlacedOrder(exchangePayload);
+      onNavigate?.('mall-order-placed', exchangePayload);
       setPaying(false);
       return;
     }

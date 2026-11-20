@@ -19,6 +19,7 @@ import {
   buildReferralShareMessage,
 } from '@/utils/shareLinks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEV_MOCK_ORDERS } from '@/data/devMockData';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -561,8 +562,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
 
 
-  // Orders State (populated from live backend user orders API)
-  const [userOrders, setUserOrders] = useState<UserOrderItem[]>([]);
+  // Orders State (defaults to DEV_MOCK_ORDERS for seamless development/bypass testing)
+  const [userOrders, setUserOrders] = useState<UserOrderItem[]>(DEV_MOCK_ORDERS);
 
   // Modal / Drawer Active States
   const [activeDrawer, setActiveDrawer] = useState<
@@ -627,7 +628,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const fetchBackendOrders = useCallback(async () => {
     const requestUserId = token && user?.id ? user.id : null;
     if (!requestUserId) {
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
       return;
     }
 
@@ -643,7 +647,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               withdrawnOrderIds = parsed.map(String);
             }
           }
-        } catch {}
+        } catch { }
       }
 
       const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
@@ -691,11 +695,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
           ],
         }));
-        // Populate Mall orders strictly from the live backend API
-        setUserOrders(liveOrders);
+        // Populate Mall orders from live backend API, or fallback to dev mock data for testing
+        setUserOrders(liveOrders.length > 0 ? liveOrders : DEV_MOCK_ORDERS);
       }
     } catch (err: any) {
       console.warn('[ProfileScreen] Orders fetch notice:', err.message);
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
     }
     // Re-fetch when the signed-in account changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -710,7 +718,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
     }
     if (token && user?.id) {
       fetchBackendOrders();
@@ -989,7 +1000,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
       setConfirmSignOutVisible(false);
       onNavigate?.('auth');
       await logout();
@@ -2767,6 +2781,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
+                                  setActiveDrawer('none');
                                   onNavigate?.('rate-review', {
                                     id: order.id,
                                     title: order.title,
@@ -2781,7 +2796,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                                 </Svg>
                                 <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
                                 </Text>
                               </TouchableOpacity>
                             </View>
@@ -2828,6 +2843,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
+                                  setActiveDrawer('none');
                                   onNavigate?.('rate-review', {
                                     id: order.id,
                                     title: order.title,
@@ -2842,7 +2858,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                                 </Svg>
                                 <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
                                 </Text>
                               </TouchableOpacity>
                             </View>

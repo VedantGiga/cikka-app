@@ -8,6 +8,7 @@ export const isMainTab = (value: unknown): value is MainTabName =>
 export const normalizeMainTab = (value: unknown): MainTabName | null => {
   if (typeof value !== 'string') return null;
   const lower = value.toLowerCase();
+  if (lower === 'cikka-mall' || lower === 'cikkamall' || lower === 'mall') return 'mall';
   return (MAIN_TABS as readonly string[]).includes(lower) ? (lower as MainTabName) : null;
 };
 

@@ -338,16 +338,8 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
 
         <Text style={styles.headerTitle}>Verified Customer Reviews</Text>
 
-        <TouchableOpacity
-          onPress={() => setIsAddReviewModalVisible(true)}
-          style={styles.headerWriteBtn}
-          activeOpacity={0.8}
-          accessibilityLabel="Write a Review"
-        >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </Svg>
-        </TouchableOpacity>
+        {/* Placeholder to keep title centered; write review is reserved for verified delivered purchasers */}
+        <View style={{ width: 40, height: 40 }} />
       </View>
 
       {/* ── SCROLLABLE REVIEWS BODY ── */}
@@ -632,22 +624,8 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           </View>
         )}
 
-        <View style={{ height: Math.max(insets.bottom + 70, 90) }} />
+        <View style={{ height: Math.max(insets.bottom + 20, 32) }} />
       </ScrollView>
-
-      {/* ── STICKY BOTTOM WRITE A REVIEW BAR ── */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 24) }]}>
-        <TouchableOpacity
-          style={styles.bottomWriteBtn}
-          activeOpacity={0.88}
-          onPress={() => setIsAddReviewModalVisible(true)}
-        >
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
-            <Path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </Svg>
-          <Text style={styles.bottomWriteBtnText}>Write a Review & Add Media</Text>
-        </TouchableOpacity>
-      </View>
 
       {/* ── ADD REVIEW MODAL ── */}
       <AddReviewModal
