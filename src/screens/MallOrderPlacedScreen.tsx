@@ -1,23 +1,89 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
+import InTransitCardStack, { InTransitProductPhoto } from '@/components/wallet/InTransitCardStack';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { getCashbackForPrice, getCIPointsForPrice } from '@/data/mallCatalog';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
+import { getGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Easing,
   ScrollView,
-  StyleSheet, Text,
+  StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
   View,
   Platform,
+  Image,
+  StatusBar,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
+import Svg, { Path, Circle, Rect, Line, G, Polyline } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 
 import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
+
+/**
+ * Modern Delivery Rider on Scooter Illustration matching Reference Screenshot 1
+ */
+function DeliveryRiderSvg({ size = 106 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 120 120" fill="none">
+      {/* Soft circular mint-green background */}
+      <Circle cx="60" cy="60" r="50" fill="#DCFCE7" />
+
+      {/* Ground soft shadow */}
+      <Path d="M28 95 C45 98 75 98 92 95 C95 94 88 92 60 92 C32 92 25 94 28 95 Z" fill="#BBF7D0" />
+
+      {/* Scooter Rear Wheel */}
+      <Circle cx="44" cy="85" r="11" fill="#1E293B" />
+      <Circle cx="44" cy="85" r="5" fill="#E2E8F0" />
+
+      {/* Scooter Front Wheel */}
+      <Circle cx="86" cy="85" r="11" fill="#1E293B" />
+      <Circle cx="86" cy="85" r="5" fill="#E2E8F0" />
+
+      {/* Scooter Chassis / Body (Bright Yellow-Orange) */}
+      <Path
+        d="M44 80 L56 80 L62 76 L74 76 L82 66 L86 85 L76 85 L72 80 L52 80 L44 85 Z"
+        fill="#F59E0B"
+      />
+      {/* Front Mudguard & Fairing */}
+      <Path d="M78 64 L84 64 L88 78 L80 78 Z" fill="#D97706" />
+      {/* Scooter Floorboard */}
+      <Rect x="54" y="78" width="18" height="4" rx="2" fill="#334155" />
+
+      {/* Delivery Box at Rear (Red / Coral with parcel badge) */}
+      <Rect x="30" y="52" width="22" height="22" rx="4" fill="#EF4444" />
+      <Rect x="30" y="52" width="22" height="5" rx="2" fill="#DC2626" />
+      <Circle cx="41" cy="63" r="5.5" fill="#FFFFFF" />
+      <Path d="M38.5 63 L40.5 65 L43.5 61" stroke="#EF4444" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* Rider Body */}
+      {/* Legs (Dark Navy) */}
+      <Path d="M52 64 L56 78 L65 78 L62 66 Z" fill="#1E293B" />
+      {/* Torso / Jacket (Teal) */}
+      <Path d="M52 50 L63 50 L60 66 L50 64 Z" fill="#0D9488" />
+      {/* Arms reaching to handlebar */}
+      <Path d="M56 53 L74 62" stroke="#0D9488" strokeWidth="4.5" strokeLinecap="round" />
+      {/* Handlebar & Mirror */}
+      <Path d="M76 60 L78 63" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
+      <Circle cx="79" cy="58" r="2.5" fill="#94A3B8" />
+
+      {/* Head / Helmet (Red) */}
+      <Circle cx="60" cy="40" r="10" fill="#EF4444" />
+      {/* Mask / Visor (Light Mint) */}
+      <Path d="M63 40 Q69 40 67 44 Q63 46 60 45 Z" fill="#99F6E4" />
+      {/* Helmet Strap / Chin */}
+      <Path d="M58 45 L58 49 L62 49 L63 45" fill="#DC2626" />
+    </Svg>
+  );
+}
 
 export interface MallOrderPlacedScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -34,6 +100,66 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   const initialStep = (data?.step as 'connecting' | 'otp' | 'order-placed' | 'rewards') || 'connecting';
   const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
+  const TOP_COLLAPSE_HEIGHT = 280;
+  const [isTrackingView, setIsTrackingView] = useState<boolean>(false);
+  const [isTrackingMounted, setIsTrackingMounted] = useState<boolean>(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const animProgress = useRef(new Animated.Value(0)).current;
+
+  const handleToggleTracking = (show: boolean) => {
+    if (show) {
+      setIsTrackingMounted(true);
+      setIsTrackingView(true);
+      Animated.timing(animProgress, {
+        toValue: 1,
+        duration: 380,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    } else {
+      Animated.timing(animProgress, {
+        toValue: 0,
+        duration: 340,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start(({ finished }) => {
+        if (finished) {
+          setIsTrackingView(false);
+          setIsTrackingMounted(false);
+        }
+      });
+    }
+  };
+
+  // Top section collapsible smooth animations
+  const topSectionCollapseHeight = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [TOP_COLLAPSE_HEIGHT, 0],
+  });
+  const topSectionOpacity = animProgress.interpolate({
+    inputRange: [0, 0.4, 1],
+    outputRange: [1, 0.1, 0],
+  });
+  const topSectionTranslateY = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -20],
+  });
+
+  // Order Summary Card top margin animation
+  const summaryCardMarginTop = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [14, 4],
+  });
+
+  // Bottom tracking section slide-up from bottom animation ("niche vali things")
+  const trackingContentTranslateY = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [40, 0],
+  });
+  const trackingContentOpacity = animProgress.interpolate({
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 0.4, 1],
+  });
 
   const { clearCart: clearCartContext } = useCart();
 
@@ -71,34 +197,175 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const btnY = useRef(new Animated.Value(24)).current;
   const btnOpacity = useRef(new Animated.Value(0)).current;
 
+  // Merge in-memory placed order snapshot with route data to guarantee 100% data fidelity
+  const globalPlaced = getGlobalLastPlacedOrder();
+  const effectiveData = { ...(globalPlaced || {}), ...(data || {}) };
+
   // Dynamic registered phone number from backend/props or AuthContext
   const { user } = useAuth();
-  const userPhone = data?.phone || data?.userPhone || user?.phone || '';
+  const userPhone = effectiveData?.phone || effectiveData?.userPhone || user?.phone || '';
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
-  const paymentMethodName = data?.paymentMethod || 'HDFC Regalia Credit card';
-  const orderAmount = Number(data?.finalTotal || data?.amount || data?.totalAmount || 0);
-  const rawCashback = data?.cashbackEarned ?? data?.cashback;
-  const rawCiPoints = data?.ciPointsEarned ?? data?.ciPoints;
+  const paymentMethodName = effectiveData?.paymentMethod || 'HDFC Regalia Credit card';
+  const orderAmount = Number(effectiveData?.finalTotal || effectiveData?.amount || effectiveData?.totalAmount || 0);
+  const rawCashback = effectiveData?.cashbackEarned ?? effectiveData?.cashback;
+  const rawCiPoints = effectiveData?.ciPointsEarned ?? effectiveData?.ciPoints;
   const earnedCashback =
     rawCashback !== undefined && rawCashback !== null
       ? `₹${rawCashback}`
       : `₹${getCashbackForPrice(orderAmount, 1)}`;
-  const isSpecial = Boolean(data?.isSpecial === true || data?.isSpecial === 'true');
+  const isSpecial = Boolean(effectiveData?.isSpecial === true || effectiveData?.isSpecial === 'true');
   const earnedCiPoints =
     rawCiPoints !== undefined && rawCiPoints !== null
       ? String(rawCiPoints)
       : getCIPointsForPrice(orderAmount, 1, isSpecial).replace(/,/g, '');
 
   // Shipway Experience Live Tracking State
-  const passedCarrier = data?.selectedCarrier?.courier_name || data?.carrier || 'Standard Express Delivery';
-  const displayOrderId = data?.orderId || '1004';
+  const passedCarrier = effectiveData?.selectedCarrier?.courier_name || effectiveData?.carrier || 'Standard Express Delivery';
+  const displayOrderId = effectiveData?.orderId || '1004';
   const [shipmentDetails, setShipmentDetails] = useState<any>({
     carrier: passedCarrier,
-    current_status: 'In Transit',
+    current_status: 'Shipment Booked',
     current_status_code: 'INT',
-    awbno: `DL${Date.now().toString().slice(-8)}`,
-    time: '09:45 AM',
+    awbno: effectiveData?.awbno || effectiveData?.awb || `order_${Date.now().toString().slice(-12)}`,
+    time: 'Awaiting Courier Pickup',
   });
+
+  // Helper to safely parse string or object data
+  const parseSafely = (val: any) => {
+    if (!val) return null;
+    if (typeof val === 'object') return val;
+    if (typeof val === 'string') {
+      try {
+        return JSON.parse(val);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const parsedItem = parseSafely(effectiveData?.item);
+  const parsedItems = parseSafely(effectiveData?.items);
+  const parsedCartItems = parseSafely(effectiveData?.cartItems);
+  const rawProduct = parsedItem || (Array.isArray(parsedItems) && parsedItems.length > 0 ? parsedItems[0] : null);
+
+  // Fetch real placed order from database if displayOrderId is available
+  const [fetchedOrder, setFetchedOrder] = useState<any>(null);
+
+  useEffect(() => {
+    if (displayOrderId) {
+      apiRequest<{ success: boolean; orders?: any[]; order?: any }>('/user-orders')
+        .then((res) => {
+          if (res?.orders && Array.isArray(res.orders)) {
+            const match = res.orders.find(
+              (o: any) => o.id === displayOrderId || o.internalId === displayOrderId || o.orderNumber === displayOrderId
+            );
+            if (match) {
+              setFetchedOrder(match);
+            }
+          }
+        })
+        .catch(() => { });
+    }
+  }, [displayOrderId]);
+
+  const activeOrder = fetchedOrder || {};
+  const activeItem = rawProduct || (activeOrder?.items && activeOrder.items[0]) || {};
+
+  // Build complete list of items in the placed order
+  const allOrderItems: any[] = useMemo(() => {
+    if (Array.isArray(parsedItems) && parsedItems.length > 0) return parsedItems;
+    if (Array.isArray(parsedCartItems) && parsedCartItems.length > 0) return parsedCartItems;
+    if (Array.isArray(activeOrder?.items) && activeOrder.items.length > 0) return activeOrder.items;
+    if (rawProduct) return [rawProduct];
+    return [];
+  }, [parsedItems, parsedCartItems, activeOrder?.items, rawProduct]);
+
+  // Extract pure product photos for the Solitaire Card Stack (guarantees NO placeholder stock photos)
+  const productPhotos: InTransitProductPhoto[] = useMemo(() => {
+    const list: InTransitProductPhoto[] = [];
+    allOrderItems.forEach((it: any, idx: number) => {
+      const img =
+        it?.image ||
+        it?.imageUrl ||
+        (Array.isArray(it?.images) && it.images[0]) ||
+        it?.product?.image ||
+        it?.product?.imageUrl ||
+        (Array.isArray(it?.product?.images) && it.product.images[0]) ||
+        '';
+      const title = it?.title || it?.name || it?.product?.title || it?.product?.name || `Item ${idx + 1}`;
+      const itemBrand = it?.brand || it?.brandName || it?.product?.brand || it?.product?.brandName || '';
+      const id = String(it?.id || it?.productId || it?.product_id || idx);
+      if (img) {
+        list.push({ id, image: img, name: title, brand: itemBrand });
+      }
+    });
+
+    if (list.length === 0 && (effectiveData?.productImage || effectiveData?.image)) {
+      list.push({
+        id: 'primary',
+        image: effectiveData?.productImage || effectiveData?.image,
+        name: effectiveData?.productTitle || 'Item',
+        brand: effectiveData?.productBrand || effectiveData?.brand || '',
+      });
+    }
+    return list;
+  }, [allOrderItems, effectiveData?.productImage, effectiveData?.image, effectiveData?.productTitle, effectiveData?.productBrand, effectiveData?.brand]);
+
+  // Track front card photo in Solitaire stack so title & brand can smoothly synchronize
+  const [activePhoto, setActivePhoto] = useState<InTransitProductPhoto | null>(null);
+
+  const productTitle =
+    (productPhotos.length > 1 && activePhoto?.name) ||
+    effectiveData?.productTitle ||
+    effectiveData?.title ||
+    rawProduct?.title ||
+    rawProduct?.name ||
+    activeItem?.title ||
+    activeItem?.name ||
+    activeOrder?.title ||
+    'Order Placed';
+
+  const productBrand = (
+    (productPhotos.length > 1 && activePhoto?.brand) ||
+    effectiveData?.productBrand ||
+    effectiveData?.brand ||
+    rawProduct?.brand ||
+    activeItem?.brand ||
+    activeOrder?.brand ||
+    'CIKKA'
+  ).toUpperCase();
+
+  const productVariant =
+    effectiveData?.productVariant ||
+    effectiveData?.variant ||
+    rawProduct?.variant ||
+    activeItem?.variant ||
+    activeOrder?.variant ||
+    (allOrderItems.length > 1 ? `${allOrderItems.length} items` : 'Standard');
+
+  const productImage =
+    effectiveData?.productImage ||
+    effectiveData?.image ||
+    rawProduct?.image ||
+    activeItem?.image ||
+    activeOrder?.image ||
+    (Array.isArray(activeItem?.images) ? activeItem.images[0] : '') ||
+    '';
+
+  const productPrice =
+    effectiveData?.productPrice ||
+    effectiveData?.price ||
+    (orderAmount > 0 ? `₹${orderAmount.toLocaleString('en-IN')}` : (activeOrder?.price ? String(activeOrder.price) : ''));
+
+  const shippingAddress =
+    effectiveData?.shippingAddress ||
+    effectiveData?.address ||
+    activeOrder?.shippingAddress ||
+    (user as any)?.street ||
+    (user as any)?.address ||
+    'Selected Delivery Address';
+  const estimatedDelivery = effectiveData?.estimatedDelivery || effectiveData?.eta || 'Sun, 6 Sep; 08:00pm';
 
   useEffect(() => {
     if (currentStep === 'order-placed' && displayOrderId) {
@@ -347,104 +614,338 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
         </View>
       )}
 
-      {/* ── STEP 3: ORDER PLACED! ── */}
+      {/* ── STEP 3: ORDER PLACED! (Adapted to 1st UI Screenshot Design with 2nd Screenshot Content) ── */}
       {currentStep === 'order-placed' && (
-        <View style={[styles.containerCenter, { paddingTop: insets.top > 0 ? insets.top + 16 : 40, paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 24) }]}>
-          {/* CONTINUOUS RIPPLE WAVE ICON */}
-          <View style={styles.packageIconWrap}>
-            {/* Wave 3 */}
-            <Animated.View style={[styles.waveCircle, {
-              transform: [{ scale: waveAnim3.interpolate({ inputRange: [0, 1], outputRange: [1, 3.8] }) }],
-              opacity: waveAnim3.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.35, 0.15, 0] })
-            }]} />
-            {/* Wave 2 */}
-            <Animated.View style={[styles.waveCircle, {
-              transform: [{ scale: waveAnim2.interpolate({ inputRange: [0, 1], outputRange: [1, 2.8] }) }],
-              opacity: waveAnim2.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.45, 0.2, 0] })
-            }]} />
-            {/* Wave 1 */}
-            <Animated.View style={[styles.waveCircle, {
-              transform: [{ scale: waveAnim1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.8] }) }],
-              opacity: waveAnim1.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.6, 0.3, 0] })
-            }]} />
+        <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
+          <ScrollView
+            ref={scrollRef}
+            style={{ flex: 1, backgroundColor: '#ffffff' }}
+            contentContainerStyle={[
+              styles.lightContainerCenter,
+              {
+                paddingTop: insets.top > 0 ? insets.top + 16 : 28,
+                paddingBottom: 20,
+              },
+            ]}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-            {/* CENTER GREEN BADGE */}
-            <View style={styles.packageGreenCircle}>
-              <CikkaIcon name="Package" color="#fff" size={30} />
+          {/* Top Bar with Back (in tracking view) / Exit/Done button */}
+          <View style={styles.lightTopBar}>
+            <View style={{ width: 34, height: 34, justifyContent: 'center', alignItems: 'center' }}>
+              <Animated.View
+                style={{
+                  opacity: animProgress,
+                  transform: [
+                    {
+                      scale: animProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.6, 1],
+                      }),
+                    },
+                  ],
+                }}
+                pointerEvents={isTrackingView ? 'auto' : 'none'}
+              >
+                <TouchableOpacity
+                  onPress={() => handleToggleTracking(false)}
+                  style={styles.lightTopBackBtn}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4}>
+                    <Line x1="19" y1="12" x2="5" y2="12" strokeLinecap="round" strokeLinejoin="round" />
+                    <Polyline points="12 19 5 12 12 5" strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                </TouchableOpacity>
+              </Animated.View>
             </View>
+
+            <View style={{ alignItems: 'center', justifyContent: 'center', height: 26 }}>
+              <Animated.Text
+                style={[
+                  styles.lightTopBarTitle,
+                  {
+                    position: 'absolute',
+                    opacity: animProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
+                  },
+                ]}
+              >
+                Order Details
+              </Animated.Text>
+              <Animated.Text
+                style={[
+                  styles.lightTopBarTitle,
+                  {
+                    opacity: animProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }),
+                  },
+                ]}
+              >
+                Live Order Tracking
+              </Animated.Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={handleClaimRewards}
+              style={styles.lightTopCloseBtn}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
+                <Line x1="18" y1="6" x2="6" y2="18" strokeLinecap="round" />
+                <Line x1="6" y1="6" x2="18" y2="18" strokeLinecap="round" />
+              </Svg>
+            </TouchableOpacity>
           </View>
 
-          <Text style={styles.orderPlacedTitle}>
-            {data?.redemptionId ? 'Reward Redeemed!' : 'Order Placed!'}
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-            <Text style={styles.orderIdSub}>Order ID: #{displayOrderId}</Text>
-            {data?.redemptionId ? (
-              <View style={{ backgroundColor: 'rgba(139, 92, 246, 0.25)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(139, 92, 246, 0.4)' }}>
-                <Text style={{ color: '#C4B5FD', fontSize: 11.5, fontWeight: '800' }}>{data.redemptionId}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text style={styles.etaTitle}>Arriving by Sun, 6 Sep</Text>
-
-          {/* Shipway Experience Live Tracking Card */}
-          <View style={styles.timelineCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ backgroundColor: 'rgba(124, 58, 237, 0.2)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-                  <Text style={{ color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>SHIPWAY EXPERIENCE</Text>
+          {/* Collapsible Section: Rider illustration, Heading, Subtitle & Product Card (Smoothly collapses up to pull Order Summary to top) */}
+          {(!isTrackingView || isTrackingMounted) && (
+            <Animated.View
+              style={{
+                height: topSectionCollapseHeight,
+                opacity: topSectionOpacity,
+                transform: [{ translateY: topSectionTranslateY }],
+                overflow: 'hidden',
+                width: '100%',
+                alignItems: 'center',
+              }}
+              pointerEvents={isTrackingView ? 'none' : 'auto'}
+            >
+              <View style={{ width: '100%', alignItems: 'center' }}>
+                {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
+                <View style={styles.riderIconWrapper}>
+                  <DeliveryRiderSvg size={106} />
                 </View>
-                <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700' }}>{shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}</Text>
+
+                {/* 2. HEADING & SUBTITLE */}
+                <Text style={styles.lightOrderPlacedTitle}>
+                  {data?.redemptionId ? 'Reward Redeemed!' : 'Order Status'}
+                </Text>
+                <Text style={styles.lightOrderPlacedSub}>
+                  Your package is on the way
+                </Text>
+
+                {/* 3. PRODUCT SUMMARY CARD (1st Screenshot Top Card) */}
+                <View style={styles.lightProductCard}>
+                  {productPhotos.length > 1 ? (
+                    <View style={styles.solitaireStackWrapper}>
+                      <InTransitCardStack
+                        photos={productPhotos}
+                        cardSize={50}
+                        width={56}
+                        height={64}
+                        style={{ marginRight: 0 }}
+                        onFrontChange={(photo) => setActivePhoto(photo)}
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.lightProductImgWrap}>
+                      {productImage ? (
+                        <Image
+                          source={{ uri: productImage }}
+                          style={styles.lightProductImg}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View style={[styles.lightProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
+                          <CikkaIcon name="Package" color="#7c3aed" size={24} />
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  <View style={{ flex: 1, justifyContent: 'center', paddingRight: 8 }}>
+                    <Text style={styles.lightProductCategoryTag}>{productBrand}</Text>
+                    <Text style={styles.lightProductTitle} numberOfLines={1}>
+                      {productTitle}
+                    </Text>
+                    <Text style={styles.lightProductVariant} numberOfLines={1}>
+                      {productVariant}
+                    </Text>
+                  </View>
+
+                  <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <Text style={styles.lightProductPrice}>{productPrice}</Text>
+                  </View>
+                </View>
               </View>
-              <Text style={{ color: '#34D399', fontSize: 12, fontWeight: '800' }}>{shipmentDetails?.current_status || 'In Transit'}</Text>
+            </Animated.View>
+          )}
+
+          {/* 4. ORDER SUMMARY CARD (Smoothly moves up to top as top section collapses) */}
+          <Animated.View style={[styles.lightSummaryCard, { marginTop: summaryCardMarginTop }]}>
+            {/* Header: "Order Summary" on left, SHIPWAY EXPERIENCE on right */}
+            <View style={styles.lightSummaryCardHeader}>
+              <Text style={styles.lightSummaryHeaderTitle}>Order Summary</Text>
+              <View style={styles.lightShipwayBadge}>
+                <Text style={styles.lightShipwayBadgeText}>SHIPWAY EXPERIENCE</Text>
+              </View>
             </View>
 
-            <View style={{ marginBottom: 12 }}>
-              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: '600' }}>AWB NUMBER</Text>
-              <Text style={{ color: '#FFF', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 }}>{shipmentDetails?.awbno || 'BD98274109'}</Text>
-            </View>
+            {/* Carrier & Live Status Subheader */}
+            <View style={styles.lightCarrierRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 8 }}>
+                <CikkaIcon name="Truck" color="#7c3aed" size={14} />
+                <Text style={styles.lightCarrierText} numberOfLines={1}>
+                  {shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}
+                </Text>
+              </View>
 
-            {/* Timeline Steps */}
-            <View style={styles.timelineRow}>
-              <View style={styles.timelineIndicator}>
-                <View style={styles.greenDot} />
-                <View style={styles.timelineLine} />
-              </View>
-              <View style={styles.timelineMeta}>
-                <Text style={styles.timelineTitleActive}>Order Confirmed & Prepared for Dispatch</Text>
-                <Text style={styles.timelineSubActive}>Today, {shipmentDetails?.time || '11:26 pm'}</Text>
-              </View>
-            </View>
-
-            <View style={styles.timelineRow}>
-              <View style={styles.timelineIndicator}>
-                <View style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.greenDot : styles.greyDot} />
-                <View style={styles.timelineLine} />
-              </View>
-              <View style={styles.timelineMeta}>
-                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineTitleActive : styles.timelineTitleInactive}>In Transit</Text>
-                <Text style={shipmentDetails?.current_status_code === 'DEL' || shipmentDetails?.current_status_code === 'OOD' || shipmentDetails?.current_status_code === 'INT' ? styles.timelineSubActive : styles.timelineSubInactive}>{shipmentDetails?.from || 'Hub Processing'}</Text>
+              <View style={styles.lightStatusBadge}>
+                <View style={styles.lightStatusDot} />
+                <Text style={styles.lightStatusText} numberOfLines={1}>
+                  {shipmentDetails?.current_status || 'Shipment Booked'}
+                </Text>
               </View>
             </View>
 
-            <View style={styles.timelineRow}>
-              <View style={styles.timelineIndicator}>
-                <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.greenDot : styles.greyDot} />
+            {/* Key-Value Details Rows (Matching 1st Screenshot Table Layout) */}
+            <View style={styles.lightSummaryTable}>
+              <View style={styles.lightSummaryRow}>
+                <Text style={styles.lightSummaryRowLabel}>Order ID</Text>
+                <Text style={styles.lightSummaryRowValue} numberOfLines={1} ellipsizeMode="middle">
+                  {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
+                </Text>
               </View>
-              <View style={styles.timelineMeta}>
-                <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.timelineTitleActive : styles.timelineTitleInactive}>Delivered</Text>
-                <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.timelineSubActive : styles.timelineSubInactive}>Expected by Sun, 6 Sep</Text>
+
+              <View style={styles.lightSummaryRow}>
+                <Text style={styles.lightSummaryRowLabel}>Shipping Address</Text>
+                <Text style={styles.lightSummaryRowValue} numberOfLines={2}>
+                  {shippingAddress}
+                </Text>
+              </View>
+
+              <View style={styles.lightSummaryRow}>
+                <Text style={styles.lightSummaryRowLabel}>Tracking ID</Text>
+                <Text style={styles.lightSummaryRowValue} numberOfLines={1} ellipsizeMode="middle">
+                  {shipmentDetails?.awbno || displayOrderId || 'BD98274109'}
+                </Text>
+              </View>
+
+              <View style={[styles.lightSummaryRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
+                <Text style={styles.lightSummaryRowLabel}>Estimated Delivery Date</Text>
+                <Text style={styles.lightSummaryRowValueHighlight}>
+                  {estimatedDelivery}
+                </Text>
               </View>
             </View>
-          </View>
+          </Animated.View>
 
+          {/* 5. LIVE ORDER TRACKING CONTENT (Slides smoothly up from the bottom when Track order is clicked) */}
+          {isTrackingMounted && (
+            <Animated.View
+              style={[
+                styles.trackingViewContentWrap,
+                {
+                  opacity: trackingContentOpacity,
+                  transform: [{ translateY: trackingContentTranslateY }],
+                },
+              ]}
+            >
+              {/* Delivery Progress Timeline */}
+              <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
+              <View style={styles.trackingStepperContainer}>
+                {/* Step 1: Confirmed */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={styles.lightGreenDot} />
+                    <View style={styles.lightTimelineLineActive} />
+                  </View>
+                  <View style={styles.lightTimelineMeta}>
+                    <Text style={styles.lightTimelineTitleActive}>Order Confirmed &amp; Prepared for Dispatch</Text>
+                    <Text style={styles.lightTimelineSubActive}>Today, Awaiting Courier Pickup</Text>
+                  </View>
+                </View>
 
-          {/* Awesome, thanks! Button */}
-          <TouchableOpacity style={styles.claimRewardsBtn} onPress={handleClaimRewards} activeOpacity={0.85}>
-            <Text style={styles.claimRewardsBtnText}>Awesome, thanks!</Text>
+                {/* Step 2: In Transit */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={
+                      shipmentDetails?.current_status_code === 'DEL' ||
+                        shipmentDetails?.current_status_code === 'OOD' ||
+                        shipmentDetails?.current_status_code === 'INT'
+                        ? styles.lightGreenDot
+                        : styles.lightGreyDot
+                    } />
+                    <View style={styles.lightTimelineLine} />
+                  </View>
+                  <View style={styles.lightTimelineMeta}>
+                    <Text style={
+                      shipmentDetails?.current_status_code === 'DEL' ||
+                        shipmentDetails?.current_status_code === 'OOD' ||
+                        shipmentDetails?.current_status_code === 'INT'
+                        ? styles.lightTimelineTitleActive
+                        : styles.lightTimelineTitleInactive
+                    }>
+                      In Transit
+                    </Text>
+                    <Text style={styles.lightTimelineSubInactive}>
+                      {shipmentDetails?.from || 'Gurgaon Fulfillment Hub (122008)'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Step 3: Delivered */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
+                  </View>
+                  <View style={[styles.lightTimelineMeta, { paddingBottom: 4 }]}>
+                    <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
+                      Delivered
+                    </Text>
+                    <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
+                  </View>
+                </View>
+              </View>
+            </Animated.View>
+          )}
+        </ScrollView>
+
+        {/* Persistent Bottom Action Button (Never moves position; text updates smoothly between "Track order" and "Done") */}
+        <View
+          style={[
+            styles.fixedBottomBtnContainer,
+            {
+              paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 28 : 20),
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.lightBlackPillBtn}
+            onPress={() => handleToggleTracking(!isTrackingView)}
+            activeOpacity={0.88}
+          >
+            <View style={{ height: 22, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
+              <Animated.Text
+                style={[
+                  styles.lightBlackPillBtnText,
+                  {
+                    position: 'absolute',
+                    opacity: animProgress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }),
+                  },
+                ]}
+              >
+                Track order
+              </Animated.Text>
+              <Animated.Text
+                style={[
+                  styles.lightBlackPillBtnText,
+                  {
+                    position: 'absolute',
+                    opacity: animProgress.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] }),
+                  },
+                ]}
+              >
+                Done
+              </Animated.Text>
+            </View>
           </TouchableOpacity>
         </View>
-      )}
+      </View>
+    )}
 
       {/* ── STEP 4: REWARDS EARNED / TRANSACTION SUCCESSFUL ── */}
       {currentStep === 'rewards' && (
@@ -619,9 +1120,10 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#09070C' },
   containerCenter: {
-    flex: 1, backgroundColor: '#09070C',
+    flexGrow: 1, backgroundColor: '#09070C',
     alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
+    width: '100%',
   },
   dot: { position: 'absolute', borderRadius: 999, zIndex: 2 },
 
@@ -662,7 +1164,386 @@ const styles = StyleSheet.create({
   resendText: { fontSize: 13, color: 'rgba(255,255,255,0.45)' },
   resendLink: { fontSize: 13, fontWeight: '800', color: '#A78BFA' },
 
-  /* ── STEP 3: ORDER PLACED STYLES ── */
+  /* ── STEP 3: ORDER PLACED (1st UI Screenshot adapted with 2nd Screenshot Content) ── */
+  lightContainerCenter: {
+    flexGrow: 1,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    width: '100%',
+  },
+  lightTopBar: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingTop: 4,
+  },
+  lightTopBarTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  lightTopCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  riderIconWrapper: {
+    width: 106,
+    height: 106,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  lightOrderPlacedTitle: {
+    fontSize: 25,
+    fontWeight: '800',
+    color: '#09090b',
+    letterSpacing: -0.4,
+    textAlign: 'center',
+  },
+  lightOrderPlacedSub: {
+    fontSize: 14,
+    color: '#64748b',
+    marginTop: 4,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  lightProductCard: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#f1f5f9',
+    padding: 14,
+    marginTop: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  solitaireStackWrapper: {
+    width: 58,
+    height: 64,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'visible',
+  },
+  lightProductImgWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 14,
+    backgroundColor: '#f8fafc',
+    overflow: 'hidden',
+  },
+  lightProductImg: {
+    width: '100%',
+    height: '100%',
+  },
+  lightProductCategoryTag: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#94a3b8',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  lightProductTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  lightProductVariant: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  lightProductPrice: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+
+  /* Light Summary Card */
+  lightSummaryCard: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: '#f1f5f9',
+    padding: 18,
+    marginTop: 14,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  lightSummaryCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  lightSummaryHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  lightShipwayBadge: {
+    backgroundColor: '#f3e8ff',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 6,
+  },
+  lightShipwayBadgeText: {
+    color: '#7c3aed',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  lightCarrierRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f8fafc',
+  },
+  lightCarrierText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  lightStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  lightStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#16a34a',
+  },
+  lightStatusText: {
+    color: '#16a34a',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+
+  /* Table Rows */
+  lightSummaryTable: {
+    marginTop: 8,
+  },
+  lightSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f8fafc',
+  },
+  lightSummaryRowLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748b',
+    flexShrink: 0,
+  },
+  lightSummaryRowValue: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#1e293b',
+    textAlign: 'right',
+    flex: 1,
+    paddingLeft: 16,
+  },
+  lightSummaryRowValueHighlight: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#0f172a',
+    textAlign: 'right',
+    flex: 1,
+    paddingLeft: 16,
+  },
+  lightDivider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginVertical: 14,
+  },
+
+  /* Stepper */
+  lightStepperWrap: {
+    paddingTop: 2,
+  },
+  lightTimelineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  lightTimelineIndicator: {
+    alignItems: 'center',
+    width: 18,
+    paddingTop: 3,
+  },
+  lightGreenDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#16a34a',
+  },
+  lightGreyDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#cbd5e1',
+  },
+  lightTimelineLineActive: {
+    width: 2,
+    height: 38,
+    backgroundColor: '#16a34a',
+    marginVertical: 3,
+  },
+  lightTimelineLine: {
+    width: 2,
+    height: 38,
+    backgroundColor: '#e2e8f0',
+    marginVertical: 3,
+  },
+  lightTimelineMeta: {
+    flex: 1,
+    paddingBottom: 16,
+  },
+  lightTimelineTitleActive: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 2,
+  },
+  lightTimelineSubActive: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748b',
+  },
+  lightTimelineTitleInactive: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#94a3b8',
+    marginBottom: 2,
+  },
+  lightTimelineSubInactive: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#94a3b8',
+  },
+
+  /* Black Pill Button & Confirmation Text */
+  fixedBottomBtnContainer: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightBlackPillBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  lightBlackPillBtnText: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  lightConfirmedGreenText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#16a34a',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+
+  /* ── Live Tracking In-Screen Styles (No Modal Pop-up!) ── */
+  lightTopBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightSummaryCardTop: {
+    marginTop: 4,
+  },
+  trackingViewContentWrap: {
+    width: '100%',
+    marginTop: 14,
+  },
+  trackingTimelineHeader: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94a3b8',
+    letterSpacing: 0.8,
+    marginBottom: 12,
+    marginLeft: 2,
+  },
+  trackingStepperContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#f1f5f9',
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  trackingDoneBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  trackingDoneBtnText: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+
+  /* ── STEP 3: ORDER PLACED LEGACY STYLES ── */
   packageIconWrap: { width: 110, height: 110, alignItems: 'center', justifyContent: 'center', marginBottom: 20, position: 'relative' },
   waveCircle: {
     position: 'absolute', width: 68, height: 68, borderRadius: 34,
@@ -675,31 +1556,85 @@ const styles = StyleSheet.create({
   },
   orderPlacedTitle: { fontSize: 26, fontWeight: '900', color: '#fff', marginBottom: 8 },
   orderIdSub: { fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 6 },
-  etaTitle: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 28 },
+  etaTitle: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 24 },
 
   timelineCard: {
     width: '100%', backgroundColor: '#14111B', borderRadius: 24,
-    padding: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-    marginBottom: 32,
+    paddingHorizontal: 20, paddingVertical: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 24,
   },
-  timelineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-  timelineIndicator: { alignItems: 'center', width: 22, paddingTop: 4 },
+  trackingCardHeader: {
+    marginBottom: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+  },
+  trackingTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  shipwayBadge: {
+    backgroundColor: 'rgba(124, 58, 237, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    flexShrink: 0,
+  },
+  shipwayBadgeText: {
+    color: '#A78BFA',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  statusBadgeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  statusGreenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#34D399',
+  },
+  statusText: {
+    color: '#34D399',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  carrierRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  carrierText: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  timelineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  timelineIndicator: { alignItems: 'center', width: 20, paddingTop: 4 },
   greenDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#22C55E' },
   greyDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.2)' },
-  timelineLine: { width: 2, height: 44, backgroundColor: 'rgba(255,255,255,0.1)', marginVertical: 4 },
+  timelineLine: { width: 2, height: 42, backgroundColor: 'rgba(255,255,255,0.1)', marginVertical: 3 },
 
-  timelineMeta: { flex: 1, paddingBottom: 22 },
-  timelineTitleActive: { fontSize: 16, fontWeight: '800', color: '#fff', marginBottom: 4 },
-  timelineSubActive: { fontSize: 12.5, color: 'rgba(255,255,255,0.45)' },
-  timelineTitleInactive: { fontSize: 16, fontWeight: '700', color: 'rgba(255,255,255,0.4)', marginBottom: 4 },
-  timelineSubInactive: { fontSize: 12.5, color: 'rgba(255,255,255,0.25)' },
+  timelineMeta: { flex: 1, paddingBottom: 18 },
+  timelineTitleActive: { fontSize: 15, fontWeight: '800', color: '#fff', marginBottom: 3 },
+  timelineSubActive: { fontSize: 12, color: 'rgba(255,255,255,0.55)' },
+  timelineTitleInactive: { fontSize: 15, fontWeight: '700', color: 'rgba(255,255,255,0.4)', marginBottom: 3 },
+  timelineSubInactive: { fontSize: 12, color: 'rgba(255,255,255,0.25)' },
 
   claimRewardsBtn: {
-    width: '100%', height: 56, borderRadius: 18,
+    width: '100%', height: 54, borderRadius: 18,
     backgroundColor: '#6C47FF', alignItems: 'center', justifyContent: 'center',
     shadowColor: '#6C47FF', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 14, elevation: 8,
   },
-  claimRewardsBtnText: { fontSize: 17, fontWeight: '900', color: '#FFFFFF' },
+  claimRewardsBtnText: { fontSize: 16.5, fontWeight: '900', color: '#FFFFFF' },
 
   topSpotlightLayer: {
     position: 'absolute', top: 0, left: 0, right: 0, height: 480, zIndex: 0,

@@ -13,6 +13,7 @@ export interface InTransitProductPhoto {
   id: string;
   image: string;
   name?: string;
+  brand?: string;
 }
 
 export const DEFAULT_TRANSIT_PHOTOS: InTransitProductPhoto[] = [
@@ -55,6 +56,8 @@ interface InTransitCardStackProps {
   height?: number;
   autoPlayInterval?: number;
   onPhotoPress?: (photo: InTransitProductPhoto) => void;
+  onFrontChange?: (photo: InTransitProductPhoto) => void;
+  style?: any;
 }
 
 export default function InTransitCardStack({
@@ -64,7 +67,25 @@ export default function InTransitCardStack({
   height = 66,
   autoPlayInterval = 2200,
   onPhotoPress,
+  onFrontChange,
+  style,
 }: InTransitCardStackProps) {
+  // Helper to map card index (0..3) to product photo.
+  // Card 3 is initial front (Slot 3), Card 2 advances next, etc.
+  // This ensures photos[0] is displayed in front initially, then photos[1], etc.
+  const getPhotoForCard = useCallback(
+    (cardIdx: number): InTransitProductPhoto => {
+      if (!photos || photos.length === 0) {
+        return DEFAULT_TRANSIT_PHOTOS[cardIdx % DEFAULT_TRANSIT_PHOTOS.length];
+      }
+      if (photos === DEFAULT_TRANSIT_PHOTOS) {
+        return DEFAULT_TRANSIT_PHOTOS[cardIdx % DEFAULT_TRANSIT_PHOTOS.length];
+      }
+      const photoIdx = (((3 - cardIdx) % photos.length) + photos.length) % photos.length;
+      return photos[photoIdx];
+    },
+    [photos]
+  );
   // Deck maintains the current mapping of which card index is in which slot.
   // deck[0] is in Slot 0 (back), deck[3] is in Slot 3 (front).
   const [deck, setDeck] = useState<number[]>([0, 1, 2, 3]);
@@ -285,6 +306,11 @@ export default function InTransitCardStack({
         setDeck(nextDeck);
         isAnimatingRef.current = false;
 
+        if (onFrontChange) {
+          const newFrontItem = getPhotoForCard(incomingCard2);
+          onFrontChange(newFrontItem);
+        }
+
         // Schedule next automatic shuffle cycle
         if (cycleTimerRef.current) clearTimeout(cycleTimerRef.current);
         cycleTimerRef.current = setTimeout(stepShuffle, autoPlayInterval);
@@ -292,7 +318,7 @@ export default function InTransitCardStack({
 
       return currentDeck;
     });
-  }, [cardAnims, autoPlayInterval]);
+  }, [cardAnims, autoPlayInterval, getPhotoForCard, onFrontChange]);
 
   // Start autoplay timer on mount (first card showcase stays for 1200ms, then cycles continuously)
   useEffect(() => {
@@ -310,30 +336,30 @@ export default function InTransitCardStack({
     if (cycleTimerRef.current) clearTimeout(cycleTimerRef.current);
     if (!isAnimatingRef.current) {
       const frontCardIdx = deck[3];
-      if (onPhotoPress && photos[frontCardIdx]) {
-        onPhotoPress(photos[frontCardIdx]);
+      if (onPhotoPress) {
+        onPhotoPress(getPhotoForCard(frontCardIdx));
       }
       stepShuffle();
     }
-  }, [deck, onPhotoPress, photos, stepShuffle]);
+  }, [deck, onPhotoPress, getPhotoForCard, stepShuffle]);
 
   return (
     <TouchableOpacity
       activeOpacity={0.92}
       onPress={handleUserTap}
-      style={[styles.container, { width, height }]}
+      style={[styles.container, { width, height }, style]}
       accessibilityRole="button"
       accessibilityLabel="Stacked in-transit product photos. Auto-cycling cards. Tap to advance."
     >
       {[0, 1, 2, 3].map((cardIdx) => {
-        const item = photos[cardIdx] || DEFAULT_TRANSIT_PHOTOS[cardIdx % DEFAULT_TRANSIT_PHOTOS.length];
+        const item = getPhotoForCard(cardIdx);
         const anim = cardAnims[cardIdx];
         const zIndex = cardZIndices[cardIdx] ?? 1;
         const isCurrentFront = deck[3] === cardIdx && !isAnimatingRef.current;
 
         return (
           <Animated.View
-            key={`product-card-${item.id || cardIdx}`}
+            key={`product-card-${item.id || cardIdx}-${cardIdx}`}
             style={[
               styles.cardWrapper,
               {
