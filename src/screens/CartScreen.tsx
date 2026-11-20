@@ -10,6 +10,7 @@ import {
   QuoteRequest,
   resolveVariantId,
 } from '@/services/mallPricing';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
@@ -40,6 +41,7 @@ export interface CartScreenProps {
 export type CartItemType = CartItem;
 
 export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { cartItems, updateQuantity, removeFromCart, clearCart } = useCart();
   const { wallet, refreshWallet } = useWallet();

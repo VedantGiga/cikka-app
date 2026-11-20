@@ -11,6 +11,7 @@ import {
   Image,
   Modal,
 } from 'react-native';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -271,6 +272,7 @@ export const ISSUE_TOPICS = [
 ];
 
 function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const headerTopPad = Math.max(insets.top, Platform.OS === 'android' ? 28 : 20) + 8;
   const { user } = useAuth();

@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
@@ -275,6 +276,7 @@ export interface PaymentHistoryScreenProps {
 }
 
 export default function PaymentHistoryScreen({ onNavigate, onBack, data }: PaymentHistoryScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
   const initialFilterParam: 'all' | 'cards' | 'utilities' | 'failed' =

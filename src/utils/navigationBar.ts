@@ -1,8 +1,12 @@
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 /**
  * Safely sets the Android system 3-button navigation bar to transparent
  * with proper icon contrast (dark or light buttons).
+ *
+ * - 'dark': dark icons on transparent background (for light/white screens).
+ * - 'light': light/white icons on transparent background (for dark/black screens).
  */
 export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): Promise<void> {
   if (Platform.OS !== 'android') return;
@@ -31,6 +35,9 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
   }
 }
 
+/**
+ * Sets the navigation bar to transparent with DARK icons (for white/light screens).
+ */
 export function setAndroidNavBarDark(): void {
   // Run immediately, then after transition delays so native stack fragment transitions do not overwrite it
   setAndroidNavBarStyle('dark').catch(() => {});
@@ -45,6 +52,9 @@ export function setAndroidNavBarDark(): void {
   }, 600);
 }
 
+/**
+ * Sets the navigation bar to transparent with LIGHT (white) icons (for dark/black screens).
+ */
 export function setAndroidNavBarLight(): void {
   setAndroidNavBarStyle('light').catch(() => {});
   setTimeout(() => {
@@ -53,6 +63,30 @@ export function setAndroidNavBarLight(): void {
   setTimeout(() => {
     setAndroidNavBarStyle('light').catch(() => {});
   }, 300);
+  setTimeout(() => {
+    setAndroidNavBarStyle('light').catch(() => {});
+  }, 600);
 }
 
+/**
+ * Adapts the Android 3-button navigation bar to a specific screen theme:
+ * - 'light' screen (white/light bg): transparent background with dark buttons.
+ * - 'dark' screen (dark/black bg): transparent background with light (white) buttons.
+ */
+export function adaptAndroidNavBarToScreen(screenTheme: 'light' | 'dark'): void {
+  if (screenTheme === 'light') {
+    setAndroidNavBarDark();
+  } else {
+    setAndroidNavBarLight();
+  }
+}
 
+/**
+ * Hook to automatically adapt the Android 3-button navigation bar when a screen mounts or changes theme.
+ * @param screenTheme 'light' for light/white screens, 'dark' for dark/black screens.
+ */
+export function useAdaptiveAndroidNavBar(screenTheme: 'light' | 'dark' = 'dark'): void {
+  useEffect(() => {
+    adaptAndroidNavBarToScreen(screenTheme);
+  }, [screenTheme]);
+}

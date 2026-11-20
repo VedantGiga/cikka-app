@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -115,6 +116,7 @@ const renderTagSvg = (tag: AddressTagType, color: string) => {
 };
 
 export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAddressScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { addresses, saveAddress } = useAddress();
 

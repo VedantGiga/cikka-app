@@ -4,6 +4,7 @@ import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import InTransitCardStack from '@/components/wallet/InTransitCardStack';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import { formatLedgerEntry } from '@/utils/ledgerDisplay';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
@@ -317,6 +318,7 @@ function PhoneLogoIcon({ size = 48 }: { size?: number }) {
 // ─── MAIN REWARDS WALLET SCREEN COMPONENT ───
 
 export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
+  useAdaptiveAndroidNavBar('dark');
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { wallet, ledger, isRefreshing, refreshWallet, withdraw } = useWallet();

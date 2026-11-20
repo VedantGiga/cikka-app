@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -119,6 +120,7 @@ function isCreditCardReminder(item: NotificationItem): boolean {
 }
 
 export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const {
     notifications,

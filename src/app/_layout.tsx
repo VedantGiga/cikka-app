@@ -13,7 +13,7 @@ import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-rout
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
-import { setAndroidNavBarDark } from '../utils/navigationBar';
+import { setAndroidNavBarLight } from '../utils/navigationBar';
 import '../utils/applyGlobalFont';
 import { parseCikkaDeepLink, ParsedDeepLink, savePendingInviteCode } from '../utils/deepLinks';
 
@@ -127,7 +127,7 @@ function RootSecurityWrapper() {
   }, [pendingDeepLink, rootNavigationState?.key, token, isLocked, segments, router]);
 
   useEffect(() => {
-    setAndroidNavBarDark();
+    setAndroidNavBarLight();
   }, []);
 
   const showLockScreen = Boolean(token && isLocked);

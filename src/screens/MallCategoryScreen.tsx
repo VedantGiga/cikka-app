@@ -30,6 +30,7 @@ import {
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
@@ -164,6 +165,7 @@ const MallCategoryProductCard = React.memo(({
 });
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const sanitizeParam = (val: any): string | undefined => {
     if (val === undefined || val === null) return undefined;
     if (Array.isArray(val)) return sanitizeParam(val[0]);

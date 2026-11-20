@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
 import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View, Keyboard } from 'react-native';
-import { setAndroidNavBarDark } from '../../../utils/navigationBar';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -456,8 +456,13 @@ function TabsLayoutInner() {
   });
 
   React.useEffect(() => {
-    setAndroidNavBarDark();
-  }, [activeTab]);
+    if (!isTabsFocused || Platform.OS === 'web') return;
+    if (isLightTab) {
+      setAndroidNavBarDark();
+    } else {
+      setAndroidNavBarLight();
+    }
+  }, [isTabsFocused, activeTab, isLightTab]);
 
   return (
     <View style={styles.container}>

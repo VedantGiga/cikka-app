@@ -22,6 +22,7 @@ import { apiRequest } from '@/api/client';
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useAuth } from '@/context/AuthContext';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 
 export interface StatementsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -63,6 +64,7 @@ function formatDateCompact(raw?: string | null): { label: string; ts: number } {
 }
 
 export default function StatementsScreen({ onNavigate, onBack }: StatementsScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { user, token } = useAuth();
   const [filter, setFilter] = useState<FilterMode>('all');

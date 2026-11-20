@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useEffect, useState, useRef } from 'react';
 import {
@@ -38,6 +39,7 @@ export default function SecurityChoiceScreen({
   onBack,
   mode = 'onboarding',
 }: SecurityChoiceScreenProps) {
+  useAdaptiveAndroidNavBar('dark');
   const insets = useSafeAreaInsets();
   const {
     lockType,

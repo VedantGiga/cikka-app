@@ -11,7 +11,8 @@ export default function MainLayout() {
         animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'default' : 'fade_from_bottom'),
         animationDuration: isWeb ? 0 : 180,
         contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
-        navigationBarColor: '#ffffff',
+        navigationBarColor: 'transparent',
+        navigationBarTranslucent: true,
       }}
     >
       <Stack.Screen 

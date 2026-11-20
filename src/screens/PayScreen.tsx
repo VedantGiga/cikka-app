@@ -13,7 +13,7 @@ import {
   subscribeSelectedBillers,
 } from '@/utils/selectedBillersStore';
 import '@/utils/applyGlobalFont';
-import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import { setAndroidNavBarLight } from '@/utils/navigationBar';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -117,7 +117,7 @@ export default function PayScreen({
 
   useEffect(() => {
     if (isActive) {
-      setAndroidNavBarDark();
+      setAndroidNavBarLight();
     }
   }, [isActive]);
 

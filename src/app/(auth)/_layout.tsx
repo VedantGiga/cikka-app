@@ -6,7 +6,8 @@ export default function AuthLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        navigationBarColor: '#ffffff',
+        navigationBarColor: 'transparent',
+        navigationBarTranslucent: true,
       }}
     >
       <Stack.Screen
