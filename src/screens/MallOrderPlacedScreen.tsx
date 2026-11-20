@@ -5,6 +5,8 @@ import { useCart } from '@/context/CartContext';
 import { getCashbackForPrice, getCIPointsForPrice } from '@/data/mallCatalog';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
 import { getGlobalLastPlacedOrder } from '@/utils/placedOrderState';
+import { navigateToMainTab } from '@/utils/mainNavigation';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -100,41 +102,15 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   const initialStep = (data?.step as 'connecting' | 'otp' | 'order-placed' | 'rewards') || 'connecting';
   const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
-  const TOP_COLLAPSE_HEIGHT = 280;
   const [isTrackingView, setIsTrackingView] = useState<boolean>(false);
-  const [isTrackingMounted, setIsTrackingMounted] = useState<boolean>(false);
   const scrollRef = useRef<ScrollView>(null);
   const animProgress = useRef(new Animated.Value(0)).current;
 
-  const handleToggleTracking = (show: boolean) => {
-    if (show) {
-      setIsTrackingMounted(true);
-      setIsTrackingView(true);
-      Animated.timing(animProgress, {
-        toValue: 1,
-        duration: 380,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
-      }).start();
-    } else {
-      Animated.timing(animProgress, {
-        toValue: 0,
-        duration: 340,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
-      }).start(({ finished }) => {
-        if (finished) {
-          setIsTrackingView(false);
-          setIsTrackingMounted(false);
-        }
-      });
-    }
-  };
+  const SECTION_SWAP_HEIGHT = 285;
 
-  // Top section collapsible smooth animations
-  const topSectionCollapseHeight = animProgress.interpolate({
+  const topSectionHeight = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [TOP_COLLAPSE_HEIGHT, 0],
+    outputRange: [SECTION_SWAP_HEIGHT, 0],
   });
   const topSectionOpacity = animProgress.interpolate({
     inputRange: [0, 0.4, 1],
@@ -142,24 +118,65 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   });
   const topSectionTranslateY = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -20],
+    outputRange: [0, -16],
   });
 
-  // Order Summary Card top margin animation
-  const summaryCardMarginTop = animProgress.interpolate({
+  const trackingTimelineHeight = animProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [14, 4],
-  });
-
-  // Bottom tracking section slide-up from bottom animation ("niche vali things")
-  const trackingContentTranslateY = animProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [40, 0],
+    outputRange: [0, 260],
   });
   const trackingContentOpacity = animProgress.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0, 0.4, 1],
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, 0.3, 1],
   });
+  const trackingContentTranslateY = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [16, 0],
+  });
+  const trackingMarginTop = animProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 14],
+  });
+
+  const handleToggleTracking = (show: boolean) => {
+    setIsTrackingView(show);
+    Animated.timing(animProgress, {
+      toValue: show ? 1 : 0,
+      duration: 320,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: false,
+    }).start();
+  };
+
+  const router = useRouter();
+
+  const handleGoToRewards = () => {
+    try {
+      navigateToMainTab(router, 'rewards');
+    } catch { }
+    if (onNavigate) {
+      onNavigate('rewards');
+    }
+  };
+
+  const handleGoToMall = () => {
+    try {
+      navigateToMainTab(router, 'mall');
+    } catch { }
+    if (onNavigate) {
+      onNavigate('mall');
+    } else if (onBack) {
+      onBack();
+    }
+  };
+
+  const handleButtonPress = () => {
+    if (isTrackingView) {
+      handleGoToMall();
+    } else {
+      handleToggleTracking(true);
+    }
+  };
 
   const { clearCart: clearCartContext } = useCart();
 
@@ -632,92 +649,29 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           >
             <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-          {/* Top Bar with Back (in tracking view) / Exit/Done button */}
+          {/* Top Bar */}
           <View style={styles.lightTopBar}>
-            <View style={{ width: 34, height: 34, justifyContent: 'center', alignItems: 'center' }}>
-              <Animated.View
-                style={{
-                  opacity: animProgress,
-                  transform: [
-                    {
-                      scale: animProgress.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.6, 1],
-                      }),
-                    },
-                  ],
-                }}
-                pointerEvents={isTrackingView ? 'auto' : 'none'}
-              >
-                <TouchableOpacity
-                  onPress={() => handleToggleTracking(false)}
-                  style={styles.lightTopBackBtn}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4}>
-                    <Line x1="19" y1="12" x2="5" y2="12" strokeLinecap="round" strokeLinejoin="round" />
-                    <Polyline points="12 19 5 12 12 5" strokeLinecap="round" strokeLinejoin="round" />
-                  </Svg>
-                </TouchableOpacity>
-              </Animated.View>
-            </View>
-
-            <View style={{ alignItems: 'center', justifyContent: 'center', height: 26 }}>
-              <Animated.Text
-                style={[
-                  styles.lightTopBarTitle,
-                  {
-                    position: 'absolute',
-                    opacity: animProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }),
-                  },
-                ]}
-              >
-                Order Details
-              </Animated.Text>
-              <Animated.Text
-                style={[
-                  styles.lightTopBarTitle,
-                  {
-                    opacity: animProgress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }),
-                  },
-                ]}
-              >
-                Live Order Tracking
-              </Animated.Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={handleClaimRewards}
-              style={styles.lightTopCloseBtn}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4}>
-                <Line x1="18" y1="6" x2="6" y2="18" strokeLinecap="round" />
-                <Line x1="6" y1="6" x2="18" y2="18" strokeLinecap="round" />
-              </Svg>
-            </TouchableOpacity>
+            <View style={{ width: 34, height: 34 }} />
+            <Text style={styles.lightTopBarTitle}>Order Details</Text>
+            <View style={{ width: 34, height: 34 }} />
           </View>
 
-          {/* Collapsible Section: Rider illustration, Heading, Subtitle & Product Card (Smoothly collapses up to pull Order Summary to top) */}
-          {(!isTrackingView || isTrackingMounted) && (
-            <Animated.View
-              style={{
-                height: topSectionCollapseHeight,
-                opacity: topSectionOpacity,
-                transform: [{ translateY: topSectionTranslateY }],
-                overflow: 'hidden',
-                width: '100%',
-                alignItems: 'center',
-              }}
-              pointerEvents={isTrackingView ? 'none' : 'auto'}
-            >
-              <View style={{ width: '100%', alignItems: 'center' }}>
-                {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
-                <View style={styles.riderIconWrapper}>
-                  <DeliveryRiderSvg size={106} />
-                </View>
+          {/* Section: Rider illustration, Heading, Subtitle & Product Card */}
+          <Animated.View
+            style={{
+              width: '100%',
+              alignItems: 'center',
+              overflow: 'hidden',
+              height: topSectionHeight,
+              opacity: topSectionOpacity,
+              transform: [{ translateY: topSectionTranslateY }],
+            }}
+          >
+            <View style={{ width: '100%', alignItems: 'center' }}>
+            {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
+            <View style={styles.riderIconWrapper}>
+              <DeliveryRiderSvg size={100} />
+            </View>
 
                 {/* 2. HEADING & SUBTITLE */}
                 <Text style={styles.lightOrderPlacedTitle}>
@@ -746,7 +700,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                         <Image
                           source={{ uri: productImage }}
                           style={styles.lightProductImg}
-                          resizeMode="cover"
+                          resizeMode="contain"
                         />
                       ) : (
                         <View style={[styles.lightProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
@@ -772,10 +726,9 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 </View>
               </View>
             </Animated.View>
-          )}
 
-          {/* 4. ORDER SUMMARY CARD (Smoothly moves up to top as top section collapses) */}
-          <Animated.View style={[styles.lightSummaryCard, { marginTop: summaryCardMarginTop }]}>
+          {/* 4. ORDER SUMMARY CARD */}
+          <View style={styles.lightSummaryCard}>
             {/* Header: "Order Summary" on left, SHIPWAY EXPERIENCE on right */}
             <View style={styles.lightSummaryCardHeader}>
               <Text style={styles.lightSummaryHeaderTitle}>Order Summary</Text>
@@ -831,117 +784,107 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 </Text>
               </View>
             </View>
-          </Animated.View>
+          </View>
 
-          {/* 5. LIVE ORDER TRACKING CONTENT (Slides smoothly up from the bottom when Track order is clicked) */}
-          {isTrackingMounted && (
-            <Animated.View
-              style={[
-                styles.trackingViewContentWrap,
-                {
-                  opacity: trackingContentOpacity,
-                  transform: [{ translateY: trackingContentTranslateY }],
-                },
-              ]}
-            >
-              {/* Delivery Progress Timeline */}
-              <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
-              <View style={styles.trackingStepperContainer}>
-                {/* Step 1: Confirmed */}
-                <View style={styles.lightTimelineRow}>
-                  <View style={styles.lightTimelineIndicator}>
-                    <View style={styles.lightGreenDot} />
-                    <View style={styles.lightTimelineLineActive} />
-                  </View>
-                  <View style={styles.lightTimelineMeta}>
-                    <Text style={styles.lightTimelineTitleActive}>Order Confirmed &amp; Prepared for Dispatch</Text>
-                    <Text style={styles.lightTimelineSubActive}>Today, Awaiting Courier Pickup</Text>
-                  </View>
+          {/* 5. LIVE ORDER TRACKING CONTENT (Expands smoothly under Order Summary card) */}
+          <Animated.View
+            style={[
+              styles.trackingViewContentWrap,
+              {
+                height: trackingTimelineHeight,
+                opacity: trackingContentOpacity,
+                marginTop: trackingMarginTop,
+                transform: [{ translateY: trackingContentTranslateY }],
+                overflow: 'hidden',
+              },
+            ]}
+          >
+            {/* Delivery Progress Timeline */}
+            <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
+            <View style={styles.trackingStepperContainer}>
+              {/* Step 1: Confirmed */}
+              <View style={styles.lightTimelineRow}>
+                <View style={styles.lightTimelineIndicator}>
+                  <View style={styles.lightGreenDot} />
+                  <View style={styles.lightTimelineLineActive} />
                 </View>
-
-                {/* Step 2: In Transit */}
-                <View style={styles.lightTimelineRow}>
-                  <View style={styles.lightTimelineIndicator}>
-                    <View style={
-                      shipmentDetails?.current_status_code === 'DEL' ||
-                        shipmentDetails?.current_status_code === 'OOD' ||
-                        shipmentDetails?.current_status_code === 'INT'
-                        ? styles.lightGreenDot
-                        : styles.lightGreyDot
-                    } />
-                    <View style={styles.lightTimelineLine} />
-                  </View>
-                  <View style={styles.lightTimelineMeta}>
-                    <Text style={
-                      shipmentDetails?.current_status_code === 'DEL' ||
-                        shipmentDetails?.current_status_code === 'OOD' ||
-                        shipmentDetails?.current_status_code === 'INT'
-                        ? styles.lightTimelineTitleActive
-                        : styles.lightTimelineTitleInactive
-                    }>
-                      In Transit
-                    </Text>
-                    <Text style={styles.lightTimelineSubInactive}>
-                      {shipmentDetails?.from || 'Gurgaon Fulfillment Hub (122008)'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Step 3: Delivered */}
-                <View style={styles.lightTimelineRow}>
-                  <View style={styles.lightTimelineIndicator}>
-                    <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
-                  </View>
-                  <View style={[styles.lightTimelineMeta, { paddingBottom: 4 }]}>
-                    <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
-                      Delivered
-                    </Text>
-                    <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
-                  </View>
+                <View style={styles.lightTimelineMeta}>
+                  <Text style={styles.lightTimelineTitleActive}>Order Confirmed &amp; Prepared for Dispatch</Text>
+                  <Text style={styles.lightTimelineSubActive}>Today, Awaiting Courier Pickup</Text>
                 </View>
               </View>
-            </Animated.View>
-          )}
+
+              {/* Step 2: In Transit */}
+              <View style={styles.lightTimelineRow}>
+                <View style={styles.lightTimelineIndicator}>
+                  <View style={
+                    shipmentDetails?.current_status_code === 'DEL' ||
+                      shipmentDetails?.current_status_code === 'OOD' ||
+                      shipmentDetails?.current_status_code === 'INT'
+                      ? styles.lightGreenDot
+                      : styles.lightGreyDot
+                  } />
+                  <View style={styles.lightTimelineLine} />
+                </View>
+                <View style={styles.lightTimelineMeta}>
+                  <Text style={
+                    shipmentDetails?.current_status_code === 'DEL' ||
+                      shipmentDetails?.current_status_code === 'OOD' ||
+                      shipmentDetails?.current_status_code === 'INT'
+                      ? styles.lightTimelineTitleActive
+                      : styles.lightTimelineTitleInactive
+                  }>
+                    In Transit
+                  </Text>
+                  <Text style={styles.lightTimelineSubInactive}>
+                    {shipmentDetails?.from || 'Gurgaon Fulfillment Hub (122008)'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Step 3: Delivered */}
+              <View style={styles.lightTimelineRow}>
+                <View style={styles.lightTimelineIndicator}>
+                  <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
+                </View>
+                <View style={[styles.lightTimelineMeta, { paddingBottom: 4 }]}>
+                  <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
+                    Delivered
+                  </Text>
+                  <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
+                </View>
+              </View>
+            </View>
+          </Animated.View>
         </ScrollView>
 
-        {/* Persistent Bottom Action Button (Never moves position; text updates smoothly between "Track order" and "Done") */}
+        {/* Persistent Bottom Section: Explore Rewards Button and Small Track Order Button */}
         <View
           style={[
             styles.fixedBottomBtnContainer,
             {
-              paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 28 : 20),
+              paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 24 : 16),
             },
           ]}
         >
+          {/* Main Action Button: "Explore rewards" -> Redirects to Rewards Store */}
           <TouchableOpacity
             style={styles.lightBlackPillBtn}
-            onPress={() => handleToggleTracking(!isTrackingView)}
+            onPress={handleGoToRewards}
             activeOpacity={0.88}
           >
-            <View style={{ height: 22, justifyContent: 'center', alignItems: 'center', width: '100%' }}>
-              <Animated.Text
-                style={[
-                  styles.lightBlackPillBtnText,
-                  {
-                    position: 'absolute',
-                    opacity: animProgress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0, 0] }),
-                  },
-                ]}
-              >
-                Track order
-              </Animated.Text>
-              <Animated.Text
-                style={[
-                  styles.lightBlackPillBtnText,
-                  {
-                    position: 'absolute',
-                    opacity: animProgress.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] }),
-                  },
-                ]}
-              >
-                Done
-              </Animated.Text>
-            </View>
+            <Text style={styles.lightBlackPillBtnText}>Explore rewards</Text>
+          </TouchableOpacity>
+
+          {/* Under the black box/button: "Track order" in grey color & smaller text as a small button */}
+          <TouchableOpacity
+            style={styles.smallTrackOrderBtn}
+            onPress={() => handleToggleTracking(!isTrackingView)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.smallTrackOrderText}>
+              {isTrackingView ? 'Close tracking details' : 'Track order'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1195,23 +1138,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   riderIconWrapper: {
-    width: 106,
-    height: 106,
+    width: 100,
+    height: 100,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   lightOrderPlacedTitle: {
-    fontSize: 25,
+    fontSize: 24,
     fontWeight: '800',
     color: '#09090b',
     letterSpacing: -0.4,
     textAlign: 'center',
   },
   lightOrderPlacedSub: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: '#64748b',
-    marginTop: 4,
+    marginTop: 3,
     textAlign: 'center',
     fontWeight: '500',
   },
@@ -1221,8 +1164,9 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1.5,
     borderColor: '#f1f5f9',
-    padding: 14,
-    marginTop: 22,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -1240,11 +1184,14 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   lightProductImgWrap: {
-    width: 60,
-    height: 60,
+    width: 58,
+    height: 58,
     borderRadius: 14,
     backgroundColor: '#f8fafc',
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 2,
   },
   lightProductImg: {
     width: '100%',
@@ -1460,7 +1407,7 @@ const styles = StyleSheet.create({
   },
   lightBlackPillBtn: {
     width: '100%',
-    height: 52,
+    height: 50,
     borderRadius: 999,
     backgroundColor: '#09090b',
     alignItems: 'center',
@@ -1476,6 +1423,20 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     fontWeight: '800',
     color: '#ffffff',
+  },
+  smallTrackOrderBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+    marginTop: 6,
+    borderRadius: 999,
+  },
+  smallTrackOrderText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#94a3b8',
+    letterSpacing: 0.1,
   },
   lightConfirmedGreenText: {
     fontSize: 12.5,
@@ -1499,14 +1460,13 @@ const styles = StyleSheet.create({
   },
   trackingViewContentWrap: {
     width: '100%',
-    marginTop: 14,
   },
   trackingTimelineHeader: {
     fontSize: 11,
     fontWeight: '800',
     color: '#94a3b8',
     letterSpacing: 0.8,
-    marginBottom: 12,
+    marginBottom: 10,
     marginLeft: 2,
   },
   trackingStepperContainer: {
@@ -1515,7 +1475,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#f1f5f9',
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 0,
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
