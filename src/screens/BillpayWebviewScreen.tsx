@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { useRouter } from 'expo-router';
-import { AlertCircle, ChevronLeft, ExternalLink, RefreshCw } from 'lucide-react-native';
+import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -53,14 +53,58 @@ type ScreenState =
   | { kind: 'ready'; link: string }
   | { kind: 'error'; code: BillpaySessionErrorCode | 'WEBVIEW'; message: string };
 
+const BRIDGE_SHIM = `
+(function () {
+  try {
+    if ((document.cookie || '').length > 2000000) {
+      var cookies = (document.cookie || '').split(';');
+      for (var ci = 0; ci < cookies.length; ci++) {
+        var cname = cookies[ci].split('=')[0].trim();
+        if (cname) {
+          document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+          document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=.setu.co';
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (!window.__cikkaBillpayBridge) {
+    window.__cikkaBillpayBridge = true;
+    var send = function (msg) {
+      try {
+        if (window.ReactNativeWebView) { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); }
+      } catch (e) {}
+    };
+    try {
+      window.Android = window.Android || {};
+      window.Android.unload = function () { send({ type: 'unload' }); };
+    } catch (e) {}
+    try {
+      window.webkit = window.webkit || {};
+      window.webkit.messageHandlers = window.webkit.messageHandlers || {};
+      var handlers = window.webkit.messageHandlers;
+      if (!handlers.ios_observer || typeof handlers.ios_observer.postMessage !== 'function') {
+        var observer = { postMessage: function (payload) { send({ type: 'ios_observer', payload: payload }); } };
+        try { handlers.ios_observer = observer; } catch (e) {}
+        if (handlers.ios_observer !== observer) {
+          try { Object.defineProperty(handlers, 'ios_observer', { value: observer, configurable: true }); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+})();
+true;
+`;
+
 /**
  * Script generator injected into Setu's pre-built BillPay screens to:
  * 1. Shim bridge handlers (Android.unload, ios_observer) so Setu can close the WebView cleanly.
- * 2. Remove the bottom navigation buttons: "Pay bills", "Transactions", "Complaints", "Saved bills".
- * 3. Remove the inner back button (←) and category title text (e.g. "Electricity") located strictly above
- *    the search bar, because Cikka's top bar already provides native navigation and title.
- * 4. KEEP THE GOLD COINS IMAGE / ILLUSTRATION FULLY VISIBLE AND INTACT.
- * 5. Clean up excessive bottom padding so the biller lists fill the screen seamlessly.
+ * 2. Remove Setu's bottom navigation buttons: "Pay bills", "Transactions", "Complaints", "Saved bills"
+ *    so Cikka's permanent floating dock seamlessly controls the experience.
+ * 3. Render static "Cikka Pay" text where the Cikka merchant logo was, with zero redirection on click.
+ * 4. Intercept the back button on the left of the category title ("Electricity") to close the WebView.
+ * 5. KEEP THE GOLD COINS IMAGE / ILLUSTRATION FULLY VISIBLE AND INTACT.
+ * 6. Clean up excessive bottom padding so the biller lists fill the screen seamlessly.
  */
 const getInjectedSetuScript = (category?: string) => `
 (function () {
@@ -92,46 +136,42 @@ const getInjectedSetuScript = (category?: string) => `
     } catch (e) {}
   }
 
-  // ── 2. CLEAN SETU UI ──
-  var categoryList = [
-    'electricity', 'mobile postpaid', 'mobile recharge', 'water', 'piped gas', 'gas',
-    'lpg gas', 'book cylinder', 'book a cylinder', 'broadband postpaid', 'broadband',
-    'dth', 'cable tv', 'credit card', 'loan repayment', 'loan', 'insurance',
-    'life insurance', 'general insurance', 'health insurance', 'recurring deposit',
-    'mutual funds', 'fastag', 'metro', 'metro card', 'ev charging', 'municipal taxes',
-    'taxes', 'municipal services', 'housing society', 'traffic challan', 'challan',
-    'education fees', 'education', 'school fees', 'clubs and associations',
-    'hospital and pathology', 'hospital', 'subscription', 'subscriptions',
-    'donation', 'national pension system', 'nps', 'pay bills'
-  ];
-  if (window.__cikkaCategory) {
-    var catClean = String(window.__cikkaCategory).toLowerCase().trim();
-    if (catClean && categoryList.indexOf(catClean) === -1) {
-      categoryList.push(catClean);
-    }
-  }
-
-  function isCategoryText(raw) {
-    if (!raw) return false;
-    var t = String(raw).replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
-    if (!t) return false;
-    for (var i = 0; i < categoryList.length; i++) {
-      var c = categoryList[i];
+  // ── 1.5 AUTO-RECOVER FROM AWS LAMBDA 6MB PAYLOAD LIMIT ERROR ──
+  function checkLambdaError() {
+    try {
+      var bodyRaw = (document.body && (document.body.innerText || document.body.textContent) || '').toLowerCase();
       if (
-        t === c ||
-        t === c + ' bill' ||
-        t === c + ' bills' ||
-        t === c + ' payment' ||
-        t === c + ' recharge' ||
-        t === 'pay ' + c ||
-        t === 'pay ' + c + ' bill'
+        bodyRaw.indexOf('6291456') !== -1 ||
+        bodyRaw.indexOf('invokefunction') !== -1 ||
+        bodyRaw.indexOf('request must be smaller') !== -1
       ) {
+        try {
+          var cookies = (document.cookie || '').split(';');
+          for (var ci = 0; ci < cookies.length; ci++) {
+            var cname = cookies[ci].split('=')[0].trim();
+            if (cname) {
+              document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+              document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=' + location.hostname;
+              document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=.setu.co';
+              document.cookie = cname + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=setu.co';
+            }
+          }
+          if (window.sessionStorage) window.sessionStorage.clear();
+          if (window.localStorage) window.localStorage.clear();
+        } catch (ce) {}
+
+        if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cikka_lambda_payload_error' }));
+        }
         return true;
       }
-    }
+    } catch (e) {}
     return false;
   }
 
+  if (checkLambdaError()) return;
+
+  // ── 2. HELPER FUNCTIONS ──
   function isCoinsElement(el) {
     if (!el) return false;
     var src = (el.getAttribute && el.getAttribute('src') || '').toLowerCase();
@@ -144,15 +184,63 @@ const getInjectedSetuScript = (category?: string) => `
         alt.indexOf('bharat') !== -1 || alt.indexOf('connect') !== -1 || alt.indexOf('bbps') !== -1) {
       return false;
     }
-    if (cls.indexOf('coin') !== -1 || cls.indexOf('illustration') !== -1 || src.indexOf('coin') !== -1 || alt.indexOf('coin') !== -1) {
+    if (cls.indexOf('coin') !== -1 || cls.indexOf('illustration') !== -1 || src.indexOf('coin') !== -1 || alt.indexOf('coin') !== -1 ||
+        src.indexOf('gold') !== -1 || alt.indexOf('gold') !== -1 || cls.indexOf('gold') !== -1 ||
+        cls.indexOf('hero') !== -1 || src.indexOf('hero') !== -1 || alt.indexOf('hero') !== -1 ||
+        src.indexOf('money') !== -1 || alt.indexOf('money') !== -1 || cls.indexOf('money') !== -1) {
       return true;
     }
+    try {
+      if (el.tagName === 'IMG' || el.tagName === 'SVG' || el.tagName === 'PICTURE') {
+        var r = el.getBoundingClientRect();
+        if (r && r.width >= 20 && r.left > window.innerWidth * 0.35 && r.top < 380) {
+          return true;
+        }
+      }
+    } catch (e) {}
     return false;
   }
 
+  function collapseAndHide(element) {
+    if (!element) return;
+    element.style.setProperty('display', 'none', 'important');
+    element.style.setProperty('visibility', 'hidden', 'important');
+    element.style.setProperty('height', '0px', 'important');
+    element.style.setProperty('min-height', '0px', 'important');
+    element.style.setProperty('max-height', '0px', 'important');
+    element.style.setProperty('padding', '0px', 'important');
+    element.style.setProperty('margin', '0px', 'important');
+    element.style.setProperty('opacity', '0', 'important');
+    element.style.setProperty('pointer-events', 'none', 'important');
+    element.style.setProperty('overflow', 'hidden', 'important');
+    element.style.setProperty('border', 'none', 'important');
+    element.setAttribute('data-cikka-hidden', 'true');
+  }
+
+  function findCategoryTitleElement(searchTop) {
+    var catName = (window.__cikkaCategory || 'electricity').toLowerCase();
+    var elements = document.querySelectorAll('h1, h2, h3, h4, [class*="title" i], [class*="category" i], span, p');
+    for (var i = 0; i < elements.length; i++) {
+      var el = elements[i];
+      if (el.querySelector && el.querySelector('button, svg, input')) continue;
+      var r = el.getBoundingClientRect();
+      if (r.top >= 0 && r.top < (searchTop || 400) && r.height > 10 && r.height < 80 && r.left > 35) {
+        var rawTxt = (el.innerText || el.textContent || '').trim().toLowerCase();
+        var normTxt = rawTxt.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim();
+        if (normTxt === catName || normTxt === catName + ' bill' || normTxt === catName + ' bills' || normTxt === 'pay ' + catName) {
+          return el;
+        }
+      }
+    }
+    return null;
+  }
+
+  // ── 3. MAIN UI CLEANER ──
   function cleanSetuUI() {
     try {
-      // A. CSS Rules: Suppress bottom navs, footers, inner back buttons, and Cikka merchant logo
+      if (checkLambdaError()) return;
+
+      // A. CSS Rules: Suppress Setu bottom navs and Cikka merchant logo image
       var styleId = '__cikka_setu_clean_ui';
       if (!document.getElementById(styleId)) {
         var style = document.createElement('style');
@@ -161,32 +249,23 @@ const getInjectedSetuScript = (category?: string) => `
           'img[src*="cikka" i],',
           'img[alt*="cikka" i],',
           'img[title*="cikka" i],',
-          '[class*="merchant" i][class*="logo" i],',
-          '[data-testid*="merchant-logo" i],',
-          '[id*="merchant-logo" i],',
-          '[class*="merchant-logo" i],',
-          '[class*="cikka" i],',
           'nav[class*="bottom" i],',
           'nav[class*="footer" i],',
-          'nav[class*="tab" i],',
           'div[class*="bottom-nav" i],',
           'div[class*="bottomNav" i],',
           'div[class*="BottomNav" i],',
           'div[class*="footer-nav" i],',
           'div[class*="footerNav" i],',
-          'div[class*="tab-bar" i],',
-          'div[class*="tabBar" i],',
-          'div[class*="navigation-bar" i],',
           'div[class*="bottom_navigation" i],',
+          'div[class*="bottom-navigation" i],',
+          'div[class*="bottom_navigation_bar" i],',
+          'div[class*="bottom-navigation-bar" i],',
           'div[class*="bottomBar" i],',
           'div[class*="bottom-bar" i],',
           'footer[class*="bottom" i],',
           'footer[class*="nav" i],',
-          'button[aria-label*="back" i]:not(:has(img)),',
-          'a[aria-label*="back" i]:not(:has(img)),',
           '[data-testid*="bottom-nav" i],',
           '[data-testid*="bottom_nav" i],',
-          '[data-testid*="tab-bar" i],',
           '[aria-label*="bottom navigation" i],',
           '[role="navigation"][class*="bottom" i],',
           '[data-cikka-hidden="true"] {',
@@ -200,212 +279,309 @@ const getInjectedSetuScript = (category?: string) => `
           '  opacity: 0 !important;',
           '  pointer-events: none !important;',
           '  overflow: hidden !important;',
+          '  border: none !important;',
           '}',
-          'body, #root, #__next, [class*="layout" i], [class*="container" i], [class*="content" i] {',
-          '  padding-bottom: 8px !important;',
-          '  margin-bottom: 0 !important;',
+          'body {',
+          '  padding-bottom: 90px !important;',
+          '  box-sizing: border-box !important;',
           '}'
         ].join('\\n');
         (document.head || document.documentElement).appendChild(style);
       }
 
-      // B. DOM TreeWalker: Immediately clear any text nodes holding "Electricity", "← Electricity", "←", etc.
-      try {
-        var walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null, false);
-        var tNode;
-        while ((tNode = walker.nextNode())) {
-          var val = (tNode.nodeValue || '').trim();
-          if (!val) continue;
-          var norm = val.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
-          if (isCategoryText(norm) || val === '←' || val === '\\u2190' || val === '‹' || val === '\\u2039') {
-            tNode.nodeValue = '';
-            var pEl = tNode.parentElement;
-            if (pEl && !isCoinsElement(pEl) && pEl.tagName !== 'BODY' && pEl.tagName !== 'HTML') {
-              pEl.style.setProperty('display', 'none', 'important');
-              pEl.style.setProperty('visibility', 'hidden', 'important');
-              pEl.style.setProperty('height', '0px', 'important');
-              pEl.setAttribute('data-cikka-hidden', 'true');
-            }
-          }
-        }
-      } catch (e) {}
-
-      // C. Element-Level Scanning: Target back buttons & category banners strictly above search input
-      var searchInput = document.querySelector('input');
-      var searchTop = 320;
-      if (searchInput) {
-        var sRect = searchInput.getBoundingClientRect();
-        if (sRect.top > 0) searchTop = sRect.top;
+      // B. Create the "Cikka Pay" brand header text element (Title Case, slightly bigger, purely non-clickable)
+      var brandTextId = 'setu-merchant-cikka-brand';
+      var brandText = document.getElementById(brandTextId);
+      if (!brandText) {
+        brandText = document.createElement('div');
+        brandText.id = brandTextId;
+        brandText.textContent = 'Cikka Pay';
+        brandText.style.setProperty('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif', 'important');
+        brandText.style.setProperty('font-size', '21px', 'important');
+        brandText.style.setProperty('font-weight', '800', 'important');
+        brandText.style.setProperty('color', '#0F172A', 'important');
+        brandText.style.setProperty('letter-spacing', '-0.5px', 'important');
+        brandText.style.setProperty('line-height', '1.2', 'important');
+        brandText.style.setProperty('display', 'inline-block', 'important');
+        brandText.style.setProperty('visibility', 'visible', 'important');
+        brandText.style.setProperty('opacity', '1', 'important');
+        brandText.style.setProperty('pointer-events', 'none', 'important');
+        brandText.style.setProperty('user-select', 'none', 'important');
+        brandText.style.setProperty('-webkit-user-select', 'none', 'important');
+        brandText.style.setProperty('cursor', 'default', 'important');
+        brandText.style.setProperty('box-sizing', 'border-box', 'important');
+        brandText.style.setProperty('margin', '0px', 'important');
+        brandText.style.setProperty('padding', '0px', 'important');
+        brandText.onclick = function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        };
+      } else {
+        brandText.textContent = 'Cikka Pay';
+        brandText.style.setProperty('font-size', '21px', 'important');
+        brandText.style.setProperty('pointer-events', 'none', 'important');
+        brandText.style.setProperty('cursor', 'default', 'important');
       }
 
-      var topCandidates = document.querySelectorAll('h1, h2, h3, h4, div, span, p, button, a, [role="button"]');
-      for (var i = 0; i < topCandidates.length; i++) {
-        var el = topCandidates[i];
-        if (isCoinsElement(el)) continue; // Always preserve coins image / illustration
+      // C. Hide Cikka merchant logo image and place "Cikka Pay" text EXACTLY where that logo was
+      var searchBar = document.querySelector('input, [class*="search" i]');
+      var searchTop = searchBar ? searchBar.getBoundingClientRect().top : 350;
 
-        var r = el.getBoundingClientRect();
-        if (r.top >= searchTop + 8) continue; // Below or at search bar -> do not hide
+      var logoCandidates = document.querySelectorAll(
+        'img, svg, picture, [role="img"], [class*="merchant" i], [class*="logo" i], [class*="brand" i], [class*="tenant" i]'
+      );
+      var replacedLogo = false;
 
-        // Left side elements (title and back button)
-        if (r.left < window.innerWidth * 0.75) {
-          var raw = (el.innerText || el.textContent || '').trim();
-          var normEl = raw.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim().toLowerCase();
+      for (var lc = 0; lc < logoCandidates.length; lc++) {
+        var lEl = logoCandidates[lc];
+        if (lEl.id === brandTextId || lEl.contains(brandText)) continue;
 
-          // Category title match
-          if (isCategoryText(normEl)) {
-            el.style.setProperty('display', 'none', 'important');
-            el.style.setProperty('visibility', 'hidden', 'important');
-            el.style.setProperty('height', '0px', 'important');
-            el.setAttribute('data-cikka-hidden', 'true');
-          }
-
-          // Back arrow glyph match
-          if (raw === '←' || raw === '\\u2190' || raw === '‹' || raw === '\\u2039' || normEl === 'back') {
-            el.style.setProperty('display', 'none', 'important');
-            el.style.setProperty('visibility', 'hidden', 'important');
-            el.style.setProperty('height', '0px', 'important');
-            el.setAttribute('data-cikka-hidden', 'true');
-          }
-
-          // Back button with SVG arrow icon
-          if ((el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button') && el.querySelector('svg')) {
-            if (!normEl || normEl === 'back') {
-              el.style.setProperty('display', 'none', 'important');
-              el.style.setProperty('visibility', 'hidden', 'important');
-              el.style.setProperty('height', '0px', 'important');
-              el.setAttribute('data-cikka-hidden', 'true');
-            }
-          }
-        }
-      }
-
-      // D0. Remove Cikka / Merchant logo and its black container box on top-left
-      var merchantCandidates = document.querySelectorAll('img, svg, picture, [role="img"], [class*="logo" i], [class*="merchant" i], [class*="brand" i]');
-      for (var mc = 0; mc < merchantCandidates.length; mc++) {
-        var mEl = merchantCandidates[mc];
-        var mSrc = (mEl.getAttribute && mEl.getAttribute('src') || '').toLowerCase();
-        var mAlt = (mEl.getAttribute && mEl.getAttribute('alt') || '').toLowerCase();
-        var mTitle = (mEl.getAttribute && mEl.getAttribute('title') || '').toLowerCase();
-        var mCls = (mEl.className || '').toString().toLowerCase();
+        var lSrc = (lEl.getAttribute && lEl.getAttribute('src') || '').toLowerCase();
+        var lAlt = (lEl.getAttribute && lEl.getAttribute('alt') || '').toLowerCase();
+        var lCls = (lEl.className || '').toString().toLowerCase();
 
         // Always preserve Bharat Connect & BBPS logos
-        if (mSrc.indexOf('bharat') !== -1 || mSrc.indexOf('connect') !== -1 || mSrc.indexOf('bbps') !== -1 ||
-            mAlt.indexOf('bharat') !== -1 || mAlt.indexOf('connect') !== -1 || mAlt.indexOf('bbps') !== -1) {
+        if (lSrc.indexOf('bharat') !== -1 || lSrc.indexOf('connect') !== -1 || lSrc.indexOf('bbps') !== -1 ||
+            lAlt.indexOf('bharat') !== -1 || lAlt.indexOf('connect') !== -1 || lAlt.indexOf('bbps') !== -1 ||
+            lCls.indexOf('bharat') !== -1 || lCls.indexOf('connect') !== -1 || lCls.indexOf('bbps') !== -1) {
           continue;
         }
 
         // Always preserve Coins
-        if (mCls.indexOf('coin') !== -1 || mCls.indexOf('illustration') !== -1 || mSrc.indexOf('coin') !== -1 || mAlt.indexOf('coin') !== -1) {
+        if (isCoinsElement(lEl)) continue;
+
+        var lRect = lEl.getBoundingClientRect();
+        if (lRect && lRect.top >= searchTop) continue;
+
+        // Skip back button
+        if (lCls.indexOf('back') !== -1 || (lEl.getAttribute('aria-label') || '').toLowerCase().indexOf('back') !== -1) {
           continue;
         }
 
-        var mRect = mEl.getBoundingClientRect();
-        if (mRect.top >= searchTop) continue; // Keep billers in list below search bar
+        var isCikka = lSrc.indexOf('cikka') !== -1 ||
+                      lAlt.indexOf('cikka') !== -1 ||
+                      lCls.indexOf('merchant') !== -1 ||
+                      lCls.indexOf('tenant') !== -1;
 
-        var isCikkaLogo = mSrc.indexOf('cikka') !== -1 ||
-                          mAlt.indexOf('cikka') !== -1 ||
-                          mTitle.indexOf('cikka') !== -1 ||
-                          mCls.indexOf('cikka') !== -1 ||
-                          mCls.indexOf('merchant') !== -1 ||
-                          (mEl.parentElement && (mEl.parentElement.className || '').toString().toLowerCase().indexOf('merchant') !== -1);
+        var isTopHeaderLogo = (lEl.tagName === 'IMG' || lEl.tagName === 'PICTURE') &&
+                              lRect.top >= 0 && lRect.top < searchTop &&
+                              lRect.left >= 0 && lRect.left < window.innerWidth * 0.55 &&
+                              lRect.width > 0 && lRect.width < 180 &&
+                              lRect.height > 0 && lRect.height < 120;
 
-        var isTopLeftHeaderLogo = mRect.top >= 0 && mRect.top < searchTop && mRect.left < window.innerWidth * 0.45 && mRect.width > 0 && mRect.width < 140;
+        if (isCikka || isTopHeaderLogo) {
+          // Hide the image
+          lEl.style.setProperty('display', 'none', 'important');
+          lEl.style.setProperty('visibility', 'hidden', 'important');
+          lEl.setAttribute('data-cikka-hidden', 'true');
 
-        if (isCikkaLogo || isTopLeftHeaderLogo) {
-          mEl.style.setProperty('display', 'none', 'important');
-          mEl.style.setProperty('visibility', 'hidden', 'important');
-          mEl.style.setProperty('height', '0px', 'important');
-          mEl.style.setProperty('width', '0px', 'important');
-          mEl.setAttribute('data-cikka-hidden', 'true');
+          // Strip any parent link so clicking Cikka Pay NEVER redirects anywhere
+          var aLink = lEl.closest ? lEl.closest('a, button, [role="button"]') : null;
+          if (aLink) {
+            aLink.removeAttribute('href');
+            aLink.removeAttribute('target');
+            aLink.onclick = function (e) { e.preventDefault(); e.stopPropagation(); return false; };
+            aLink.style.setProperty('cursor', 'default', 'important');
+            aLink.style.setProperty('pointer-events', 'none', 'important');
+          }
 
-          // Hide black square wrapper container
-          var pBox = mEl.parentElement;
-          while (pBox && pBox.tagName !== 'BODY' && pBox.tagName !== 'HTML') {
-            var pr = pBox.getBoundingClientRect();
-            if (pr.width > window.innerWidth * 0.65) break;
-            pBox.style.setProperty('display', 'none', 'important');
-            pBox.style.setProperty('visibility', 'hidden', 'important');
-            pBox.style.setProperty('height', '0px', 'important');
-            pBox.setAttribute('data-cikka-hidden', 'true');
-            pBox = pBox.parentElement;
+          // Place brandText inside the parent container where the Cikka logo was
+          var lp = lEl.parentElement;
+          if (lp && lp !== document.body && lp.id !== 'root' && lp.id !== '__next') {
+            lp.style.removeProperty('display');
+            lp.style.setProperty('visibility', 'visible', 'important');
+            lp.style.setProperty('opacity', '1', 'important');
+            lp.style.removeProperty('height');
+            lp.style.removeProperty('max-height');
+            if (!lp.contains(brandText)) {
+              lp.insertBefore(brandText, lEl);
+            }
+            replacedLogo = true;
+            break;
           }
         }
       }
 
-      // D. Remove standalone SVG back icons on top-left
-      var svgs = document.querySelectorAll('svg');
-      for (var s = 0; s < svgs.length; s++) {
-        var svgEl = svgs[s];
-        var svgRect = svgEl.getBoundingClientRect();
-        if (svgRect.top > 0 && svgRect.top < searchTop && svgRect.left < window.innerWidth * 0.35 && svgRect.width < 45 && svgRect.height < 45) {
-          var pBtn = svgEl.closest('button, a, [role="button"]') || svgEl;
-          if (!pBtn.querySelector('img')) {
-            pBtn.style.setProperty('display', 'none', 'important');
-            pBtn.style.setProperty('visibility', 'hidden', 'important');
-            pBtn.style.setProperty('height', '0px', 'important');
-            pBtn.setAttribute('data-cikka-hidden', 'true');
+      // If no Cikka logo container was found, insert directly above the Electricity header row
+      var catTitleEl = findCategoryTitleElement(searchTop);
+      if (!replacedLogo && !document.getElementById(brandTextId) && catTitleEl) {
+        var rowContainer = catTitleEl;
+        var parentP = catTitleEl.parentElement;
+        while (parentP && parentP !== document.body && parentP.id !== 'root' && parentP.id !== '__next') {
+          var pr = parentP.getBoundingClientRect();
+          if (pr.width >= window.innerWidth * 0.7 && pr.height < 90) {
+            rowContainer = parentP;
+            break;
           }
+          parentP = parentP.parentElement;
+        }
+        if (rowContainer && rowContainer.parentElement) {
+          brandText.style.setProperty('padding-left', '16px', 'important');
+          brandText.style.setProperty('padding-top', '8px', 'important');
+          brandText.style.setProperty('padding-bottom', '4px', 'important');
+          rowContainer.parentElement.insertBefore(brandText, rowContainer);
         }
       }
 
-      // E. EXPLICITLY PRESERVE AND SHOW THE COINS IMAGE / ILLUSTRATION & BHARAT CONNECT
-      var images = document.querySelectorAll('img');
-      for (var im = 0; im < images.length; im++) {
-        var imgEl = images[im];
-        if (imgEl.getAttribute('data-cikka-hidden') === 'true') continue;
-        if (imgEl.parentElement && imgEl.parentElement.getAttribute('data-cikka-hidden') === 'true') continue;
-
-        var iSrc = (imgEl.getAttribute('src') || '').toLowerCase();
-        var iAlt = (imgEl.getAttribute('alt') || '').toLowerCase();
-        var iCls = (imgEl.className || '').toString().toLowerCase();
-
-        // Never restore Cikka logo
-        if (iSrc.indexOf('cikka') !== -1 || iAlt.indexOf('cikka') !== -1 || iCls.indexOf('cikka') !== -1 || iCls.indexOf('merchant') !== -1) {
-          continue;
-        }
-        var iRect = imgEl.getBoundingClientRect();
-        if (iRect.top >= 0 && iRect.top < searchTop && iRect.left < window.innerWidth * 0.45 && iRect.width < 140) {
-          continue;
-        }
-
-        imgEl.style.removeProperty('display');
-        imgEl.style.setProperty('visibility', 'visible', 'important');
-        imgEl.style.setProperty('opacity', '1', 'important');
-        if (imgEl.parentElement && imgEl.parentElement.getAttribute('data-cikka-hidden') !== 'true' && imgEl.parentElement.style.display === 'none') {
-          imgEl.parentElement.style.removeProperty('display');
-          imgEl.parentElement.style.setProperty('visibility', 'visible', 'important');
-          imgEl.parentElement.style.setProperty('opacity', '1', 'important');
+      // Explicitly preserve and show Coins illustration
+      var allImgs = document.querySelectorAll('img, svg, picture');
+      for (var ci = 0; ci < allImgs.length; ci++) {
+        if (isCoinsElement(allImgs[ci])) {
+          var cEl = allImgs[ci];
+          if (cEl.getAttribute('data-cikka-coins-shown') === 'true') break;
+          cEl.setAttribute('data-cikka-coins-shown', 'true');
+          cEl.style.removeProperty('display');
+          cEl.style.setProperty('visibility', 'visible', 'important');
+          cEl.style.setProperty('opacity', '1', 'important');
+          var cp = cEl.parentElement;
+          while (cp && cp !== document.body && cp.id !== 'root' && cp.id !== '__next') {
+            cp.style.removeProperty('display');
+            cp.style.setProperty('visibility', 'visible', 'important');
+            cp.style.setProperty('opacity', '1', 'important');
+            cp = cp.parentElement;
+          }
+          break;
         }
       }
 
-      // F. Hide bottom navigation buttons (Pay bills, Transactions, Complaints, Saved bills)
+      // Hide bottom navigation buttons (Pay bills, Transactions, Complaints, Saved bills)
       var targetBottomKeywords = ['pay bills', 'transactions', 'complaints', 'saved bills'];
       var navs = document.querySelectorAll('nav, footer, [role="navigation"], [class*="bottom" i], [class*="footer" i], [class*="tab" i]');
       for (var n = 0; n < navs.length; n++) {
         var nav = navs[n];
+        if (nav.getAttribute('data-cikka-hidden') === 'true') continue;
         var nText = (nav.innerText || nav.textContent || '').toLowerCase();
         var matches = 0;
         for (var k = 0; k < targetBottomKeywords.length; k++) {
           if (nText.indexOf(targetBottomKeywords[k]) !== -1) matches++;
         }
         if (matches >= 2) {
-          nav.style.setProperty('display', 'none', 'important');
-          nav.style.setProperty('visibility', 'hidden', 'important');
-          nav.style.setProperty('height', '0px', 'important');
-          nav.setAttribute('data-cikka-hidden', 'true');
+          collapseAndHide(nav);
         }
       }
 
-      // G. Detect biller selection inside Setu BBPS webview
+      // Category title: prevent text selection / hold popup
+      if (catTitleEl && catTitleEl.getAttribute('data-cikka-select-disabled') !== 'true') {
+        catTitleEl.setAttribute('data-cikka-select-disabled', 'true');
+        catTitleEl.style.setProperty('user-select', 'none', 'important');
+        catTitleEl.style.setProperty('-webkit-user-select', 'none', 'important');
+        catTitleEl.style.setProperty('-webkit-touch-callout', 'none', 'important');
+      }
+
+      // Direct back button attachment (the button just to the left of the electricity text)
+      if (catTitleEl) {
+        var pBox = catTitleEl.parentElement;
+        var backBtn = null;
+        if (pBox) {
+          backBtn = pBox.querySelector('button, [class*="back" i], [aria-label*="back" i], svg, a');
+          if (!backBtn && pBox.parentElement) {
+            backBtn = pBox.parentElement.querySelector('button, [class*="back" i], [aria-label*="back" i], svg, a');
+          }
+        }
+        if (backBtn && !backBtn.hasAttribute('data-cikka-back-attached')) {
+          backBtn.setAttribute('data-cikka-back-attached', 'true');
+          var fireUnload = function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'unload' }));
+            }
+            return false;
+          };
+          backBtn.addEventListener('click', fireUnload, true);
+          backBtn.addEventListener('touchend', fireUnload, true);
+        }
+      }
+
+      // Global event-delegated capture listener for back button (covers SVG, path, touch area on the left of electricity)
+      if (!window.__cikka_back_listener_attached) {
+        window.__cikka_back_listener_attached = true;
+
+        var isSetuBackElement = function (target, clickX, clickY) {
+          if (!target) return false;
+
+          // If clicked beyond 75px horizontally or below 130px vertically, NOT the back button
+          if (typeof clickX === 'number' && (clickX > 75 || clickY > 130)) {
+            return false;
+          }
+
+          // Never match category title or long text
+          var targetTxt = (target.innerText || target.textContent || '').trim().toLowerCase();
+          var catName = (window.__cikkaCategory || 'electricity').toLowerCase();
+          if (targetTxt.indexOf(catName) !== -1 || targetTxt.indexOf('bill') !== -1 || targetTxt.length > 4) {
+            return false;
+          }
+
+          // 1. Direct SVG / path / arrow icon
+          var tag = (target.tagName || '').toLowerCase();
+          if (tag === 'svg' || tag === 'path' || tag === 'polyline' || tag === 'line' || tag === 'polygon' || tag === 'g') {
+            var sRect = target.getBoundingClientRect();
+            if (sRect && sRect.left < 75 && sRect.top < 130) {
+              return true;
+            }
+          }
+
+          // 2. Direct arrow glyphs
+          if (targetTxt === '←' || targetTxt === '\\u2190' || targetTxt === '‹' || targetTxt === '\\u2039' || targetTxt === '<') {
+            return true;
+          }
+
+          // 3. Closest button / anchor / back element
+          var b = target.closest ? target.closest('button, a, [role="button"], [class*="back" i], [aria-label*="back" i]') : null;
+          if (b) {
+            var bRect = b.getBoundingClientRect();
+            if (bRect.left < 75 && bRect.top < 130 && bRect.width < 80) {
+              var bTxt = (b.innerText || b.textContent || '').trim().toLowerCase();
+              if (bTxt.indexOf(catName) === -1 && bTxt.indexOf('bill') === -1) {
+                return true;
+              }
+            }
+          }
+
+          // 4. Any clickable element in the top-left touch zone (x < 65, y < 110)
+          var r = target.getBoundingClientRect ? target.getBoundingClientRect() : null;
+          if (r && r.left < 65 && r.top < 110 && r.width < 75 && r.height < 75 && targetTxt.length <= 3) {
+            return true;
+          }
+
+          return false;
+        };
+
+        var handleBackEvent = function (e) {
+          try {
+            var target = e.target;
+            var x = typeof e.clientX === 'number' ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : null);
+            var y = typeof e.clientY === 'number' ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : null);
+            if (isSetuBackElement(target, x, y)) {
+              e.preventDefault();
+              e.stopPropagation();
+              e.stopImmediatePropagation();
+              if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'unload' }));
+              }
+              return false;
+            }
+          } catch (err) {}
+        };
+
+        window.addEventListener('click', handleBackEvent, true);
+        document.addEventListener('click', handleBackEvent, true);
+        window.addEventListener('touchend', handleBackEvent, true);
+        document.addEventListener('touchend', handleBackEvent, true);
+      }
+
+      // H. Detect biller selection inside Setu BBPS webview
       if (!window.__cikka_biller_listener_attached) {
         window.__cikka_biller_listener_attached = true;
-        document.addEventListener('click', function(e) {
+        document.addEventListener('click', function (e) {
           try {
             var target = e.target;
             var card = target.closest('[data-biller-id], [class*="biller" i], [class*="item" i], [class*="card" i], li, button, a');
             if (card) {
               var txt = (card.innerText || card.textContent || '').trim();
-              var lines = txt.split('\\n').map(function(s){ return s.trim(); }).filter(Boolean);
+              var lines = txt.split('\\n').map(function (s) { return s.trim(); }).filter(Boolean);
               if (lines.length > 0) {
                 var name = lines[0];
                 if (lines.length > 1 && (name.length < 4 || name.toLowerCase() === 'saved' || name.toLowerCase() === 'popular')) {
@@ -432,40 +608,55 @@ const getInjectedSetuScript = (category?: string) => `
     } catch (e) {}
   }
 
-  // Run immediately
-  cleanSetuUI();
-
-  // Run on DOM ready & window load
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', cleanSetuUI);
+  // Throttled UI cleaning schedule using requestAnimationFrame (prevents layout thrashing & CPU freeze)
+  var isCleaningScheduled = false;
+  function scheduleClean() {
+    if (isCleaningScheduled) return;
+    isCleaningScheduled = true;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        isCleaningScheduled = false;
+        cleanSetuUI();
+      });
+    } else {
+      setTimeout(function () {
+        isCleaningScheduled = false;
+        cleanSetuUI();
+      }, 50);
+    }
   }
-  window.addEventListener('load', cleanSetuUI);
 
-  // Continuously apply on React DOM mutations
+  // Initial runs
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleClean);
+  } else {
+    scheduleClean();
+  }
+  window.addEventListener('load', scheduleClean);
+
+  // MutationObserver with throttled schedule
   try {
     var observer = new MutationObserver(function () {
-      cleanSetuUI();
+      scheduleClean();
     });
-    observer.observe(document.documentElement || document.body, {
+    observer.observe(document.body || document.documentElement, {
       childList: true,
       subtree: true,
-      characterData: true,
     });
   } catch (e) {}
 
-  // Fast polling for initial 6 seconds
+  // Fast initial checks for 3 seconds then stop
   var checks = 0;
   var timer = setInterval(function () {
-    cleanSetuUI();
+    scheduleClean();
     checks++;
-    if (checks > 60) clearInterval(timer);
-  }, 100);
+    if (checks > 20) clearInterval(timer);
+  }, 150);
 })();
 true;
 `;
 
 const INJECTED_SETU_SCRIPT = getInjectedSetuScript();
-const BRIDGE_SHIM = INJECTED_SETU_SCRIPT;
 
 /** Does a message from the page ask us to close the webview? */
 const isUnloadMessage = (raw: string): boolean => {
@@ -577,17 +768,27 @@ export function BillpayWebviewScreen({
   const closedRef = useRef(false);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>('bills');
-  const [canGoBackState, setCanGoBackState] = useState(false);
+  const [isSwitchingTab, setIsSwitchingTab] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [sessionNonce, setSessionNonce] = useState(0);
+  const tabSeqRef = useRef(0);
   const isWeb = Platform.OS === 'web';
   const injectedScript = useMemo(
     () => getInjectedSetuScript(setuCategory || title),
     [setuCategory, title]
   );
 
+  const handleSessionRecovery = useCallback(() => {
+    setSessionNonce((n) => n + 1);
+    setAttempt((n) => n + 1);
+  }, []);
+
   const close = useCallback(() => {
     if (closedRef.current) return;
     closedRef.current = true;
+    try {
+      webviewRef.current?.stopLoading();
+    } catch {}
     onClose();
   }, [onClose]);
 
@@ -632,16 +833,22 @@ export function BillpayWebviewScreen({
     };
   }, [setuCategory, billerId, redirectTo, transactionRef, attempt, isWeb]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const retry = useCallback(() => {
+    handleSessionRecovery();
+  }, [handleSessionRecovery]);
 
   const handleTabPress = useCallback(
     async (tab: 'bills' | 'transactions' | 'complaints') => {
-      if (tab === activeNavTab) return;
+      if (tab === activeNavTab || isSwitchingTab) return;
       try {
         Vibration.vibrate(8);
       } catch { }
+
+      const prevTab = activeNavTab;
       setActiveNavTab(tab);
-      setState({ kind: 'loading' });
+      setIsSwitchingTab(true);
+      setSessionNonce((n) => n + 1);
+      const currentSeq = ++tabSeqRef.current;
 
       try {
         let res;
@@ -661,52 +868,57 @@ export function BillpayWebviewScreen({
             transactionRef,
           });
         }
+
+        if (currentSeq !== tabSeqRef.current) return;
+
         if (res?.link) {
           setState({ kind: 'ready', link: res.link });
           if (isWeb) {
+            setIsSwitchingTab(false);
             Linking.openURL(res.link).catch(() => { });
+          } else {
+            // Safety timeout to dismiss spinner if WebView fails to trigger onLoadEnd within 12s
+            setTimeout(() => {
+              if (currentSeq === tabSeqRef.current) {
+                setIsSwitchingTab(false);
+              }
+            }, 12000);
           }
+        } else {
+          setIsSwitchingTab(false);
         }
       } catch (err: unknown) {
+        if (currentSeq !== tabSeqRef.current) return;
         const code: BillpaySessionErrorCode =
           err instanceof BillpaySessionError ? err.code : 'UNKNOWN';
         const message = err instanceof Error ? err.message : '';
-        setState({ kind: 'error', code, message });
+        if (state.kind === 'ready') {
+          setActiveNavTab(prevTab);
+        } else {
+          setState({ kind: 'error', code, message });
+        }
+        setIsSwitchingTab(false);
       }
     },
-    [activeNavTab, setuCategory, billerId, transactionRef, isWeb]
+    [activeNavTab, isSwitchingTab, setuCategory, billerId, transactionRef, isWeb, state.kind]
   );
-
-  const displayTitle = useMemo(() => {
-    if (activeNavTab === 'transactions') return 'Transactions';
-    if (activeNavTab === 'complaints') return 'Disputes & Complaints';
-    return title;
-  }, [activeNavTab, title]);
 
   const isAndroid = Platform.OS === 'android';
   const isAndroid3Button = isAndroid && insets.bottom >= 28;
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0);
 
   // Responsive bottom offset for the floating dock:
-  // - On Android 3-button nav: float cleanly above the 3 system buttons with 10dp clearance (insets.bottom + 10)
-  // - On gesture nav: float 10dp above the gesture bar (Math.max(insets.bottom + 10, 26))
-  // - On iOS: float cleanly above home indicator (Math.max(insets.bottom, 12) + 6)
+  // - On Android 3-button nav: sit cleanly right at the top edge of the 3 system buttons (insets.bottom - 4, minimum 14)
+  // - On gesture nav: float cleanly above the gesture bar (Math.max(insets.bottom + 6, 20))
+  // - On iOS: float cleanly above home indicator (Math.max(insets.bottom, 12) + 4)
   const navBottomOffset = useMemo(() => {
     if (isAndroid) {
       if (isAndroid3Button) {
-        return insets.bottom + 10;
+        return Math.max(insets.bottom - 4, 14);
       }
-      return Math.max(insets.bottom + 10, 26);
+      return Math.max(insets.bottom + 6, 20);
     }
-    return Math.max(insets.bottom, 12) + 6;
-  }, [isAndroid, isAndroid3Button, insets.bottom]);
-
-  // Responsive container bottom padding:
-  // Ensures clean white background behind Android 3-button bar or gesture bar
-  const containerPaddingBottom = useMemo(() => {
-    if (isAndroid) {
-      return isAndroid3Button ? Math.max(insets.bottom, 48) : Math.max(insets.bottom, 24);
-    }
-    return Math.max(insets.bottom, 12);
+    return Math.max(insets.bottom, 12) + 4;
   }, [isAndroid, isAndroid3Button, insets.bottom]);
 
   // Responsive dock width and tab label font size for 360px-440px screens:
@@ -753,9 +965,11 @@ export function BillpayWebviewScreen({
 
   const onNavigationStateChange = useCallback((nav: WebViewNavigation) => {
     canGoBackRef.current = nav.canGoBack;
-    setCanGoBackState(nav.canGoBack);
     webviewRef.current?.injectJavaScript(injectedScript);
     setAndroidNavBarDark();
+    if (!nav.loading) {
+      setIsSwitchingTab(false);
+    }
   }, [injectedScript]);
 
   const onMessage = useCallback(
@@ -767,6 +981,10 @@ export function BillpayWebviewScreen({
       }
       try {
         const parsed = JSON.parse(data);
+        if (parsed && (parsed.type === 'cikka_retry_session' || parsed.type === 'cikka_lambda_payload_error')) {
+          handleSessionRecovery();
+          return;
+        }
         if (parsed && parsed.type === 'cikka_biller_selected' && parsed.billerName) {
           const cat = (parsed.category || setuCategory || title || '').toLowerCase();
           let serviceId = 'electricity';
@@ -867,18 +1085,28 @@ export function BillpayWebviewScreen({
 
     return (
       <WebView
+        key={`billpay_wv_${sessionNonce}_${activeNavTab}`}
         ref={webviewRef}
         source={{ uri: state.link }}
         style={styles.webview}
+        incognito={true}
+        cacheEnabled={false}
         javaScriptEnabled
         domStorageEnabled
         setSupportMultipleWindows={false}
         javaScriptCanOpenWindowsAutomatically={false}
-        injectedJavaScriptBeforeContentLoaded={injectedScript}
+        injectedJavaScriptBeforeContentLoaded={BRIDGE_SHIM}
         injectedJavaScript={injectedScript}
+        onHttpError={(syntheticEvent) => {
+          const { statusCode } = syntheticEvent.nativeEvent;
+          if (statusCode === 413 || statusCode >= 500) {
+            handleSessionRecovery();
+          }
+        }}
         onLoadEnd={() => {
           webviewRef.current?.injectJavaScript(injectedScript);
           setAndroidNavBarDark();
+          setIsSwitchingTab(false);
         }}
         onMessage={onMessage}
         onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
@@ -891,9 +1119,10 @@ export function BillpayWebviewScreen({
             <ActivityIndicator size="large" color="#0F172A" />
           </View>
         )}
-        onError={(e) =>
-          setState({ kind: 'error', code: 'WEBVIEW', message: e.nativeEvent.description || '' })
-        }
+        onError={(e) => {
+          setIsSwitchingTab(false);
+          setState({ kind: 'error', code: 'WEBVIEW', message: e.nativeEvent.description || '' });
+        }}
       />
     );
   };
@@ -902,189 +1131,141 @@ export function BillpayWebviewScreen({
     setAndroidNavBarDark();
   }, []);
 
+  // Ensure latest injected script runs immediately in live webview even on hot reload
+  useEffect(() => {
+    if (state.kind === 'ready' && webviewRef.current) {
+      webviewRef.current.injectJavaScript(injectedScript);
+    }
+  }, [injectedScript, state.kind]);
+
   return (
-      <View style={[styles.container, { paddingBottom: containerPaddingBottom }]}>
-        <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-        <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) }]}>
-          <View style={styles.headerInner}>
-            <TouchableOpacity
-              style={styles.backButton}
-              activeOpacity={0.7}
-              onPress={handleBack}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityLabel="Back"
-            >
-              <ChevronLeft size={22} color="#0F172A" strokeWidth={2.4} />
-            </TouchableOpacity>
+      {/* Safe-area status bar spacer */}
+      <View style={{ height: topInset, backgroundColor: '#FFFFFF' }} />
 
-            <View style={styles.headerTitleWrap}>
-              <Text style={styles.headerTitle} numberOfLines={1}>
-                {displayTitle}
-              </Text>
-            </View>
-
-            <View style={styles.headerSpacer} />
-          </View>
+      {Boolean(transactionRef?.trim()) && (
+        <View style={styles.refBanner}>
+          <Text style={styles.refBannerLabel}>Txn Ref</Text>
+          <Text style={styles.refBannerValue} selectable numberOfLines={1}>
+            {transactionRef?.trim()}
+          </Text>
         </View>
+      )}
 
-        {Boolean(transactionRef?.trim()) && (
-          <View style={styles.refBanner}>
-            <Text style={styles.refBannerLabel}>Txn Ref</Text>
-            <Text style={styles.refBannerValue} selectable numberOfLines={1}>
-              {transactionRef?.trim()}
-            </Text>
+      <View style={styles.body}>
+        {renderBody()}
+        {isSwitchingTab && (
+          <View style={[StyleSheet.absoluteFill, styles.centerState, { backgroundColor: '#FFFFFF', zIndex: 99 }]}>
+            <ActivityIndicator size="large" color="#0F172A" />
           </View>
         )}
+      </View>
 
-        <View style={styles.body}>{renderBody()}</View>
+      {/* Floating navigation dock */}
+      <View
+        style={[
+          styles.floatingNavWrapper,
+          { bottom: navBottomOffset },
+        ]}
+        pointerEvents="box-none"
+      >
+          <View style={[styles.dockPill, { width: dockWidth }]}>
+            <View style={styles.tabsTrack}>
+              {/* Tab 1: Pay Bills */}
+              <TouchableOpacity
+                style={[
+                  styles.tabButton,
+                  activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
+                ]}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('bills')}
+                accessibilityRole="tab"
+                accessibilityLabel="Pay Bills"
+              >
+                <ReceiptIcon
+                  color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Pay Bills
+                </Text>
+              </TouchableOpacity>
 
-        {/* Floating navigation dock placed on top of that bottom white space */}
-        {!(activeNavTab === 'bills' && canGoBackState) && (
-          <View
-            style={[
-              styles.floatingNavWrapper,
-              { bottom: navBottomOffset },
-            ]}
-            pointerEvents="box-none"
-          >
-              <View style={[styles.dockPill, { width: dockWidth }]}>
-                <View style={styles.tabsTrack}>
-                  {/* Tab 1: Pay Bills */}
-                  <TouchableOpacity
-                    style={[
-                      styles.tabButton,
-                      activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
-                    ]}
-                    activeOpacity={0.85}
-                    onPress={() => handleTabPress('bills')}
-                    accessibilityRole="tab"
-                    accessibilityLabel="Pay Bills"
-                  >
-                    <ReceiptIcon
-                      color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                      size={17}
-                    />
-                    <Text
-                      style={[
-                        styles.tabLabel,
-                        activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
-                        { fontSize: tabFontSize },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Pay Bills
-                    </Text>
-                  </TouchableOpacity>
+              {/* Tab 2: Transactions */}
+              <TouchableOpacity
+                style={[
+                  styles.tabButton,
+                  activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
+                ]}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('transactions')}
+                accessibilityRole="tab"
+                accessibilityLabel="Transactions"
+              >
+                <TransactionsIcon
+                  color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Transactions
+                </Text>
+              </TouchableOpacity>
 
-                  {/* Tab 2: Transactions */}
-                  <TouchableOpacity
-                    style={[
-                      styles.tabButton,
-                      activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
-                    ]}
-                    activeOpacity={0.85}
-                    onPress={() => handleTabPress('transactions')}
-                    accessibilityRole="tab"
-                    accessibilityLabel="Transactions"
-                  >
-                    <TransactionsIcon
-                      color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                      size={17}
-                    />
-                    <Text
-                      style={[
-                        styles.tabLabel,
-                        activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
-                        { fontSize: tabFontSize },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Transactions
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Tab 3: Complaints */}
-                  <TouchableOpacity
-                    style={[
-                      styles.tabButton,
-                      activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
-                    ]}
-                    activeOpacity={0.85}
-                    onPress={() => handleTabPress('complaints')}
-                    accessibilityRole="tab"
-                    accessibilityLabel="Complaints"
-                  >
-                    <ComplaintsIcon
-                      color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                      size={17}
-                    />
-                    <Text
-                      style={[
-                        styles.tabLabel,
-                        activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
-                        { fontSize: tabFontSize },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Complaints
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              {/* Tab 3: Complaints */}
+              <TouchableOpacity
+                style={[
+                  styles.tabButton,
+                  activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
+                ]}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('complaints')}
+                accessibilityRole="tab"
+                accessibilityLabel="Complaints"
+              >
+                <ComplaintsIcon
+                  color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Complaints
+                </Text>
+              </TouchableOpacity>
             </View>
-      )}
           </View>
-        );
+        </View>
+    </View>
+  );
 }
 
         const styles = StyleSheet.create({
-          container: {
-          flex: 1,
-        backgroundColor: '#FFFFFF',
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
   },
-        header: {
-          backgroundColor: '#FFFFFF',
-        borderBottomWidth: 1,
-        borderBottomColor: '#F1F5F9',
-        paddingBottom: 12,
-        zIndex: 10,
-  },
-        headerInner: {
-          flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        height: 48,
-  },
-        backButton: {
-          width: 38,
-        height: 38,
-        borderRadius: 10,
-        backgroundColor: '#F8FAFC',
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 12,
-  },
-        headerSpacer: {
-          width: 38,
-        height: 38,
-        marginLeft: 12,
-  },
-        headerTitleWrap: {
-          flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-  },
-        headerTitle: {
-          fontSize: 20,
-        fontWeight: '800',
-        color: '#0F172A',
-        letterSpacing: -0.4,
-        textAlign: 'center',
-  },
-        refBanner: {
+  refBanner: {
           flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1106,11 +1287,11 @@ export function BillpayWebviewScreen({
         fontWeight: '700',
         color: '#09090B',
   },
-        body: {
-          flex: 1,
-        backgroundColor: '#F8FAFC',
+  body: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
   },
-        webview: {
+  webview: {
           flex: 1,
         backgroundColor: '#FFFFFF',
   },
