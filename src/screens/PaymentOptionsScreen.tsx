@@ -51,17 +51,6 @@ const POPULAR_UPI_METHODS = [
   { id: 'bhim', name: 'BHIM UPI', type: 'bhim' },
 ];
 
-const OTHER_BANKS = [
-  'Axis Bank Netbanking',
-  'Kotak Mahindra Bank Netbanking',
-  'Punjab National Bank Netbanking',
-  'Bank of Baroda Netbanking',
-  'IDFC FIRST Bank Netbanking',
-  'Canara Bank Netbanking',
-  'IndusInd Bank Netbanking',
-  'Union Bank of India Netbanking',
-];
-
 export default function PaymentOptionsScreen({
   onNavigate,
   onBack,
@@ -82,14 +71,6 @@ export default function PaymentOptionsScreen({
   const [selectedChip, setSelectedChip] = useState<'total' | 'min' | 'custom'>('total');
   const [amountInput, setAmountInput] = useState(cleanBalance || '28,450.00');
   const [selectedMethod, setSelectedMethod] = useState<string>('gpay');
-  const [selectedBank, setSelectedBank] = useState<string>('');
-
-  const [isDebitCardExpanded, setIsDebitCardExpanded] = useState(false);
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-
-  const [bankPickerVisible, setBankPickerVisible] = useState(false);
   const textInputRef = useRef<TextInput>(null);
 
   // ── CINEMATIC FULL-SCREEN PAYMENT OVERLAY STATE ──
@@ -197,10 +178,6 @@ export default function PaymentOptionsScreen({
     const upiMatch = POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod);
     if (upiMatch) {
       methodName = upiMatch.name;
-    } else if (selectedBank) {
-      methodName = selectedBank;
-    } else if (isDebitCardExpanded) {
-      methodName = 'Debit / Credit Card';
     }
 
     const now = new Date();
@@ -562,8 +539,6 @@ export default function PaymentOptionsScreen({
                   activeOpacity={0.75}
                   onPress={() => {
                     setSelectedMethod(methodItem.id);
-                    setSelectedBank('');
-                    setIsDebitCardExpanded(false);
                   }}
                 >
                   <View style={styles.upiIconSquircle}>
@@ -589,144 +564,6 @@ export default function PaymentOptionsScreen({
                 </TouchableOpacity>
               );
             })}
-          </View>
-        </View>
-
-        {/* ── SECTION 2: NETBANKING ── */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeader}>NETBANKING</Text>
-          <View style={styles.netbankingCardBox}>
-            {/* Quick 3 Banks Row */}
-            <View style={styles.quickBanksRow}>
-              {['HDFC Bank', 'ICICI Bank', 'State Bank'].map((bName) => {
-                const isSelected = selectedBank === bName;
-                return (
-                  <TouchableOpacity
-                    key={bName}
-                    style={[
-                      styles.quickBankBtn,
-                      isSelected && styles.quickBankBtnSelected,
-                    ]}
-                    activeOpacity={0.75}
-                    onPress={() => {
-                      setSelectedBank(bName);
-                      setSelectedMethod('');
-                      setIsDebitCardExpanded(false);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.quickBankBtnText,
-                        isSelected && styles.quickBankBtnTextSelected,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {bName}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Other Bank Portal Dropdown Button */}
-            <TouchableOpacity
-              style={styles.bankDropdownBtn}
-              activeOpacity={0.8}
-              onPress={() => setBankPickerVisible(true)}
-            >
-              <Text
-                style={[
-                  styles.bankDropdownText,
-                  selectedBank && !['HDFC Bank', 'ICICI Bank', 'State Bank'].includes(selectedBank) && styles.bankDropdownTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                {selectedBank && !['HDFC Bank', 'ICICI Bank', 'State Bank'].includes(selectedBank)
-                  ? selectedBank
-                  : 'Select Other Bank Portal...'}
-              </Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="6 9 12 15 18 9" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ── SECTION 3: DEBIT CARD ── */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeader}>DEBIT CARD</Text>
-          <View style={styles.debitCardContainer}>
-            <TouchableOpacity
-              style={styles.debitCardHeaderRow}
-              activeOpacity={0.8}
-              onPress={() => {
-                setIsDebitCardExpanded(!isDebitCardExpanded);
-                if (!isDebitCardExpanded) {
-                  setSelectedMethod('');
-                  setSelectedBank('');
-                }
-              }}
-            >
-              <View style={styles.debitCardLeft}>
-                <View style={styles.debitIconSquircle}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="2" y="5" width="20" height="14" rx="2" />
-                    <Line x1="2" y1="10" x2="22" y2="10" />
-                  </Svg>
-                </View>
-                <Text style={styles.debitTitleText}>Debit / Credit Card</Text>
-              </View>
-
-              <Svg
-                width={16}
-                height={16}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  transform: [{ rotate: isDebitCardExpanded ? '180deg' : '0deg' }],
-                }}
-              >
-                <Polyline points="6 9 12 15 18 9" />
-              </Svg>
-            </TouchableOpacity>
-
-            {/* Collapsible Form */}
-            {isDebitCardExpanded && (
-              <View style={styles.debitFormWrap}>
-                <TextInput
-                  style={styles.cardInput}
-                  placeholder="Card Number (16 digits)"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  maxLength={19}
-                  value={cardNumber}
-                  onChangeText={setCardNumber}
-                />
-                <View style={styles.cardInputRow}>
-                  <TextInput
-                    style={[styles.cardInput, { flex: 1 }]}
-                    placeholder="MM / YY"
-                    placeholderTextColor="#94a3b8"
-                    maxLength={5}
-                    value={cardExpiry}
-                    onChangeText={setCardExpiry}
-                  />
-                  <TextInput
-                    style={[styles.cardInput, { flex: 1 }]}
-                    placeholder="CVV"
-                    placeholderTextColor="#94a3b8"
-                    secureTextEntry
-                    maxLength={4}
-                    value={cardCvv}
-                    onChangeText={setCardCvv}
-                  />
-                </View>
-              </View>
-            )}
           </View>
         </View>
 
@@ -757,46 +594,6 @@ export default function PaymentOptionsScreen({
           </View>
         );
       })()}
-
-      {/* ── BANK SELECTION MODAL ── */}
-      <Modal
-        visible={bankPickerVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setBankPickerVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setBankPickerVisible(false)}
-        >
-          <View style={styles.modalContent}>
-            <Text style={styles.modalHeaderTitle}>Select Bank</Text>
-            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-              {OTHER_BANKS.map((b, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={styles.bankOptionRow}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setSelectedBank(b);
-                    setSelectedMethod('');
-                    setIsDebitCardExpanded(false);
-                    setBankPickerVisible(false);
-                  }}
-                >
-                  <Text style={styles.bankOptionText}>{b}</Text>
-                  {selectedBank === b && (
-                    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="20 6 9 17 4 12" />
-                    </Svg>
-                  )}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </TouchableOpacity>
-      </Modal>
 
       {/* ══════════════════════════════════════════════════════════════════════════ */}
       {/* ── CINEMATIC FULL-SCREEN MODAL OVERLAY (PERFECT GPU SVG RADIAL GRADIENTS) ── */}
@@ -893,8 +690,8 @@ export default function PaymentOptionsScreen({
             >
               <TransactionCompleteCard
                 amount={amountInput || '2,845.00'}
-                paymentMethod={selectedBank ? (selectedBank.includes('Netbanking') ? selectedBank : `${selectedBank} Netbanking`) : (POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || (isDebitCardExpanded ? 'Debit Card' : 'Google Pay'))}
-                bank={resolveBankName(selectedBank || bankName)}
+                paymentMethod={POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'Google Pay'}
+                bank={resolveBankName(bankName)}
                 category={data?.category || 'Credit Card Bill'}
                 paymentId={data?.paymentId || 'CKA029CP1000123'}
                 partnerTxnId={partnerTxnId}
@@ -912,9 +709,9 @@ export default function PaymentOptionsScreen({
                 cashbackAmount={awardedRewards.cashback}
                 ciPointsAmount={awardedRewards.ciPoints}
                 hasCashback={awardedRewards.hasCashback}
-                billTitle={selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment')}
-                subtitleCashback={`Instant Cash Credit for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment')}`}
-                subtitleCiPoints={`Rewards Credited for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment')}`}
+                billTitle={data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}
+                subtitleCashback={`Instant Cash Credit for ${data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}`}
+                subtitleCiPoints={`Rewards Credited for ${data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}`}
                 onExploreStore={handleFinishRewards}
                 onClose={() => {
                   setIsOverlayVisible(false);

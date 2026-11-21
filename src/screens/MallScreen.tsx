@@ -160,7 +160,7 @@ const CATEGORY_STRIPE_THEMES: Record<string, CategoryStripeTheme> = {
     heroBadgeBg: '#1E3A8A',
     cardStripBg: '#1D4ED8',
     festName: 'Fashion',
-    discountTag: 'Up to 65% Off',
+    discountTag: 'Up to 65% Rewards',
     bgGradient: ['#0c1533', '#050a1a'],
     cardBg: '#111b3d',
     cardBorder: 'rgba(96, 165, 250, 0.25)',
@@ -175,7 +175,7 @@ const CATEGORY_STRIPE_THEMES: Record<string, CategoryStripeTheme> = {
     heroBadgeBg: '#78350F',
     cardStripBg: '#B45309',
     festName: 'Bags',
-    discountTag: 'Up to 60% Off',
+    discountTag: 'Up to 60% Rewards',
     bgGradient: ['#241506', '#0e0802'],
     cardBg: '#2a1a08',
     cardBorder: 'rgba(251, 191, 36, 0.25)',
@@ -225,7 +225,7 @@ const DYNAMIC_CATEGORY_PALETTES: CategoryStripeTheme[] = [
     heroBadgeBg: '#075985',
     cardStripBg: '#0284C7',
     festName: 'Electronics',
-    discountTag: 'Up to 50% Off',
+    discountTag: 'Up to 50% Rewards',
     bgGradient: ['#082f49', '#02131d'],
     cardBg: '#0b3a5b',
     cardBorder: 'rgba(56, 189, 248, 0.25)',
@@ -273,7 +273,7 @@ const DYNAMIC_CATEGORY_PALETTES: CategoryStripeTheme[] = [
     heroBadgeBg: '#115E59',
     cardStripBg: '#0D9488',
     festName: 'Sports',
-    discountTag: 'Up to 60% Off',
+    discountTag: 'Up to 60% Rewards',
     bgGradient: ['#042f2e', '#011616'],
     cardBg: '#073d3c',
     cardBorder: 'rgba(45, 212, 191, 0.25)',
@@ -317,7 +317,7 @@ const getDynamicCategoryTheme = (categoryName: string, index: number): CategoryS
   return {
     ...basePalette,
     festName: categoryName.replace(/fest/i, '').trim() || categoryName,
-    discountTag: basePalette.discountTag || 'Up to 50% Off',
+    discountTag: basePalette.discountTag || 'Up to 50% Rewards',
   };
 };
 
@@ -532,7 +532,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
             cachePolicy="memory-disk"
           />
           <View style={styles.discountBadge}>
-            <Text style={styles.discountBadgeText}>{discount}% OFF</Text>
+            <Text style={styles.discountBadgeText}>{discount}% REWARDS</Text>
           </View>
         </View>
 
@@ -1105,11 +1105,11 @@ const CuratedCategoryGroupSection = React.memo(({
     rewardBadge: 'TOP DEAL',
   };
 
-  const cleanBadgeText = (text?: string, fallback = 'UP TO 70% OFF') => {
+  const cleanBadgeText = (text?: string, fallback = 'UP TO 70% REWARDS') => {
     if (!text) return fallback;
     const numMatch = text.match(/\d+%/);
     if (numMatch) {
-      return `UP TO ${numMatch[0]}`;
+      return `UP TO ${numMatch[0]} REWARDS`;
     }
     return text
       .replace(/^REWARDS\s*/i, '')
@@ -1124,28 +1124,28 @@ const CuratedCategoryGroupSection = React.memo(({
       title: brands[0]?.name || `${theme.festName} Picks`,
       name: brands[0]?.name,
       image: brands[0]?.image || essentials[1]?.image || topDeal.image,
-      badgeText: cleanBadgeText(brands[0]?.reward, 'UP TO 70% OFF'),
+      badgeText: cleanBadgeText(brands[0]?.reward, 'UP TO 70% REWARDS'),
       isBrand: Boolean(brands[0]),
     },
     {
       title: brands[1]?.name || `${theme.festName} Trending`,
       name: brands[1]?.name,
       image: brands[1]?.image || essentials[2]?.image || topDeal.image,
-      badgeText: cleanBadgeText(brands[1]?.reward, 'UP TO 60% OFF'),
+      badgeText: cleanBadgeText(brands[1]?.reward, 'UP TO 60% REWARDS'),
       isBrand: Boolean(brands[1]),
     },
     {
       title: brands[2]?.name || 'Exclusive Edit',
       name: brands[2]?.name,
       image: brands[2]?.image || essentials[3]?.image || topDeal.image,
-      badgeText: cleanBadgeText(brands[2]?.reward, 'UP TO 75% OFF'),
+      badgeText: cleanBadgeText(brands[2]?.reward, 'UP TO 75% REWARDS'),
       isBrand: Boolean(brands[2]),
     },
     {
       title: brands[3]?.name || `${theme.festName} Essentials`,
       name: brands[3]?.name,
       image: brands[3]?.image || essentials[1]?.image || topDeal.image,
-      badgeText: brands[3]?.reward ? cleanBadgeText(brands[3].reward, 'UP TO 50% OFF') : 'STARTING FROM ₹99',
+      badgeText: brands[3]?.reward ? cleanBadgeText(brands[3].reward, 'UP TO 50% REWARDS') : 'STARTING FROM ₹99',
       isBrand: Boolean(brands[3]),
     },
   ];
@@ -1970,7 +1970,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               id: `dyn_brand_${normKey}_${bKey}`,
               name: bName,
               category: g.displayName,
-              reward: p.multiplier ? `UP TO ${p.multiplier * 4}% OFF` : 'UP TO 50% OFF',
+              reward: p.multiplier ? `UP TO ${p.multiplier * 4}% REWARDS` : 'UP TO 50% REWARDS',
               overlayTitle: bName.toUpperCase(),
               image: p.image,
             });

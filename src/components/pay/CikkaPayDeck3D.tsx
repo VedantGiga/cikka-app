@@ -1,16 +1,16 @@
 import '@/utils/applyGlobalFont';
-import React, { useRef, useEffect, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  PanResponder,
   Animated,
   Dimensions,
+  PanResponder,
   Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -22,6 +22,9 @@ export interface CardItem {
   last4: string;
   dueText: string;
   balance: string;
+  dueAmount?: string;
+  minDue?: string;
+  dueDate?: string;
   gradient: [string, string];
   network: 'mastercard' | 'visa' | 'rupay' | 'amex';
 }
@@ -227,10 +230,20 @@ export function CikkaPayDeck3D({
           </Text>
         </View>
 
-        {/* Row 2: Total Due & Large Balance */}
+        {/* Row 2: Total Due & Minimum Payable */}
         <View style={styles.cardBalanceWrap}>
-          <Text style={styles.totalDueLabel}>TOTAL DUE</Text>
-          <Text style={styles.balanceAmountText}>{card.balance}</Text>
+          <View style={styles.cardBalanceRow}>
+            <View>
+              <Text style={styles.totalDueLabel}>TOTAL DUE</Text>
+              <Text style={styles.balanceAmountText}>{card.balance || card.dueAmount || '₹0.00'}</Text>
+            </View>
+            {card.minDue && card.minDue !== '₹0.00' && card.minDue !== '₹0' && card.minDue !== '0' ? (
+              <View style={styles.minDueWrap}>
+                <Text style={styles.minDueLabel}>MIN PAYABLE</Text>
+                <Text style={styles.minDueAmountText}>{card.minDue}</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         {/* Row 3: Number & Network Logo */}
@@ -306,34 +319,34 @@ export function CikkaPayDeck3D({
         const isCurrentCenter = index === currentIndex;
         const translateY = isCurrentCenter
           ? expandAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, -10],
-              extrapolate: 'clamp',
-            })
+            inputRange: [0, 1],
+            outputRange: [0, -10],
+            extrapolate: 'clamp',
+          })
           : 0;
 
         const expandScale = isCurrentCenter
           ? expandAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [1, 1.05],
-              extrapolate: 'clamp',
-            })
+            inputRange: [0, 1],
+            outputRange: [1, 1.05],
+            extrapolate: 'clamp',
+          })
           : 1;
 
         const expandTranslateX = !isCurrentCenter
           ? expandAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0, index < currentIndex ? -360 : 360],
-              extrapolate: 'clamp',
-            })
+            inputRange: [0, 1],
+            outputRange: [0, index < currentIndex ? -360 : 360],
+            extrapolate: 'clamp',
+          })
           : 0;
 
         const expandOpacity = !isCurrentCenter
           ? expandAnim.interpolate({
-              inputRange: [0, 0.4, 1],
-              outputRange: [1, 0.2, 0],
-              extrapolate: 'clamp',
-            })
+            inputRange: [0, 0.4, 1],
+            outputRange: [1, 0.2, 0],
+            extrapolate: 'clamp',
+          })
           : 1;
 
         const finalScale = Animated.multiply(scale, expandScale);
@@ -374,7 +387,7 @@ export function CikkaPayDeck3D({
                 isCurrentCenter && styles.centerGradientShadowPool,
               ]}
             />
-            
+
             <TouchableOpacity
               activeOpacity={1}
               onPress={() => {
@@ -500,6 +513,11 @@ const styles = StyleSheet.create({
   cardBalanceWrap: {
     marginVertical: 2,
   },
+  cardBalanceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
   totalDueLabel: {
     fontSize: 9.5,
     fontWeight: '700',
@@ -512,6 +530,23 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     letterSpacing: -0.4,
     marginTop: 2,
+  },
+  minDueWrap: {
+    alignItems: 'flex-end',
+    paddingBottom: 2,
+  },
+  minDueLabel: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: 0.8,
+  },
+  minDueAmountText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#e2e8f0',
+    letterSpacing: -0.2,
+    marginTop: 1,
   },
   cardFooterRow: {
     flexDirection: 'row',

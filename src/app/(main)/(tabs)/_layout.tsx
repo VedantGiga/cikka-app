@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View, Keyboard } from 'react-native';
-import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
+import { BackHandler, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -17,6 +16,7 @@ import {
 } from '../../../utils/activeTabState';
 import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
 import HomeRoute from './home';
 import MallRoute from './mall';
 import PayRoute from './pay';
@@ -37,7 +37,7 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, useNavVisibility, useNavScrollHandlers } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
 
 const ManagedFloatingBottomNav = React.memo<{
   isAddCardOpen: boolean;
@@ -413,9 +413,7 @@ function TabsLayoutInner() {
     } else if (act === 'support') {
       router.push('/(main)/help-support' as any);
     } else if (act === 'help center' || act === 'help-center') {
-      Linking.openURL('https://www.cikka.club/help-center').catch((err) => {
-        console.warn('Failed to open Help Center URL:', err);
-      });
+      router.push('/(main)/help-center' as any);
     } else if (act === 'about cikka' || act === 'terms') {
       handleTabPress('profile');
     } else if (act === 'history' || act === 'payment-history') {

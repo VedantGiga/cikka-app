@@ -109,6 +109,7 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
   const baseBody: CreateBillpaySessionOptions = {};
   if (opts.categoryName) baseBody.categoryName = opts.categoryName;
   if (opts.billerId) baseBody.billerId = opts.billerId;
+  if (opts.billParams && opts.billParams.length > 0) baseBody.billParams = opts.billParams;
   if (opts.redirectTo) baseBody.redirectTo = opts.redirectTo;
 
   const cleanRef = opts.transactionRef?.trim();
@@ -142,6 +143,40 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
   }
   return { link: response.link, sessionId: response.sessionId || '' };
 }
+
+export interface FetchCardBillParams {
+  billerId: string;
+  last4: string;
+  mobileNumber?: string;
+}
+
+export interface FetchCardBillResponse {
+  success: boolean;
+  status: 'SUCCESS' | 'NO_BILL_DUE' | 'FAILED' | 'TIMEOUT';
+  billAmount?: string;
+  dueDate?: string;
+  minDue?: string;
+  customerName?: string;
+  billNumber?: string;
+  billDate?: string;
+  code?: string;
+  message?: string;
+  failureReason?: any;
+  link?: string;
+  sessionId?: string;
+}
+
+/**
+ * Headless real-time Bharat Connect bill fetch for Credit Cards.
+ * Calls backend /bbps/fetch-card-bill without showing any Setu screens.
+ */
+export async function fetchCardBill(params: FetchCardBillParams): Promise<FetchCardBillResponse> {
+  return await bbpsRequest<FetchCardBillResponse>('/bbps/fetch-card-bill', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
 
 /** GET /bbps/history — the caller's last 50 bill payments, newest first. */
 export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {

@@ -8,12 +8,12 @@ import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls'
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
+import '@/utils/applyGlobalFont';
+import { setAndroidNavBarLight } from '@/utils/navigationBar';
 import {
   SelectedBillerItem,
   subscribeSelectedBillers,
 } from '@/utils/selectedBillersStore';
-import '@/utils/applyGlobalFont';
-import { setAndroidNavBarLight } from '@/utils/navigationBar';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -40,11 +40,10 @@ import Svg, {
   Defs,
   Line,
   Path,
-  Polygon,
   Polyline,
   RadialGradient,
   Rect,
-  Stop,
+  Stop
 } from 'react-native-svg';
 import PaymentHistoryScreen from './PaymentHistoryScreen';
 
@@ -146,7 +145,10 @@ export default function PayScreen({
     name: c.name,
     last4: c.last4,
     dueText: c.dueText,
-    balance: c.balance,
+    balance: c.balance || c.dueAmount || '₹0.00',
+    dueAmount: c.dueAmount || c.balance || '₹0.00',
+    minDue: c.minDue,
+    dueDate: c.dueDate,
     gradient: c.gradient,
     network: c.network,
   }));

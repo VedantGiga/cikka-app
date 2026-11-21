@@ -1,18 +1,19 @@
 import { createBillpaySession } from '@/api/billpay';
-import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { getBillerForBank } from '@/constants/bankBillerMap';
+import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
+import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Easing,
   Keyboard,
   PanResponder,
@@ -23,7 +24,7 @@ import {
   TextInput,
   TouchableOpacity,
   Vibration,
-  View,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Line, Path, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -63,7 +64,29 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   // Headless Setu BBPS Proxy State
   const [isFetchingBill, setIsFetchingBill] = useState(false);
   const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
+  const [resolvedPhone, setResolvedPhone] = useState<string>(() => {
+    return (user?.phone || '').replace(/\D/g, '').slice(-10);
+  });
   const hasCompletedLinkingRef = useRef(false);
+  const safetyTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    let p = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (p) {
+      setResolvedPhone(p);
+    } else {
+      AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE)
+        .then((raw) => {
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.phone) {
+              setResolvedPhone(String(parsed.phone).replace(/\D/g, '').slice(-10));
+            }
+          }
+        })
+        .catch(() => { });
+    }
+  }, [user?.phone]);
 
   // Animation drivers
   const cardFloatAnim = useRef(new Animated.Value(0)).current;
@@ -254,12 +277,17 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     if (hasCompletedLinkingRef.current) return;
     hasCompletedLinkingRef.current = true;
 
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+
     setProxySessionUrl(null);
     setIsFetchingBill(false);
 
     try {
       Vibration.vibrate([25, 30, 25]);
-    } catch (e) {}
+    } catch (e) { }
 
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
@@ -267,19 +295,77 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     parsedDueDate.setDate(parsedDueDate.getDate() + 25);
     let dueText = 'in 25 days';
 
-    if (billData?.billAmount) {
-      const numAmt = parseFloat(billData.billAmount.replace(/,/g, ''));
-      formattedDue = !isNaN(numAmt) ? `₹${numAmt.toLocaleString('en-IN')}` : `₹${billData.billAmount}`;
-      if (billData.minDue) {
-        const numMin = parseFloat(billData.minDue.replace(/,/g, ''));
-        formattedMinDue = !isNaN(numMin) ? `₹${numMin.toLocaleString('en-IN')}` : `₹${billData.minDue}`;
+    const parseIndianBankDate = (dateStr: string): Date | null => {
+      if (!dateStr) return null;
+      const trimmed = dateStr.trim();
+      let parsed = new Date(trimmed);
+      if (!isNaN(parsed.getTime())) return parsed;
+      const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmyMatch) {
+        const day = parseInt(dmyMatch[1], 10);
+        const month = parseInt(dmyMatch[2], 10) - 1;
+        const year = parseInt(dmyMatch[3], 10);
+        const d = new Date(year, month, day);
+        if (!isNaN(d.getTime())) return d;
       }
+      const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
+      if (dMonYMatch) {
+        const day = parseInt(dMonYMatch[1], 10);
+        const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
+        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+        const monthIdx = months.indexOf(monthStr);
+        const year = parseInt(dMonYMatch[3], 10);
+        if (monthIdx !== -1) {
+          const d = new Date(year, monthIdx, day);
+          if (!isNaN(d.getTime())) return d;
+        }
+      }
+      return null;
+    };
+
+    if (billData?.billAmount) {
+      const cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
+      const numAmt = parseFloat(cleanAmt);
+      if (!isNaN(numAmt) && numAmt > 0) {
+        formattedDue = `₹${numAmt.toLocaleString('en-IN', {
+          minimumFractionDigits: numAmt % 1 !== 0 ? 2 : 0,
+          maximumFractionDigits: 2,
+        })}`;
+      } else if (cleanAmt) {
+        formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
+      }
+
+      if (billData.minDue) {
+        const cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+        const numMin = parseFloat(cleanMin);
+        if (!isNaN(numMin) && numMin > 0) {
+          formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
+            minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
+            maximumFractionDigits: 2,
+          })}`;
+        } else if (cleanMin) {
+          formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
+        }
+      }
+
       if (billData.dueDate) {
-        const d = new Date(billData.dueDate);
-        if (!isNaN(d.getTime())) {
+        const d = parseIndianBankDate(billData.dueDate);
+        if (d && !isNaN(d.getTime())) {
           parsedDueDate = d;
-          const diff = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-          dueText = diff > 0 ? `in ${diff} days` : 'Due today';
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const target = new Date(d);
+          target.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          if (diffDays > 1) {
+            dueText = `in ${diffDays} days`;
+          } else if (diffDays === 1) {
+            dueText = 'Due tomorrow';
+          } else if (diffDays === 0) {
+            dueText = 'Due today';
+          } else if (diffDays < 0) {
+            dueText = `${Math.abs(diffDays)} days overdue`;
+          }
         } else {
           dueText = billData.dueDate;
         }
@@ -292,7 +378,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         bankName: selectedBank.name,
         last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
         expiry: expiry || '12/28',
-        cardholder: (cardholder || billData?.customerName || 'CIKKA MEMBER').toUpperCase(),
+        cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
         network: (selectedBank.network.toLowerCase() as any) || 'visa',
         gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
         color: selectedBank.bgGradient[1],
@@ -303,6 +389,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         dueDay: parsedDueDate.getDate(),
         dueMonthIdx: parsedDueDate.getMonth(),
         dueYear: parsedDueDate.getFullYear(),
+        balance: formattedDue,
       });
     } catch (e) {
       console.warn('Card submission error:', e);
@@ -322,19 +409,31 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
     const bankMeta = getBillerForBank(selectedBank.id);
     const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
-    const cleanPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
+
+    let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch (e) { }
+    }
+
+    console.log(`[AddCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
     try {
-      // 1. Request Setu prefilled session from backend with fallback cascade
+      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
+
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams: [
-            { name: bankMeta.paramName, value: cleanLast4 },
-            ...(cleanPhone ? [{ name: 'Mobile Number', value: cleanPhone }] : []),
-          ],
+          billParams,
         });
       } catch (firstErr: any) {
         console.warn('[AddCard] Specific biller session failed, retrying category session:', firstErr?.message);
@@ -351,22 +450,22 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       }
 
       if (session?.link) {
-        // 2. Mount Headless Webview Proxy to fetch the bill silently offscreen
+        console.log('[AddCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: if headless fetch doesn't resolve within 7s, save card safely
-        setTimeout(() => {
+        // Safety fallback timer: give Setu & bank switch up to 25s to fetch
+        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[AddCard] Headless BBPS timeout, completing with default schedule');
+            console.warn('[AddCard] Proxy session timeout after 25s, completing card addition');
             finishCardAddition();
           }
-        }, 7000);
+        }, 25000);
       } else {
-        // Direct addition fallback if session could not be created
         await finishCardAddition();
       }
     } catch (err) {
-      console.warn('[AddCard] Could not initialize BBPS session, falling back to instant card save:', err);
+      console.warn('[AddCard] Error in card linking flow:', err);
       await finishCardAddition();
     }
   };
@@ -383,11 +482,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               backgroundColor: '#09090B',
               ...(Platform.OS === 'web'
                 ? {
-                    backgroundImage:
-                      'radial-gradient(ellipse 80% 58% at 50% 20%, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.09) 32%, rgba(91, 33, 182, 0.03) 62%, rgba(9, 9, 11, 0.98) 88%), linear-gradient(180deg, #181028 0%, #140E22 32%, #09090B 85%)',
-                    backgroundRepeat: 'no-repeat',
-                    backgroundSize: '100% 100%',
-                  }
+                  backgroundImage:
+                    'radial-gradient(ellipse 80% 58% at 50% 20%, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.09) 32%, rgba(91, 33, 182, 0.03) 62%, rgba(9, 9, 11, 0.98) 88%), linear-gradient(180deg, #181028 0%, #140E22 32%, #09090B 85%)',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: '100% 100%',
+                }
                 : {}),
             } as any,
           ]}
@@ -631,7 +730,25 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* 2. Last 4 Digits of Card */}
+            {/* 2. Registered Mobile (For BBPS Due Fetch) */}
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
+              <View style={styles.phoneInputWrap}>
+                <Text style={styles.phonePrefixText}>+91</Text>
+                <TextInput
+                  style={styles.phoneTextInput}
+                  value={resolvedPhone}
+                  onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  placeholderTextColor="#94a3b8"
+                  onFocus={() => handleInputFocus(100)}
+                />
+              </View>
+            </View>
+
+            {/* 3. Last 4 Digits of Card */}
             <View style={styles.formGroup}>
               <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
               <View style={styles.last4InputWrap}>
@@ -738,6 +855,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
       <HeadlessSetuBillFetcher
         sessionUrl={proxySessionUrl}
+        targetBankName={selectedBank.name}
+        billerId={getBillerForBank(selectedBank.id).billerId}
+        mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
+        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
+        timeoutMs={25000}
         onSuccess={(data) => finishCardAddition(data)}
         onError={() => finishCardAddition()}
       />
@@ -1078,6 +1200,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#94a3b8',
+  },
+  phoneInputWrap: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.09)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  phonePrefixText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14.5,
+    color: '#64748b',
+    letterSpacing: 0.5,
+  },
+  phoneTextInput: {
+    flex: 1,
+    height: '100%',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: '#09090b',
+    letterSpacing: 1.5,
+    padding: 0,
   },
   last4InputWrap: {
     width: '100%',

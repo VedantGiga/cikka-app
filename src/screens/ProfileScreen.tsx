@@ -6,7 +6,6 @@ import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
-import { useSecurity } from '@/context/SecurityContext';
 import { useWallet } from '@/context/WalletContext';
 import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import '@/utils/applyGlobalFont';
@@ -265,6 +264,7 @@ function SmoothDrawerModal({
         <Animated.View
           style={[
             styles.bottomSheetContainer,
+            { width: '100%' },
             containerStyle,
             { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) },
             { transform: [{ translateY: combinedTranslateY }] },
@@ -294,7 +294,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, updateUserProfile, logout } = useAuth();
-  const { lockType, hasSecurityConfigured } = useSecurity();
   const { refreshNotifications } = useNotifications();
   const { wallet, claimAppRatingReward, refreshWallet } = useWallet();
   const appRatingClaimed = wallet.appRatingClaimed;
@@ -1529,36 +1528,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             <View style={styles.divider} />
 
-            {/* 3. Bank Accounts & AutoPay */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('BankAccounts')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Line x1="3" y1="21" x2="21" y2="21" />
-                  <Line x1="3" y1="10" x2="21" y2="10" />
-                  <Polyline points="5 6 12 3 19 6" />
-                  <Line x1="4" y1="10" x2="4" y2="21" />
-                  <Line x1="20" y1="10" x2="20" y2="21" />
-                  <Line x1="8" y1="14" x2="8" y2="17" />
-                  <Line x1="12" y1="14" x2="12" y2="17" />
-                  <Line x1="16" y1="14" x2="16" y2="17" />
-                </Svg>
-                <Text style={styles.menuTitle}>Bank Accounts &amp; AutoPay</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>HDFC, ICICI</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 4. Statements & Tax Invoices */}
+            {/* 3. Statements */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -1572,7 +1542,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   <Line x1="16" y1="17" x2="8" y2="17" />
                   <Polyline points="10 9 9 9 8 9" />
                 </Svg>
-                <Text style={styles.menuTitle}>Statements &amp; Tax Invoices</Text>
+                <Text style={styles.menuTitle}>Statements</Text>
               </View>
               <View style={styles.menuRight}>
                 <Text style={styles.menuSubText}>Bills &amp; Orders</Text>
@@ -1685,9 +1655,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* ─── SECTION 3: PREFERENCES & SECURITY ─── */}
+          {/* ─── SECTION 3: PREFERENCES ─── */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>PREFERENCES &amp; SECURITY</Text>
+            <Text style={styles.sectionLabel}>PREFERENCES</Text>
           </View>
           <View style={styles.menuGroup}>
             {/* 1. Notifications */}
@@ -1713,34 +1683,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             <View style={styles.divider} />
 
-            {/* 2. Security & App Lock */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('Security')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </Svg>
-                <Text style={styles.menuTitle}>Security &amp; App Lock</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>
-                  {lockType === 'DEVICE_LOCK' || hasSecurityConfigured
-                    ? 'Device Lock'
-                    : 'Not set'}
-                </Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 3. Delivery Addresses */}
+            {/* 2. Delivery Addresses */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -2467,7 +2410,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'orders'}
           onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750) }}
+          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750), width: '100%' }}
         >
           {/* Header */}
           <View style={styles.ordersDrawerHeader}>
@@ -2484,12 +2427,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* Filter Tabs Bar */}
-          <View style={{ marginBottom: 16 }}>
+          {/* Filter Tabs Bar — Full Bleed Horizontal Scroll */}
+          <View style={{ marginHorizontal: -20, marginBottom: 16 }}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.orderFilterTabsRow}
+              contentContainerStyle={[styles.orderFilterTabsRow, { paddingHorizontal: 20 }]}
             >
               {[
                 { id: 'all', label: `All Orders (${userOrders.length})` },
@@ -3287,17 +3230,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
               </View>
 
-              {/* Return Item Warning Banner */}
+              {/* Return Policy Notice — Minimal & Premium (No Red, No Border) */}
               <View style={styles.returnWarningCard}>
                 <View style={styles.returnWarningIconWrap}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <Line x1="12" y1="9" x2="12" y2="13" />
-                    <Line x1="12" y1="17" x2="12.01" y2="17" />
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   </Svg>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.returnWarningTitle}>Important Return &amp; Verification Policy</Text>
+                  <Text style={styles.returnWarningTitle}>Return &amp; Verification Policy</Text>
                   <Text style={styles.returnWarningDesc}>
                     Please ensure original luxury packaging, warranty card, security tags, and bundled accessories are intact. The pickup agent will perform a physical verification before authorizing your instant 100% CI Points restoration.
                   </Text>
@@ -4852,8 +4793,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
     justifyContent: 'flex-end',
+    width: '100%',
   },
   bottomSheetContainer: {
+    width: '100%',
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
@@ -7233,38 +7176,38 @@ const styles = StyleSheet.create({
     backgroundColor: '#cbd5e1',
   },
 
-  /* ── Return Warning Notice Box ── */
+  /* ── Return Verification Policy Section (Premium & Minimal, No Red, No Border) ── */
   returnWarningCard: {
     flexDirection: 'row',
     gap: 12,
-    backgroundColor: '#fff1f2',
-    borderWidth: 1.5,
-    borderColor: '#fecdd3',
+    backgroundColor: '#f8fafc',
     borderRadius: 16,
     padding: 14,
     marginBottom: 16,
     alignItems: 'flex-start',
+    borderWidth: 0,
   },
   returnWarningIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#ffe4e6',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
   returnWarningTitle: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#e11d48',
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
     marginBottom: 3,
   },
   returnWarningDesc: {
-    fontSize: 11.5,
-    color: '#9f1239',
-    lineHeight: 16.5,
-    fontWeight: '500',
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+    fontWeight: '400',
   },
 
   /* ── Edit Address Action Pill ── */

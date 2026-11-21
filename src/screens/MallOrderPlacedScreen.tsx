@@ -4,28 +4,26 @@ import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { getCashbackForPrice, getCIPointsForPrice } from '@/data/mallCatalog';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { getGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import { navigateToMainTab } from '@/utils/mainNavigation';
-import { useRouter } from 'expo-router';
+import { getGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
+  Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
-  Platform,
-  Image,
-  StatusBar,
-  LayoutAnimation,
-  UIManager,
+  View
 } from 'react-native';
-import Svg, { Path, Circle, Rect, Line, G, Polyline } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { apiRequest } from '../api/client';
 
 import RewardOrderPlacedScreen from './RewardOrderPlacedScreen';
@@ -649,29 +647,36 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
           >
             <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-          {/* Top Bar */}
-          <View style={styles.lightTopBar}>
-            <View style={{ width: 34, height: 34 }} />
-            <Text style={styles.lightTopBarTitle}>Order Details</Text>
-            <View style={{ width: 34, height: 34 }} />
-          </View>
-
-          {/* Section: Rider illustration, Heading, Subtitle & Product Card */}
-          <Animated.View
-            style={{
-              width: '100%',
-              alignItems: 'center',
-              overflow: 'hidden',
-              height: topSectionHeight,
-              opacity: topSectionOpacity,
-              transform: [{ translateY: topSectionTranslateY }],
-            }}
-          >
-            <View style={{ width: '100%', alignItems: 'center' }}>
-            {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
-            <View style={styles.riderIconWrapper}>
-              <DeliveryRiderSvg size={100} />
+            {/* Top Bar */}
+            <View style={styles.lightTopBar}>
+              <View style={{ width: 34, height: 34 }} />
+              <Text style={styles.lightTopBarTitle}>Order Details</Text>
+              <View style={{ width: 34, height: 34 }} />
             </View>
+
+            {/* Section: Rider illustration, Heading, Subtitle & Product Card */}
+            <Animated.View
+              style={{
+                width: '100%',
+                alignItems: 'center',
+                overflow: 'hidden',
+                height: topSectionHeight,
+                opacity: topSectionOpacity,
+                transform: [{ translateY: topSectionTranslateY }],
+              }}
+            >
+              <View style={{ width: '100%', alignItems: 'center' }}>
+                {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
+                <View style={styles.riderIconWrapper}>
+                  <DeliveryRiderSvg size={100} />
+                </View>
+
+                {/* Order ID under graphic on top */}
+                <View style={styles.topOrderIdBadge}>
+                  <Text style={styles.topOrderIdText}>
+                    Order ID: {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
+                  </Text>
+                </View>
 
                 {/* 2. HEADING & SUBTITLE */}
                 <Text style={styles.lightOrderPlacedTitle}>
@@ -727,168 +732,151 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
               </View>
             </Animated.View>
 
-          {/* 4. ORDER SUMMARY CARD */}
-          <View style={styles.lightSummaryCard}>
-            {/* Header: "Order Summary" on left, SHIPWAY EXPERIENCE on right */}
-            <View style={styles.lightSummaryCardHeader}>
-              <Text style={styles.lightSummaryHeaderTitle}>Order Summary</Text>
-              <View style={styles.lightShipwayBadge}>
-                <Text style={styles.lightShipwayBadgeText}>SHIPWAY EXPERIENCE</Text>
+            {/* 4. ORDER SUMMARY CARD */}
+            <View style={styles.lightSummaryCard}>
+              {/* Header: "Order Summary" */}
+              <View style={styles.lightSummaryCardHeader}>
+                <Text style={styles.lightSummaryHeaderTitle}>Order Summary</Text>
+              </View>
+
+              {/* Carrier & Live Status Subheader */}
+              <View style={styles.lightCarrierRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 8 }}>
+                  <CikkaIcon name="Truck" color="#7c3aed" size={14} />
+                  <Text style={styles.lightCarrierText} numberOfLines={1}>
+                    {shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}
+                  </Text>
+                </View>
+
+                <View style={styles.lightStatusBadge}>
+                  <View style={styles.lightStatusDot} />
+                  <Text style={styles.lightStatusText} numberOfLines={1}>
+                    {shipmentDetails?.current_status || 'Shipment Booked'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Key-Value Details Rows (Shipping Address & Estimated Delivery Date) */}
+              <View style={styles.lightSummaryTable}>
+                <View style={styles.lightSummaryRow}>
+                  <Text style={styles.lightSummaryRowLabel}>Shipping Address</Text>
+                  <Text style={styles.lightSummaryRowValue} numberOfLines={2}>
+                    {shippingAddress}
+                  </Text>
+                </View>
+
+                <View style={[styles.lightSummaryRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
+                  <Text style={styles.lightSummaryRowLabel}>Estimated Delivery Date</Text>
+                  <Text style={styles.lightSummaryRowValueHighlight}>
+                    {estimatedDelivery}
+                  </Text>
+                </View>
               </View>
             </View>
 
-            {/* Carrier & Live Status Subheader */}
-            <View style={styles.lightCarrierRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 8 }}>
-                <CikkaIcon name="Truck" color="#7c3aed" size={14} />
-                <Text style={styles.lightCarrierText} numberOfLines={1}>
-                  {shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}
-                </Text>
-              </View>
+            {/* 5. LIVE ORDER TRACKING CONTENT (Expands smoothly under Order Summary card) */}
+            <Animated.View
+              style={[
+                styles.trackingViewContentWrap,
+                {
+                  height: trackingTimelineHeight,
+                  opacity: trackingContentOpacity,
+                  marginTop: trackingMarginTop,
+                  transform: [{ translateY: trackingContentTranslateY }],
+                  overflow: 'hidden',
+                },
+              ]}
+            >
+              {/* Delivery Progress Timeline */}
+              <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
+              <View style={styles.trackingStepperContainer}>
+                {/* Step 1: Confirmed */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={styles.lightGreenDot} />
+                    <View style={styles.lightTimelineLineActive} />
+                  </View>
+                  <View style={styles.lightTimelineMeta}>
+                    <Text style={styles.lightTimelineTitleActive}>Order Confirmed &amp; Prepared for Dispatch</Text>
+                    <Text style={styles.lightTimelineSubActive}>Today, Awaiting Courier Pickup</Text>
+                  </View>
+                </View>
 
-              <View style={styles.lightStatusBadge}>
-                <View style={styles.lightStatusDot} />
-                <Text style={styles.lightStatusText} numberOfLines={1}>
-                  {shipmentDetails?.current_status || 'Shipment Booked'}
-                </Text>
-              </View>
-            </View>
+                {/* Step 2: In Transit */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={
+                      shipmentDetails?.current_status_code === 'DEL' ||
+                        shipmentDetails?.current_status_code === 'OOD' ||
+                        shipmentDetails?.current_status_code === 'INT'
+                        ? styles.lightGreenDot
+                        : styles.lightGreyDot
+                    } />
+                    <View style={styles.lightTimelineLine} />
+                  </View>
+                  <View style={styles.lightTimelineMeta}>
+                    <Text style={
+                      shipmentDetails?.current_status_code === 'DEL' ||
+                        shipmentDetails?.current_status_code === 'OOD' ||
+                        shipmentDetails?.current_status_code === 'INT'
+                        ? styles.lightTimelineTitleActive
+                        : styles.lightTimelineTitleInactive
+                    }>
+                      In Transit
+                    </Text>
+                    <Text style={styles.lightTimelineSubInactive}>
+                      {shipmentDetails?.from || 'Gurgaon Fulfillment Hub (122008)'}
+                    </Text>
+                  </View>
+                </View>
 
-            {/* Key-Value Details Rows (Matching 1st Screenshot Table Layout) */}
-            <View style={styles.lightSummaryTable}>
-              <View style={styles.lightSummaryRow}>
-                <Text style={styles.lightSummaryRowLabel}>Order ID</Text>
-                <Text style={styles.lightSummaryRowValue} numberOfLines={1} ellipsizeMode="middle">
-                  {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
-                </Text>
+                {/* Step 3: Delivered */}
+                <View style={styles.lightTimelineRow}>
+                  <View style={styles.lightTimelineIndicator}>
+                    <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
+                  </View>
+                  <View style={[styles.lightTimelineMeta, { paddingBottom: 4 }]}>
+                    <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
+                      Delivered
+                    </Text>
+                    <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
+                  </View>
+                </View>
               </View>
+            </Animated.View>
+          </ScrollView>
 
-              <View style={styles.lightSummaryRow}>
-                <Text style={styles.lightSummaryRowLabel}>Shipping Address</Text>
-                <Text style={styles.lightSummaryRowValue} numberOfLines={2}>
-                  {shippingAddress}
-                </Text>
-              </View>
-
-              <View style={styles.lightSummaryRow}>
-                <Text style={styles.lightSummaryRowLabel}>Tracking ID</Text>
-                <Text style={styles.lightSummaryRowValue} numberOfLines={1} ellipsizeMode="middle">
-                  {shipmentDetails?.awbno || displayOrderId || 'BD98274109'}
-                </Text>
-              </View>
-
-              <View style={[styles.lightSummaryRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
-                <Text style={styles.lightSummaryRowLabel}>Estimated Delivery Date</Text>
-                <Text style={styles.lightSummaryRowValueHighlight}>
-                  {estimatedDelivery}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* 5. LIVE ORDER TRACKING CONTENT (Expands smoothly under Order Summary card) */}
-          <Animated.View
+          {/* Persistent Bottom Section: Explore Rewards Button and Small Track Order Button */}
+          <View
             style={[
-              styles.trackingViewContentWrap,
+              styles.fixedBottomBtnContainer,
               {
-                height: trackingTimelineHeight,
-                opacity: trackingContentOpacity,
-                marginTop: trackingMarginTop,
-                transform: [{ translateY: trackingContentTranslateY }],
-                overflow: 'hidden',
+                paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 24 : 16),
               },
             ]}
           >
-            {/* Delivery Progress Timeline */}
-            <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
-            <View style={styles.trackingStepperContainer}>
-              {/* Step 1: Confirmed */}
-              <View style={styles.lightTimelineRow}>
-                <View style={styles.lightTimelineIndicator}>
-                  <View style={styles.lightGreenDot} />
-                  <View style={styles.lightTimelineLineActive} />
-                </View>
-                <View style={styles.lightTimelineMeta}>
-                  <Text style={styles.lightTimelineTitleActive}>Order Confirmed &amp; Prepared for Dispatch</Text>
-                  <Text style={styles.lightTimelineSubActive}>Today, Awaiting Courier Pickup</Text>
-                </View>
-              </View>
+            {/* Main Action Button: "Explore rewards" -> Redirects to Rewards Store */}
+            <TouchableOpacity
+              style={styles.lightBlackPillBtn}
+              onPress={handleGoToRewards}
+              activeOpacity={0.88}
+            >
+              <Text style={styles.lightBlackPillBtnText}>Explore rewards</Text>
+            </TouchableOpacity>
 
-              {/* Step 2: In Transit */}
-              <View style={styles.lightTimelineRow}>
-                <View style={styles.lightTimelineIndicator}>
-                  <View style={
-                    shipmentDetails?.current_status_code === 'DEL' ||
-                      shipmentDetails?.current_status_code === 'OOD' ||
-                      shipmentDetails?.current_status_code === 'INT'
-                      ? styles.lightGreenDot
-                      : styles.lightGreyDot
-                  } />
-                  <View style={styles.lightTimelineLine} />
-                </View>
-                <View style={styles.lightTimelineMeta}>
-                  <Text style={
-                    shipmentDetails?.current_status_code === 'DEL' ||
-                      shipmentDetails?.current_status_code === 'OOD' ||
-                      shipmentDetails?.current_status_code === 'INT'
-                      ? styles.lightTimelineTitleActive
-                      : styles.lightTimelineTitleInactive
-                  }>
-                    In Transit
-                  </Text>
-                  <Text style={styles.lightTimelineSubInactive}>
-                    {shipmentDetails?.from || 'Gurgaon Fulfillment Hub (122008)'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Step 3: Delivered */}
-              <View style={styles.lightTimelineRow}>
-                <View style={styles.lightTimelineIndicator}>
-                  <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
-                </View>
-                <View style={[styles.lightTimelineMeta, { paddingBottom: 4 }]}>
-                  <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
-                    Delivered
-                  </Text>
-                  <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
-                </View>
-              </View>
-            </View>
-          </Animated.View>
-        </ScrollView>
-
-        {/* Persistent Bottom Section: Explore Rewards Button and Small Track Order Button */}
-        <View
-          style={[
-            styles.fixedBottomBtnContainer,
-            {
-              paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 24 : 16),
-            },
-          ]}
-        >
-          {/* Main Action Button: "Explore rewards" -> Redirects to Rewards Store */}
-          <TouchableOpacity
-            style={styles.lightBlackPillBtn}
-            onPress={handleGoToRewards}
-            activeOpacity={0.88}
-          >
-            <Text style={styles.lightBlackPillBtnText}>Explore rewards</Text>
-          </TouchableOpacity>
-
-          {/* Under the black box/button: "Track order" in grey color & smaller text as a small button */}
-          <TouchableOpacity
-            style={styles.smallTrackOrderBtn}
-            onPress={() => handleToggleTracking(!isTrackingView)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.smallTrackOrderText}>
-              {isTrackingView ? 'Close tracking details' : 'Track order'}
-            </Text>
-          </TouchableOpacity>
+            {/* Under the black box/button: "Track order" in grey color & smaller text as a small button */}
+            <TouchableOpacity
+              style={styles.smallTrackOrderBtn}
+              onPress={() => handleToggleTracking(!isTrackingView)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.smallTrackOrderText}>
+                {isTrackingView ? 'Close tracking details' : 'Track order'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    )}
+      )}
 
       {/* ── STEP 4: REWARDS EARNED / TRANSACTION SUCCESSFUL ── */}
       {currentStep === 'rewards' && (
@@ -1142,7 +1130,21 @@ const styles = StyleSheet.create({
     height: 100,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 6,
+  },
+  topOrderIdBadge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 12,
+    paddingVertical: 4.5,
+    borderRadius: 999,
+    marginBottom: 10,
+    alignSelf: 'center',
+  },
+  topOrderIdText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    letterSpacing: 0.2,
   },
   lightOrderPlacedTitle: {
     fontSize: 24,

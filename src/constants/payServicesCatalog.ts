@@ -383,23 +383,13 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
   },
   {
     id: 'clubs-associations',
-    name: 'Clubs & Societies',
+    name: 'Clubs',
     category: 'ott-subscriptions',
     categoryName: 'Subscriptions',
     iconType: 'clubs',
     route: 'cikka-pay-service',
     setuCategory: 'Clubs and Associations',
     keywords: ['club', 'gymkhana', 'association', 'membership'],
-  },
-  {
-    id: 'hospital-bills',
-    name: 'Hospital Bills',
-    category: 'ott-subscriptions',
-    categoryName: 'Subscriptions',
-    iconType: 'hospital',
-    route: 'cikka-pay-service',
-    setuCategory: 'Hospital and Pathology',
-    keywords: ['hospital', 'clinic', 'medical', 'pathology'],
   },
 ];
 

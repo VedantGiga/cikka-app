@@ -1,3 +1,4 @@
+import { createBillpaySession } from '@/api/billpay';
 import {
   AutoPayScheduleModal,
   AutoPaySuccessDetails,
@@ -6,18 +7,21 @@ import {
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
+import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import { AUTH_STORAGE_KEYS, getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
@@ -306,6 +310,33 @@ export default function HomeScreen({
     }
   }, [user?.name]);
 
+  // Headless Setu BBPS Proxy State
+  const [isFetchingBill, setIsFetchingBill] = useState(false);
+  const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
+  const [resolvedPhone, setResolvedPhone] = useState<string>(() => {
+    return (user?.phone || '').replace(/\D/g, '').slice(-10);
+  });
+  const hasCompletedLinkingRef = useRef(false);
+  const safetyTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    let p = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (p) {
+      setResolvedPhone(p);
+    } else {
+      AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE)
+        .then((raw) => {
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.phone) {
+              setResolvedPhone(String(parsed.phone).replace(/\D/g, '').slice(-10));
+            }
+          }
+        })
+        .catch(() => { });
+    }
+  }, [user?.phone]);
+
   // Animation drivers for In-Place Add Card Mode
   const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
   const cardFloatAnim = useRef(new Animated.Value(0)).current;
@@ -570,33 +601,198 @@ export default function HomeScreen({
     });
   };
 
-  const handleLinkCardSubmit = async () => {
+  const parseIndianBankDate = (dateStr: string): Date | null => {
+    if (!dateStr) return null;
+    const trimmed = dateStr.trim();
+    let parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) return parsed;
+    const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+      const day = parseInt(dmyMatch[1], 10);
+      const month = parseInt(dmyMatch[2], 10) - 1;
+      const year = parseInt(dmyMatch[3], 10);
+      const d = new Date(year, month, day);
+      if (!isNaN(d.getTime())) return d;
+    }
+    const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
+    if (dMonYMatch) {
+      const day = parseInt(dMonYMatch[1], 10);
+      const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
+      const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      const monthIdx = months.indexOf(monthStr);
+      const year = parseInt(dMonYMatch[3], 10);
+      if (monthIdx !== -1) {
+        const d = new Date(year, monthIdx, day);
+        if (!isNaN(d.getTime())) return d;
+      }
+    }
+    return null;
+  };
+
+  const finishCardAddition = async (billData?: FetchedBillData) => {
+    if (hasCompletedLinkingRef.current) return;
+    hasCompletedLinkingRef.current = true;
+
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+
+    setProxySessionUrl(null);
+    setIsFetchingBill(false);
+
     try {
       Vibration.vibrate([25, 30, 25]);
     } catch (e) { }
+
+    let formattedDue = '₹0.00';
+    let formattedMinDue = '₹0.00';
+    let parsedDueDate = new Date();
+    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+    let dueText = 'in 25 days';
+
+    if (billData?.billAmount) {
+      const cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
+      const numAmt = parseFloat(cleanAmt);
+      if (!isNaN(numAmt) && numAmt > 0) {
+        formattedDue = `₹${numAmt.toLocaleString('en-IN', {
+          minimumFractionDigits: numAmt % 1 !== 0 ? 2 : 0,
+          maximumFractionDigits: 2,
+        })}`;
+      } else if (cleanAmt) {
+        formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
+      }
+
+      if (billData.minDue) {
+        const cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+        const numMin = parseFloat(cleanMin);
+        if (!isNaN(numMin) && numMin > 0) {
+          formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
+            minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
+            maximumFractionDigits: 2,
+          })}`;
+        } else if (cleanMin) {
+          formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
+        }
+      }
+
+      if (billData.dueDate) {
+        const d = parseIndianBankDate(billData.dueDate);
+        if (d && !isNaN(d.getTime())) {
+          parsedDueDate = d;
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const target = new Date(d);
+          target.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          if (diffDays > 1) {
+            dueText = `in ${diffDays} days`;
+          } else if (diffDays === 1) {
+            dueText = 'Due tomorrow';
+          } else if (diffDays === 0) {
+            dueText = 'Due today';
+          } else if (diffDays < 0) {
+            dueText = `${Math.abs(diffDays)} days overdue`;
+          }
+        } else {
+          dueText = billData.dueDate;
+        }
+      }
+    }
+
     try {
       await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: last4 || '4820',
+        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
         expiry: expiry || '12/28',
-        cardholder: cardholder || 'CIKKA MEMBER',
+        cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
         network: (selectedBank.network?.toLowerCase() as any) || 'visa',
-        balance: '₹0.00',
-        dueAmount: '₹0.00',
+        gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
+        color: selectedBank.bgGradient[1],
+        dueAmount: formattedDue,
+        minDue: formattedMinDue,
+        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueText,
+        dueDay: parsedDueDate.getDate(),
+        dueMonthIdx: parsedDueDate.getMonth(),
+        dueYear: parsedDueDate.getFullYear(),
+        balance: formattedDue,
       });
     } catch (_) { }
+
     closeAddCard();
     if (onNavigate) {
       onNavigate('pay', {
         newCard: {
           name: selectedBank.name,
-          last4: last4 || '4820',
+          last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
           expiry: expiry || '12/28',
-          cardholder: cardholder || 'CIKKA MEMBER',
+          cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
           network: selectedBank.network.toLowerCase(),
+          balance: formattedDue,
+          dueAmount: formattedDue,
+          minDue: formattedMinDue,
+          dueText,
         },
       });
+    }
+  };
+
+  const handleLinkCardSubmit = async () => {
+    if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    setIsFetchingBill(true);
+    hasCompletedLinkingRef.current = false;
+
+    const bankMeta = getBillerForBank(selectedBank.id);
+    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+
+    let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch (e) { }
+    }
+
+    try {
+      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
+      let session: { link: string; sessionId: string } | null = null;
+
+      try {
+        session = await createBillpaySession({
+          categoryName: 'Credit Card',
+          billerId: bankMeta.billerId,
+          billParams,
+        });
+      } catch (firstErr: any) {
+        try {
+          session = await createBillpaySession({ categoryName: 'Credit Card' });
+        } catch (secondErr: any) {
+          try {
+            session = await createBillpaySession({});
+          } catch (thirdErr: any) { }
+        }
+      }
+
+      if (session?.link) {
+        setProxySessionUrl(session.link);
+        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = setTimeout(() => {
+          if (!hasCompletedLinkingRef.current) {
+            finishCardAddition();
+          }
+        }, 25000);
+      } else {
+        await finishCardAddition();
+      }
+    } catch (err) {
+      await finishCardAddition();
     }
   };
 
@@ -981,10 +1177,10 @@ export default function HomeScreen({
                 {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                </View >
+                </View>
 
                 {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */}
-                < View style={styles.duesLine2} >
+                <View style={styles.duesLine2}>
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
                       ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
@@ -994,8 +1190,8 @@ export default function HomeScreen({
                     <View style={styles.purplePulseDot} />
                     <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
                   </View>
-                </View >
-              </View >
+                </View>
+              </View>
 
               {/* Line 3: Pay Now, Schedule, Cards */}
               < View style={styles.actionPillsRow} >
@@ -1029,7 +1225,7 @@ export default function HomeScreen({
                 </TouchableOpacity >
 
                 {/* 3. Cards */}
-                < TouchableOpacity
+                <TouchableOpacity
                   style={styles.cardsBtn}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
@@ -1040,10 +1236,10 @@ export default function HomeScreen({
                     <Line x1="2" y1="12" x2="20" y2="12" />
                   </Svg>
                   <Text style={styles.cardsBtnText}>Cards</Text>
-                </TouchableOpacity >
-              </View >
-            </Animated.View >
-          </Animated.View >
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          </Animated.View>
         )}
 
         {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
@@ -1183,10 +1379,10 @@ export default function HomeScreen({
                     </View>
                   </Animated.View>
                 </Animated.View>
-              </View >
-            </Animated.View >
+              </View>
+            </Animated.View>
           )}
-      </Animated.View >
+      </Animated.View>
 
       {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */}
       <Animated.View
@@ -1257,10 +1453,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                          <Rect x="2" y="5" width="20" height="14" rx="3" />
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Rect x="2" y="5" width="20" height="14" rx="2.5" />
                           <Line x1="2" y1="10" x2="22" y2="10" />
-                          <Circle cx="6.5" cy="14.5" r="1.75" fill="#363442" />
+                          <Circle cx="6.5" cy="14.5" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
                           <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
                           <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
                         </Svg>
@@ -1271,7 +1467,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1285,10 +1481,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
                           <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                          <Circle cx="12" cy="14" r="1.75" fill="#363442" />
+                          <Circle cx="12" cy="14" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
@@ -1297,7 +1493,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1311,9 +1507,9 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
                           <Polyline points="20 12 20 22 4 22 4 12" />
-                          <Rect x="2" y="7" width="20" height="5" />
+                          <Rect x="2" y="7" width="20" height="5" rx="1" />
                           <Line x1="12" y1="22" x2="12" y2="7" />
                           <Path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
                           <Path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
@@ -1325,7 +1521,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1417,7 +1613,25 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 2. Last 4 Digits of Card */}
+                {/* 2. Registered Mobile (For BBPS Due Fetch) */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
+                  <View style={styles.phoneInputWrap}>
+                    <Text style={styles.phonePrefixText}>+91</Text>
+                    <TextInput
+                      style={styles.phoneTextInput}
+                      value={resolvedPhone}
+                      onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                      placeholder="10-digit mobile number"
+                      placeholderTextColor="#94a3b8"
+                      onFocus={() => handleInputFocus(100)}
+                    />
+                  </View>
+                </View>
+
+                {/* 3. Last 4 Digits of Card */}
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
                   <View style={styles.last4InputWrap}>
@@ -1435,7 +1649,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 3. Expiry Date & CVV */}
+                {/* 4. Expiry Date & CVV */}
                 <View style={styles.formRowGrid}>
                   <View style={[styles.formGroup, { flex: 1 }]}>
                     <Text style={styles.formLabel}>EXPIRY DATE</Text>
@@ -1470,7 +1684,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 4. Cardholder Name */}
+                {/* 5. Cardholder Name */}
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
                   <TextInput
@@ -1485,17 +1699,27 @@ export default function HomeScreen({
                 </View>
 
 
-                {/* 5. CTA Button: Link Card & Fetch Bills */}
+                {/* 6. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
                   style={styles.submitCardBtn}
                   onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
+                  disabled={isFetchingBill}
                 >
-                  <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Line x1="5" y1="12" x2="19" y2="12" />
-                    <Polyline points="12 5 19 12 12 19" />
-                  </Svg>
+                  {isFetchingBill ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <ActivityIndicator size="small" color="#ffffff" />
+                      <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Line x1="5" y1="12" x2="19" y2="12" />
+                        <Polyline points="12 5 19 12 12 19" />
+                      </Svg>
+                    </>
+                  )}
                 </TouchableOpacity>
               </Animated.View>
             )}
@@ -1553,6 +1777,17 @@ export default function HomeScreen({
           setSavedCardsDrawerVisible(false);
           openAddCard();
         }}
+      />
+      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
+      <HeadlessSetuBillFetcher
+        sessionUrl={proxySessionUrl}
+        targetBankName={selectedBank.name}
+        billerId={getBillerForBank(selectedBank.id).billerId}
+        mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
+        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
+        timeoutMs={25000}
+        onSuccess={(data) => finishCardAddition(data)}
+        onError={() => finishCardAddition()}
       />
     </View >
   );
@@ -1876,6 +2111,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#94a3b8',
+  },
+  phoneInputWrap: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.09)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  phonePrefixText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14.5,
+    color: '#64748b',
+    letterSpacing: 0.5,
+  },
+  phoneTextInput: {
+    flex: 1,
+    height: '100%',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: '#09090b',
+    letterSpacing: 1.5,
+    padding: 0,
   },
   last4InputWrap: {
     width: '100%',

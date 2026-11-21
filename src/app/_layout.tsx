@@ -149,7 +149,7 @@ function RootSecurityWrapper() {
         <Stack.Screen name="(main)" options={{ animation: 'none' }} />
       </Stack>
 
-      {/* Cold-Launch Biometric / PIN Lock Overlay */}
+      {/* Cold-Launch Native Biometric / Device Lock Overlay */}
       {showLockScreen && <AppLockScreen />}
 
       {/* App Switcher Privacy Curtain */}
