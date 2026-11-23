@@ -184,6 +184,11 @@ function buildInjectedProxyScript(
   function setNativeValue(element, value) {
     if (!element) return;
     try {
+      element.focus();
+      var tracker = element._valueTracker;
+      if (tracker && typeof tracker.setValue === 'function') {
+        tracker.setValue('');
+      }
       var proto = window.HTMLInputElement.prototype;
       var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
       if (descriptor && descriptor.set) {
@@ -191,12 +196,61 @@ function buildInjectedProxyScript(
       } else {
         element.value = value;
       }
-      element.dispatchEvent(new Event('input', { bubbles: true }));
-      element.dispatchEvent(new Event('change', { bubbles: true }));
+      element.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+      try {
+        element.dispatchEvent(new InputEvent('input', { bubbles: true, data: value, inputType: 'insertText' }));
+      } catch (ie) {}
       element.dispatchEvent(new Event('blur', { bubbles: true }));
     } catch (e) {
       element.value = value;
     }
+  }
+
+  function findFormInputs() {
+    var allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"])'));
+    var mobInput = null;
+    var cardInput = null;
+
+    for (var i = 0; i < allInputs.length; i++) {
+      var inp = allInputs[i];
+      var ph = (inp.placeholder || '').toLowerCase();
+      var name = (inp.name || '').toLowerCase();
+      var id = (inp.id || '').toLowerCase();
+      var ariaLabel = (inp.getAttribute('aria-label') || '').toLowerCase();
+
+      var labelText = '';
+      var labelledBy = inp.getAttribute('aria-labelledby');
+      if (labelledBy) {
+        var lblEl = document.getElementById(labelledBy);
+        if (lblEl) labelText = (lblEl.innerText || lblEl.textContent || '').toLowerCase();
+      }
+      if (!labelText && inp.labels && inp.labels.length > 0) {
+        labelText = (inp.labels[0].innerText || inp.labels[0].textContent || '').toLowerCase();
+      }
+      var combined = ph + ' ' + name + ' ' + id + ' ' + ariaLabel + ' ' + labelText;
+
+      if (combined.includes('mobile') || combined.includes('phone') || combined.includes('registered')) {
+        mobInput = inp;
+      } else if (combined.includes('card') || combined.includes('last 4') || combined.includes('last4') || combined.includes('primary') || combined.includes('digit')) {
+        cardInput = inp;
+      }
+    }
+
+    if (!mobInput || !cardInput) {
+      for (var i = 0; i < allInputs.length; i++) {
+        var inp = allInputs[i];
+        if (inp === mobInput || inp === cardInput) continue;
+        var maxL = parseInt(inp.maxLength, 10);
+        if (!cardInput && maxL === 4) {
+          cardInput = inp;
+        } else if (!mobInput && (maxL === 10 || isNaN(maxL) || maxL > 4)) {
+          mobInput = inp;
+        }
+      }
+    }
+
+    return { mobInput: mobInput, cardInput: cardInput };
   }
 
   var submitAttempts = 0;
@@ -355,53 +409,52 @@ function buildInjectedProxyScript(
       var isBillerForm = currentUrl.includes('biller-form') ||
                          bodyText.includes('Fetch bill') ||
                          bodyText.includes('Registered Mobile') ||
-                         bodyText.includes('Last 4 digits');
+                         bodyText.includes('Last 4 digit');
 
       if (isBillerForm) {
-        var mobInput = document.querySelector('input#input-0') ||
-                       document.querySelector('input[name="customer.customerParams.0.value"]') ||
-                       document.querySelector('input[placeholder*="Mobile" i]');
-        var cardInput = document.querySelector('input#input-1') ||
-                        document.querySelector('input[name="customer.customerParams.1.value"]') ||
-                        document.querySelector('input[placeholder*="Card" i]');
-
-        if (!mobInput || !cardInput) {
-          var allInps = Array.from(document.querySelectorAll('input:not([type="hidden"])'));
-          if (allInps.length >= 2) {
-            if (!mobInput) mobInput = allInps[0];
-            if (!cardInput) cardInput = allInps[1];
-          }
-        }
+        var inputs = findFormInputs();
+        var mobInput = inputs.mobInput;
+        var cardInput = inputs.cardInput;
 
         if (mobInput && cardInput) {
           if (MOBILE_NUMBER && mobInput.value !== MOBILE_NUMBER) {
             setNativeValue(mobInput, MOBILE_NUMBER);
-            logCikka('Filled mobile: ' + MOBILE_NUMBER);
+            logCikka('Filled mobile correctly: ' + MOBILE_NUMBER);
           }
           if (LAST4 && cardInput.value !== LAST4) {
             setNativeValue(cardInput, LAST4);
-            logCikka('Filled last4: ' + LAST4);
+            logCikka('Filled last4 correctly: ' + LAST4);
           }
 
           var submitBtn = document.querySelector('button[type="submit"]') ||
-                          Array.from(document.querySelectorAll('button')).find(function(b) {
-                            var t = (b.innerText || '').toLowerCase();
+                          document.querySelector('form button') ||
+                          Array.from(document.querySelectorAll('button, [role="button"], a')).find(function(b) {
+                            var t = (b.innerText || b.textContent || '').trim().toLowerCase();
                             return t.includes('fetch bill') || t.includes('fetch');
                           });
 
           var now = Date.now();
-          var canSubmit = submitBtn && !submitBtn.disabled && submitBtn.getAttribute('aria-disabled') !== 'true';
-          var hasValidLengths = mobInput.value && mobInput.value.length === 10 && cardInput.value && cardInput.value.length === 4;
+          var hasValidLengths = Boolean(mobInput.value && mobInput.value.length === 10 && cardInput.value && cardInput.value.length === 4);
 
-          if (canSubmit && hasValidLengths && (now - lastSubmitTime > 1500) && submitAttempts < 4) {
+          if (submitBtn && hasValidLengths && (now - lastSubmitTime > 1200) && submitAttempts < 5) {
             submitAttempts++;
             lastSubmitTime = now;
-            logCikka('Submitting Fetch bill (attempt ' + submitAttempts + ')');
+            logCikka('Submitting Fetch bill (attempt ' + submitAttempts + '), btn disabled=' + submitBtn.disabled);
             try {
+              if (submitBtn.disabled) {
+                submitBtn.disabled = false;
+                submitBtn.removeAttribute('disabled');
+                submitBtn.setAttribute('aria-disabled', 'false');
+              }
               submitBtn.focus();
               submitBtn.click();
-              if (submitBtn.form && typeof submitBtn.form.requestSubmit === 'function') {
-                submitBtn.form.requestSubmit(submitBtn);
+              var form = submitBtn.form || document.querySelector('form');
+              if (form) {
+                if (typeof form.requestSubmit === 'function') {
+                  form.requestSubmit(submitBtn);
+                } else if (typeof form.submit === 'function') {
+                  form.submit();
+                }
               }
             } catch (e) {
               logCikka('Submit error: ' + e);

@@ -6,7 +6,21 @@ const one = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) || undefine
 
 // Fallback for Pay tab services without their own route: opens Setu's BillPay screens.
 export default function CikkaPayServiceRoute() {
-  const params = useLocalSearchParams<{ category?: string; title?: string }>();
+  const params = useLocalSearchParams<{
+    category?: string;
+    title?: string;
+    billerId?: string;
+    serviceId?: string;
+  }>();
   const category = one(params.category);
-  return <BillpayWebviewRoute category={category} title={one(params.title) || category} />;
+  const title = one(params.title);
+  const billerId = one(params.billerId);
+
+  return (
+    <BillpayWebviewRoute
+      category={category}
+      title={title || category}
+      billerId={billerId}
+    />
+  );
 }

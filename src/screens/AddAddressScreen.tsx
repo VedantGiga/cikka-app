@@ -46,7 +46,7 @@ export interface AddAddressScreenData {
 export interface AddAddressScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
-  onSaveSuccess?: (message: string) => void;
+  onSaveSuccess?: (message?: string) => void;
   data?: AddAddressScreenData;
 }
 
@@ -473,16 +473,12 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
         isDefault,
       });
 
-      const successMessage = isEditMode
-        ? 'Delivery address updated.'
-        : `Delivery address saved as ${tag}.`;
-
       if (onSaveSuccess) {
-        onSaveSuccess(successMessage);
+        onSaveSuccess();
       } else {
         setPendingAddressReturn({
           reopenAddressesDrawer: shouldReopenAddresses,
-          toastMessage: successMessage,
+          toastMessage: undefined,
         });
 
         onBack?.();

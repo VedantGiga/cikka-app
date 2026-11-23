@@ -50,7 +50,7 @@ export default function BillpayWebviewRoute({
   return (
     <BillpayWebviewScreen
       title={title || category || 'Pay bills'}
-      setuCategory={getSetuCategoryName(category)}
+      setuCategory={getSetuCategoryName(category || title)}
       billerId={billerId}
       redirectTo={redirectTo}
       transactionRef={transactionRef}

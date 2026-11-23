@@ -1,9 +1,10 @@
 import { createBillpaySession } from '@/api/billpay';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { useCards } from '@/context/CardContext';
+import { isDuplicateCard, useCards } from '@/context/CardContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
@@ -46,11 +47,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const defaultAddCardBlackHeight = Math.round(appHeight * 0.35);
   const dragDistance = Math.round(appHeight * 0.15); // ~120px travel distance between 65% and 80% sheet
 
-  const { addCard } = useCards();
+  const { cards, addCard } = useCards();
   const { user } = useAuth();
 
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
+  const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
 
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
@@ -405,7 +407,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         dueYear: parsedDueDate.getFullYear(),
         balance: formattedDue,
       });
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.code === 'CARD_ALREADY_EXISTS') {
+        setIsFetchingBill(false);
+        setDuplicateModalVisible(true);
+        return;
+      }
       console.warn('Card submission error:', e);
     }
 
@@ -424,6 +431,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
     const bankMeta = getBillerForBank(selectedBank.id);
     const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+    if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
+      setIsFetchingBill(false);
+      setDuplicateModalVisible(true);
+      return;
+    }
 
     let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -580,7 +592,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               >
                 {/* Brushed Titanium Surface */}
                 <LinearGradient
-                  colors={['#1c1c24', '#0f0f14', '#181820']}
+                  colors={
+                    selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
+                      ? ['#0d9488', '#083344', '#042f2e']
+                      : ['#1c1c24', '#0f0f14', '#181820']
+                  }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -865,6 +881,15 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           setSelectedBank(bank);
           setShowBankPicker(false);
         }}
+      />
+
+      {/* Duplicate Card Warning Modal */}
+      <CardDuplicateModal
+        visible={duplicateModalVisible}
+        onClose={() => setDuplicateModalVisible(false)}
+        bankName={selectedBank?.name}
+        bankId={selectedBank?.id}
+        last4={last4}
       />
 
       {/* ── LIVE BILL FETCHING FEEDBACK OVERLAY ── */}

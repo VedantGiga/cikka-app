@@ -6,6 +6,7 @@ export default function FirstCardRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const registeredName = typeof params.registeredName === 'string' ? params.registeredName : '';
+  const phone = typeof params.phone === 'string' ? params.phone : '';
 
   const proceedToNext = (cardholderName?: string) => {
     const finalName = cardholderName || registeredName;
@@ -20,6 +21,7 @@ export default function FirstCardRoute() {
   return (
     <OnboardingCardScreen
       registeredName={registeredName}
+      phone={phone}
       onSuccess={proceedToNext}
     />
   );

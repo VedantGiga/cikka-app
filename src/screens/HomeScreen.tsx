@@ -133,7 +133,13 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
     }
   }
 
-  // Determine target Date and remainingDays
+  // 3. If explicit dueYear, dueMonthIdx, dueDay are stored
+  let explicitDate: Date | null = null;
+  if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay && !(card.dueDay === 28 && card.dueMonthIdx === 9)) {
+    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+    if (!isNaN(d.getTime())) explicitDate = d;
+  }
+
   let target: Date;
   let remainingDays: number;
 
@@ -141,23 +147,13 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
     // Valid upcoming due date from bill
     target = new Date(dateFromDueDate.getFullYear(), dateFromDueDate.getMonth(), dateFromDueDate.getDate());
     remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+  } else if (explicitDate && explicitDate.getTime() >= today.getTime()) {
+    target = new Date(explicitDate.getFullYear(), explicitDate.getMonth(), explicitDate.getDate());
+    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
   } else if (daysFromDueText !== null && daysFromDueText >= 0) {
     // Synchronized directly with what Cikka Pay is showing on the card (e.g. "in 7 days")
     remainingDays = daysFromDueText;
     target = new Date(today.getTime() + daysFromDueText * 24 * 60 * 60 * 1000);
-  } else if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay && !(card.dueDay === 28 && card.dueMonthIdx === 9)) {
-    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
-    if (!isNaN(d.getTime()) && d.getTime() >= today.getTime()) {
-      target = d;
-      remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
-    } else {
-      let dRoll = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
-      if (dRoll.getTime() < today.getTime()) {
-        dRoll = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
-      }
-      target = dRoll;
-      remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
-    }
   } else if (card.dueDay && Number.isFinite(card.dueDay) && card.dueDay !== 28) {
     let d = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
     if (d.getTime() < today.getTime()) {
@@ -1446,7 +1442,11 @@ export default function HomeScreen({
                   >
                     {/* Brushed Titanium Surface */}
                     <LinearGradient
-                      colors={['#1c1c24', '#0f0f14', '#181820']}
+                      colors={
+                        selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
+                          ? ['#0d9488', '#083344', '#042f2e']
+                          : ['#1c1c24', '#0f0f14', '#181820']
+                      }
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}

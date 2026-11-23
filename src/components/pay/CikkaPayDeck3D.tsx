@@ -213,9 +213,17 @@ export function CikkaPayDeck3D({
   ).current;
 
   const renderCardContent = (card: CardItem) => {
+    const isFederal =
+      /federal/i.test(card.name) ||
+      /federal/i.test((card as any).bankName || '') ||
+      (card as any).bankType === 'federal';
+    const cardGradientColors: [string, string] = isFederal
+      ? ['#0d9488', '#042f2e']
+      : card.gradient;
+
     return (
       <LinearGradient
-        colors={card.gradient}
+        colors={cardGradientColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.cardGradient}

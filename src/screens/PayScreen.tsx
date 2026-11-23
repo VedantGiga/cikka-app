@@ -349,9 +349,21 @@ export default function PayScreen({
     'Zee 5': 'cikka-pay-service',
   };
 
-  const handleServicePress = (serviceName: string, serviceRoute?: string) => {
-    const route = serviceRoute || SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
-    onNavigate?.(route, { category: serviceName, title: serviceName });
+  const handleServicePress = (serviceName: string, serviceRoute?: string, setuCategory?: string, billerId?: string) => {
+    const catalogItem = PAY_SERVICES_CATALOG.find(
+      (s) => s.name.toLowerCase() === serviceName.toLowerCase() || s.id === serviceName.toLowerCase()
+    );
+    const route = serviceRoute || catalogItem?.route || SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
+    const category = setuCategory || catalogItem?.setuCategory || serviceName;
+    const title = catalogItem?.name || serviceName;
+    const resolvedBillerId = billerId || catalogItem?.billerId;
+
+    onNavigate?.(route, {
+      category,
+      title,
+      serviceId: catalogItem?.id,
+      billerId: resolvedBillerId,
+    });
   };
 
   return (
@@ -527,7 +539,8 @@ export default function PayScreen({
                 onCreditLimit={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onCardArt={() => setCardArtModalVisible(true)}
-                onRemoveCard={() => setCardToRemove(currentCard)}
+                canRemoveCard={cards.length > 1}
+                onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
                 progressAnim={expandProgress}
               />
@@ -635,13 +648,13 @@ export default function PayScreen({
                                 : getBankOrBillerLogo(selBiller.name, selBiller.category),
                               route: item.route,
                             }}
-                            onPress={() => handleServicePress(selBiller.name, item.route)}
+                            onPress={() => handleServicePress(selBiller.name, item.route, item.setuCategory)}
                           />
                         )}
                         <PayServiceTile
                           key={item.id}
                           item={item}
-                          onPress={() => handleServicePress(item.name, item.route)}
+                          onPress={() => handleServicePress(item.name, item.route, item.setuCategory)}
                         />
                       </React.Fragment>
                     );
@@ -688,7 +701,7 @@ export default function PayScreen({
                       <PayServiceTile
                         key={item.id}
                         item={item}
-                        onPress={() => handleServicePress(item.name, item.route)}
+                        onPress={() => handleServicePress(item.name, item.route, item.setuCategory, item.billerId)}
                       />
                     );
                   })}

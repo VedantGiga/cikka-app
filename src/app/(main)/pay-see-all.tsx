@@ -27,6 +27,7 @@ export default function PaySeeAllRoute() {
           category: targetCategory,
           title: service.name,
           serviceId: service.id,
+          billerId: service.billerId,
         },
       } as any);
     },

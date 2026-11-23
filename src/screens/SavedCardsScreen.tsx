@@ -40,13 +40,15 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   <Text style={styles.bankName}>{card.bankName || card.name}</Text>
                   <Text style={styles.cardName}>{card.name}</Text>
                 </View>
-                <TouchableOpacity
-                  onPress={() => setCardToRemove(card)}
-                  style={styles.deleteCardBtn}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="Trash2" color="#ef4444" size={16} />
-                </TouchableOpacity>
+                {cards.length > 1 && (
+                  <TouchableOpacity
+                    onPress={() => setCardToRemove(card)}
+                    style={styles.deleteCardBtn}
+                    activeOpacity={0.7}
+                  >
+                    <CikkaIcon name="Trash2" color="#ef4444" size={16} />
+                  </TouchableOpacity>
+                )}
               </View>
 
               <View style={styles.cardBottomRow}>
