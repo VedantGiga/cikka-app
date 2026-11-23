@@ -61,18 +61,24 @@ export default function SavedCardsDrawerModal({
       ? user.name.toUpperCase()
       : 'CIKKA MEMBER';
 
-  const displayCards: SavedCardItem[] = (cards || []).map((c) => ({
-    id: c.id,
-    name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
-    last: c.last4 || '4821',
-    limit: c.limit || '1,50,000',
-    used: c.used || '0',
-    balance: c.balance || c.dueAmount || '₹0.00',
-    dueText: c.dueText || 'Due in 4 days',
-    color: (c.gradient && c.gradient[0]) || c.color || '#093a74',
-    network: (c.network as any) || 'mastercard',
-    cardholder: c.cardholder || defaultCardholder,
-  }));
+  const displayCards: SavedCardItem[] = (cards || []).map((c) => {
+    const isFederal =
+      /federal/i.test(c.bankName || '') ||
+      /federal/i.test(c.name || '') ||
+      c.bankType === 'federal';
+    return {
+      id: c.id,
+      name: (c.bankName || c.name || 'CREDIT CARD').toUpperCase(),
+      last: c.last4 || '4821',
+      limit: c.limit || '1,50,000',
+      used: c.used || '0',
+      balance: c.balance || c.dueAmount || '₹0.00',
+      dueText: c.dueText || 'Due in 4 days',
+      color: isFederal ? '#0d9488' : ((c.gradient && c.gradient[0]) || c.color || '#093a74'),
+      network: (c.network as any) || 'mastercard',
+      cardholder: c.cardholder || defaultCardholder,
+    };
+  });
 
   useEffect(() => {
     if (visible) {
@@ -176,8 +182,9 @@ export default function SavedCardsDrawerModal({
                   style={[
                     styles.metalCreditCard,
                     {
-                      backgroundColor:
-                        i === 0
+                      backgroundColor: /federal/i.test(c.name || '')
+                        ? '#042f2e'
+                        : i === 0
                           ? '#07152b'
                           : i === 1
                             ? '#2b0b08'
@@ -188,11 +195,13 @@ export default function SavedCardsDrawerModal({
                   {/* Rich Bank Gradient */}
                   <LinearGradient
                     colors={
-                      i === 0
-                        ? ['#07152b', '#004c8f', '#031b38']
-                        : i === 1
-                          ? ['#2b0b08', '#a32a19', '#40100c']
-                          : ['#280816', '#861f41', '#3b091e']
+                      /federal/i.test(c.name || '')
+                        ? ['#0d9488', '#083344', '#042f2e']
+                        : i === 0
+                          ? ['#07152b', '#004c8f', '#031b38']
+                          : i === 1
+                            ? ['#2b0b08', '#a32a19', '#40100c']
+                            : ['#280816', '#861f41', '#3b091e']
                     }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}

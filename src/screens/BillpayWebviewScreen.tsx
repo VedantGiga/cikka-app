@@ -7,6 +7,8 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import { saveSelectedBiller } from '@/utils/selectedBillersStore';
 import { useRouter } from 'expo-router';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,10 +26,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
-import { setAndroidNavBarDark } from '@/utils/navigationBar';
-import { saveSelectedBiller } from '@/utils/selectedBillersStore';
+import { WebView } from 'react-native-webview';
 import type {
   FileDownloadEvent,
   ShouldStartLoadRequest,
@@ -452,10 +452,11 @@ true;
  * 5. KEEP THE GOLD COINS IMAGE / ILLUSTRATION FULLY VISIBLE AND INTACT.
  * 6. Clean up excessive bottom padding so the biller lists fill the screen seamlessly.
  */
-const getInjectedSetuScript = (category?: string, activeTab?: string) => `
+const getInjectedSetuScript = (category?: string, activeTab?: string, displayTitle?: string) => `
 (function () {
   window.__cikkaCategory = ${JSON.stringify(category || '')};
   window.__cikkaActiveTab = ${JSON.stringify(activeTab || 'bills')};
+  window.__cikkaDisplayTitle = ${JSON.stringify(displayTitle || '')};
 
   // ── 1. BRIDGE SHIM ──
   if (!window.__cikkaBillpayBridge) {
@@ -616,6 +617,7 @@ const getInjectedSetuScript = (category?: string, activeTab?: string) => `
 
   function findCategoryTitleElement(searchTop) {
     var catName = (window.__cikkaCategory || 'electricity').toLowerCase();
+    var dispTitle = (window.__cikkaDisplayTitle || '').toLowerCase();
     var elements = document.querySelectorAll('h1, h2, h3, h4, [class*="title" i], [class*="category" i], span, p');
     for (var i = 0; i < elements.length; i++) {
       var el = elements[i];
@@ -624,7 +626,13 @@ const getInjectedSetuScript = (category?: string, activeTab?: string) => `
       if (r.top >= 0 && r.top < (searchTop || 400) && r.height > 10 && r.height < 80 && r.left > 35) {
         var rawTxt = (el.innerText || el.textContent || '').trim().toLowerCase();
         var normTxt = rawTxt.replace(/[←\\u2190\\u2192\\u2039\\u27F5\\u25C0\\u25C4\\s\\-_>]+/g, ' ').trim();
-        if (normTxt === catName || normTxt === catName + ' bill' || normTxt === catName + ' bills' || normTxt === 'pay ' + catName) {
+        if (
+          normTxt === catName ||
+          normTxt === catName + ' bill' ||
+          normTxt === catName + ' bills' ||
+          normTxt === 'pay ' + catName ||
+          (dispTitle && (normTxt === dispTitle || normTxt === dispTitle + ' bill' || normTxt === 'pay ' + dispTitle))
+        ) {
           return el;
         }
       }
@@ -1091,11 +1099,21 @@ const getInjectedSetuScript = (category?: string, activeTab?: string) => `
 
       // Category title: prevent text selection / hold popup
       var catTitleEl = findCategoryTitleElement(searchTop);
-      if (catTitleEl && catTitleEl.getAttribute('data-cikka-select-disabled') !== 'true') {
-        catTitleEl.setAttribute('data-cikka-select-disabled', 'true');
-        catTitleEl.style.setProperty('user-select', 'none', 'important');
-        catTitleEl.style.setProperty('-webkit-user-select', 'none', 'important');
-        catTitleEl.style.setProperty('-webkit-touch-callout', 'none', 'important');
+      if (catTitleEl) {
+        if (catTitleEl.getAttribute('data-cikka-select-disabled') !== 'true') {
+          catTitleEl.setAttribute('data-cikka-select-disabled', 'true');
+          catTitleEl.style.setProperty('user-select', 'none', 'important');
+          catTitleEl.style.setProperty('-webkit-user-select', 'none', 'important');
+          catTitleEl.style.setProperty('-webkit-touch-callout', 'none', 'important');
+        }
+        if (
+          window.__cikkaDisplayTitle &&
+          window.__cikkaDisplayTitle !== 'Pay bills' &&
+          window.__cikkaDisplayTitle.toLowerCase() !== window.__cikkaCategory.toLowerCase() &&
+          catTitleEl.textContent !== window.__cikkaDisplayTitle
+        ) {
+          catTitleEl.textContent = window.__cikkaDisplayTitle;
+        }
       }
 
       // Direct back button attachment (the button just to the left of the electricity text)
@@ -1139,7 +1157,13 @@ const getInjectedSetuScript = (category?: string, activeTab?: string) => `
           // Never match category title or long text
           var targetTxt = (target.innerText || target.textContent || '').trim().toLowerCase();
           var catName = (window.__cikkaCategory || 'electricity').toLowerCase();
-          if (targetTxt.indexOf(catName) !== -1 || targetTxt.indexOf('bill') !== -1 || targetTxt.length > 4) {
+          var dispTitle = (window.__cikkaDisplayTitle || '').toLowerCase();
+          if (
+            targetTxt.indexOf(catName) !== -1 ||
+            (dispTitle && targetTxt.indexOf(dispTitle) !== -1) ||
+            targetTxt.indexOf('bill') !== -1 ||
+            targetTxt.length > 4
+          ) {
             return false;
           }
 
@@ -1411,7 +1435,7 @@ export function BillpayWebviewScreen({
   const tabSeqRef = useRef(0);
   const isWeb = Platform.OS === 'web';
   const injectedScript = useMemo(
-    () => getInjectedSetuScript(setuCategory || title, activeNavTab),
+    () => getInjectedSetuScript(setuCategory || title, activeNavTab, title),
     [setuCategory, title, activeNavTab]
   );
 
@@ -1425,7 +1449,7 @@ export function BillpayWebviewScreen({
     closedRef.current = true;
     try {
       webviewRef.current?.stopLoading();
-    } catch {}
+    } catch { }
     onClose();
   }, [onClose]);
 
@@ -1821,260 +1845,260 @@ export function BillpayWebviewScreen({
         ]}
         pointerEvents="box-none"
       >
-          <View style={[styles.dockPill, { width: dockWidth }]}>
-            <View style={styles.tabsTrack}>
-              {/* Tab 1: Pay Bills */}
-              <TouchableOpacity
+        <View style={[styles.dockPill, { width: dockWidth }]}>
+          <View style={styles.tabsTrack}>
+            {/* Tab 1: Pay Bills */}
+            <TouchableOpacity
+              style={[
+                styles.tabButton,
+                activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
+              ]}
+              activeOpacity={0.85}
+              onPress={() => handleTabPress('bills')}
+              accessibilityRole="tab"
+              accessibilityLabel="Pay Bills"
+            >
+              <ReceiptIcon
+                color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                size={17}
+              />
+              <Text
                 style={[
-                  styles.tabButton,
-                  activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
+                  styles.tabLabel,
+                  activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
+                  { fontSize: tabFontSize },
                 ]}
-                activeOpacity={0.85}
-                onPress={() => handleTabPress('bills')}
-                accessibilityRole="tab"
-                accessibilityLabel="Pay Bills"
+                numberOfLines={1}
               >
-                <ReceiptIcon
-                  color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                  size={17}
-                />
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
-                    { fontSize: tabFontSize },
-                  ]}
-                  numberOfLines={1}
-                >
-                  Pay Bills
-                </Text>
-              </TouchableOpacity>
+                Pay Bills
+              </Text>
+            </TouchableOpacity>
 
-              {/* Tab 2: Transactions */}
-              <TouchableOpacity
+            {/* Tab 2: Transactions */}
+            <TouchableOpacity
+              style={[
+                styles.tabButton,
+                activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
+              ]}
+              activeOpacity={0.85}
+              onPress={() => handleTabPress('transactions')}
+              accessibilityRole="tab"
+              accessibilityLabel="Transactions"
+            >
+              <TransactionsIcon
+                color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                size={17}
+              />
+              <Text
                 style={[
-                  styles.tabButton,
-                  activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
+                  styles.tabLabel,
+                  activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
+                  { fontSize: tabFontSize },
                 ]}
-                activeOpacity={0.85}
-                onPress={() => handleTabPress('transactions')}
-                accessibilityRole="tab"
-                accessibilityLabel="Transactions"
+                numberOfLines={1}
               >
-                <TransactionsIcon
-                  color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                  size={17}
-                />
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
-                    { fontSize: tabFontSize },
-                  ]}
-                  numberOfLines={1}
-                >
-                  Transactions
-                </Text>
-              </TouchableOpacity>
+                Transactions
+              </Text>
+            </TouchableOpacity>
 
-              {/* Tab 3: Complaints */}
-              <TouchableOpacity
+            {/* Tab 3: Complaints */}
+            <TouchableOpacity
+              style={[
+                styles.tabButton,
+                activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
+              ]}
+              activeOpacity={0.85}
+              onPress={() => handleTabPress('complaints')}
+              accessibilityRole="tab"
+              accessibilityLabel="Complaints"
+            >
+              <ComplaintsIcon
+                color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                size={17}
+              />
+              <Text
                 style={[
-                  styles.tabButton,
-                  activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
+                  styles.tabLabel,
+                  activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
+                  { fontSize: tabFontSize },
                 ]}
-                activeOpacity={0.85}
-                onPress={() => handleTabPress('complaints')}
-                accessibilityRole="tab"
-                accessibilityLabel="Complaints"
+                numberOfLines={1}
               >
-                <ComplaintsIcon
-                  color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                  size={17}
-                />
-                <Text
-                  style={[
-                    styles.tabLabel,
-                    activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
-                    { fontSize: tabFontSize },
-                  ]}
-                  numberOfLines={1}
-                >
-                  Complaints
-                </Text>
-              </TouchableOpacity>
-            </View>
+                Complaints
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
+      </View>
     </View>
   );
 }
 
-        const styles = StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
   refBanner: {
-          flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        backgroundColor: '#F8FAFC',
-        borderBottomWidth: 1,
-        borderBottomColor: '#E2E8F0',
-        gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    gap: 8,
   },
-        refBannerLabel: {
-          fontSize: 12,
-        fontWeight: '600',
-        color: '#64748B',
+  refBannerLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
   },
-        refBannerValue: {
-          flexShrink: 1,
-        fontSize: 12.5,
-        fontWeight: '700',
-        color: '#09090B',
+  refBannerValue: {
+    flexShrink: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#09090B',
   },
   body: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
   webview: {
-          flex: 1,
-        backgroundColor: '#FFFFFF',
+    flex: 1,
+    backgroundColor: '#FFFFFF',
   },
-        centerState: {
-          flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 32,
-        backgroundColor: '#F8FAFC',
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    backgroundColor: '#F8FAFC',
   },
-        stateIcon: {
-          width: 60,
-        height: 60,
-        borderRadius: 30,
-        backgroundColor: '#FEF2F2',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 16,
+  stateIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
   },
-        stateIconNeutral: {
-          backgroundColor: '#F1F5F9',
+  stateIconNeutral: {
+    backgroundColor: '#F1F5F9',
   },
-        stateTitle: {
-          fontSize: 18,
-        fontWeight: '800',
-        color: '#0F172A',
-        textAlign: 'center',
-        marginBottom: 8,
+  stateTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+    marginBottom: 8,
   },
-        stateBody: {
-          fontSize: 14,
-        fontWeight: '500',
-        color: '#64748B',
-        textAlign: 'center',
-        lineHeight: 20,
-        marginTop: 12,
+  stateBody: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginTop: 12,
   },
-        primaryBtn: {
-          marginTop: 24,
-        height: 48,
-        paddingHorizontal: 24,
-        borderRadius: 14,
-        backgroundColor: '#09090B',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        minWidth: 200,
+  primaryBtn: {
+    marginTop: 24,
+    height: 48,
+    paddingHorizontal: 24,
+    borderRadius: 14,
+    backgroundColor: '#09090B',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minWidth: 200,
   },
-        primaryBtnText: {
-          fontSize: 14,
-        fontWeight: '800',
-        color: '#FFFFFF',
+  primaryBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
-        secondaryBtn: {
-          marginTop: 12,
-        height: 44,
-        paddingHorizontal: 20,
-        borderRadius: 14,
-        backgroundColor: '#F1F5F9',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minWidth: 200,
+  secondaryBtn: {
+    marginTop: 12,
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 200,
   },
-        secondaryBtnText: {
-          fontSize: 13,
-        fontWeight: '700',
-        color: '#09090B',
+  secondaryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#09090B',
   },
 
-        /* Floating Bottom Navigation Bar (Placed on that bottom white space) */
-        floatingNavWrapper: {
-          position: 'absolute',
-        left: 0,
-        right: 0,
-        alignItems: 'center',
-        zIndex: 100,
+  /* Floating Bottom Navigation Bar (Placed on that bottom white space) */
+  floatingNavWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 100,
   },
-        dockPill: {
-          flexDirection: 'row',
-        alignItems: 'center',
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: '#343142',
-        paddingHorizontal: 6,
-        shadowColor: '#000',
-        shadowOffset: {width: 0, height: 10 },
-        shadowOpacity: 0.32,
-        shadowRadius: 24,
-        elevation: 12,
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.1)',
+  dockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#343142',
+    paddingHorizontal: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.32,
+    shadowRadius: 24,
+    elevation: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-        tabsTrack: {
-          flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: '100%',
-        gap: 4,
+  tabsTrack: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: '100%',
+    gap: 4,
   },
-        tabButton: {
-          flex: 1,
-        height: 50,
-        borderRadius: 25,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 4,
-        gap: 5,
+  tabButton: {
+    flex: 1,
+    height: 50,
+    borderRadius: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    gap: 5,
   },
-        tabButtonActive: {
-          backgroundColor: '#FFFFFF',
-        shadowColor: '#000',
-        shadowOffset: {width: 0, height: 2 },
-        shadowOpacity: 0.18,
-        shadowRadius: 6,
-        elevation: 4,
+  tabButtonActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 4,
   },
-        tabButtonInactive: {
-          backgroundColor: 'transparent',
+  tabButtonInactive: {
+    backgroundColor: 'transparent',
   },
-        tabLabel: {
-          fontSize: 12.5,
-        fontWeight: '700',
-        letterSpacing: -0.2,
+  tabLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
-        tabLabelActive: {
-          color: '#181524',
+  tabLabelActive: {
+    color: '#181524',
   },
-        tabLabelInactive: {
-          color: 'rgba(255, 255, 255, 0.72)',
-        fontWeight: '600',
+  tabLabelInactive: {
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontWeight: '600',
   },
 });
 
-        export default BillpayWebviewScreen;
+export default BillpayWebviewScreen;

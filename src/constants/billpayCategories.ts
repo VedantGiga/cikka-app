@@ -55,12 +55,32 @@ export const SETU_CATEGORY_BY_APP_CATEGORY: Record<string, string | undefined> =
   // ── 5. Education & Lifestyle Subscriptions ──
   'Education Fees': 'Education Fees',
   Education: 'Education Fees',
+  'education-fees': 'Education Fees',
   'Clubs and Associations': 'Clubs and Associations',
   Clubs: 'Clubs and Associations',
+  'clubs-associations': 'Clubs and Associations',
   'Hospital and Pathology': 'Hospital and Pathology',
   Hospital: 'Hospital and Pathology',
   Subscription: 'Subscription',
   Subscriptions: 'Subscription',
+  'ott-subscriptions': 'Subscription',
+  'OTT & Subscriptions': 'Subscription',
+  'Amazon Prime': 'Subscription',
+  'amazon-prime': 'Subscription',
+  'Jio Hotstar': 'Subscription',
+  'jio-hotstar': 'Subscription',
+  'Sony Liv': 'Subscription',
+  'sony-liv': 'Subscription',
+  'Zee 5': 'Subscription',
+  'zee-5': 'Subscription',
+  'Video Streaming': 'Subscription',
+  'video-ott': 'Subscription',
+  'Music & Audio': 'Subscription',
+  'music-audio': 'Subscription',
+  'News & Media': 'Subscription',
+  'news-media': 'Subscription',
+  'Gaming & Apps': 'Subscription',
+  'gaming-apps': 'Subscription',
 
   // Not offered as a pre-built BBPS category: open Setu's home.
   'GST Payment': undefined, // GST is not a BBPS biller category
@@ -81,6 +101,17 @@ export function getSetuCategoryName(appCategory?: string | null): string | undef
     clean === 'mobile-postpaid'
   ) {
     return 'Mobile Postpaid';
+  }
+  if (
+    clean.includes('amazon') ||
+    clean.includes('prime') ||
+    clean.includes('hotstar') ||
+    clean.includes('sony') ||
+    clean.includes('zee') ||
+    clean.includes('subscription') ||
+    clean.includes('ott')
+  ) {
+    return 'Subscription';
   }
   const foundKey = Object.keys(SETU_CATEGORY_BY_APP_CATEGORY).find(
     (k) => k.toLowerCase() === clean

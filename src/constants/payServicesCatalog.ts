@@ -34,6 +34,7 @@ export interface PayServiceItem {
   iconType?: string;
   route?: string;
   setuCategory?: string;
+  billerId?: string;
   keywords?: string[];
 }
 
@@ -296,6 +297,7 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
     imageSource: OTT_IMAGE_MAP.amazonPrime,
     route: 'cikka-pay-service',
     setuCategory: 'Subscription',
+    billerId: 'AMAZ00000NAT4C',
     keywords: ['amazon', 'prime', 'video', 'movies', 'series'],
   },
   {
@@ -307,6 +309,7 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
     imageSource: OTT_IMAGE_MAP.jioHotstar,
     route: 'cikka-pay-service',
     setuCategory: 'Subscription',
+    billerId: 'JIOH00023NATI3',
     keywords: ['hotstar', 'disney', 'jio', 'cricket', 'ipl', 'movies'],
   },
   {
@@ -318,6 +321,7 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
     imageSource: OTT_IMAGE_MAP.sonyLiv,
     route: 'cikka-pay-service',
     setuCategory: 'Subscription',
+    billerId: 'SONY00000NAT0P',
     keywords: ['sony', 'liv', 'sonyliv', 'sports', 'liv'],
   },
   {
@@ -329,6 +333,7 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
     imageSource: OTT_IMAGE_MAP.zee5,
     route: 'cikka-pay-service',
     setuCategory: 'Subscription',
+    billerId: 'ZEEE00000NATIS',
     keywords: ['zee', 'zee5', 'shows', 'movies'],
   },
   {

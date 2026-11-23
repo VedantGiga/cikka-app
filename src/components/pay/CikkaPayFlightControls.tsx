@@ -17,7 +17,8 @@ interface CikkaPayFlightControlsProps {
   onCreditLimit: () => void;
   onStatement: () => void;
   onCardArt: () => void;
-  onRemoveCard: () => void;
+  onRemoveCard?: () => void;
+  canRemoveCard?: boolean;
   onClose?: () => void;
   progressAnim?: Animated.Value;
 }
@@ -30,6 +31,7 @@ export function CikkaPayFlightControls({
   onStatement,
   onCardArt,
   onRemoveCard,
+  canRemoveCard = true,
   onClose,
   progressAnim,
 }: CikkaPayFlightControlsProps) {
@@ -182,7 +184,7 @@ export function CikkaPayFlightControls({
 
         {/* 4. Card Art */}
         <TouchableOpacity
-          style={styles.actionRow}
+          style={[styles.actionRow, (!canRemoveCard || !onRemoveCard) && styles.actionRowLast]}
           activeOpacity={0.7}
           onPress={onCardArt}
         >
@@ -198,20 +200,22 @@ export function CikkaPayFlightControls({
           <Text style={styles.actionLabel}>Card Art</Text>
         </TouchableOpacity>
 
-        {/* 5. Remove Card */}
-        <TouchableOpacity
-          style={[styles.actionRow, styles.actionRowLast]}
-          activeOpacity={0.7}
-          onPress={onRemoveCard}
-        >
-          <View style={[styles.iconSquircle, styles.iconSquircleRed]}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points="3 6 5 6 21 6" />
-              <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </Svg>
-          </View>
-          <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
-        </TouchableOpacity>
+        {/* 5. Remove Card (Hidden when only 1 card is saved in Cikka Pay) */}
+        {canRemoveCard && onRemoveCard ? (
+          <TouchableOpacity
+            style={[styles.actionRow, styles.actionRowLast]}
+            activeOpacity={0.7}
+            onPress={onRemoveCard}
+          >
+            <View style={[styles.iconSquircle, styles.iconSquircleRed]}>
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="3 6 5 6 21 6" />
+                <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </Svg>
+            </View>
+            <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
+          </TouchableOpacity>
+        ) : null}
       </Animated.View>
     </Animated.View>
   );

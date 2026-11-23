@@ -756,10 +756,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         addressesSlideAnim.setValue(0);
         setIsAddressesPageOpen(true);
       }
-      if (returnState.toastMessage) {
-        showToast(returnState.toastMessage);
-      }
-    }, [isActive, showToast])
+    }, [isActive])
   );
 
   // Detail drawer modal state
@@ -893,11 +890,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start(() => {
       addAddressClosingRef.current = false;
       setAddAddressFormData(null);
-      if (toastMessage) {
-        showToast(toastMessage);
-      }
     });
-  }, [addAddressSlideAnim, showToast]);
+  }, [addAddressSlideAnim]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1147,7 +1141,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setDeletingAddress(true);
       await contextDeleteAddress(addressToRemove.id);
       setAddressToRemove(null);
-      showToast('✓ Delivery address removed');
     } catch (e: any) {
       showToast('Failed to remove address');
     } finally {
@@ -1160,7 +1153,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const handleSetDefaultAddress = async (id: string) => {
     try {
       await contextSetDefaultAddress(id);
-      showToast('Set as default delivery address');
     } catch (e: any) {
       showToast('Failed to set default address');
     }
@@ -2039,18 +2031,20 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       </View>
                     </View>
 
-                    {/* Minimal & Visible Remove Saved Card Button */}
-                    <TouchableOpacity
-                      style={styles.cardRemoveBtn}
-                      activeOpacity={0.75}
-                      onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
-                    >
-                      <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="3 6 5 6 21 6" />
-                        <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </Svg>
-                      <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
-                    </TouchableOpacity>
+                    {/* Minimal & Visible Remove Saved Card Button (Only if more than 1 card exists) */}
+                    {displayCards.length > 1 && (
+                      <TouchableOpacity
+                        style={styles.cardRemoveBtn}
+                        activeOpacity={0.75}
+                        onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
+                      >
+                        <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="3 6 5 6 21 6" />
+                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </Svg>
+                        <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               ))}
@@ -3727,7 +3721,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               onEditAddress={openEditAddressScreen}
               onRemoveAddress={handleRemoveAddress}
               onSetDefaultAddress={handleSetDefaultAddress}
-              toastMessage={toastMsg}
             />
           </Animated.View>
         )}

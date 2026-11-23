@@ -1,17 +1,16 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
+  Dimensions,
   StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
-  Dimensions,
-  Platform,
+  View
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
-import { BankItem, CIKKA_BANKS, BankPickerModal } from './BankPickerModal';
+import { BankItem, BankPickerModal, CIKKA_BANKS } from './BankPickerModal';
 
 const { width: WIN_WIDTH } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -74,7 +73,11 @@ export const AddCardStage: React.FC<AddCardStageProps> = ({ onBack, onSuccess })
         {/* REAL-LIFE ID-1 RECTANGLE CREDIT CARD (1.586 : 1 Ratio) */}
         <View style={[styles.cardContainer, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
           <LinearGradient
-            colors={['#1c1c24', '#0f0f14', '#181820']}
+            colors={
+              selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
+                ? ['#0d9488', '#083344', '#042f2e']
+                : ['#1c1c24', '#0f0f14', '#181820']
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}

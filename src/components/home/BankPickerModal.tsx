@@ -1,23 +1,20 @@
-import React, { useState, useRef, useEffect } from 'react';
 import '@/utils/applyGlobalFont';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  Platform,
-  TouchableWithoutFeedback,
-  Image,
   Animated,
   Dimensions,
   Easing,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurView } from 'expo-blur';
-import Svg, { Rect, Circle, Path, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 import CikkaBlurBackdrop from '../common/CikkaBlurBackdrop';
 
@@ -149,7 +146,7 @@ export const CIKKA_BANKS: BankItem[] = [
     id: 'federal',
     name: 'Federal Bank',
     network: 'VISA',
-    bgGradient: ['#1f1a08', '#695213', '#292009'],
+    bgGradient: ['#083344', '#0d9488', '#042f2e'],
     logoSource: BANK_IMAGE_MAP.federal,
     logoComponent: <RealBankLogo bankId="federal" size={26} />,
   },
