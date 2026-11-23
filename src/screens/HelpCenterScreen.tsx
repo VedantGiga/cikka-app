@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  LayoutAnimation,
+  Animated,
+  Easing,
+  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
@@ -8,334 +11,665 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  UIManager,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path, Polyline, Rect } from 'react-native-svg';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { useWallet } from '@/context/WalletContext';
+import { useCart } from '@/context/CartContext';
+import { useWishlist } from '@/context/WishlistContext';
+import { apiRequest } from '@/api/client';
+import { AUTH_STORAGE_KEYS, getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import {
+  CikkaHelpCenterChatbotService,
+  ConversationContext,
+  ActionHook,
+  UserLiveSnapshot,
+} from '@/services/helpCenter';
 
 export interface HelpCenterScreenProps {
   onBack?: () => void;
   onNavigate?: (screen: string, data?: any) => void;
 }
 
-interface FaqItem {
+interface ChatMessage {
   id: string;
-  category: 'payments' | 'rewards' | 'orders' | 'security';
-  question: string;
-  answer: string;
+  sender: 'user' | 'bot';
+  text: string;
+  timestamp: string;
+  liked?: boolean | null;
+  suggestedQuestions?: string[];
+  actionHook?: ActionHook;
 }
 
-const FAQ_DATA: FaqItem[] = [
-  {
-    id: '1',
-    category: 'payments',
-    question: 'How long does a credit card bill payment take to settle?',
-    answer:
-      'Payments routed via the official Bharat BillPay (BBPS) network typically settle within 15 to 30 minutes with your issuing bank. An official NPCI / BBPS reference number (UTR) is instantly generated in your Payment History.',
-  },
-  {
-    id: '2',
-    category: 'payments',
-    question: 'What payment methods can I use to pay card dues?',
-    answer:
-      'You can settle your bills seamlessly via any installed UPI app, including Google Pay, PhonePe, Paytm UPI, and BHIM UPI with zero gateway convenience charges.',
-  },
-  {
-    id: '3',
-    category: 'rewards',
-    question: 'What is the conversion rate of CI Points?',
-    answer:
-      'CI Points strictly follow our standard invariant ratio: 6 CI Points = ₹1. For instance, 600 CI Points equal ₹100, and 3,000 CI Points equal ₹500 in purchasing value across Cikka Mall and Reward Store vouchers.',
-  },
-  {
-    id: '4',
-    category: 'rewards',
-    question: 'When are cashback and CI Points credited?',
-    answer:
-      'Cashback and CI Points earned on bill payments are credited instantly to your Rewards Wallet immediately upon bank authorization. For Cikka Mall purchases, points credit upon order dispatch.',
-  },
-  {
-    id: '5',
-    category: 'orders',
-    question: 'How do I track my order or gift card redemption?',
-    answer:
-      'You can monitor the live transit timeline by opening Profile > My Orders & Redemptions. For brand gift cards and digital vouchers, codes are revealed instantly inside My Coupons with lifetime validity.',
-  },
-  {
-    id: '6',
-    category: 'orders',
-    question: 'What is the return and verification policy?',
-    answer:
-      'If you need to return an eligible Cikka Mall item, initiate a request via My Orders. Keep original packaging, warranty documentation, and tags intact. Once the pickup executive verifies the product, 100% of your CI Points are restored instantly.',
-  },
-  {
-    id: '7',
-    category: 'security',
-    question: 'How is my financial and card information protected?',
-    answer:
-      'Cikka uses 256-bit bank-grade TLS encryption and complies strictly with RBI card-on-file tokenization mandates. Your sensitive card details and CVV are never stored in plain text on our servers.',
-  },
-  {
-    id: '8',
-    category: 'security',
-    question: 'How does Biometric and Device App Lock work?',
-    answer:
-      'When enabled during onboarding, Cikka prompts your device biometric (Fingerprint or Face Unlock) or your system passcode every time the app opens from the background, preventing unauthorized access.',
-  },
-];
-
-const CATEGORIES = [
-  { id: 'all', label: 'All Topics' },
-  { id: 'payments', label: 'Bill Pay' },
-  { id: 'rewards', label: 'CI Points' },
-  { id: 'orders', label: 'Orders' },
-  { id: 'security', label: 'Account' },
-] as const;
+// Official Cikka Bot Monochrome Logo
+const CIKKA_BOT_LOGO = require('../../assets/images/android-icon-monochrome.png');
 
 export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScreenProps) {
   const insets = useSafeAreaInsets();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [expandedId, setExpandedId] = useState<string | null>('1');
+  const { user } = useAuth();
+  const { cards } = useCards();
+  const { wallet } = useWallet();
+  const { cartCount } = useCart();
+  const { wishlistCount } = useWishlist();
 
-  const filteredFaqs = useMemo(() => {
-    return FAQ_DATA.filter((item) => {
-      const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
-      const query = searchQuery.trim().toLowerCase();
-      const matchesSearch =
-        !query ||
-        item.question.toLowerCase().includes(query) ||
-        item.answer.toLowerCase().includes(query);
-      return matchesCategory && matchesSearch;
-    });
-  }, [searchQuery, selectedCategory]);
+  const [userOrders, setUserOrders] = useState<any[]>([]);
 
-  const toggleFaq = (id: string) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpandedId((prev) => (prev === id ? null : id));
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const res = await apiRequest<{ success: boolean; orders: any[] }>('/user/orders/my-orders?limit=10');
+        if (res?.success && Array.isArray(res.orders) && isMounted) {
+          setUserOrders(res.orders);
+        }
+      } catch {
+        // Safe offline / mock fallback
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const [inputPrompt, setInputPrompt] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isTyping, setIsTyping] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const scrollViewRef = useRef<ScrollView>(null);
+  const textInputRef = useRef<TextInput>(null);
+  const animatedKbPad = useRef(new Animated.Value(0)).current;
+  const rootHeightRef = useRef<number>(0);
+  const baseRootHeightRef = useRef<number>(0);
+
+  // Background Ambient Purple Glow Up/Down Breathing Animation (From Cikka Seller Portal Flow.html)
+  const glowAnim = useRef(new Animated.Value(0)).current;
+
+  // Sync Input Bar and Viewport with Mobile Soft Keyboard across Android & iOS
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const onShow = (e: any) => {
+      const kbH = e?.endCoordinates?.height || 0;
+      setKeyboardHeight(kbH);
+
+      // Check if Android OS already resized the window automatically
+      const isOsResized =
+        Platform.OS === 'android' &&
+        baseRootHeightRef.current > 0 &&
+        rootHeightRef.current > 0 &&
+        baseRootHeightRef.current - rootHeightRef.current > kbH * 0.45;
+
+      const targetPad = isOsResized ? 0 : kbH;
+
+      Animated.timing(animatedKbPad, {
+        toValue: targetPad,
+        duration: Platform.OS === 'ios' ? (e?.duration || 250) : 180,
+        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      });
+    };
+
+    const onHide = (e: any) => {
+      setKeyboardHeight(0);
+      Animated.timing(animatedKbPad, {
+        toValue: 0,
+        duration: Platform.OS === 'ios' ? (e?.duration || 250) : 180,
+        easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    };
+
+    const showSub = Keyboard.addListener(showEvent, onShow);
+    const hideSub = Keyboard.addListener(hideEvent, onHide);
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowAnim, {
+          toValue: 1,
+          duration: 4200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(glowAnim, {
+          toValue: 0,
+          duration: 4200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, [glowAnim]);
+
+  const glowTranslateY = glowAnim.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, -22, 0],
+  });
+
+  const glowScale = glowAnim.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, 1.14, 1],
+  });
+
+  const glowOpacity = glowAnim.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0.82, 1, 0.82],
+  });
+
+  // Helper to extract real first name matching HomeScreen format
+  const formatFirstName = (fullName?: string) => {
+    if (!fullName) return 'Member';
+    const clean = fullName.trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    const first = parts[0] || '';
+    if (!first || first.toLowerCase() === 'sujal' || first.toUpperCase() === 'DEV' || first.toLowerCase() === 'cikka') {
+      for (const p of parts) {
+        if (!['sujal', 'dev', 'cikka', 'member', 'user', 'bypass'].includes(p.toLowerCase())) {
+          return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+        }
+      }
+      return 'Member';
+    }
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
   };
 
-  const handleContactSupport = () => {
-    if (onNavigate) {
-      onNavigate('help-support', { from: 'help-center' });
+  // Real user display name matching HomeScreen
+  const [realName, setRealName] = useState<string>(() => formatFirstName(user?.name));
+  const [profilePic, setProfilePic] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (user?.name) {
+      const formatted = formatFirstName(user.name);
+      if (formatted !== 'Member') {
+        setRealName(formatted);
+      }
     }
+
+    (async () => {
+      try {
+        // 1. Try reading profile from storage
+        const rawProfile = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (rawProfile && isMounted) {
+          const parsed = JSON.parse(rawProfile);
+          const candidate = parsed?.name || parsed?.registeredName || parsed?.fullName || parsed?.customerName;
+          const formatted = formatFirstName(candidate);
+          if (formatted !== 'Member') {
+            setRealName(formatted);
+            return;
+          }
+        }
+
+        // 2. Try reading from linked cards (cardholder real name)
+        const userId = user?.id || (rawProfile ? (JSON.parse(rawProfile)?.id as string | undefined) : undefined);
+        if (typeof userId === 'string' && userId.length > 0 && isMounted) {
+          const cardsKey = getUserScopedKey(STORAGE_BASE_KEYS.CARDS, userId);
+          if (cardsKey) {
+            const rawCards = await AsyncStorage.getItem(cardsKey);
+            if (rawCards) {
+              const cards = JSON.parse(rawCards);
+              if (Array.isArray(cards) && cards[0]?.cardholder) {
+                const formatted = formatFirstName(cards[0].cardholder);
+                if (formatted !== 'Member') {
+                  setRealName(formatted);
+                  return;
+                }
+              }
+            }
+          }
+        }
+
+        // 3. User scoped profile picture
+        const userStorageKey = user?.id
+          ? getUserScopedKey(STORAGE_BASE_KEYS.PROFILE_PIC, user.id)
+          : user?.phone
+            ? getUserScopedKey(STORAGE_BASE_KEYS.PROFILE_PIC, user.phone.replace(/\D/g, ''))
+            : null;
+        if (userStorageKey) {
+          const savedPic = await AsyncStorage.getItem(userStorageKey);
+          if (savedPic && isMounted) {
+            setProfilePic(savedPic);
+          }
+        }
+      } catch { }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id, user?.name, user?.phone]);
+
+  const activeProfilePic = user?.profilePic || profilePic;
+  const userName = realName && realName !== 'Member' ? realName : (formatFirstName(user?.name) !== 'Member' ? formatFirstName(user?.name) : 'Member');
+
+  // In-memory multi-turn conversation session memory
+  const conversationContextRef = useRef<ConversationContext>(
+    CikkaHelpCenterChatbotService.resetConversation()
+  );
+
+  const handleSendPrompt = (promptText?: string) => {
+    const textToSend = (promptText || inputPrompt).trim();
+    if (!textToSend) return;
+
+    Keyboard.dismiss();
+    setInputPrompt('');
+
+    const userMsgId = `user_${Date.now()}`;
+    const userMsg: ChatMessage = {
+      id: userMsgId,
+      sender: 'user',
+      text: textToSend,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setIsTyping(true);
+
+    setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, 100);
+
+    // AI bot responds using Cikka Help Center intelligence engine
+    setTimeout(() => {
+      const liveSnapshot: UserLiveSnapshot = {
+        user: {
+          id: user?.id,
+          name: userName,
+          phone: user?.phone,
+          email: user?.email,
+        },
+        cards: cards.map((c) => ({
+          id: c.id,
+          bankName: c.bankName,
+          last4: c.last4,
+          network: c.network,
+          totalDue: parseFloat(c.dueAmount?.replace(/[^0-9.]/g, '') || '0') || 0,
+          minDue: parseFloat(c.minDue?.replace(/[^0-9.]/g, '') || '0') || 0,
+          dueDate: c.dueDate,
+          billStatus: c.dueText,
+        })),
+        wallet: {
+          ciPoints: wallet?.ciPoints ?? 0,
+          cashRupees: wallet?.cashRupees ?? 0,
+          cashPaise: wallet?.cashPaise ?? 0,
+          lifetimeEarnedPoints: wallet?.lifetimeEarnedPoints ?? 0,
+          lifetimeEarnedRupees: wallet?.lifetimeEarnedRupees ?? 0,
+        },
+        orders: userOrders.map((o) => ({
+          id: o.id || o.internalId,
+          title: o.title || o.brand || 'Order item',
+          price: o.price || '₹0',
+          totalAmount: o.totalAmount,
+          date: o.date,
+          status: o.status,
+          statusText: o.statusText,
+          courier: o.courier,
+          trackingNumber: o.trackingNumber,
+          deliveredDate: o.deliveredDate,
+        })),
+        cart: {
+          itemCount: cartCount,
+        },
+        wishlistCount,
+      };
+
+      const matchResult = CikkaHelpCenterChatbotService.processUserMessage(
+        textToSend,
+        conversationContextRef.current,
+        userName,
+        liveSnapshot
+      );
+      conversationContextRef.current = matchResult.updatedContext;
+
+      const botMsg: ChatMessage = {
+        id: `bot_${Date.now()}`,
+        sender: 'bot',
+        text: matchResult.text,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        liked: null,
+        suggestedQuestions: matchResult.suggestedQuestions,
+        actionHook: matchResult.actionHook,
+      };
+
+      setIsTyping(false);
+      setMessages((prev) => [...prev, botMsg]);
+
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 120);
+    }, 450);
+  };
+
+  const handleLike = (msgId: string, isLike: boolean) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, liked: m.liked === isLike ? null : isLike } : m))
+    );
+  };
+
+  const handleCopy = (msgId: string) => {
+    setCopiedId(msgId);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const handleResetConversation = () => {
+    setMessages([]);
+    setIsTyping(false);
+    conversationContextRef.current = CikkaHelpCenterChatbotService.resetConversation();
   };
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
-      {/* Top Header */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 16) + 6 }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={onBack}
-          activeOpacity={0.7}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="15 18 9 12 15 6" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Help Center</Text>
-        <View style={{ width: 38 }} />
-      </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom + 28, 40) },
+      {/* Hero Vibrant Purple Glow Layer with Smooth Gradient Decay (Zero Cutoff Line) */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.heroPurpleGlowWrap,
+          {
+            opacity: glowOpacity,
+            transform: [{ translateY: glowTranslateY }, { scale: glowScale }],
+          },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        {/* Hero Section */}
-        <View style={styles.heroWrap}>
-          <Text style={styles.heroTitle}>How can we assist you?</Text>
-          <Text style={styles.heroSub}>Find clear answers, guides, and dedicated solutions</Text>
+        <LinearGradient
+          colors={[
+            '#8B2FC9',
+            '#7E22CE',
+            '#6B21A8',
+            '#581C87',
+            '#3B0764',
+            '#20053B',
+            '#110221',
+            '#06000C',
+            '#020004',
+            '#000000',
+          ]}
+          locations={[0, 0.12, 0.22, 0.32, 0.42, 0.52, 0.64, 0.78, 0.90, 1.0]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.50 }}
+          style={styles.heroPurpleGlowGradient}
+        />
+      </Animated.View>
 
-          {/* Search Box */}
-          <View style={styles.searchBar}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-              <Circle cx="11" cy="11" r="8" />
-              <Polyline points="21 21 16.65 16.65" />
-            </Svg>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.keyboardContainer}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      >
+        <Animated.View
+          style={[
+            styles.innerContainer,
+            Platform.OS === 'android' && { paddingBottom: animatedKbPad },
+          ]}
+          onLayout={(e) => {
+            const nextH = e.nativeEvent.layout.height;
+            rootHeightRef.current = nextH;
+            if (baseRootHeightRef.current === 0) {
+              baseRootHeightRef.current = nextH;
+            }
+          }}
+        >
+          {/* Top Header Bar */}
+          <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
+            <TouchableOpacity
+              style={styles.headerIconBtn}
+              onPress={onBack}
+              activeOpacity={0.7}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="15 18 9 12 15 6" />
+              </Svg>
+            </TouchableOpacity>
+          </View>
+
+          {/* Scrollable Content Body */}
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.scrollView}
+            contentContainerStyle={[
+              styles.scrollContent,
+              messages.length === 0 && styles.landingScrollContent,
+              { paddingBottom: 16 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            showsVerticalScrollIndicator={false}
+          >
+          {messages.length === 0 ? (
+            /* ── LANDING STATE ── */
+            <View style={styles.landingWrap}>
+              {/* Hero Typography */}
+              <View style={styles.heroTypographyWrap}>
+                <Text style={styles.heroHelloText}>
+                  Hello <Text style={styles.heroNameText}>{userName}</Text>
+                </Text>
+                <Text style={styles.heroHelpText}>May I help you?</Text>
+              </View>
+
+              {/* Flexible spacer pushing the cards down to the bottom */}
+              <View style={styles.landingSpacer} />
+
+              {/* Prompt Suggestion Cards (Positioned just above typing bar - Matching Screenshot 2) */}
+              <View style={styles.cardsGrid}>
+                {/* Left Tall Card: BBPS Bill Pay */}
+                <TouchableOpacity
+                  style={styles.leftTallCard}
+                  activeOpacity={0.82}
+                  onPress={() => handleSendPrompt('How long does a credit card bill payment take to settle?')}
+                >
+                  <Text style={styles.cardTitleText}>
+                    How long does a credit card bill payment take to settle?
+                  </Text>
+                  <Text style={styles.cardSubText}>BBPS UTR settlement timelines</Text>
+                  <View style={styles.cardBottomIconWrap}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#A855F7" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="2" y="5" width="20" height="14" rx="2" />
+                      <Line x1="2" y1="10" x2="22" y2="10" />
+                    </Svg>
+                  </View>
+                </TouchableOpacity>
+
+                {/* Right Column Stack */}
+                <View style={styles.rightColumnStack}>
+                  {/* Right Card: CI Points Redemption */}
+                  <TouchableOpacity
+                    style={styles.rightCard}
+                    activeOpacity={0.82}
+                    onPress={() => handleSendPrompt('How do I redeem my CI Points?')}
+                  >
+                    <View>
+                      <Text style={styles.cardTitleText}>Redeeming CI Points</Text>
+                      <Text style={styles.cardSubText}>Discounts & voucher redemptions</Text>
+                    </View>
+                    <View style={styles.pointsPillRow}>
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#E9D5FF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <Circle cx="12" cy="12" r="10" />
+                        <Path d="M12 6v12M15 9.5a3 3 0 0 0-6 0c0 3 6 2 6 5a3 3 0 0 1-6 0" />
+                      </Svg>
+                      <Text style={styles.pointsPillText}>Cikka Mall & Rewards</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          ) : (
+            /* ── CHAT CONVERSATION STATE (Matching Exact Design in Screenshot 2) ── */
+            <View style={styles.chatConversationWrap}>
+              {/* Flexible spacer pushing the conversation down so it begins from the bottom */}
+              <View style={styles.chatTopSpacer} />
+
+              {messages.map((msg) => {
+                const isUser = msg.sender === 'user';
+                return (
+                  <View
+                    key={msg.id}
+                    style={[
+                      styles.messageBubbleContainer,
+                      !isUser && styles.botMessageBubbleContainer,
+                    ]}
+                  >
+                    {/* Message Sender Header */}
+                    <View style={styles.senderHeaderRow}>
+                      {isUser ? (
+                        <>
+                          {activeProfilePic ? (
+                            <Image
+                              source={{ uri: activeProfilePic }}
+                              style={styles.chatUserAvatarImg}
+                              contentFit="cover"
+                            />
+                          ) : (
+                            <View style={styles.miniUserAvatar}>
+                              <Text style={styles.miniUserAvatarText}>
+                                {userName.charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                          <Text style={styles.senderNameText}>You</Text>
+                        </>
+                      ) : (
+                        <>
+                          <View style={styles.botLogoWrap}>
+                            <Image
+                              source={CIKKA_BOT_LOGO}
+                              style={styles.botLogoImg}
+                              contentFit="contain"
+                            />
+                          </View>
+                          <Text style={styles.senderNameText}>Cikka</Text>
+                        </>
+                      )}
+                    </View>
+
+                    {/* Message Text (Clean bare text without card box, matching Screenshot 2) */}
+                    <Text
+                      style={[
+                        styles.messageText,
+                        isUser ? styles.userMessageText : styles.botMessageText,
+                      ]}
+                      selectable
+                    >
+                      {msg.text}
+                    </Text>
+
+                    {/* Optional Escalate Link / Action Hook */}
+                    {!isUser && Boolean(msg.actionHook?.screen) && (
+                      <View style={styles.botActionRow}>
+                        <TouchableOpacity
+                          style={styles.botEscalateBtn}
+                          activeOpacity={0.75}
+                          onPress={() => {
+                            if (msg.actionHook?.screen) {
+                              onNavigate?.(msg.actionHook.screen, msg.actionHook?.params);
+                            }
+                          }}
+                        >
+                          <Text style={styles.botEscalateBtnText}>
+                            {msg.actionHook?.label || 'Chat with Agent →'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {/* Interactive Related Suggestions Chips */}
+                    {!isUser && msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
+                      <View style={styles.relatedQuestionsWrap}>
+                        <Text style={styles.relatedQuestionsTitle}>Suggested questions</Text>
+                        <View style={styles.relatedQuestionsList}>
+                          {msg.suggestedQuestions.map((qText, idx) => (
+                            <TouchableOpacity
+                              key={idx}
+                              style={styles.relatedQuestionChip}
+                              activeOpacity={0.8}
+                              onPress={() => handleSendPrompt(qText)}
+                            >
+                              <Text style={styles.relatedQuestionChipText}>💬 {qText}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+
+              {/* Bot Typing Indicator (Clean minimalist matching Screenshot 2) */}
+              {isTyping && (
+                <View style={styles.botMessageBubbleContainer}>
+                  <View style={styles.senderHeaderRow}>
+                    <View style={styles.botLogoWrap}>
+                      <Image
+                        source={CIKKA_BOT_LOGO}
+                        style={styles.botLogoImg}
+                        contentFit="contain"
+                      />
+                    </View>
+                    <Text style={styles.senderNameText}>Cikka</Text>
+                  </View>
+                  <Text style={styles.typingDotText}>Thinking...</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Bottom Prompt Bar */}
+        <View style={[styles.bottomInputBarWrap, { paddingBottom: keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 12) }]}>
+          <TouchableOpacity
+            style={styles.bottomInputBar}
+            activeOpacity={1}
+            onPress={() => textInputRef.current?.focus()}
+          >
             <TextInput
-              style={styles.searchInput}
-              placeholder="Search payments, CI points, orders..."
-              placeholderTextColor="#94a3b8"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              returnKeyType="search"
+              ref={textInputRef}
+              style={styles.textInput}
+              placeholder="Ask anything..."
+              placeholderTextColor="#71717A"
+              value={inputPrompt}
+              onChangeText={setInputPrompt}
+              onSubmitEditing={() => handleSendPrompt()}
+              returnKeyType="send"
+              enablesReturnKeyAutomatically
+              autoCorrect={false}
+              autoCapitalize="sentences"
             />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="18 6 6 18" />
-                  <Polyline points="6 6 18 18" />
+
+            {inputPrompt.trim().length > 0 && (
+              <TouchableOpacity
+                style={styles.sendActionBtnActive}
+                activeOpacity={0.8}
+                onPress={() => handleSendPrompt()}
+              >
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Line x1="22" y1="2" x2="11" y2="13" />
+                  <Polyline points="22 2 15 22 11 13 2 9 22 2" />
                 </Svg>
               </TouchableOpacity>
             )}
-          </View>
-        </View>
-
-        {/* 4 Feature Quick Cards */}
-        <View style={styles.quickGrid}>
-          <TouchableOpacity
-            style={[styles.quickCard, selectedCategory === 'payments' && styles.quickCardActive]}
-            activeOpacity={0.8}
-            onPress={() => setSelectedCategory(selectedCategory === 'payments' ? 'all' : 'payments')}
-          >
-            <View style={styles.quickIconWrap}>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-                <Polyline points="1 10 23 10" />
-              </Svg>
-            </View>
-            <Text style={styles.quickCardTitle}>Bill Pay</Text>
-            <Text style={styles.quickCardSub}>Settlement & BBPS</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickCard, selectedCategory === 'rewards' && styles.quickCardActive]}
-            activeOpacity={0.8}
-            onPress={() => setSelectedCategory(selectedCategory === 'rewards' ? 'all' : 'rewards')}
-          >
-            <View style={styles.quickIconWrap}>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Circle cx="12" cy="12" r="10" />
-                <Path d="M12 6v12M15 9.5a3 3 0 0 0-6 0c0 3 6 2 6 5a3 3 0 0 1-6 0" />
-              </Svg>
-            </View>
-            <Text style={styles.quickCardTitle}>CI Points</Text>
-            <Text style={styles.quickCardSub}>6 Points = ₹1</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickCard, selectedCategory === 'orders' && styles.quickCardActive]}
-            activeOpacity={0.8}
-            onPress={() => setSelectedCategory(selectedCategory === 'orders' ? 'all' : 'orders')}
-          >
-            <View style={styles.quickIconWrap}>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                <Polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                <Polyline points="12 22.08 12 12" />
-              </Svg>
-            </View>
-            <Text style={styles.quickCardTitle}>Orders</Text>
-            <Text style={styles.quickCardSub}>Delivery & Return</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickCard, selectedCategory === 'security' && styles.quickCardActive]}
-            activeOpacity={0.8}
-            onPress={() => setSelectedCategory(selectedCategory === 'security' ? 'all' : 'security')}
-          >
-            <View style={styles.quickIconWrap}>
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </Svg>
-            </View>
-            <Text style={styles.quickCardTitle}>Account</Text>
-            <Text style={styles.quickCardSub}>App Lock & Safety</Text>
           </TouchableOpacity>
         </View>
-
-        {/* Category Pills Bar */}
-        <View style={styles.pillBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-            {CATEGORIES.map((cat) => {
-              const isActive = selectedCategory === cat.id;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[styles.filterPill, isActive && styles.filterPillActive]}
-                  onPress={() => setSelectedCategory(cat.id)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.filterPillText, isActive && styles.filterPillTextActive]}>
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* FAQs Section */}
-        <View style={styles.faqSection}>
-          <Text style={styles.sectionTitle}>Frequently Asked Questions</Text>
-
-          {filteredFaqs.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyTitle}>No matching topics found</Text>
-              <Text style={styles.emptySub}>Try searching with different terms or tap Chat Support below</Text>
-            </View>
-          ) : (
-            filteredFaqs.map((item) => {
-              const isExpanded = expandedId === item.id;
-              return (
-                <View key={item.id} style={styles.faqCard}>
-                  <TouchableOpacity
-                    style={styles.faqHeader}
-                    onPress={() => toggleFaq(item.id)}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={[styles.faqQuestion, isExpanded && styles.faqQuestionActive]}>
-                      {item.question}
-                    </Text>
-                    <View style={[styles.chevronWrap, isExpanded && styles.chevronWrapActive]}>
-                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={isExpanded ? '#7c3aed' : '#64748b'} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points={isExpanded ? '18 15 12 9 6 15' : '6 9 12 15 18 9'} />
-                      </Svg>
-                    </View>
-                  </TouchableOpacity>
-
-                  {isExpanded && (
-                    <View style={styles.faqBody}>
-                      <Text style={styles.faqAnswer}>{item.answer}</Text>
-                    </View>
-                  )}
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        {/* Support Concierge Bottom Card */}
-        <View style={styles.supportCard}>
-          <View style={styles.supportHeadRow}>
-            <View style={styles.supportIconWrap}>
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </Svg>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.supportCardTitle}>Need dedicated assistance?</Text>
-              <Text style={styles.supportCardDesc}>
-                Connect with our concierge team for transaction checks or custom inquiries.
-              </Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            style={styles.chatSupportBtn}
-            onPress={handleContactSupport}
-            activeOpacity={0.88}
-          >
-            <Text style={styles.chatSupportBtnText}>Chat with Cikka Support</Text>
-            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points="9 18 15 12 9 6" />
-            </Svg>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -343,271 +677,334 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#000000',
   },
-  header: {
+  keyboardContainer: {
+    flex: 1,
+  },
+  innerContainer: {
+    flex: 1,
+  },
+  /* Hero Purple Ambient Glow Layer (From Cikka Seller Portal Flow.html) */
+  heroPurpleGlowWrap: {
+    position: 'absolute',
+    top: -20,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    pointerEvents: 'none',
+    zIndex: 0,
+  },
+  heroPurpleGlowGradient: {
+    flex: 1,
+  },
+  topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingBottom: 14,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f5f3ff',
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    zIndex: 10,
   },
-  backBtn: {
+  headerIconBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f5f3ff',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.3,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 8,
   },
-  heroWrap: {
-    marginBottom: 20,
+  landingScrollContent: {
+    justifyContent: 'space-between',
   },
-  heroTitle: {
-    fontSize: 22,
+  /* Landing View Styles */
+  landingWrap: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  landingSpacer: {
+    flex: 1,
+    minHeight: 36,
+  },
+  heroTypographyWrap: {
+    paddingTop: 28,
+    paddingBottom: 10,
+    paddingHorizontal: 2,
+  },
+  heroHelloText: {
+    fontSize: 38,
+    lineHeight: 46,
     fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.4,
-    marginBottom: 4,
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
   },
-  heroSub: {
+  heroNameText: {
+    color: '#D8B4FE',
+    fontWeight: '800',
+  },
+  heroHelpText: {
+    fontSize: 38,
+    lineHeight: 46,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
+    marginTop: 4,
+  },
+  cardsGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 6,
+  },
+  leftTallCard: {
+    flex: 1.15,
+    backgroundColor: '#141418',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 16,
+    justifyContent: 'space-between',
+    minHeight: 160,
+  },
+  rightColumnStack: {
+    flex: 1,
+  },
+  rightCard: {
+    flex: 1,
+    backgroundColor: '#141418',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 16,
+    justifyContent: 'space-between',
+    minHeight: 160,
+  },
+  cardTitleText: {
     fontSize: 13.5,
-    color: '#64748b',
-    fontWeight: '500',
-    marginBottom: 16,
+    fontWeight: '700',
+    color: '#F1F5F9',
+    lineHeight: 18.5,
   },
-  searchBar: {
+  cardSubText: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    marginTop: 4,
+    fontWeight: '400',
+  },
+  cardBottomIconWrap: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
+  },
+  pointsPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#faf8ff',
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    height: 48,
-    gap: 10,
+    gap: 5,
+    marginTop: 12,
   },
-  searchInput: {
+  pointsPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#E9D5FF',
+  },
+  secondaryPillsWrap: {
+    gap: 10,
+    marginTop: 4,
+  },
+  quickChip: {
+    backgroundColor: '#121216',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  quickChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#CBD5E1',
+  },
+  /* Chat Conversation View Styles (Matching Screenshot 2 - Anchored from Bottom) */
+  chatConversationWrap: {
     flex: 1,
-    fontSize: 14,
-    color: '#0f172a',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  chatTopSpacer: {
+    flex: 1,
+    minHeight: 20,
+  },
+  messageBubbleContainer: {
+    marginBottom: 22,
+  },
+  botMessageBubbleContainer: {
+    marginBottom: 28,
+  },
+  senderHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+  chatUserAvatarImg: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#27272A',
+  },
+  botLogoWrap: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  botLogoImg: {
+    width: 52,
+    height: 52,
+  },
+  miniUserAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#27272A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  miniUserAvatarText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  senderNameText: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  messageText: {
+    fontSize: 15.5,
+    lineHeight: 24,
+    paddingLeft: 2,
+  },
+  userMessageText: {
+    color: '#FFFFFF',
+    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  botMessageText: {
+    color: '#F1F5F9',
+    fontWeight: '400',
+    fontSize: 15.5,
+    lineHeight: 24,
+  },
+  botActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    marginTop: 14,
+    marginLeft: 2,
+  },
+  botEscalateBtn: {
+    marginLeft: 'auto',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(168, 85, 247, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(168, 85, 247, 0.25)',
+  },
+  botEscalateBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#C084FC',
+  },
+  relatedQuestionsWrap: {
+    marginTop: 14,
+    marginLeft: 2,
+    gap: 8,
+  },
+  relatedQuestionsTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  relatedQuestionsList: {
+    gap: 8,
+  },
+  relatedQuestionChip: {
+    backgroundColor: 'rgba(168, 85, 247, 0.08)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(168, 85, 247, 0.22)',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  relatedQuestionChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#D8B4FE',
+  },
+  typingDotText: {
+    fontSize: 14.5,
+    color: '#94A3B8',
+    fontStyle: 'italic',
+    paddingLeft: 2,
+    marginTop: 6,
+  },
+  /* Bottom Input Bar Styles */
+  bottomInputBarWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    backgroundColor: '#000000',
+    zIndex: 999,
+    elevation: 20,
+  },
+  bottomInputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#16161C',
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    height: 52,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 14.5,
+    color: '#FFFFFF',
     fontWeight: '500',
     height: '100%',
+    paddingRight: 8,
   },
-  quickGrid: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 20,
-  },
-  quickCard: {
-    flex: 1,
-    backgroundColor: '#faf8ff',
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-  },
-  quickCardActive: {
-    backgroundColor: '#f5f3ff',
-    borderColor: '#7c3aed',
-  },
-  quickIconWrap: {
+  sendActionBtnActive: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#7C3AED',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  quickCardTitle: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  quickCardSub: {
-    fontSize: 10,
-    color: '#7c3aed',
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  pillBar: {
-    marginBottom: 20,
-    marginHorizontal: -20,
-  },
-  pillRow: {
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  filterPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#f5f3ff',
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-  },
-  filterPillActive: {
-    backgroundColor: '#7c3aed',
-    borderColor: '#7c3aed',
-  },
-  filterPillText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#6d28d9',
-  },
-  filterPillTextActive: {
-    color: '#ffffff',
-  },
-  faqSection: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.3,
-    marginBottom: 12,
-  },
-  faqCard: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-    borderRadius: 16,
-    marginBottom: 10,
-    overflow: 'hidden',
-  },
-  faqHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    gap: 12,
-  },
-  faqQuestion: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    lineHeight: 20,
-  },
-  faqQuestionActive: {
-    color: '#7c3aed',
-  },
-  chevronWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#f5f3ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chevronWrapActive: {
-    backgroundColor: '#ede9fe',
-  },
-  faqBody: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    paddingTop: 2,
-  },
-  faqAnswer: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 19.5,
-    fontWeight: '400',
-  },
-  emptyWrap: {
-    alignItems: 'center',
-    paddingVertical: 28,
-  },
-  emptyTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  emptySub: {
-    fontSize: 12.5,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  supportCard: {
-    backgroundColor: '#faf8ff',
-    borderWidth: 1,
-    borderColor: '#ede9fe',
-    borderRadius: 20,
-    padding: 18,
-    marginTop: 8,
-  },
-  supportHeadRow: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  supportIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#ede9fe',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  supportCardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.2,
-    marginBottom: 3,
-  },
-  supportCardDesc: {
-    fontSize: 12.5,
-    color: '#64748b',
-    lineHeight: 17.5,
-    fontWeight: '400',
-  },
-  chatSupportBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#7c3aed',
-    height: 46,
-    borderRadius: 14,
-    gap: 8,
-    shadowColor: '#7c3aed',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  chatSupportBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
+    marginLeft: 6,
   },
 });
