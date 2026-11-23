@@ -5,6 +5,7 @@ const BBPS_API_BASE_URL = PRODUCTION_API_URL;
 
 const bbpsRequest = <T = any>(path: string, options: ApiRequestOptions = {}) =>
   apiRequest<T>(path, {
+    timeoutMs: options.timeoutMs ?? 25000,
     ...options,
     baseUrlOverride: process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ? undefined : BBPS_API_BASE_URL,
   });

@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from './AuthContext';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
   id: string;
@@ -39,9 +39,9 @@ interface CardContextType {
 const CardContext = createContext<CardContextType>({
   cards: [],
   addCard: async () => ({} as AppCardItem),
-  removeCard: async () => {},
-  updateCard: async () => {},
-  resetCards: async () => {},
+  removeCard: async () => { },
+  updateCard: async () => { },
+  resetCards: async () => { },
 });
 
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -65,7 +65,31 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (Array.isArray(parsed)) {
             const isMockCard = (c: AppCardItem) =>
               c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
-            setCards(parsed.filter((c) => !isMockCard(c)));
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const cleaned = parsed
+              .filter((c) => !isMockCard(c))
+              .map((c: AppCardItem) => {
+                if (c.dueDate && c.dueDate.toLowerCase().includes('28 oct')) {
+                  let remaining = 7;
+                  if (c.dueText) {
+                    const m = c.dueText.match(/(\d+)/);
+                    if (m) remaining = parseInt(m[1], 10);
+                  }
+                  const target = new Date(today.getTime() + remaining * 24 * 60 * 60 * 1000);
+                  return {
+                    ...c,
+                    dueDate: `${target.getDate()} ${months[target.getMonth()]} ${target.getFullYear()}`,
+                    dueDay: target.getDate(),
+                    dueMonthIdx: target.getMonth(),
+                    dueYear: target.getFullYear(),
+                    dueText: c.dueText || `in ${remaining} days`,
+                  };
+                }
+                return c;
+              });
+            setCards(cleaned);
           }
         }
       } catch {
@@ -102,6 +126,12 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     else if (lowerBank.includes('sbi')) bankType = 'sbi';
     else if (lowerBank.includes('kotak')) bankType = 'kotak';
 
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const defaultDueTarget = new Date(today.getTime() + 25 * 24 * 60 * 60 * 1000);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const defaultDueDateStr = `${defaultDueTarget.getDate()} ${months[defaultDueTarget.getMonth()]} ${defaultDueTarget.getFullYear()}`;
+
     const fullCard: AppCardItem = {
       id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: newCard.name || `${bankName} Credit Card`,
@@ -113,10 +143,10 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       balance: newCard.balance || '₹0.00',
       dueAmount: newCard.dueAmount || '₹0.00',
       minDue: newCard.minDue || '₹0.00',
-      dueDate: newCard.dueDate || '28 Oct 2026',
-      dueDay: newCard.dueDay || 28,
-      dueMonthIdx: newCard.dueMonthIdx ?? 9,
-      dueYear: newCard.dueYear || 2026,
+      dueDate: newCard.dueDate || defaultDueDateStr,
+      dueDay: newCard.dueDay || defaultDueTarget.getDate(),
+      dueMonthIdx: newCard.dueMonthIdx ?? defaultDueTarget.getMonth(),
+      dueYear: newCard.dueYear || defaultDueTarget.getFullYear(),
       gradient: newCard.gradient || ['#1e1b4b', '#0f172a'],
       color: newCard.color || '#093a74',
       network: cleanNetwork,

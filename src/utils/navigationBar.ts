@@ -16,16 +16,6 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
     const buttonStyle = style === 'dark' ? 'dark' : 'light';
 
     if (NavigationBar) {
-      if (typeof NavigationBar.setPositionAsync === 'function') {
-        await NavigationBar.setPositionAsync('absolute').catch(() => {});
-      }
-      if (typeof NavigationBar.setBackgroundColorAsync === 'function') {
-        // Transparent navigation bar background
-        await NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {});
-      }
-      if (typeof NavigationBar.setBorderColorAsync === 'function') {
-        await NavigationBar.setBorderColorAsync('#00000000').catch(() => {});
-      }
       if (typeof NavigationBar.setButtonStyleAsync === 'function') {
         await NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {});
       }

@@ -277,7 +277,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     return <Text style={styles.visaText}>VISA</Text>;
   };
 
-  const cardGradientColors =
+  const cardGradientColors: readonly [string, string, ...string[]] =
     activeCard?.gradient && activeCard.gradient.length >= 2
       ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
       : ['#1E1D28', '#13121B', '#09080E'];

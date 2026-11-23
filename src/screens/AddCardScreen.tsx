@@ -324,11 +324,18 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     };
 
     if (billData?.billAmount) {
-      const cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
-      const numAmt = parseFloat(cleanAmt);
+      let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
+      let numAmt = parseFloat(cleanAmt);
+
+      // Guard: If an unscaled paise integer was passed (e.g. 2659876 without a decimal point)
+      if (/^[0-9]+$/.test(cleanAmt) && !cleanAmt.includes('.') && numAmt > 10000) {
+        numAmt = numAmt / 100;
+        cleanAmt = numAmt.toFixed(2);
+      }
+
       if (!isNaN(numAmt) && numAmt > 0) {
         formattedDue = `₹${numAmt.toLocaleString('en-IN', {
-          minimumFractionDigits: numAmt % 1 !== 0 ? 2 : 0,
+          minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
       } else if (cleanAmt) {
@@ -336,8 +343,15 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       }
 
       if (billData.minDue) {
-        const cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
-        const numMin = parseFloat(cleanMin);
+        let cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+        let numMin = parseFloat(cleanMin);
+
+        // Guard: If minDue was also in paise and exceeds numAmt
+        if (!isNaN(numMin) && !isNaN(numAmt) && numMin > numAmt && /^[0-9]+$/.test(cleanMin)) {
+          numMin = numMin / 100;
+          cleanMin = numMin.toFixed(2);
+        }
+
         if (!isNaN(numMin) && numMin > 0) {
           formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
             minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
@@ -403,6 +417,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   };
 
   const handleLinkCardSubmit = async () => {
+    Keyboard.dismiss();
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
     setIsFetchingBill(true);
     hasCompletedLinkingRef.current = false;
@@ -852,6 +867,37 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         }}
       />
 
+      {/* ── LIVE BILL FETCHING FEEDBACK OVERLAY ── */}
+      {isFetchingBill && (
+        <View style={styles.fetchingOverlay} pointerEvents="auto">
+          <View style={styles.fetchingCard}>
+            <View style={styles.fetchingBankLogoWrap}>
+              {BANK_IMAGE_MAP[selectedBank.id] ? (
+                <Image
+                  source={BANK_IMAGE_MAP[selectedBank.id]}
+                  style={styles.fetchingBankLogo}
+                  contentFit="contain"
+                />
+              ) : (
+                <View style={styles.fetchingBankPlaceholder}>
+                  <Text style={styles.fetchingBankPlaceholderText}>{selectedBank.name.slice(0, 2).toUpperCase()}</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.fetchingTitle}>Fetching {selectedBank.name} Bill</Text>
+            <Text style={styles.fetchingSubtitle}>
+              Connecting securely to Bharat Connect (BBPS) to fetch your latest due balance...
+            </Text>
+            <View style={styles.fetchingProgressRow}>
+              <ActivityIndicator size="small" color="#c084fc" />
+              <Text style={styles.fetchingStatusText}>
+                Verifying card ending in {(last4 || '4820').replace(/\D/g, '').slice(-4)}...
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
       <HeadlessSetuBillFetcher
         sessionUrl={proxySessionUrl}
@@ -1292,5 +1338,87 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#ffffff',
     letterSpacing: -0.2,
+  },
+  fetchingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(9, 9, 11, 0.88)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    zIndex: 9999,
+  },
+  fetchingCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 24,
+    backgroundColor: '#13111c',
+    borderWidth: 1,
+    borderColor: 'rgba(192, 132, 252, 0.22)',
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.45,
+    shadowRadius: 32,
+    elevation: 12,
+  },
+  fetchingBankLogoWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: '#1e1a2e',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  fetchingBankLogo: {
+    width: 40,
+    height: 40,
+  },
+  fetchingBankPlaceholder: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#272042',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fetchingBankPlaceholderText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14,
+    color: '#c084fc',
+  },
+  fetchingTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 17,
+    color: '#ffffff',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  fetchingSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    color: '#94a3b8',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18,
+  },
+  fetchingProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: 'rgba(192, 132, 252, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(192, 132, 252, 0.16)',
+  },
+  fetchingStatusText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12.5,
+    color: '#c084fc',
   },
 });

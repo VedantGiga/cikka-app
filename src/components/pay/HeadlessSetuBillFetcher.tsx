@@ -26,11 +26,7 @@ export interface HeadlessSetuBillFetcherProps {
 
 /**
  * Builds the intelligent automation script that proxies Setu's WebView flow:
- * 1. Selects bank if on billers search/list screen.
- * 2. Fills in registered mobile number & last 4 digits if on biller form screen.
- * 3. Scrapes the live bill details (Amount, Customer Name, Due Date, Minimum Payable Amount)
- *    directly from the "Bill Details" page and network requests.
- * 4. Posts the real data back to React Native dynamically without hardcoding.
+ * Uses String.raw to guarantee ZERO syntax errors or escaped regex corruption.
  */
 function buildInjectedProxyScript(
   targetBankName: string = '',
@@ -43,81 +39,112 @@ function buildInjectedProxyScript(
   const safeMobile = mobileNumber.replace(/["\\]/g, '\\$&');
   const safeLast4 = last4.replace(/["\\]/g, '\\$&');
 
-  return `
+  return String.raw`
 (function() {
-  if (window.__cikkaProxyActive) return;
-  window.__cikkaProxyActive = true;
-
   var TARGET_BANK = "${safeBankName}";
   var TARGET_BILLER_ID = "${safeBillerId}";
   var MOBILE_NUMBER = "${safeMobile}";
   var LAST4 = "${safeLast4}";
 
-  function notifyCikka(billData) {
-    if (!billData || window.__cikkaResolved) return;
-    window.__cikkaResolved = true;
+  var msgQueue = [];
+  function flushQueue() {
     try {
-      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-        window.ReactNativeWebView.postMessage(
-          JSON.stringify({ type: 'SETU_BILL_RESOLVED', payload: billData })
-        );
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        while (msgQueue.length > 0) {
+          window.ReactNativeWebView.postMessage(msgQueue.shift());
+        }
       }
     } catch (e) {}
   }
 
-  // ── 1. Intercept fetch() API ──
+  function logCikka(msg) {
+    try {
+      var raw = JSON.stringify({ type: 'SETU_DEBUG', log: String(msg) });
+      msgQueue.push(raw);
+      flushQueue();
+    } catch (e) {}
+  }
+
+  function notifyCikka(billData) {
+    if (!billData || window.__cikkaResolved) return;
+    window.__cikkaResolved = true;
+    logCikka('Resolving bill: ' + JSON.stringify(billData));
+    try {
+      var payload = JSON.stringify({ type: 'SETU_BILL_RESOLVED', payload: billData });
+      msgQueue.push(payload);
+      flushQueue();
+    } catch (e) {}
+  }
+
+  logCikka('Proxy script initialized on ' + (window.location.href || ''));
+
+  // 1. Intercept fetch() API
   try {
-    var origFetch = window.fetch;
-    window.fetch = async function() {
-      var res = await origFetch.apply(this, arguments);
-      try {
-        var clone = res.clone();
-        clone.json().then(function(data) { inspectPayload(data); }).catch(function() {});
-      } catch (e) {}
-      return res;
-    };
+    if (!window.__cikkaFetchWrapped) {
+      window.__cikkaFetchWrapped = true;
+      var origFetch = window.fetch;
+      window.fetch = async function() {
+        var res = await origFetch.apply(this, arguments);
+        try {
+          var clone = res.clone();
+          clone.json().then(function(data) { inspectPayload(data); }).catch(function() {});
+        } catch (e) {}
+        return res;
+      };
+    }
   } catch (e) {}
 
-  // ── 2. Intercept XMLHttpRequest ──
+  // 2. Intercept XMLHttpRequest
   try {
-    var origXhrSend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.send = function() {
-      this.addEventListener('load', function() {
-        try {
-          var text = this.responseText;
-          if (text && (text.includes('bill') || text.includes('amount') || text.includes('dueDate') || text.includes('refId') || text.includes('customerName'))) {
-            inspectPayload(JSON.parse(text));
-          }
-        } catch (e) {}
-      });
-      return origXhrSend.apply(this, arguments);
-    };
+    if (!window.__cikkaXhrWrapped) {
+      window.__cikkaXhrWrapped = true;
+      var origXhrSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function() {
+        this.addEventListener('load', function() {
+          try {
+            var text = this.responseText;
+            if (text && (text.includes('bill') || text.includes('amount') || text.includes('dueDate') || text.includes('refId') || text.includes('customerName'))) {
+              inspectPayload(JSON.parse(text));
+            }
+          } catch (e) {}
+        });
+        return origXhrSend.apply(this, arguments);
+      };
+    }
   } catch (e) {}
 
   function inspectPayload(data) {
     if (!data || typeof data !== 'object') return;
     var target = data.data || data.payload || data.bill || data;
-    
     var bills = Array.isArray(target && target.bills) ? target.bills : (Array.isArray(target) ? target : null);
     if (bills && bills.length > 0) {
       for (var i = 0; i < bills.length; i++) {
         var b = bills[i];
         if (b && (b.billAmount || b.amount || b.totalDue)) {
+          logCikka('Network intercept found bill in array');
           extractFromBillObj(b, target);
           return;
         }
       }
     }
-
     if (target && (target.billAmount !== undefined || target.amount !== undefined || target.totalDue !== undefined)) {
+      logCikka('Network intercept found bill target object');
       extractFromBillObj(target, target);
       return;
     }
   }
 
   function extractFromBillObj(b, parent) {
-    var amt = b.billAmount || b.amount || b.totalDue || b.totalAmount;
-    if (amt === undefined || amt === null) return;
+    var rawAmt = b.billAmount !== undefined ? b.billAmount : (b.amount !== undefined ? b.amount : (b.totalDue !== undefined ? b.totalDue : b.totalAmount));
+    if (rawAmt === undefined || rawAmt === null) return;
+
+    var amtStr = String(rawAmt).replace(/₹/g, '').replace(/,/g, '').trim();
+    var finalAmount = amtStr;
+    // Setu BBPS API sends billAmount as an integer in paise (e.g. 2659876 paise = ₹26,598.76)
+    // If there is no decimal point in the numeric string, convert paise to rupees by dividing by 100
+    if (/^[0-9]+$/.test(amtStr) && parseFloat(amtStr) > 0) {
+      finalAmount = (parseFloat(amtStr) / 100).toFixed(2);
+    }
 
     var minDue = b.minDue || b.minimumAmount || b.minAmount || b.minimumPayableAmount;
     var addl = b.additionalInfo || (parent && parent.additionalInfo);
@@ -131,9 +158,22 @@ function buildInjectedProxyScript(
       }
     }
 
+    var finalMinDue = undefined;
+    if (minDue !== undefined && minDue !== null) {
+      var minStr = String(minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+      var numMin = parseFloat(minStr);
+      var numTotal = parseFloat(finalAmount);
+      // If minDue is an integer and exceeds total due, it was also sent in paise
+      if (/^[0-9]+$/.test(minStr) && !isNaN(numMin) && !isNaN(numTotal) && numMin > numTotal) {
+        finalMinDue = (numMin / 100).toFixed(2);
+      } else {
+        finalMinDue = minStr;
+      }
+    }
+
     notifyCikka({
-      billAmount: String(amt),
-      minDue: minDue ? String(minDue) : undefined,
+      billAmount: finalAmount,
+      minDue: finalMinDue,
       dueDate: b.dueDate || b.billDueDate,
       customerName: b.customerName || (parent && parent.customerName),
       billNumber: b.billNumber || b.billerRefId,
@@ -141,7 +181,6 @@ function buildInjectedProxyScript(
     });
   }
 
-  // ── 3. Helper to dispatch React synthetic events ──
   function setNativeValue(element, value) {
     if (!element) return;
     try {
@@ -155,22 +194,22 @@ function buildInjectedProxyScript(
       element.dispatchEvent(new Event('input', { bubbles: true }));
       element.dispatchEvent(new Event('change', { bubbles: true }));
       element.dispatchEvent(new Event('blur', { bubbles: true }));
-      try {
-        element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }));
-        element.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-      } catch (e) {}
     } catch (e) {
       element.value = value;
     }
   }
 
-  // ── 4. Intelligent Automation & Scraping Loop ──
-  var formFilled = false;
+  var submitAttempts = 0;
+  var lastSubmitTime = 0;
   var bankSelected = false;
 
-  var interval = setInterval(function() {
+  if (window.__cikkaLoop) clearInterval(window.__cikkaLoop);
+
+  window.__cikkaLoop = setInterval(function() {
+    flushQueue();
+
     if (window.__cikkaResolved) {
-      clearInterval(interval);
+      clearInterval(window.__cikkaLoop);
       return;
     }
 
@@ -178,15 +217,28 @@ function buildInjectedProxyScript(
       var currentUrl = window.location.href || '';
       var bodyText = document.body ? (document.body.innerText || '') : '';
 
-      // ── A. ON BILL DETAILS SCREEN (Matches user's screenshot) ──
-      var isBillDetailsScreen = bodyText.includes('Bill Details') ||
+      // A. Check for No bill due / already paid
+      if (bodyText.includes('No bills due') || bodyText.includes('No outstanding') || bodyText.includes('already paid') || bodyText.includes('no bill found')) {
+        logCikka('Detected No Bill Due / Already Paid');
+        notifyCikka({
+          billAmount: '0.00',
+          minDue: '0.00',
+          dueDate: new Date().toISOString(),
+          customerName: 'CIKKA MEMBER',
+        });
+        return;
+      }
+
+      // B. Check for Bill Details screen
+      var isBillDetailsScreen = currentUrl.includes('bill-details') ||
+                                bodyText.includes('Bill Details') ||
                                 bodyText.includes('Total Due Amount') ||
-                                bodyText.includes('Minimum Payable Amount') ||
-                                bodyText.includes('Customer name') ||
-                                currentUrl.includes('bill-details');
+                                (bodyText.includes('Minimum Payable Amount') && bodyText.includes('Customer name'));
 
       if (isBillDetailsScreen) {
-        // Expand "Other details" if collapsed
+        logCikka('Detected Bill Details screen, extracting fields...');
+
+        // Auto click Other details toggle if available
         try {
           var detailsToggle = Array.from(document.querySelectorAll('button, a, span, div')).find(function(el) {
             var t = (el.innerText || '').trim().toLowerCase();
@@ -202,59 +254,91 @@ function buildInjectedProxyScript(
         var billNumber = null;
         var billDate = null;
 
-        // 1. Amount from input box (e.g. ₹ 26598.76 in screenshot)
-        var textInputs = Array.from(document.querySelectorAll('input[type="text"], input[type="number"], input:not([type="hidden"])'));
-        for (var ti = 0; ti < textInputs.length; ti++) {
-          var val = textInputs[ti].value ? textInputs[ti].value.trim() : '';
-          var cleaned = val.replace(/₹/g, '').replace(/,/g, '').trim();
-          if (/^[0-9]+(\.[0-9]+)?$/.test(cleaned) && parseFloat(cleaned) > 0) {
+        // 1. Text input for amount (e.g. 26598.76 in screenshot)
+        var allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"])'));
+        for (var ti = 0; ti < allInputs.length; ti++) {
+          var val = allInputs[ti].value ? allInputs[ti].value.trim() : '';
+          var cleaned = val.replace(/[^0-9.]/g, '');
+          if (cleaned && parseFloat(cleaned) > 0) {
             billAmount = cleaned;
+            logCikka('Found amount from input: ' + billAmount);
             break;
           }
         }
 
-        // 2. Parse from body text using exact NPCI labels shown in screenshot
-        var custMatch = bodyText.match(/Customer\s*name\s*[:\n\r\t]+\s*([A-Za-z\s]+)/i);
-        if (custMatch && custMatch[1]) customerName = custMatch[1].trim();
-
-        var billNoMatch = bodyText.match(/Bill\s*number\s*[:\n\r\t]+\s*([0-9A-Za-z]+)/i);
-        if (billNoMatch && billNoMatch[1]) billNumber = billNoMatch[1].trim();
-
-        var dueDateMatch = bodyText.match(/Due\s*date\s*[:\n\r\t]+\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})/i);
-        if (dueDateMatch && dueDateMatch[1]) dueDate = dueDateMatch[1].trim();
-
-        var billDateMatch = bodyText.match(/Bill\s*date\s*[:\n\r\t]+\s*([0-9]{1,2}\s+[A-Za-z]{3,9}\s+[0-9]{4}|[A-Za-z]{3,9}\s+[0-9]{1,2},?\s+[0-9]{4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4})/i);
-        if (billDateMatch && billDateMatch[1]) billDate = billDateMatch[1].trim();
-
-        var totalDueMatch = bodyText.match(/Total\s*Due\s*Amount\s*[:\n\r\t]*₹?\s*([0-9,]+(?:\.[0-9]{2})?)/i) ||
-                            bodyText.match(/Amount\s*[:\n\r\t]*₹?\s*([0-9,]+(?:\.[0-9]{2})?)/i);
-        if (!billAmount && totalDueMatch && totalDueMatch[1]) {
-          billAmount = totalDueMatch[1].trim().replace(/,/g, '');
+        // 2. DOM sibling extraction
+        var allNodes = Array.from(document.querySelectorAll('div, p, span, h1, h2, h3, h4, td, th, label'));
+        for (var ni = 0; ni < allNodes.length; ni++) {
+          var t = (allNodes[ni].innerText || '').trim();
+          if (/^Customer\s*name$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) customerName = nxt.innerText.trim();
+          }
+          if (/^Due\s*date$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) dueDate = nxt.innerText.trim();
+          }
+          if (/^Bill\s*number$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) billNumber = nxt.innerText.trim();
+          }
+          if (/^Bill\s*date$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) billDate = nxt.innerText.trim();
+          }
+          if (/^Total\s*Due\s*Amount$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) {
+              var m = nxt.innerText.match(/[0-9,]+(?:\.[0-9]+)?/);
+              if (m) billAmount = m[0].replace(/,/g, '');
+            }
+          }
+          if (/^Minimum\s*(?:Payable\s*Amount|Amount)$/i.test(t)) {
+            var nxt = allNodes[ni].nextElementSibling;
+            if (nxt && nxt.innerText) {
+              var m = nxt.innerText.match(/[0-9,]+(?:\.[0-9]+)?/);
+              if (m) minDue = m[0].replace(/,/g, '');
+            }
+          }
         }
 
-        var minDueMatch = bodyText.match(/Minimum\s*(?:Payable\s*Amount|Amount\s*Due|Payable)\s*[:\n\r\t]*₹?\s*([0-9,]+(?:\.[0-9]{2})?)/i);
-        if (minDueMatch && minDueMatch[1]) {
-          minDue = minDueMatch[1].trim().replace(/,/g, '');
+        // 3. Safe Clean Text Regex
+        var cleanText = bodyText.replace(/[\r\n\t]+/g, ' ');
+        if (!customerName) {
+          var mC = cleanText.match(/Customer\s*name\s*[:\s]+([A-Za-z\s]+?)(?:Bill\s*number|Due\s*date|Bill\s*date|Other\s*details|$)/i);
+          if (mC && mC[1]) customerName = mC[1].trim();
+        }
+        if (!dueDate) {
+          var mD = cleanText.match(/Due\s*date\s*[:\s]+([A-Za-z0-9,\s\/\-]+?)(?:Other\s*details|Total\s*Due|$)/i);
+          if (mD && mD[1]) dueDate = mD[1].trim();
+        }
+        if (!billAmount) {
+          var mT = cleanText.match(/Total\s*Due\s*Amount\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
+          if (mT && mT[1]) billAmount = mT[1].replace(/,/g, '').trim();
+        }
+        if (!minDue) {
+          var mM = cleanText.match(/Minimum\s*Payable\s*Amount\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
+          if (mM && mM[1]) minDue = mM[1].replace(/,/g, '').trim();
         }
 
-        // 3. Check window.__NEXT_DATA__
+        // 4. NEXT_DATA
         try {
           if (window.__NEXT_DATA__ && window.__NEXT_DATA__.props && window.__NEXT_DATA__.props.pageProps) {
             var pp = window.__NEXT_DATA__.props.pageProps;
-            var bObj = pp.billDetails || pp.bill || (pp.bills && pp.bills[0]);
+            var bObj = pp.billDetails || pp.bill || (pp.bills && pp.bills[0]) || pp;
             if (bObj) {
-              if (!billAmount && (bObj.billAmount || bObj.amount)) billAmount = String(bObj.billAmount || bObj.amount);
+              if (!billAmount && (bObj.billAmount || bObj.amount || bObj.totalDue)) billAmount = String(bObj.billAmount || bObj.amount || bObj.totalDue);
               if (!minDue && (bObj.minDue || bObj.minimumAmount)) minDue = String(bObj.minDue || bObj.minimumAmount);
               if (!dueDate && (bObj.dueDate || bObj.billDueDate)) dueDate = bObj.dueDate || bObj.billDueDate;
               if (!customerName && bObj.customerName) customerName = bObj.customerName;
-              if (!billNumber && (bObj.billNumber || bObj.billerRefId)) billNumber = bObj.billNumber || bObj.billerRefId;
-              if (!billDate && bObj.billDate) billDate = bObj.billDate;
             }
           }
         } catch (e) {}
 
+        logCikka('Extraction result: amount=' + billAmount + ', minDue=' + minDue + ', dueDate=' + dueDate + ', name=' + customerName);
+
         if (billAmount) {
-          clearInterval(interval);
+          clearInterval(window.__cikkaLoop);
           notifyCikka({
             billAmount: billAmount,
             minDue: minDue,
@@ -267,95 +351,67 @@ function buildInjectedProxyScript(
         }
       }
 
-      // ── B. ON BILLER FORM SCREEN (Input Mobile & Last 4) ──
+      // C. Biller Form screen (Input Mobile & Last 4)
       var isBillerForm = currentUrl.includes('biller-form') ||
-                         bodyText.includes('Fetch Bill') ||
-                         bodyText.includes('Mobile Number') ||
-                         bodyText.includes('Last 4 digits') ||
-                         bodyText.includes('Credit Card');
+                         bodyText.includes('Fetch bill') ||
+                         bodyText.includes('Registered Mobile') ||
+                         bodyText.includes('Last 4 digits');
 
-      if (!formFilled && isBillerForm) {
-        var allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])'));
-        if (allInputs.length >= 2) {
-          var mobInput = null;
-          var cardInput = null;
+      if (isBillerForm) {
+        var mobInput = document.querySelector('input#input-0') ||
+                       document.querySelector('input[name="customer.customerParams.0.value"]') ||
+                       document.querySelector('input[placeholder*="Mobile" i]');
+        var cardInput = document.querySelector('input#input-1') ||
+                        document.querySelector('input[name="customer.customerParams.1.value"]') ||
+                        document.querySelector('input[placeholder*="Card" i]');
 
-          for (var k = 0; k < allInputs.length; k++) {
-            var inp = allInputs[k];
-            var container = inp.closest('div, label, fieldset') || inp.parentElement;
-            var contextText = ((inp.name || '') + ' ' + (inp.id || '') + ' ' + (inp.placeholder || '') + ' ' + (inp.getAttribute('aria-label') || '') + ' ' + (container ? container.innerText : '')).toLowerCase();
-            var ml = inp.getAttribute('maxlength');
+        if (!mobInput || !cardInput) {
+          var allInps = Array.from(document.querySelectorAll('input:not([type="hidden"])'));
+          if (allInps.length >= 2) {
+            if (!mobInput) mobInput = allInps[0];
+            if (!cardInput) cardInput = allInps[1];
+          }
+        }
 
-            if (contextText.includes('mobile') || contextText.includes('phone') || contextText.includes('registered') || ml === '10') {
-              if (!mobInput) mobInput = inp;
-            } else if (contextText.includes('last 4') || contextText.includes('card') || contextText.includes('digit') || ml === '4') {
-              if (!cardInput) cardInput = inp;
-            }
+        if (mobInput && cardInput) {
+          if (MOBILE_NUMBER && mobInput.value !== MOBILE_NUMBER) {
+            setNativeValue(mobInput, MOBILE_NUMBER);
+            logCikka('Filled mobile: ' + MOBILE_NUMBER);
+          }
+          if (LAST4 && cardInput.value !== LAST4) {
+            setNativeValue(cardInput, LAST4);
+            logCikka('Filled last4: ' + LAST4);
           }
 
-          if (!mobInput && allInputs[0]) mobInput = allInputs[0];
-          if (!cardInput && allInputs[1]) cardInput = allInputs[1];
+          var submitBtn = document.querySelector('button[type="submit"]') ||
+                          Array.from(document.querySelectorAll('button')).find(function(b) {
+                            var t = (b.innerText || '').toLowerCase();
+                            return t.includes('fetch bill') || t.includes('fetch');
+                          });
 
-          if (mobInput && cardInput) {
-            if (MOBILE_NUMBER && (!mobInput.value || mobInput.value.length < 10)) {
-              setNativeValue(mobInput, MOBILE_NUMBER);
-            }
-            if (LAST4 && (!cardInput.value || cardInput.value.length < 4)) {
-              setNativeValue(cardInput, LAST4);
-            }
+          var now = Date.now();
+          var canSubmit = submitBtn && !submitBtn.disabled && submitBtn.getAttribute('aria-disabled') !== 'true';
+          var hasValidLengths = mobInput.value && mobInput.value.length === 10 && cardInput.value && cardInput.value.length === 4;
 
-            // Click Fetch Bill or Proceed button
-            var buttons = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"]'));
-            var submitBtn = null;
-            for (var bi = 0; bi < buttons.length; bi++) {
-              var btn = buttons[bi];
-              var btnText = (btn.innerText || btn.textContent || btn.value || '').toLowerCase();
-              if (btnText.includes('fetch') || btnText.includes('proceed') || btnText.includes('continue') || btn.type === 'submit') {
-                submitBtn = btn;
-                break;
+          if (canSubmit && hasValidLengths && (now - lastSubmitTime > 1500) && submitAttempts < 4) {
+            submitAttempts++;
+            lastSubmitTime = now;
+            logCikka('Submitting Fetch bill (attempt ' + submitAttempts + ')');
+            try {
+              submitBtn.focus();
+              submitBtn.click();
+              if (submitBtn.form && typeof submitBtn.form.requestSubmit === 'function') {
+                submitBtn.form.requestSubmit(submitBtn);
               }
-            }
-
-            if (submitBtn && !submitBtn.disabled && submitBtn.getAttribute('aria-disabled') !== 'true') {
-              formFilled = true;
-              setTimeout(function() {
-                try { submitBtn.click(); } catch (e) {}
-              }, 400);
+            } catch (e) {
+              logCikka('Submit error: ' + e);
             }
           }
         }
       }
-
-      // ── C. ON BILLER LIST SCREEN (Select Bank) ──
-      var isBillerList = currentUrl.includes('billers') ||
-                         bodyText.includes('Select Biller') ||
-                         bodyText.includes('All Billers') ||
-                         bodyText.includes('Search');
-
-      if (!bankSelected && isBillerList) {
-        var cleanTarget = TARGET_BANK.toLowerCase().replace(/bank|credit|card/g, '').trim();
-        var allCards = Array.from(document.querySelectorAll('li, div[role="button"], a, button, div, span'));
-        var bankCard = null;
-
-        for (var ci = 0; ci < allCards.length; ci++) {
-          var elText = (allCards[ci].innerText || allCards[ci].textContent || '').toLowerCase();
-          if (cleanTarget && elText.includes(cleanTarget) && elText.includes('credit')) {
-            bankCard = allCards[ci];
-            break;
-          }
-        }
-
-        if (bankCard) {
-          bankSelected = true;
-          try { bankCard.click(); } catch (e) {}
-        } else {
-          var searchInp = document.querySelector('input[type="search"], input[placeholder*="search" i], input[type="text"]');
-          if (searchInp && !searchInp.value && cleanTarget) {
-            setNativeValue(searchInp, cleanTarget);
-          }
-        }
-      }
-    } catch (err) {}
+    } catch (err) {
+      logCikka('Loop error: ' + err);
+    }
   }, 350);
 })();
 true;
@@ -374,14 +430,17 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
 }) => {
   const isResolvedRef = useRef(false);
   const timeoutRef = useRef<any>(null);
+  const webViewRef = useRef<WebView>(null);
 
   useEffect(() => {
     if (!sessionUrl) return;
 
+    console.log(`[HeadlessSetu] Initializing headless fetcher with URL: ${sessionUrl}, Bank: ${targetBankName}, Biller: ${billerId}`);
     isResolvedRef.current = false;
     timeoutRef.current = setTimeout(() => {
       if (!isResolvedRef.current) {
         isResolvedRef.current = true;
+        console.warn('[HeadlessSetu] BBPS Fetch timeout after', timeoutMs, 'ms');
         onError('BBPS_FETCH_TIMEOUT');
       }
     }, timeoutMs);
@@ -389,16 +448,34 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [sessionUrl, timeoutMs, onError]);
-
-  if (!sessionUrl) return null;
+  }, [sessionUrl, timeoutMs, onError, targetBankName, billerId]);
 
   const injectedCode = buildInjectedProxyScript(targetBankName, billerId, mobileNumber, last4);
+
+  // Heartbeat re-injection every 2 seconds to guarantee client-side SPA route changes never miss the script
+  useEffect(() => {
+    if (!sessionUrl) return;
+
+    const heartbeat = setInterval(() => {
+      if (!isResolvedRef.current && webViewRef.current) {
+        webViewRef.current.injectJavaScript(injectedCode);
+      }
+    }, 2000);
+
+    return () => clearInterval(heartbeat);
+  }, [sessionUrl, injectedCode]);
+
+  if (!sessionUrl) return null;
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const msg = JSON.parse(event.nativeEvent.data);
+      if (msg.type === 'SETU_DEBUG') {
+        console.log('[HeadlessSetuProxy]', msg.log);
+        return;
+      }
       if (msg.type === 'SETU_BILL_RESOLVED' && msg.payload?.billAmount && !isResolvedRef.current) {
+        console.log('[HeadlessSetuProxy] Bill resolved successfully:', msg.payload);
         isResolvedRef.current = true;
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
         onSuccess(msg.payload);
@@ -411,13 +488,39 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
   return (
     <View style={styles.offscreenContainer} pointerEvents="none">
       <WebView
+        ref={webViewRef}
         source={{ uri: sessionUrl }}
         injectedJavaScriptBeforeContentLoaded={injectedCode}
         injectedJavaScript={injectedCode}
+        onLoadStart={(nav) => {
+          console.log('[HeadlessSetu] Load start:', nav.nativeEvent.url);
+        }}
+        onLoadEnd={(nav) => {
+          console.log('[HeadlessSetu] Load end:', nav.nativeEvent.url);
+          webViewRef.current?.injectJavaScript(injectedCode);
+        }}
+        onError={(syntheticEvent) => {
+          const { nativeEvent } = syntheticEvent;
+          console.warn('[HeadlessSetu] WebView error:', nativeEvent.description, nativeEvent.code);
+        }}
+        onHttpError={(syntheticEvent) => {
+          const { nativeEvent } = syntheticEvent;
+          console.warn('[HeadlessSetu] HTTP error:', nativeEvent.statusCode, nativeEvent.url, nativeEvent.description);
+        }}
+        onNavigationStateChange={(nav) => {
+          console.log('[HeadlessSetu] Navigation:', nav.url, 'loading:', nav.loading);
+          if (nav.url.includes('bill-details') || nav.url.includes('biller-form')) {
+            webViewRef.current?.injectJavaScript(injectedCode);
+          }
+        }}
         onMessage={handleMessage}
         javaScriptEnabled={true}
         domStorageEnabled={true}
-        cacheEnabled={true}
+        thirdPartyCookiesEnabled={true}
+        sharedCookiesEnabled={true}
+        mixedContentMode="always"
+        androidLayerType="software"
+        userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
         originWhitelist={['*']}
         style={styles.webview}
         containerStyle={styles.webview}
@@ -429,18 +532,17 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
 const styles = StyleSheet.create({
   offscreenContainer: {
     position: 'absolute',
-    top: -9999,
-    left: -9999,
+    top: 0,
+    left: 0,
     width: SCREEN_WIDTH || 390,
     height: SCREEN_HEIGHT || 844,
-    opacity: 0,
-    overflow: 'hidden',
-    zIndex: -9999,
-    pointerEvents: 'none',
+    opacity: 0.02,
+    zIndex: -1,
   },
   webview: {
     width: SCREEN_WIDTH || 390,
     height: SCREEN_HEIGHT || 844,
+    backgroundColor: '#09090b',
   },
 });
 

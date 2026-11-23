@@ -227,7 +227,7 @@ export default function PaymentProcessingScreen({
     const rewardCalc = calculateClientCikkaPayRewards(numAmount, isUtilityPayment ? 'utility' : 'credit_card');
     const targetCashback = rewardCalc.cashback;
     const targetCiPoints = rewardCalc.ciPoints;
-    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints, hasCashback: rewardCalc.hasCashback });
+    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints, slabId: rewardCalc.slabId || '', hasCashback: rewardCalc.hasCashback });
     const countDuration = 1800; // ms
     const startTime = Date.now();
 
