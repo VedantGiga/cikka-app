@@ -92,14 +92,14 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   // Background Ambient Purple Glow Up/Down Breathing Animation (From Cikka Seller Portal Flow.html)
   const glowAnim = useRef(new Animated.Value(0)).current;
 
+  const keyboardHeightRef = useRef<number>(0);
+
   // Sync Input Bar and Viewport with Mobile Soft Keyboard across Android & iOS
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
     const onShow = (e: any) => {
       const kbH = e?.endCoordinates?.height || 0;
       setKeyboardHeight(kbH);
+      keyboardHeightRef.current = kbH;
 
       // Check if Android OS already resized the window automatically
       const isOsResized =
@@ -108,6 +108,8 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
         rootHeightRef.current > 0 &&
         baseRootHeightRef.current - rootHeightRef.current > kbH * 0.45;
 
+      // In Android edge-to-edge mode, bottomInputBarWrap handles the navigation bar inset
+      // when resized by the OS. If the OS did not resize, animatedKbPad lifts by full kbH.
       const targetPad = isOsResized ? 0 : kbH;
 
       Animated.timing(animatedKbPad, {
@@ -116,12 +118,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
         easing: Platform.OS === 'ios' ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.cubic),
         useNativeDriver: false,
       }).start(() => {
-        scrollViewRef.current?.scrollToEnd({ animated: true });
+        if (messages.length > 0) {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }
       });
     };
 
     const onHide = (e: any) => {
       setKeyboardHeight(0);
+      keyboardHeightRef.current = 0;
       Animated.timing(animatedKbPad, {
         toValue: 0,
         duration: Platform.OS === 'ios' ? (e?.duration || 250) : 180,
@@ -130,14 +135,18 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
       }).start();
     };
 
-    const showSub = Keyboard.addListener(showEvent, onShow);
-    const hideSub = Keyboard.addListener(hideEvent, onHide);
+    const subShow1 = Keyboard.addListener('keyboardWillShow', onShow);
+    const subShow2 = Keyboard.addListener('keyboardDidShow', onShow);
+    const subHide1 = Keyboard.addListener('keyboardWillHide', onHide);
+    const subHide2 = Keyboard.addListener('keyboardDidHide', onHide);
 
     return () => {
-      showSub.remove();
-      hideSub.remove();
+      subShow1.remove();
+      subShow2.remove();
+      subHide1.remove();
+      subHide2.remove();
     };
-  }, []);
+  }, [messages.length]);
 
   useEffect(() => {
     Animated.loop(
@@ -423,7 +432,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
           onLayout={(e) => {
             const nextH = e.nativeEvent.layout.height;
             rootHeightRef.current = nextH;
-            if (baseRootHeightRef.current === 0) {
+            if (baseRootHeightRef.current === 0 || (keyboardHeightRef.current === 0 && nextH > baseRootHeightRef.current)) {
               baseRootHeightRef.current = nextH;
             }
           }}
@@ -634,7 +643,19 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
         </ScrollView>
 
         {/* Bottom Prompt Bar */}
-        <View style={[styles.bottomInputBarWrap, { paddingBottom: keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 12) }]}>
+        <View
+          style={[
+            styles.bottomInputBarWrap,
+            {
+              paddingBottom:
+                keyboardHeight > 0
+                  ? Platform.OS === 'android'
+                    ? Math.max(insets.bottom, 36) + 16
+                    : 12
+                  : Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
           <TouchableOpacity
             style={styles.bottomInputBar}
             activeOpacity={1}

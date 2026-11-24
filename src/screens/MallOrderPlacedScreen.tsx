@@ -296,6 +296,32 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     return [];
   }, [parsedItems, parsedCartItems, activeOrder?.items, rawProduct]);
 
+  const productVariant =
+    effectiveData?.productVariant ||
+    effectiveData?.variant ||
+    rawProduct?.variant ||
+    activeItem?.variant ||
+    activeOrder?.variant ||
+    (allOrderItems.length > 1 ? `${allOrderItems.length} items` : 'Standard');
+
+  // Extract purchased item count from variant (e.g. "2 items" -> 2), items array, or effectiveData (max 4 slits)
+  const detectedCountFromVariant = useMemo(() => {
+    const v = String(productVariant || '');
+    const m = v.match(/(\d+)\s*items?/i);
+    return m ? parseInt(m[1], 10) : 0;
+  }, [productVariant]);
+
+  const purchasedItemCount = useMemo(() => {
+    const raw = Math.max(
+      allOrderItems.length,
+      detectedCountFromVariant,
+      Number(effectiveData?.itemCount) || 0,
+      1
+    );
+    // User rule: Just showcase the slits that user has purchased, max 4 slits
+    return Math.min(4, Math.max(1, raw));
+  }, [allOrderItems.length, detectedCountFromVariant, effectiveData?.itemCount]);
+
   // Extract pure product photos for the Solitaire Card Stack (guarantees NO placeholder stock photos)
   const productPhotos: InTransitProductPhoto[] = useMemo(() => {
     const list: InTransitProductPhoto[] = [];
@@ -307,6 +333,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
         it?.product?.image ||
         it?.product?.imageUrl ||
         (Array.isArray(it?.product?.images) && it.product.images[0]) ||
+        effectiveData?.productImage ||
+        effectiveData?.image ||
         '';
       const title = it?.title || it?.name || it?.product?.title || it?.product?.name || `Item ${idx + 1}`;
       const itemBrand = it?.brand || it?.brandName || it?.product?.brand || it?.product?.brandName || '';
@@ -324,8 +352,18 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
         brand: effectiveData?.productBrand || effectiveData?.brand || '',
       });
     }
-    return list;
-  }, [allOrderItems, effectiveData?.productImage, effectiveData?.image, effectiveData?.productTitle, effectiveData?.productBrand, effectiveData?.brand]);
+
+    // Ensure list has exactly purchasedItemCount photos (max 4) so each slit has a corresponding photo
+    while (list.length < purchasedItemCount && list.length > 0) {
+      const idx = list.length;
+      list.push({
+        ...list[idx % list.length],
+        id: `${list[0].id}-slit-${idx}`,
+      });
+    }
+
+    return list.slice(0, 4);
+  }, [allOrderItems, effectiveData?.productImage, effectiveData?.image, effectiveData?.productTitle, effectiveData?.productBrand, effectiveData?.brand, purchasedItemCount]);
 
   // Track front card photo in Solitaire stack so title & brand can smoothly synchronize
   const [activePhoto, setActivePhoto] = useState<InTransitProductPhoto | null>(null);
@@ -350,14 +388,6 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     activeOrder?.brand ||
     'CIKKA'
   ).toUpperCase();
-
-  const productVariant =
-    effectiveData?.productVariant ||
-    effectiveData?.variant ||
-    rawProduct?.variant ||
-    activeItem?.variant ||
-    activeOrder?.variant ||
-    (allOrderItems.length > 1 ? `${allOrderItems.length} items` : 'Standard');
 
   const productImage =
     effectiveData?.productImage ||
@@ -688,10 +718,11 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
                 {/* 3. PRODUCT SUMMARY CARD (1st Screenshot Top Card) */}
                 <View style={styles.lightProductCard}>
-                  {productPhotos.length > 1 ? (
+                  {purchasedItemCount > 1 ? (
                     <View style={styles.solitaireStackWrapper}>
                       <InTransitCardStack
                         photos={productPhotos}
+                        itemCount={purchasedItemCount}
                         cardSize={50}
                         width={56}
                         height={64}

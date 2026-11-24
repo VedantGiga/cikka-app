@@ -15,6 +15,7 @@ export type IntentCategory =
   | 'support'
   | 'smalltalk'
   | 'fintech_literacy'
+  | 'bbps'
   | 'fallback';
 
 export interface ActionHook {

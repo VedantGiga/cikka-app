@@ -3,10 +3,11 @@
  * 
  * Deterministically resolves queries to domain intents using:
  * 1. Contextual follow-up recognition (resolving "how long?", "why?", "what about cancellation?")
- * 2. Exact and near-phrase matching
- * 3. High-priority domain disambiguation
- * 4. Multi-factor weighted keyword scoring with typo tolerance
- * 5. Ambiguity detection for clarification prompts
+ * 2. High-priority Ambassador persona, live user snapshots & casual conversational greetings
+ * 3. Exact and near-phrase matching
+ * 4. High-priority domain disambiguation rules
+ * 5. Multi-factor weighted keyword scoring with typo tolerance
+ * 6. Ambiguity detection for clarification prompts
  */
 
 import { CIKKA_INTENT_REGISTRY } from './intentRegistry';
@@ -43,7 +44,6 @@ export function matchUserIntent(
   if (context?.lastIntentId) {
     for (const [regex, cue] of CONTEXTUAL_FOLLOW_UPS) {
       if (regex.test(cleaned) || regex.test(translated)) {
-        // Resolve under previous intent's domain
         return {
           intentId: context.lastIntentId,
           category: context.lastCategory || 'payments',
@@ -55,16 +55,162 @@ export function matchUserIntent(
     }
   }
 
-  // ── STAGE 1.5: HIGH-PRIORITY AMBASSADOR & PERSONAL USER QUERIES ──
+  // ── STAGE 1.5: HIGH-PRIORITY AMBASSADOR, USER SNAPSHOTS & CASUAL CONVERSATION ──
 
-  // Rule 1: Ambassador Capabilities & Persona Introduction
+  // 1. Casual Greetings & Slang (e.g. "wassup", "waasuo", "sup", "yo", "kaisa hai", "hello", "hi")
+  const isGreetingWord =
+    cleaned === 'hi' ||
+    cleaned === 'hello' ||
+    cleaned === 'hey' ||
+    cleaned === 'wassup' ||
+    cleaned === 'waasuo' ||
+    cleaned === 'waasup' ||
+    cleaned === 'wazup' ||
+    cleaned === 'wazzup' ||
+    cleaned === 'wassa' ||
+    cleaned === 'sup' ||
+    cleaned === 'yo' ||
+    cleaned === 'yoo' ||
+    cleaned === 'yooo' ||
+    cleaned === 'namaste' ||
+    cleaned === 'namaskar' ||
+    cleaned === 'pranam' ||
+    cleaned.includes('wassup') ||
+    cleaned.includes('hello wassup') ||
+    cleaned.startsWith('hi ') ||
+    cleaned.startsWith('hello ') ||
+    cleaned.startsWith('hey ') ||
+    cleaned.includes('kaisa hai') ||
+    cleaned.includes('kaise ho') ||
+    cleaned.includes('kya haal');
+
+  if (isGreetingWord) {
+    if (
+      cleaned.includes('kaisa hai') ||
+      cleaned.includes('kaise ho') ||
+      cleaned.includes('how are you') ||
+      cleaned.includes('how r u') ||
+      cleaned.includes('kya chal raha')
+    ) {
+      return {
+        intentId: 'smalltalk.how_are_you',
+        category: 'smalltalk',
+        confidence: 0.98,
+        matchType: 'phrase',
+        matchedKeywords: ['how_are_you'],
+      };
+    }
+
+    return {
+      intentId: 'smalltalk.greeting',
+      category: 'smalltalk',
+      confidence: 0.99,
+      matchType: 'phrase',
+      matchedKeywords: ['greeting'],
+    };
+  }
+
+  // 2. Casual Well-being / "How are you"
+  const isHowAreYou =
+    cleaned.includes('how are you') ||
+    cleaned.includes('how r u') ||
+    cleaned.includes('how is it going') ||
+    cleaned.includes('kaisa hai tu') ||
+    cleaned.includes('sab badhiya') ||
+    cleaned.includes('kya chal raha');
+  if (isHowAreYou) {
+    return {
+      intentId: 'smalltalk.how_are_you',
+      category: 'smalltalk',
+      confidence: 0.98,
+      matchType: 'phrase',
+      matchedKeywords: ['how_are_you'],
+    };
+  }
+
+  // 3. Gratitude
+  const isGratitude =
+    cleaned.includes('thank you') ||
+    cleaned.includes('thanks') ||
+    cleaned === 'thx' ||
+    cleaned === 'ty' ||
+    cleaned.includes('dhanyawad') ||
+    cleaned.includes('shukriya');
+  if (isGratitude) {
+    return {
+      intentId: 'smalltalk.gratitude',
+      category: 'smalltalk',
+      confidence: 0.99,
+      matchType: 'phrase',
+      matchedKeywords: ['gratitude'],
+    };
+  }
+
+  // 4. Compliments & Positive Feedback
+  const isCompliment =
+    cleaned.includes('love cikka') ||
+    cleaned.includes('great app') ||
+    cleaned.includes('awesome app') ||
+    cleaned.includes('mast app') ||
+    cleaned.includes('smart bot') ||
+    cleaned.includes('best app') ||
+    cleaned.includes('super app') ||
+    cleaned.includes('you are great') ||
+    cleaned.includes('you are awesome');
+  if (isCompliment) {
+    return {
+      intentId: 'smalltalk.compliment',
+      category: 'smalltalk',
+      confidence: 0.98,
+      matchType: 'phrase',
+      matchedKeywords: ['compliment'],
+    };
+  }
+
+  // 5. Farewell / Sign-off
+  const isFarewell =
+    cleaned === 'bye' ||
+    cleaned === 'goodbye' ||
+    cleaned === 'see you' ||
+    cleaned === 'good night' ||
+    cleaned === 'tata' ||
+    cleaned === 'alvida' ||
+    cleaned.includes('bye cikka');
+  if (isFarewell) {
+    return {
+      intentId: 'smalltalk.farewell',
+      category: 'smalltalk',
+      confidence: 0.98,
+      matchType: 'phrase',
+      matchedKeywords: ['farewell'],
+    };
+  }
+
+  // 6. Identity / About Cikka
+  const isIdentity =
+    cleaned.includes('who are you') ||
+    cleaned.includes('what is cikka') ||
+    cleaned.includes('who made cikka') ||
+    cleaned.includes('about cikka') ||
+    cleaned.includes('cikka company') ||
+    cleaned.includes('founder of cikka');
+  if (isIdentity) {
+    return {
+      intentId: 'smalltalk.identity',
+      category: 'smalltalk',
+      confidence: 0.98,
+      matchType: 'phrase',
+      matchedKeywords: ['identity'],
+    };
+  }
+
+  // 7. Ambassador Capabilities
   const isCapabilityQuery =
     cleaned === 'what u can do' ||
     cleaned === 'what can you do' ||
     cleaned.includes('what u can do') ||
     cleaned.includes('what can you do') ||
     cleaned.includes('what do you do') ||
-    cleaned.includes('who are you') ||
     cleaned.includes('kya kar sakte ho') ||
     cleaned.includes('tum kya kar sakte') ||
     cleaned.includes('aap kya kar sakte') ||
@@ -82,7 +228,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 2: Frustration, anger, scam, fraud escalation
+  // 8. Frustration, anger, scam, fraud escalation (Highest Empathy)
   const isFrustrated =
     cleaned.includes('fraud') ||
     cleaned.includes('scam') ||
@@ -94,10 +240,13 @@ export function matchUserIntent(
     cleaned.includes('worst service') ||
     cleaned.includes('money lost') ||
     cleaned.includes('chutiya') ||
+    cleaned.includes('bsdk') ||
+    cleaned.includes('bhosdike') ||
     cleaned.includes('stole my money') ||
     cleaned.includes('useless bot') ||
     cleaned.includes('very angry') ||
     cleaned.includes('cheat company') ||
+    cleaned.includes('frustrated abusive') ||
     (cleaned.includes('wapas') && (cleaned.includes('paisa') || cleaned.includes('paise') || cleaned.includes('money')));
   if (isFrustrated) {
     return {
@@ -109,7 +258,8 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 3: Personal active orders and shipment tracking
+  // 9. Personal Live User Snapshot Queries
+  // (a) Active Orders & Tracking
   const isPersonalOrder =
     cleaned.includes('my order') ||
     cleaned.includes('mera order') ||
@@ -121,8 +271,6 @@ export function matchUserIntent(
     cleaned.includes('delivery kab') ||
     cleaned.includes('my parcel') ||
     cleaned.includes('mera parcel') ||
-    cleaned.includes('order tracking') ||
-    cleaned.includes('my package') ||
     cleaned.includes('where is my order') ||
     cleaned.includes('where is my package') ||
     cleaned.includes('where is my shipment');
@@ -136,7 +284,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 4: Personal credit card dues and pending bills
+  // (b) Pending Credit Card Bills & Dues
   const isPersonalBill =
     cleaned.includes('my bill') ||
     cleaned.includes('pending bill') ||
@@ -164,7 +312,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 5: Personal rewards and wallet balance
+  // (c) Reward & Wallet Balance
   const isPersonalReward =
     cleaned.includes('my points') ||
     cleaned.includes('my balance') ||
@@ -188,7 +336,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 6: Personal shopping cart
+  // (d) Shopping Cart
   const isPersonalCart =
     cleaned.includes('my cart') ||
     cleaned.includes('in my cart') ||
@@ -208,7 +356,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 7: Personal profile & account details
+  // (e) Account Profile
   const isPersonalProfile =
     cleaned.includes('my profile') ||
     cleaned.includes('my account') ||
@@ -217,8 +365,7 @@ export function matchUserIntent(
     cleaned.includes('my mobile') ||
     cleaned.includes('mera phone') ||
     cleaned.includes('mera number') ||
-    cleaned.includes('my email') ||
-    cleaned.includes('my kyc');
+    cleaned.includes('my email');
   if (isPersonalProfile) {
     return {
       intentId: 'user.account_profile',
@@ -229,7 +376,7 @@ export function matchUserIntent(
     };
   }
 
-  // Rule 8: Recommendations on maximizing rewards
+  // (f) Recommend Deals / Maximize Rewards
   const isMaximizeRewards =
     cleaned.includes('earn more') ||
     cleaned.includes('maximize') ||
@@ -247,15 +394,157 @@ export function matchUserIntent(
     };
   }
 
-  // ── STAGE 2: EXACT & HIGH-CONFIDENCE PHRASE MATCH ──
+  // ── STAGE 2: HIGH-PRIORITY DOMAIN DISAMBIGUATION RULES ──
+
+  // 1. Utility Bills (BBPS)
+  if (cleaned.includes('electricity') || cleaned.includes('bijli') || cleaned.includes('light bill') || cleaned.includes('power bill')) {
+    return { intentId: 'bbps.electricity', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['electricity_bill'] };
+  }
+  if (cleaned.includes('mobile recharge') || cleaned.includes('phone recharge') || (cleaned.includes('recharge') && (cleaned.includes('jio') || cleaned.includes('airtel') || cleaned.includes('vi') || cleaned.includes('prepaid')))) {
+    return { intentId: 'bbps.mobile_recharge', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['mobile_recharge'] };
+  }
+  if (cleaned.includes('fastag') || cleaned.includes('toll recharge')) {
+    return { intentId: 'bbps.fastag', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['fastag_recharge'] };
+  }
+  if (cleaned.includes('dth') || cleaned.includes('tata play') || cleaned.includes('dish tv') || cleaned.includes('tv recharge')) {
+    return { intentId: 'bbps.dth', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['dth_recharge'] };
+  }
+  if (cleaned.includes('gas bill') || cleaned.includes('water bill') || cleaned.includes('broadband bill') || cleaned.includes('wifi bill') || cleaned.includes('piped gas')) {
+    return { intentId: 'bbps.gas_water_broadband', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['utility_bills'] };
+  }
+
+  // 2. Card Management
+  if (cleaned.includes('add card') || cleaned.includes('link card') || cleaned.includes('link credit card') || cleaned.includes('naya card')) {
+    return { intentId: 'payments.card_linking', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['card_linking'] };
+  }
+  if (cleaned.includes('delete card') || cleaned.includes('remove card') || cleaned.includes('unlink card') || cleaned.includes('card hataye')) {
+    return { intentId: 'payments.delete_card', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['delete_card'] };
+  }
+  if (cleaned.includes('already linked') || cleaned.includes('duplicate card')) {
+    return { intentId: 'payments.duplicate_card_alert', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['duplicate_card'] };
+  }
+  if (cleaned.includes('convenience fee') || cleaned.includes('platform fee') || cleaned.includes('extra charge') || cleaned.includes('free payment') || cleaned.includes('zero fee')) {
+    return { intentId: 'payments.zero_convenience_fee', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['zero_convenience_fee'] };
+  }
+  if (cleaned.includes('minimum due') || cleaned.includes('min due') || cleaned.includes('minimum amount due')) {
+    return { intentId: 'payments.minimum_due_vs_total', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['minimum_due'] };
+  }
+  if (cleaned.includes('statement date') || cleaned.includes('billing cycle') || cleaned.includes('grace period')) {
+    return { intentId: 'payments.statement_vs_due_date', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['statement_date'] };
+  }
+  if (cleaned.includes('utr') || cleaned.includes('receipt') || cleaned.includes('payment proof')) {
+    return { intentId: 'payments.utr_receipt', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['utr_receipt'] };
+  }
+  if (cleaned.includes('cibil') || cleaned.includes('credit score') || cleaned.includes('experian')) {
+    return { intentId: 'payments.credit_score', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['credit_score'] };
+  }
+
+  // 3. Payments: Failed vs Duplicate vs Settle
+  const mentionsDeduction =
+    cleaned.includes('deducted') ||
+    cleaned.includes('debited') ||
+    cleaned.includes('kat gaye') ||
+    cleaned.includes('kat gaya') ||
+    cleaned.includes('failed') ||
+    cleaned.includes('fail') ||
+    cleaned.includes('fas gaya');
+
+  const mentionsTwice =
+    cleaned.includes('twice') ||
+    cleaned.includes('double') ||
+    cleaned.includes('two times') ||
+    cleaned.includes('do bar') ||
+    cleaned.includes('2 bar');
+
+  if (mentionsDeduction && mentionsTwice) {
+    return { intentId: 'payments.duplicate_debit', category: 'payments', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['duplicate_debit'] };
+  }
+
+  if (mentionsDeduction && !mentionsTwice && (cleaned.includes('bill') || cleaned.includes('payment') || cleaned.includes('money') || cleaned.includes('order'))) {
+    return { intentId: 'payments.failed_transaction', category: 'payments', confidence: 0.93, matchType: 'phrase', matchedKeywords: ['failed_transaction'] };
+  }
+
+  // 4. Rewards: Cashback Withdrawal vs Redeem Points vs Points Expiry
+  if (cleaned.includes('expire') || cleaned.includes('expiry') || (cleaned.includes('validity') && cleaned.includes('point'))) {
+    return { intentId: 'rewards.points_expiry', category: 'rewards', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['points_expiry'] };
+  }
+
+  if (
+    (cleaned.includes('withdraw') || cleaned.includes('transfer to bank') || cleaned.includes('bank me')) &&
+    (cleaned.includes('cashback') || cleaned.includes('wallet') || cleaned.includes('paisa') || cleaned.includes('money'))
+  ) {
+    return { intentId: 'rewards.cashback_withdrawal', category: 'rewards', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['cashback_withdrawal'] };
+  }
+
+  const mentionsEarnPoints =
+    cleaned.includes('earn') ||
+    cleaned.includes('kamaye') ||
+    cleaned.includes('how to get point') ||
+    cleaned.includes('earning point');
+
+  const mentionsRedeem =
+    cleaned.includes('redeem') ||
+    cleaned.includes('use point') ||
+    cleaned.includes('spend point') ||
+    cleaned.includes('use points') ||
+    cleaned.includes('points kaise use') ||
+    cleaned.includes('apply point');
+
+  if (mentionsRedeem && !mentionsEarnPoints) {
+    return { intentId: 'rewards.redeem_points', category: 'rewards', confidence: 0.92, matchType: 'phrase', matchedKeywords: ['redeem_points'] };
+  }
+  if (mentionsEarnPoints && !mentionsRedeem) {
+    return { intentId: 'rewards.earn_points', category: 'rewards', confidence: 0.92, matchType: 'phrase', matchedKeywords: ['earn_points'] };
+  }
+
+  // 5. Orders: Return vs Cancellation vs Damaged
+  if (cleaned.includes('damaged') || cleaned.includes('broken') || cleaned.includes('defective') || cleaned.includes('kharab') || cleaned.includes('tuta') || cleaned.includes('wrong item') || cleaned.includes('wrong product')) {
+    return { intentId: 'orders.damaged_item', category: 'orders', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['damaged_item'] };
+  }
+  if (cleaned.includes('cancel order') || (cleaned.includes('cancel') && cleaned.includes('order'))) {
+    return { intentId: 'orders.cancellation', category: 'orders', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['cancel_order'] };
+  }
+  if (cleaned.includes('return') || cleaned.includes('wapas') || cleaned.includes('replacement') || cleaned.includes('exchange')) {
+    return { intentId: 'orders.return_refund', category: 'orders', confidence: 0.94, matchType: 'phrase', matchedKeywords: ['return_refund'] };
+  }
+
+  // 6. Account & Security
+  if (cleaned.includes('change phone') || cleaned.includes('change mobile') || cleaned.includes('phone number change') || cleaned.includes('number badalna')) {
+    return { intentId: 'account.change_phone', category: 'account', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['change_phone'] };
+  }
+  if (cleaned.includes('change email') || cleaned.includes('update email') || cleaned.includes('email badalna')) {
+    return { intentId: 'account.change_email', category: 'account', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['change_email'] };
+  }
+  if (cleaned.includes('kyc') || cleaned.includes('pan card') || cleaned.includes('pan verification')) {
+    return { intentId: 'account.kyc_pan', category: 'account', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['kyc_pan'] };
+  }
+  if (cleaned.includes('app lock') || cleaned.includes('biometric') || cleaned.includes('fingerprint') || cleaned.includes('face id')) {
+    return { intentId: 'account.biometric_lock', category: 'security', confidence: 0.95, matchType: 'phrase', matchedKeywords: ['biometric_lock'] };
+  }
+  if (cleaned.includes('otp')) {
+    return { intentId: 'account.otp_issue', category: 'account', confidence: 0.92, matchType: 'phrase', matchedKeywords: ['otp_issue'] };
+  }
+  if (cleaned.includes('delete account') || cleaned.includes('deactivate account') || cleaned.includes('account band')) {
+    return { intentId: 'account.delete_account', category: 'account', confidence: 0.92, matchType: 'phrase', matchedKeywords: ['delete_account'] };
+  }
+
+  // 7. Human Agent & Urgency
+  if (cleaned.includes('urgent') || cleaned.includes('emergency') || cleaned.includes('jaldi solve')) {
+    return { intentId: 'support.escalate_urgency', category: 'support', confidence: 0.96, matchType: 'phrase', matchedKeywords: ['urgent_escalation'] };
+  }
+  if (cleaned.includes('human agent') || cleaned.includes('support agent') || cleaned.includes('customer care') || cleaned.includes('agent se baat') || cleaned.includes('insan se baat') || cleaned.includes('call support') || cleaned.includes('raise ticket')) {
+    return { intentId: 'support.human_agent', category: 'support', confidence: 0.96, matchType: 'phrase', matchedKeywords: ['human_agent'] };
+  }
+
+  // ── STAGE 3: EXACT & HIGH-CONFIDENCE PHRASE MATCH ──
   for (const def of CIKKA_INTENT_REGISTRY) {
     for (const phrase of def.phrases) {
       const normPhrase = phrase.toLowerCase().trim();
       if (
         cleaned === normPhrase ||
         translated === normPhrase ||
-        (cleaned.length > 12 && normPhrase.includes(cleaned)) ||
-        (normPhrase.length > 12 && cleaned.includes(normPhrase))
+        (cleaned.length > 10 && normPhrase.includes(cleaned)) ||
+        (normPhrase.length > 10 && cleaned.includes(normPhrase))
       ) {
         return {
           intentId: def.id,
@@ -266,94 +555,6 @@ export function matchUserIntent(
         };
       }
     }
-  }
-
-  // ── STAGE 3: HIGH-PRIORITY DOMAIN DISAMBIGUATION RULES ──
-
-  // Rule A: Cashback crediting vs Points redemption
-  const mentionsCashback =
-    cleaned.includes('cashback') ||
-    cleaned.includes('credited') ||
-    (cleaned.includes('when') && cleaned.includes('point')) ||
-    cleaned.includes('points kab') ||
-    cleaned.includes('cashback kab');
-  const mentionsRedeem =
-    cleaned.includes('redeem') ||
-    cleaned.includes('use point') ||
-    cleaned.includes('spend point') ||
-    cleaned.includes('use points') ||
-    cleaned.includes('points kaise use') ||
-    cleaned.includes('apply point');
-
-  if (mentionsCashback && !mentionsRedeem) {
-    return {
-      intentId: 'rewards.crediting_timeline',
-      category: 'rewards',
-      confidence: 0.92,
-      matchType: 'phrase',
-      matchedKeywords: ['cashback_disambiguation'],
-    };
-  }
-
-  if (mentionsRedeem && !mentionsCashback) {
-    return {
-      intentId: 'rewards.redeem_points',
-      category: 'rewards',
-      confidence: 0.92,
-      matchType: 'phrase',
-      matchedKeywords: ['redeem_disambiguation'],
-    };
-  }
-
-  // Rule B: Failed transaction vs Bill settlement
-  const mentionsDeduction =
-    cleaned.includes('deducted') ||
-    cleaned.includes('debited') ||
-    cleaned.includes('kat gaye') ||
-    cleaned.includes('kat gaya') ||
-    cleaned.includes('failed') ||
-    cleaned.includes('fail') ||
-    cleaned.includes('cut');
-
-  const mentionsTwice =
-    cleaned.includes('twice') ||
-    cleaned.includes('double') ||
-    cleaned.includes('two times') ||
-    cleaned.includes('do bar') ||
-    cleaned.includes('2 bar');
-
-  if (mentionsDeduction && mentionsTwice) {
-    return {
-      intentId: 'payments.duplicate_debit',
-      category: 'payments',
-      confidence: 0.95,
-      matchType: 'phrase',
-      matchedKeywords: ['duplicate_debit_rule'],
-    };
-  }
-
-  if (mentionsDeduction && !mentionsTwice && (cleaned.includes('bill') || cleaned.includes('payment') || cleaned.includes('money') || cleaned.includes('order'))) {
-    return {
-      intentId: 'payments.failed_transaction',
-      category: 'payments',
-      confidence: 0.93,
-      matchType: 'phrase',
-      matchedKeywords: ['failed_transaction_rule'],
-    };
-  }
-
-  // Rule C: Gift card refund vs Mall order return
-  if (
-    (cleaned.includes('gift card') || cleaned.includes('voucher')) &&
-    (cleaned.includes('refund') || cleaned.includes('cancel'))
-  ) {
-    return {
-      intentId: 'rewards.gift_card_refund',
-      category: 'rewards',
-      confidence: 0.92,
-      matchType: 'phrase',
-      matchedKeywords: ['gift_card_refund_rule'],
-    };
   }
 
   // ── STAGE 4: MULTI-FACTOR WEIGHTED SCORING ENGINE ──
@@ -378,7 +579,7 @@ export function matchUserIntent(
         // Fuzzy token match for strong keywords
         for (const token of tokens) {
           if (isFuzzyMatch(token, lowerKw)) {
-            score += 24;
+            score += 26;
             matchedKws.push(`${token}~${kw}`);
             break;
           }
@@ -386,11 +587,11 @@ export function matchUserIntent(
       }
     }
 
-    // 2. Normal keywords match (weight: 8)
+    // 2. Normal keywords match (weight: 10)
     for (const kw of def.normalKeywords) {
       const lowerKw = kw.toLowerCase();
-      if (tokens.includes(lowerKw)) {
-        score += 8;
+      if (tokens.includes(lowerKw) || cleaned.includes(lowerKw)) {
+        score += 10;
         matchedKws.push(kw);
       }
     }
@@ -405,7 +606,7 @@ export function matchUserIntent(
         }
       }
       if (overlap >= 2) {
-        score += overlap * 12;
+        score += overlap * 14;
       }
     }
 
@@ -430,24 +631,24 @@ export function matchUserIntent(
   // Sort descending by score
   candidates.sort((a, b) => b.score - a.score);
 
-  // No intent reached minimum threshold
-  if (candidates.length === 0 || candidates[0].score < 18) {
+  // Lower minimum threshold to 10 for broad coverage
+  if (candidates.length === 0 || candidates[0].score < 10) {
     return {
       intentId: 'fallback.general',
       category: 'fallback',
       confidence: 0,
       matchType: 'fallback',
-      matchedKeywords: [],
+      matchedKeywords: tokens,
     };
   }
 
   const top = candidates[0];
-  const confidence = Math.min(top.score / 70, 0.98);
+  const confidence = Math.min(top.score / 60, 0.99);
 
   // Check for ambiguous tie (top 2 close candidates)
-  if (candidates.length >= 2 && candidates[1].score >= 25) {
+  if (candidates.length >= 2 && candidates[1].score >= 20) {
     const diff = top.score - candidates[1].score;
-    if (diff <= 6 && top.category !== candidates[1].category) {
+    if (diff <= 5 && top.category !== candidates[1].category) {
       return {
         intentId: top.intentId,
         category: top.category,
