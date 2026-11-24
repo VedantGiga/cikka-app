@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fingerprint, Lock, ScanFace, Settings } from 'lucide-react-native';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
-import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
 
 export interface AppLockScreenProps {
   onUnlockSuccess?: () => void;
@@ -22,11 +22,11 @@ export interface AppLockScreenProps {
 export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   const insets = useSafeAreaInsets();
   const {
+    isLocked,
     hasDeviceLock,
     biometricType,
     isPrompting,
     unlockApp,
-    refreshDeviceCapabilities,
     openDeviceSecuritySettings,
   } = useSecurity();
 
@@ -34,8 +34,11 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
   const [needsOsSetup, setNeedsOsSetup] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
 
+  // If already unlocked, dismiss instantly
+  if (!isLocked) return null;
+
   useEffect(() => {
-    setAndroidNavBarLight();
+    setAndroidNavBarDark();
     return () => {
       setAndroidNavBarDark();
     };
@@ -52,13 +55,6 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
     setDeviceNotice('');
     setIsVerifying(true);
     try {
-      const status = await refreshDeviceCapabilities();
-      if (!status.hasDeviceLock) {
-        setNeedsOsSetup(true);
-        setDeviceNotice('No phone lock found. Enable one in OS Settings first.');
-        return;
-      }
-
       const res = await unlockApp();
       if (res.success) {
         onUnlockSuccess?.();
@@ -80,7 +76,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
     if (hasDeviceLock && !needsOsSetup) {
       const timer = setTimeout(() => {
         handleDeviceUnlock();
-      }, 350);
+      }, 100);
       return () => clearTimeout(timer);
     }
   }, [hasDeviceLock, needsOsSetup]);

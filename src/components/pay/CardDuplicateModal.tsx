@@ -1,3 +1,6 @@
+import { BANK_IMAGE_MAP, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef } from 'react';
 import {
   Animated,
@@ -12,10 +15,7 @@ import {
   Vibration,
   View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
-import { BANK_IMAGE_MAP, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 
 export interface CardDuplicateModalProps {
   visible: boolean;
@@ -23,6 +23,11 @@ export interface CardDuplicateModalProps {
   bankName?: string;
   bankId?: string;
   last4?: string;
+  type?: 'duplicate' | 'not_found';
+  title?: string;
+  subtitle?: string;
+  buttonText?: string;
+  showErrorBadge?: boolean;
 }
 
 export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
@@ -31,11 +36,22 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
   bankName,
   bankId,
   last4,
+  type = 'duplicate',
+  title,
+  subtitle,
+  buttonText,
+  showErrorBadge = true,
 }) => {
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const cardSlideAnim = useRef(new Animated.Value(125)).current;
   const sheenAnim = useRef(new Animated.Value(0)).current;
+  const badgeScaleAnim = useRef(new Animated.Value(0)).current;
+  const badgeOpacityAnim = useRef(new Animated.Value(0)).current;
+  const badgeDropAnim = useRef(new Animated.Value(-24)).current;
+  const badgeRotateAnim = useRef(new Animated.Value(-15)).current;
+  const badgeFloatAnim = useRef(new Animated.Value(0)).current;
+  const floatLoopRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
     if (visible) {
@@ -47,6 +63,15 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
       opacityAnim.setValue(0);
       cardSlideAnim.setValue(125);
       sheenAnim.setValue(0);
+      badgeScaleAnim.setValue(0);
+      badgeOpacityAnim.setValue(0);
+      badgeDropAnim.setValue(-24);
+      badgeRotateAnim.setValue(-15);
+      badgeFloatAnim.setValue(0);
+      if (floatLoopRef.current) {
+        floatLoopRef.current.stop();
+        floatLoopRef.current = null;
+      }
 
       // Phase 1: White popup dialog lands first ("Card already added")
       Animated.parallel([
@@ -86,203 +111,335 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
         });
       }, 240);
 
-return () => clearTimeout(timer);
+      // Phase 2b: Red X badge drops in with separate bounce & rotation, then continuous floating animation
+      let badgeTimer: any = null;
+      if (showErrorBadge) {
+        badgeTimer = setTimeout(() => {
+          try {
+            Vibration.vibrate(12);
+          } catch (e) { }
+
+          Animated.parallel([
+            Animated.spring(badgeScaleAnim, {
+              toValue: 1,
+              tension: 130,
+              friction: 5,
+              useNativeDriver: true,
+            }),
+            Animated.spring(badgeDropAnim, {
+              toValue: 0,
+              tension: 100,
+              friction: 6,
+              useNativeDriver: true,
+            }),
+            Animated.spring(badgeRotateAnim, {
+              toValue: 0,
+              tension: 80,
+              friction: 6.5,
+              useNativeDriver: true,
+            }),
+            Animated.timing(badgeOpacityAnim, {
+              toValue: 1,
+              duration: 180,
+              useNativeDriver: true,
+            }),
+          ]).start(() => {
+            // Subtle, premium alive hovering loop
+            const loop = Animated.loop(
+              Animated.sequence([
+                Animated.timing(badgeFloatAnim, {
+                  toValue: -3,
+                  duration: 1200,
+                  easing: Easing.inOut(Easing.quad),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(badgeFloatAnim, {
+                  toValue: 2.5,
+                  duration: 1300,
+                  easing: Easing.inOut(Easing.quad),
+                  useNativeDriver: true,
+                }),
+                Animated.timing(badgeFloatAnim, {
+                  toValue: 0,
+                  duration: 1000,
+                  easing: Easing.inOut(Easing.quad),
+                  useNativeDriver: true,
+                }),
+              ])
+            );
+            floatLoopRef.current = loop;
+            loop.start();
+          });
+        }, 400);
+      }
+
+      return () => {
+        clearTimeout(timer);
+        if (badgeTimer) clearTimeout(badgeTimer);
+        if (floatLoopRef.current) {
+          floatLoopRef.current.stop();
+          floatLoopRef.current = null;
+        }
+      };
     }
-  }, [visible]);
+  }, [visible, showErrorBadge]);
 
-if (!visible) return null;
+  if (!visible) return null;
 
-const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
-const normalizedBankName = (bankName || '').toLowerCase().trim();
-const normalizedBankId = (bankId || '').toLowerCase().trim();
+  const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
+  const normalizedBankName = (bankName || '').toLowerCase().trim();
+  const normalizedBankId = (bankId || '').toLowerCase().trim();
 
-const bankMatch = CIKKA_BANKS.find(
-  (b) =>
-    (normalizedBankId && b.id === normalizedBankId) ||
-    (normalizedBankName && b.name.toLowerCase().includes(normalizedBankName)) ||
-    (normalizedBankName && normalizedBankName.includes(b.id))
-);
+  const bankMatch = CIKKA_BANKS.find(
+    (b) =>
+      (normalizedBankId && b.id === normalizedBankId) ||
+      (normalizedBankName && b.name.toLowerCase().includes(normalizedBankName)) ||
+      (normalizedBankName && normalizedBankName.includes(b.id))
+  );
 
-const bankLogo = bankMatch
-  ? (bankMatch.logoSource || BANK_IMAGE_MAP[bankMatch.id])
-  : (BANK_IMAGE_MAP[normalizedBankId] || BANK_IMAGE_MAP['sbi']);
-const bankTitle = bankMatch ? bankMatch.name : (bankName || 'SBI Card');
-const cardBgColors = bankMatch?.bgGradient || ['#1c1c24', '#0f0f14', '#181820'];
+  const bankLogo = bankMatch
+    ? (bankMatch.logoSource || BANK_IMAGE_MAP[bankMatch.id])
+    : (BANK_IMAGE_MAP[normalizedBankId] || BANK_IMAGE_MAP['sbi']);
+  const bankTitle = bankMatch ? bankMatch.name : (bankName || 'SBI Card');
+  const cardBgColors = bankMatch?.bgGradient || ['#1c1c24', '#0f0f14', '#181820'];
 
-const subtitle = cleanLast4
-  ? `This card (•••• ${cleanLast4}) is already linked to your account.`
-  : 'This card is already linked to your account.';
+  const isNotFound = type === 'not_found';
+  const displayTitle = title || (isNotFound ? 'Card does not exist' : 'Card already added');
 
-const cardScale = cardSlideAnim.interpolate({
-  inputRange: [0, 125],
-  outputRange: [1, 0.94],
-  extrapolate: 'clamp',
-});
+  const defaultSubtitle = isNotFound
+    ? (cleanLast4
+      ? `No active credit card found with these details (•••• ${cleanLast4}). Please check your bank and card details.`
+      : 'No active credit card found with these details. Please check your bank and card details.')
+    : (cleanLast4
+      ? `This card (•••• ${cleanLast4}) is already linked to your account.`
+      : 'This card is already linked to your account.');
 
-const cardOpacity = cardSlideAnim.interpolate({
-  inputRange: [0, 50, 125],
-  outputRange: [1, 0.75, 0],
-  extrapolate: 'clamp',
-});
+  const displaySubtitle = subtitle || defaultSubtitle;
+  const displayButtonText = buttonText || 'Got it';
 
-const sheenTranslateX = sheenAnim.interpolate({
-  inputRange: [0, 1],
-  outputRange: [-180, 260],
-});
+  const cardScale = cardSlideAnim.interpolate({
+    inputRange: [0, 125],
+    outputRange: [1, 0.94],
+    extrapolate: 'clamp',
+  });
 
-const sheenOpacity = sheenAnim.interpolate({
-  inputRange: [0, 0.25, 0.75, 1],
-  outputRange: [0, 0.38, 0.38, 0],
-});
+  const cardOpacity = cardSlideAnim.interpolate({
+    inputRange: [0, 50, 125],
+    outputRange: [1, 0.75, 0],
+    extrapolate: 'clamp',
+  });
 
-return (
-  <Modal
-    visible={visible}
-    transparent
-    animationType="none"
-    onRequestClose={onClose}
-    statusBarTranslucent
-  >
-    <View style={styles.overlay}>
-      {/* Blurred Dim Backdrop */}
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={StyleSheet.absoluteFill}>
-          <BlurView
-            intensity={Platform.OS === 'ios' ? 45 : 30}
-            tint="dark"
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.darkWash} />
-        </View>
-      </TouchableWithoutFeedback>
+  const sheenTranslateX = sheenAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-180, 260],
+  });
 
-      {/* Modal Content Container */}
-      <Animated.View
-        style={[
-          styles.container,
-          {
-            opacity: opacityAnim,
-            transform: [{ scale: scaleAnim }],
-          },
-        ]}
-      >
-        {/* 1. Top Emerging Real Card Replica */}
+  const sheenOpacity = sheenAnim.interpolate({
+    inputRange: [0, 0.25, 0.75, 1],
+    outputRange: [0, 0.38, 0.38, 0],
+  });
+
+  const badgeRotation = badgeRotateAnim.interpolate({
+    inputRange: [-15, 0],
+    outputRange: ['-18deg', '6deg'],
+  });
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.overlay}>
+        {/* Blurred Dim Backdrop */}
+        <TouchableWithoutFeedback onPress={onClose}>
+          <View style={StyleSheet.absoluteFill}>
+            <BlurView
+              intensity={Platform.OS === 'ios' ? 45 : 30}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.darkWash} />
+          </View>
+        </TouchableWithoutFeedback>
+
+        {/* Modal Content Container */}
         <Animated.View
           style={[
-            styles.topCardWrapper,
+            styles.container,
             {
-              opacity: cardOpacity,
-              transform: [
-                { translateY: cardSlideAnim },
-                { scale: cardScale },
-              ],
+              opacity: opacityAnim,
+              transform: [{ scale: scaleAnim }],
             },
           ]}
         >
-          <LinearGradient
-            colors={cardBgColors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.topCardGradient}
+          {/* 1. Top Emerging Real Card Replica */}
+          <Animated.View
+            style={[
+              styles.topCardWrapper,
+              {
+                opacity: cardOpacity,
+                transform: [
+                  { translateY: cardSlideAnim },
+                  { scale: cardScale },
+                ],
+              },
+            ]}
           >
-            {/* Metallic Sheen Sweep */}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.cardSheenSweep,
-                {
-                  opacity: sheenOpacity,
-                  transform: [{ translateX: sheenTranslateX }, { skewX: '-22deg' }],
-                },
-              ]}
+            <LinearGradient
+              colors={cardBgColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.topCardGradient}
             >
-              <LinearGradient
-                colors={['transparent', 'rgba(255, 255, 255, 0.25)', 'transparent']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
+              {/* Metallic Sheen Sweep */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.cardSheenSweep,
+                  {
+                    opacity: sheenOpacity,
+                    transform: [{ translateX: sheenTranslateX }, { skewX: '-22deg' }],
+                  },
+                ]}
+              >
+                <LinearGradient
+                  colors={['transparent', 'rgba(255, 255, 255, 0.25)', 'transparent']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
 
-            {/* Row 1: Real Bank Logo + Bank Name + Contactless Wave */}
-            <View style={styles.cardHeaderRow}>
-              <View style={styles.cardBankWrap}>
-                {bankLogo ? (
-                  <View style={styles.cardLogoBox}>
-                    <Image
-                      source={bankLogo}
-                      style={styles.cardBankLogoImg}
-                      resizeMode="contain"
-                    />
-                  </View>
-                ) : null}
-                <Text style={styles.cardBankName} numberOfLines={1}>
-                  {bankTitle}
-                </Text>
+              {/* Row 1: Real Bank Logo + Bank Name + Contactless Wave */}
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.cardBankWrap}>
+                  {bankLogo ? (
+                    <View style={styles.cardLogoBox}>
+                      <Image
+                        source={bankLogo}
+                        style={styles.cardBankLogoImg}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  ) : null}
+                  <Text style={styles.cardBankName} numberOfLines={1}>
+                    {bankTitle}
+                  </Text>
+                </View>
+
+                {/* Contactless Waves */}
+                <Svg
+                  width={18}
+                  height={18}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.7)"
+                  strokeWidth={2}
+                  style={showErrorBadge ? { marginRight: 6 } : undefined}
+                >
+                  <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
+                  <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
+                  <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
+                </Svg>
               </View>
 
-              {/* Contactless Waves */}
-              <Svg
-                width={18}
-                height={18}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="rgba(255,255,255,0.7)"
-                strokeWidth={2}
-              >
-                <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
-                <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
-                <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
-              </Svg>
-            </View>
+              {/* Row 2: Authentic Gold Brass EMV Smart Chip */}
+              <View style={styles.cardChipRow}>
+                <LinearGradient
+                  colors={['#f5dfa3', '#d4af37', '#9c7810']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.emvChip}
+                >
+                  <View style={styles.chipInner}>
+                    <View style={styles.chipLineH} />
+                    <View style={styles.chipLineV1} />
+                    <View style={styles.chipLineV2} />
+                    <View style={styles.chipCenterCircle} />
+                  </View>
+                </LinearGradient>
+              </View>
 
-            {/* Row 2: Authentic Gold Brass EMV Smart Chip */}
-            <View style={styles.cardChipRow}>
-              <LinearGradient
-                colors={['#f5dfa3', '#d4af37', '#9c7810']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.emvChip}
-              >
-                <View style={styles.chipInner}>
-                  <View style={styles.chipLineH} />
-                  <View style={styles.chipLineV1} />
-                  <View style={styles.chipLineV2} />
-                  <View style={styles.chipCenterCircle} />
-                </View>
-              </LinearGradient>
-            </View>
+              {/* Row 3: Embossed Monospace Card Digits */}
+              <View style={styles.cardNumberRow}>
+                <Text style={styles.cardNumberText}>
+                  ••••  ••••  ••••  {cleanLast4 || '4616'}
+                </Text>
+              </View>
+            </LinearGradient>
 
-            {/* Row 3: Embossed Monospace Card Digits */}
-            <View style={styles.cardNumberRow}>
-              <Text style={styles.cardNumberText}>
-                ••••  ••••  ••••  {cleanLast4 || '4616'}
-              </Text>
-            </View>
-          </LinearGradient>
+            {/* Elevated Red X Badge Floating Off Top Right Corner */}
+            {showErrorBadge && (
+              <Animated.View
+                style={[
+                  styles.cardErrorBadge,
+                  {
+                    opacity: badgeOpacityAnim,
+                    transform: [
+                      { translateY: badgeDropAnim },
+                      { scale: badgeScaleAnim },
+                      { rotate: badgeRotation },
+                    ],
+                  },
+                ]}
+              >
+                <Animated.View
+                  style={[
+                    styles.cardErrorBadgeInner,
+                    {
+                      transform: [{ translateY: badgeFloatAnim }],
+                    },
+                  ]}
+                >
+                  <LinearGradient
+                    colors={['#FF453A', '#EF4444', '#B91C1C']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.cardErrorBadgeGradient}
+                  >
+                    <Svg
+                      width={20}
+                      height={20}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={3.4}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <Path d="M18 6L6 18" />
+                      <Path d="M6 6l12 12" />
+                    </Svg>
+                  </LinearGradient>
+                </Animated.View>
+              </Animated.View>
+            )}
+          </Animated.View>
+
+          {/* 2. Pocket Envelope Backing Collar */}
+          <View style={styles.pocketCollar} />
+
+          {/* 3. Front White Sheet Pocket */}
+          <View style={styles.whiteSheet}>
+            <Text style={styles.title}>{displayTitle}</Text>
+            <Text style={styles.subtitle}>{displaySubtitle}</Text>
+
+            {/* Greyish Black Action Button */}
+            <TouchableOpacity
+              style={styles.darkActionBtn}
+              activeOpacity={0.85}
+              onPress={onClose}
+            >
+              <Text style={styles.darkActionBtnText}>{displayButtonText}</Text>
+            </TouchableOpacity>
+          </View>
         </Animated.View>
-
-        {/* 2. Pocket Envelope Backing Collar */}
-        <View style={styles.pocketCollar} />
-
-        {/* 3. Front White Sheet Pocket */}
-        <View style={styles.whiteSheet}>
-          <Text style={styles.title}>Card already added</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
-
-          {/* Greyish Black Action Button */}
-          <TouchableOpacity
-            style={styles.darkActionBtn}
-            activeOpacity={0.85}
-            onPress={onClose}
-          >
-            <Text style={styles.darkActionBtnText}>Got it</Text>
-          </TouchableOpacity>
-        </View>
-      </Animated.View>
-    </View>
-  </Modal>
-);
+      </View>
+    </Modal>
+  );
 };
 
 const styles = StyleSheet.create({
@@ -311,6 +468,38 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 18,
     elevation: 10,
+  },
+  cardErrorBadge: {
+    position: 'absolute',
+    top: -16,
+    right: -16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    zIndex: 50,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  cardErrorBadgeInner: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  cardErrorBadgeGradient: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#EF4444',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.55,
+    shadowRadius: 12,
   },
   topCardGradient: {
     width: '100%',

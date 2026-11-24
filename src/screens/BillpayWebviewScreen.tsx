@@ -143,16 +143,48 @@ body[data-cikka-page="biller-list"] [role="listbox"] {
   background-color: transparent !important;
 }
 
-/* Clean borderless biller rows with subtle soft hairline bottom separator */
-html[data-cikka-page="biller-list"] li,
-html[data-cikka-page="biller-list"] [role="listitem"],
-html[data-cikka-page="biller-list"] [role="option"],
-html[data-cikka-page="biller-list"] [class*="biller" i],
-body[data-cikka-page="biller-list"] li,
-body[data-cikka-page="biller-list"] [role="listitem"],
-body[data-cikka-page="biller-list"] [role="option"],
-body[data-cikka-page="biller-list"] [class*="biller" i],
-[data-biller-id] {
+/* Eradicate all native duplicate divider lines, hr tags, and inner border separators */
+html[data-cikka-page="biller-list"] hr,
+body[data-cikka-page="biller-list"] hr,
+html[data-cikka-page="biller-list"] [class*="divider" i],
+body[data-cikka-page="biller-list"] [class*="divider" i],
+html[data-cikka-page="biller-list"] [class*="separator" i],
+body[data-cikka-page="biller-list"] [class*="separator" i] {
+  display: none !important;
+  height: 0px !important;
+  border: none !important;
+  opacity: 0 !important;
+}
+
+/* Strictly strip all borders from ALL children/descendants inside biller list items */
+html[data-cikka-page="biller-list"] li *,
+html[data-cikka-page="biller-list"] [role="listitem"] *,
+html[data-cikka-page="biller-list"] [role="option"] *,
+html[data-cikka-page="biller-list"] [data-biller-id] *,
+body[data-cikka-page="biller-list"] li *,
+body[data-cikka-page="biller-list"] [role="listitem"] *,
+body[data-cikka-page="biller-list"] [role="option"] *,
+body[data-cikka-page="biller-list"] [data-biller-id] * {
+  border: none !important;
+  border-bottom: none !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Clean single hairline bottom separator ONLY on the outermost biller list items */
+html[data-cikka-page="biller-list"] ul > li,
+html[data-cikka-page="biller-list"] ol > li,
+html[data-cikka-page="biller-list"] [role="list"] > [role="listitem"],
+html[data-cikka-page="biller-list"] [role="listbox"] > [role="option"],
+body[data-cikka-page="biller-list"] ul > li,
+body[data-cikka-page="biller-list"] ol > li,
+body[data-cikka-page="biller-list"] [role="list"] > [role="listitem"],
+body[data-cikka-page="biller-list"] [role="listbox"] > [role="option"],
+html[data-cikka-page="biller-list"] li:not(li li),
+body[data-cikka-page="biller-list"] li:not(li li) {
   border-left: none !important;
   border-right: none !important;
   border-top: none !important;
@@ -164,71 +196,64 @@ body[data-cikka-page="biller-list"] [class*="biller" i],
 }
 
 /* Eradicate active/selected/focused blue box outlines and rings on billers */
-html[data-cikka-page="biller-list"] li:focus,
-html[data-cikka-page="biller-list"] li:active,
-html[data-cikka-page="biller-list"] li:focus-within,
-html[data-cikka-page="biller-list"] li:focus-visible,
-html[data-cikka-page="biller-list"] li[class*="selected" i],
-html[data-cikka-page="biller-list"] li[class*="active" i],
-html[data-cikka-page="biller-list"] [role="listitem"]:focus,
-html[data-cikka-page="biller-list"] [role="listitem"]:active,
-html[data-cikka-page="biller-list"] [role="listitem"]:focus-within,
-html[data-cikka-page="biller-list"] [role="listitem"][class*="selected" i],
-html[data-cikka-page="biller-list"] [role="listitem"][class*="active" i],
-html[data-cikka-page="biller-list"] [class*="biller" i]:focus,
-html[data-cikka-page="biller-list"] [class*="biller" i]:active,
-html[data-cikka-page="biller-list"] [class*="biller" i]:focus-within,
-html[data-cikka-page="biller-list"] [class*="biller" i][class*="selected" i],
-html[data-cikka-page="biller-list"] [class*="biller" i][class*="active" i],
 html[data-cikka-page="biller-list"] [class*="border-blue" i],
 html[data-cikka-page="biller-list"] [class*="border-primary" i],
 html[data-cikka-page="biller-list"] [class*="ring-blue" i],
 html[data-cikka-page="biller-list"] [class*="ring-" i],
-body[data-cikka-page="biller-list"] li:focus,
-body[data-cikka-page="biller-list"] li:active,
-body[data-cikka-page="biller-list"] li:focus-within,
-body[data-cikka-page="biller-list"] li:focus-visible,
-body[data-cikka-page="biller-list"] li[class*="selected" i],
-body[data-cikka-page="biller-list"] li[class*="active" i],
-body[data-cikka-page="biller-list"] [role="listitem"]:focus,
-body[data-cikka-page="biller-list"] [role="listitem"]:active,
-body[data-cikka-page="biller-list"] [role="listitem"]:focus-within,
-body[data-cikka-page="biller-list"] [role="listitem"][class*="selected" i],
-body[data-cikka-page="biller-list"] [role="listitem"][class*="active" i],
-body[data-cikka-page="biller-list"] [class*="biller" i]:focus,
-body[data-cikka-page="biller-list"] [class*="biller" i]:active,
-body[data-cikka-page="biller-list"] [class*="biller" i]:focus-within,
-body[data-cikka-page="biller-list"] [class*="biller" i][class*="selected" i],
-body[data-cikka-page="biller-list"] [class*="biller" i][class*="active" i],
 body[data-cikka-page="biller-list"] [class*="border-blue" i],
 body[data-cikka-page="biller-list"] [class*="border-primary" i],
 body[data-cikka-page="biller-list"] [class*="ring-blue" i],
 body[data-cikka-page="biller-list"] [class*="ring-" i],
-[data-biller-id]:focus,
-[data-biller-id]:active,
-[data-biller-id]:focus-visible,
-[data-biller-id]:focus-within,
-[data-biller-id][class*="selected" i],
-[data-biller-id][class*="active" i] {
+html[data-cikka-page="biller-list"] li:focus,
+html[data-cikka-page="biller-list"] li:active,
+html[data-cikka-page="biller-list"] li:focus-within,
+html[data-cikka-page="biller-list"] [role="listitem"]:focus,
+html[data-cikka-page="biller-list"] [role="listitem"]:active,
+html[data-cikka-page="biller-list"] [role="listitem"]:focus-within {
   border-left: none !important;
   border-right: none !important;
   border-top: none !important;
-  border-bottom: 1px solid #F1F5F9 !important;
   outline: none !important;
   box-shadow: none !important;
-  border-radius: 0px !important;
-  background-color: transparent !important;
 }
 
-/* ── PRESERVE & RESTORE SEARCH BAR PILL & SEARCH ICON SHADOW ── */
-[class*="search" i]:not(input),
-div:has(> input[type="text"]),
-div:has(> div > input[type="text"]) {
+/* ── PRESERVE & RESTORE SEARCH BAR PILL & SEARCH ICON SHADOW (STRICTLY ON BILLER LIST ONLY) ── */
+html[data-cikka-page="biller-list"] [class*="search" i]:not(input),
+body[data-cikka-page="biller-list"] [class*="search" i]:not(input),
+html[data-cikka-page="biller-list"] div:has(> input[type="search"]),
+body[data-cikka-page="biller-list"] div:has(> input[type="search"]),
+html[data-cikka-page="biller-list"] div:has(> div > input[type="search"]),
+body[data-cikka-page="biller-list"] div:has(> div > input[type="search"]),
+html[data-cikka-page="biller-list"] div:has(> input[placeholder*="search" i]),
+body[data-cikka-page="biller-list"] div:has(> input[placeholder*="search" i]),
+html[data-cikka-page="biller-list"] div:has(> div > input[placeholder*="search" i]),
+body[data-cikka-page="biller-list"] div:has(> div > input[placeholder*="search" i]) {
   box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04) !important;
   border-radius: 12px !important;
   background-color: #FFFFFF !important;
   border: none !important;
   outline: none !important;
+}
+
+/* ── STRICTLY PRESERVE NATIVE DEFAULT SETU FORM AND FIELDS ON FETCH BILL / CONSUMER FORM ── */
+/* Ensure no outer card boxes, shadows, or forced styling on form containers */
+html[data-cikka-page="consumer-form"] form,
+html[data-cikka-page="consumer-form"] form *,
+html[data-cikka-page="consumer-form"] div:has(> input),
+html[data-cikka-page="consumer-form"] div:has(> div > input),
+html[data-cikka-page="consumer-form"] div:has(> select),
+html[data-cikka-page="consumer-form"] div:has(> div > select),
+html[data-cikka-page="consumer-form"] div:has(> [role="combobox"]),
+html[data-cikka-page="consumer-form"] div:has(> div > [role="combobox"]),
+body[data-cikka-page="consumer-form"] form,
+body[data-cikka-page="consumer-form"] form *,
+body[data-cikka-page="consumer-form"] div:has(> input),
+body[data-cikka-page="consumer-form"] div:has(> div > input),
+body[data-cikka-page="consumer-form"] div:has(> select),
+body[data-cikka-page="consumer-form"] div:has(> div > select),
+body[data-cikka-page="consumer-form"] div:has(> [role="combobox"]),
+body[data-cikka-page="consumer-form"] div:has(> div > [role="combobox"]) {
+  box-shadow: none !important;
 }
 
 /* ── TRANSACTIONS PAGE & FILTER POPUP: Lift dialogs/sheets/popups above Cikka bottom dock ── */
@@ -526,6 +551,12 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
       // Check for Consumer ID / Fetch Bill form screen (must remain 100% native with all input borders)
       if (
         bodyRaw.indexOf('fetch bill') !== -1 ||
+        bodyRaw.indexOf('choose plan') !== -1 ||
+        bodyRaw.indexOf('select plan') !== -1 ||
+        bodyRaw.indexOf('enter mobile') !== -1 ||
+        bodyRaw.indexOf('mobile number') !== -1 ||
+        bodyRaw.indexOf('subscriber') !== -1 ||
+        bodyRaw.indexOf('subscription') !== -1 ||
         bodyRaw.indexOf('view sample bill') !== -1 ||
         bodyRaw.indexOf('sample bill') !== -1 ||
         bodyRaw.indexOf('consumer id') !== -1 ||
@@ -538,7 +569,8 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         bodyRaw.indexOf('bill details') !== -1 ||
         bodyRaw.indexOf('bill amount') !== -1 ||
         bodyRaw.indexOf('due date') !== -1 ||
-        bodyRaw.indexOf('enter details') !== -1
+        bodyRaw.indexOf('enter details') !== -1 ||
+        Boolean(document.querySelector('button[type="submit"], [type="submit"]'))
       ) {
         return 'consumer-form';
       }
@@ -700,7 +732,7 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         brandText.id = brandTextId;
         brandText.textContent = 'Cikka Pay';
         brandText.style.setProperty('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif', 'important');
-        brandText.style.setProperty('font-size', '24px', 'important');
+        brandText.style.setProperty('font-size', '28px', 'important');
         brandText.style.setProperty('font-weight', '800', 'important');
         brandText.style.setProperty('color', '#0F172A', 'important');
         brandText.style.setProperty('letter-spacing', '-0.5px', 'important');
@@ -723,7 +755,7 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         };
       } else {
         brandText.textContent = 'Cikka Pay';
-        brandText.style.setProperty('font-size', '24px', 'important');
+        brandText.style.setProperty('font-size', '28px', 'important');
         brandText.style.setProperty('font-weight', '800', 'important');
         brandText.style.setProperty('color', '#0F172A', 'important');
         brandText.style.setProperty('line-height', '1', 'important');
@@ -969,62 +1001,136 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
             }
           }
 
-          // 2. Strip active blue frame and box outlines from all biller rows
-          var allCandidates = document.querySelectorAll('li, [role="listitem"], [role="option"], [class*="item" i], [class*="biller" i], [class*="card" i], a, button, div');
-          for (var ei = 0; ei < allCandidates.length; ei++) {
-            var el = allCandidates[ei];
-            if (el === brandText || (brandText && el.contains(brandText))) continue;
-            var r = el.getBoundingClientRect();
-            if (r.top >= sBottom && r.height >= 34 && r.height <= 110 && r.width >= window.innerWidth * 0.7) {
-              var elText = (el.innerText || el.textContent || '').trim();
-              if (elText && elText.toLowerCase() !== 'all billers' && elText.toLowerCase() !== 'popular billers') {
-                el.style.setProperty('border-left', 'none', 'important');
-                el.style.setProperty('border-right', 'none', 'important');
-                el.style.setProperty('border-top', 'none', 'important');
-                el.style.setProperty('border-bottom', '1px solid #F1F5F9', 'important');
-                el.style.setProperty('outline', 'none', 'important');
-                el.style.setProperty('box-shadow', 'none', 'important');
-                el.style.setProperty('border-radius', '0px', 'important');
-                el.style.setProperty('background-color', 'transparent', 'important');
+          // 2. Identify ONLY the topmost row element for each biller item (no nested duplicate borders)
+          // Hide all native <hr> and divider elements first
+          var dividers = document.querySelectorAll('hr, [class*="divider" i], [class*="separator" i]');
+          for (var di = 0; di < dividers.length; di++) {
+            dividers[di].style.setProperty('display', 'none', 'important');
+            dividers[di].style.setProperty('height', '0px', 'important');
+            dividers[di].style.setProperty('border', 'none', 'important');
+            dividers[di].style.setProperty('opacity', '0', 'important');
+          }
 
-                // Strip inner blue border/ring outlines
-                var innerBoxes = el.querySelectorAll('[class*="border" i], [class*="ring" i], div');
-                for (var ib = 0; ib < innerBoxes.length; ib++) {
-                  var iBox = innerBoxes[ib];
-                  if (iBox.tagName === 'IMG' || isCoinsElement(iBox)) continue;
-                  var iCls = (iBox.className || '').toString().toLowerCase();
-                  if (iCls.indexOf('border') !== -1 || iCls.indexOf('ring') !== -1 || iCls.indexOf('rounded') !== -1) {
-                    iBox.style.setProperty('border', 'none', 'important');
-                    iBox.style.setProperty('outline', 'none', 'important');
-                    iBox.style.setProperty('box-shadow', 'none', 'important');
-                    iBox.style.setProperty('border-radius', '0px', 'important');
-                  }
-                }
+          // Gather candidate biller row elements
+          var rowCandidates = [];
+          var lis = document.querySelectorAll('li, [role="listitem"], [role="option"]');
+          if (lis.length >= 2) {
+            for (var liIdx = 0; liIdx < lis.length; liIdx++) {
+              rowCandidates.push(lis[liIdx]);
+            }
+          } else {
+            // Fallback for div-based lists: gather elements below search bar
+            var divs = document.querySelectorAll('[class*="biller" i], [class*="item" i], [data-biller-id], a, button');
+            for (var dIdx = 0; dIdx < divs.length; dIdx++) {
+              var dEl = divs[dIdx];
+              var dRect = dEl.getBoundingClientRect();
+              if (dRect.top >= sBottom && dRect.height >= 34 && dRect.height <= 110 && dRect.width >= window.innerWidth * 0.7) {
+                rowCandidates.push(dEl);
               }
+            }
+          }
+
+          // Filter rowCandidates: retain ONLY outermost elements (if candidateA contains candidateB, discard candidateB)
+          var topLevelRows = [];
+          for (var aIdx = 0; aIdx < rowCandidates.length; aIdx++) {
+            var cand = rowCandidates[aIdx];
+            var isNested = false;
+            for (var bIdx = 0; bIdx < rowCandidates.length; bIdx++) {
+              if (aIdx !== bIdx && rowCandidates[bIdx].contains(cand)) {
+                isNested = true;
+                break;
+              }
+            }
+            if (!isNested) {
+              topLevelRows.push(cand);
+            }
+          }
+
+          // Now format each biller row: EXACTLY ONE single bottom hairline separator, zero inner borders
+          for (var ri = 0; ri < topLevelRows.length; ri++) {
+            var rowEl = topLevelRows[ri];
+            if (rowEl === brandText || (brandText && rowEl.contains(brandText))) continue;
+
+            rowEl.style.setProperty('border-left', 'none', 'important');
+            rowEl.style.setProperty('border-right', 'none', 'important');
+            rowEl.style.setProperty('border-top', 'none', 'important');
+            rowEl.style.setProperty('border-bottom', '1px solid #F1F5F9', 'important');
+            rowEl.style.setProperty('outline', 'none', 'important');
+            rowEl.style.setProperty('box-shadow', 'none', 'important');
+            rowEl.style.setProperty('border-radius', '0px', 'important');
+            rowEl.style.setProperty('background-color', 'transparent', 'important');
+
+            // Strictly strip all borders, dividers and outlines from EVERY child element inside this row
+            var rowChildren = rowEl.querySelectorAll('*');
+            for (var chIdx = 0; chIdx < rowChildren.length; chIdx++) {
+              var ch = rowChildren[chIdx];
+              if (ch.tagName === 'IMG' || isCoinsElement(ch)) continue;
+              ch.style.setProperty('border', 'none', 'important');
+              ch.style.setProperty('border-bottom', 'none', 'important');
+              ch.style.setProperty('border-top', 'none', 'important');
+              ch.style.setProperty('border-left', 'none', 'important');
+              ch.style.setProperty('border-right', 'none', 'important');
+              ch.style.setProperty('outline', 'none', 'important');
+              ch.style.setProperty('box-shadow', 'none', 'important');
+              ch.style.setProperty('border-radius', '0px', 'important');
             }
           }
         } catch (err) {}
       }
 
-      // E. Restore soft floating drop shadow behind search bar and search icon
-      try {
-        var sInputs = document.querySelectorAll('input, [class*="search" i]');
-        for (var sIdx = 0; sIdx < sInputs.length; sIdx++) {
-          var sInp = sInputs[sIdx];
-          var sWrapper = sInp.tagName === 'INPUT' ? sInp.parentElement : sInp;
-          while (sWrapper && sWrapper !== document.body && sWrapper.id !== 'root' && sWrapper.id !== '__next') {
-            var swRect = sWrapper.getBoundingClientRect();
-            if (swRect.width >= window.innerWidth * 0.6 && swRect.height > 25 && swRect.height < 90) {
-              sWrapper.style.setProperty('box-shadow', '0 4px 20px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04)', 'important');
-              sWrapper.style.setProperty('border-radius', '12px', 'important');
-              sWrapper.style.setProperty('background-color', '#FFFFFF', 'important');
-              sWrapper.style.setProperty('border', 'none', 'important');
-              break;
+      // E. Restore soft floating drop shadow behind search bar ONLY on biller-list page
+      if (pageType === 'biller-list') {
+        try {
+          var sInputs = document.querySelectorAll('input[type="search"], [class*="search" i] input, input[placeholder*="search" i]');
+          if (sInputs.length === 0) {
+            var allInps = document.querySelectorAll('input');
+            var sArr = [];
+            for (var ai = 0; ai < allInps.length; ai++) {
+              var aType = (allInps[ai].getAttribute('type') || '').toLowerCase();
+              var aPh = (allInps[ai].getAttribute('placeholder') || '').toLowerCase();
+              if (aType === 'search' || aPh.indexOf('search') !== -1 || (allInps[ai].className || '').toLowerCase().indexOf('search') !== -1) {
+                sArr.push(allInps[ai]);
+              }
             }
-            sWrapper = sWrapper.parentElement;
+            sInputs = sArr;
           }
-        }
-      } catch (sErr) {}
+          for (var sIdx = 0; sIdx < sInputs.length; sIdx++) {
+            var sInp = sInputs[sIdx];
+            var sWrapper = sInp.tagName === 'INPUT' ? sInp.parentElement : sInp;
+            while (sWrapper && sWrapper !== document.body && sWrapper.id !== 'root' && sWrapper.id !== '__next') {
+              var swRect = sWrapper.getBoundingClientRect();
+              if (swRect.width >= window.innerWidth * 0.6 && swRect.height > 25 && swRect.height < 90) {
+                sWrapper.style.setProperty('box-shadow', '0 4px 20px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04)', 'important');
+                sWrapper.style.setProperty('border-radius', '12px', 'important');
+                sWrapper.style.setProperty('background-color', '#FFFFFF', 'important');
+                sWrapper.style.setProperty('border', 'none', 'important');
+                break;
+              }
+              sWrapper = sWrapper.parentElement;
+            }
+          }
+        } catch (sErr) {}
+      } else if (pageType === 'consumer-form') {
+        // Consumer / Fetch Bill page: Strictly preserve 100% default native Setu form & fields
+        try {
+          var fInputs = document.querySelectorAll('input, select, textarea, [role="combobox"], [class*="select" i]');
+          for (var fi = 0; fi < fInputs.length; fi++) {
+            var fInp = fInputs[fi];
+            var fParent = fInp.parentElement;
+            var depth = 0;
+            while (fParent && fParent !== document.body && fParent.id !== 'root' && fParent.id !== '__next' && depth < 4) {
+              if (fParent.style.boxShadow || fParent.style.borderRadius === '12px') {
+                fParent.style.removeProperty('box-shadow');
+                fParent.style.removeProperty('border-radius');
+                fParent.style.removeProperty('background-color');
+                fParent.style.removeProperty('border');
+              }
+              fParent = fParent.parentElement;
+              depth++;
+            }
+          }
+        } catch (cfErr) {}
+      }
 
       // F. Lift transaction filter popup / bottom sheet / category button upward above Cikka bottom dock
       try {

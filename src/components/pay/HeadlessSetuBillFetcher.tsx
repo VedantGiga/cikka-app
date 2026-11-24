@@ -76,6 +76,17 @@ function buildInjectedProxyScript(
     } catch (e) {}
   }
 
+  function notifyError(code, message) {
+    if (window.__cikkaResolved) return;
+    window.__cikkaResolved = true;
+    logCikka('Fetch failed: ' + code + ' - ' + message);
+    try {
+      var payload = JSON.stringify({ type: 'SETU_FETCH_FAILED', error: code || 'CARD_NOT_FOUND', message: message || '' });
+      msgQueue.push(payload);
+      flushQueue();
+    } catch (e) {}
+  }
+
   logCikka('Proxy script initialized on ' + (window.location.href || ''));
 
   // 1. Intercept fetch() API
@@ -86,8 +97,9 @@ function buildInjectedProxyScript(
       window.fetch = async function() {
         var res = await origFetch.apply(this, arguments);
         try {
+          var status = res.status;
           var clone = res.clone();
-          clone.json().then(function(data) { inspectPayload(data); }).catch(function() {});
+          clone.json().then(function(data) { inspectPayload(data, status); }).catch(function() {});
         } catch (e) {}
         return res;
       };
@@ -102,9 +114,10 @@ function buildInjectedProxyScript(
       XMLHttpRequest.prototype.send = function() {
         this.addEventListener('load', function() {
           try {
+            var status = this.status;
             var text = this.responseText;
-            if (text && (text.includes('bill') || text.includes('amount') || text.includes('dueDate') || text.includes('refId') || text.includes('customerName'))) {
-              inspectPayload(JSON.parse(text));
+            if (text) {
+              inspectPayload(JSON.parse(text), status);
             }
           } catch (e) {}
         });
@@ -113,9 +126,34 @@ function buildInjectedProxyScript(
     }
   } catch (e) {}
 
-  function inspectPayload(data) {
+  function inspectPayload(data, status) {
     if (!data || typeof data !== 'object') return;
+
+    // Check for Setu API errors or biller failure responses
+    var isFailed = (status && status >= 400) ||
+                   data.success === false ||
+                   data.status === 'FAILED' ||
+                   data.status === 'ERROR' ||
+                   Boolean(data.error) ||
+                   Boolean(data.errors) ||
+                   Boolean(data.errorCode);
+
+    if (isFailed) {
+      var errMsg = (data.error && (data.error.message || data.error.title || data.error.code)) ||
+                   data.message ||
+                   (Array.isArray(data.errors) && data.errors[0] && (data.errors[0].message || data.errors[0])) ||
+                   'CARD_NOT_FOUND';
+      logCikka('Network intercept detected error payload: ' + JSON.stringify(errMsg));
+      notifyError('CARD_NOT_FOUND', String(errMsg));
+      return;
+    }
+
     var target = data.data || data.payload || data.bill || data;
+    if (target && (target.success === false || target.status === 'FAILED' || target.error)) {
+      notifyError('CARD_NOT_FOUND', String(target.message || target.error || 'CARD_NOT_FOUND'));
+      return;
+    }
+
     var bills = Array.isArray(target && target.bills) ? target.bills : (Array.isArray(target) ? target : null);
     if (bills && bills.length > 0) {
       for (var i = 0; i < bills.length; i++) {
@@ -271,8 +309,34 @@ function buildInjectedProxyScript(
       var currentUrl = window.location.href || '';
       var bodyText = document.body ? (document.body.innerText || '') : '';
 
-      // A. Check for No bill due / already paid
-      if (bodyText.includes('No bills due') || bodyText.includes('No outstanding') || bodyText.includes('already paid') || bodyText.includes('no bill found')) {
+      // A. Immediate check for error messages / alerts anywhere in DOM (invalid card, not found, etc.)
+      var errorEls = Array.from(document.querySelectorAll('[role="alert"], [class*="error"], [class*="toast"], [class*="alert"], .text-red-500, p, span, div, h1, h2, h3'));
+      for (var ei = 0; ei < errorEls.length; ei++) {
+        var elText = (errorEls[ei].innerText || errorEls[ei].textContent || '').trim().toLowerCase();
+        if (
+          elText.includes('bill not found') ||
+          elText.includes('no bill found') ||
+          elText.includes('invalid card') ||
+          elText.includes('invalid mobile') ||
+          elText.includes('invalid detail') ||
+          elText.includes('could not find') ||
+          elText.includes('unable to fetch') ||
+          elText.includes('account not found') ||
+          elText.includes('customer not found') ||
+          elText.includes('failed to fetch') ||
+          elText.includes('no records found') ||
+          elText.includes('check the detail') ||
+          elText.includes('card does not exist') ||
+          elText.includes('biller is currently unavailable')
+        ) {
+          logCikka('DOM detected error: ' + elText);
+          notifyError('CARD_NOT_FOUND', elText);
+          return;
+        }
+      }
+
+      // B. Check for No bill due / already paid (only for verified customers with no dues)
+      if (bodyText.includes('No bills due') || bodyText.includes('No outstanding') || bodyText.includes('already paid')) {
         logCikka('Detected No Bill Due / Already Paid');
         notifyCikka({
           billAmount: '0.00',
@@ -460,6 +524,34 @@ function buildInjectedProxyScript(
               logCikka('Submit error: ' + e);
             }
           }
+
+          // Check for error messages / alerts in DOM after submission
+          if (submitAttempts > 0) {
+            var errorEls = Array.from(document.querySelectorAll('[role="alert"], [class*="error"], [class*="toast"], [class*="alert"], .text-red-500, p, span'));
+            for (var ei = 0; ei < errorEls.length; ei++) {
+              var elText = (errorEls[ei].innerText || errorEls[ei].textContent || '').trim().toLowerCase();
+              if (
+                elText.includes('bill not found') ||
+                elText.includes('no bill found') ||
+                elText.includes('invalid card') ||
+                elText.includes('invalid mobile') ||
+                elText.includes('invalid detail') ||
+                elText.includes('could not find') ||
+                elText.includes('unable to fetch') ||
+                elText.includes('account not found') ||
+                elText.includes('customer not found') ||
+                elText.includes('failed to fetch') ||
+                elText.includes('no records found') ||
+                elText.includes('check the detail') ||
+                elText.includes('card does not exist') ||
+                elText.includes('biller is currently unavailable')
+              ) {
+                logCikka('DOM detected error: ' + elText);
+                notifyError('CARD_NOT_FOUND', elText);
+                return;
+              }
+            }
+          }
         }
       }
     } catch (err) {
@@ -479,7 +571,7 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
   last4 = '',
   onSuccess,
   onError,
-  timeoutMs = 25000,
+  timeoutMs = 10000,
 }) => {
   const isResolvedRef = useRef(false);
   const timeoutRef = useRef<any>(null);
@@ -525,6 +617,13 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
       const msg = JSON.parse(event.nativeEvent.data);
       if (msg.type === 'SETU_DEBUG') {
         console.log('[HeadlessSetuProxy]', msg.log);
+        return;
+      }
+      if (msg.type === 'SETU_FETCH_FAILED' && !isResolvedRef.current) {
+        console.warn('[HeadlessSetuProxy] Bill fetch failed / card not found:', msg.error, msg.message);
+        isResolvedRef.current = true;
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        onError(msg.message || msg.error || 'CARD_NOT_FOUND');
         return;
       }
       if (msg.type === 'SETU_BILL_RESOLVED' && msg.payload?.billAmount && !isResolvedRef.current) {

@@ -17,10 +17,46 @@ export const BILLER_IMAGE_MAP: Record<string, any> = {
 };
 
 export const OTT_IMAGE_MAP: Record<string, any> = {
+  // Major OTT & Media
   amazonPrime: require('../../assets/images/ott/amazon-prime.jpg'),
   jioHotstar: require('../../assets/images/ott/jio-hotstar.jpg'),
   sonyLiv: require('../../assets/images/ott/sony-liv.jpg'),
   zee5: require('../../assets/images/ott/zee5.jpg'),
+  sunNxt: require('../../assets/images/ott/sun-nxt.png'),
+  aha: require('../../assets/images/ott/aha.png'),
+  hoichoi: require('../../assets/images/ott/hoichoi.png'),
+  chaupal: require('../../assets/images/ott/chaupal.png'),
+  stage: require('../../assets/images/ott/stage.png'),
+  shemaroo: require('../../assets/images/ott/shemaroo.png'),
+  hungama: require('../../assets/images/ott/hungama.png'),
+  lionsgate: require('../../assets/images/ott/lionsgate.png'),
+  discoveryPlus: require('../../assets/images/ott/discovery-plus.png'),
+  pocketFm: require('../../assets/images/ott/pocket-fm.png'),
+  kukuFm: require('../../assets/images/ott/kuku-fm.png'),
+  gaana: require('../../assets/images/ott/gaana.png'),
+  spotify: require('../../assets/images/ott/spotify.png'),
+  airtelXstream: require('../../assets/images/ott/airtel-xstream.png'),
+  wynkMusic: require('../../assets/images/ott/wynk-music.png'),
+  manoramaMax: require('../../assets/images/ott/manorama-max.png'),
+  kableone: require('../../assets/images/ott/kableone.png'),
+
+  // News & Media
+  hindustanTimes: require('../../assets/images/ott/hindustan-times.png'),
+  htDigital: require('../../assets/images/ott/ht-digital.png'),
+  indianExpress: require('../../assets/images/ott/indian-express.png'),
+
+  // Lifestyle & Rentals
+  cityfurnish: require('../../assets/images/ott/cityfurnish.png'),
+
+  // Health, Fitness & Doctor Care
+  apollo247: require('../../assets/images/ott/apollo-247.png'),
+  fitpass: require('../../assets/images/ott/fitpass.png'),
+  medibuddy: require('../../assets/images/ott/medibuddy.png'),
+  bajajHealth: require('../../assets/images/ott/bajaj-health.png'),
+  myupchar: require('../../assets/images/ott/myupchar.png'),
+
+  // Protection & Device Care
+  oneassist: require('../../assets/images/ott/oneassist.png'),
 };
 
 export const BRAND_IMAGE_MAP: Record<string, any> = {
@@ -79,6 +115,25 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('hotstar') || n.includes('disney') || (n.includes('jio') && n.includes('hotstar'))) return OTT_IMAGE_MAP.jioHotstar;
   if (n.includes('sony') || n.includes('liv')) return OTT_IMAGE_MAP.sonyLiv;
   if (n.includes('zee') || n.includes('zee5')) return OTT_IMAGE_MAP.zee5;
+  if (n.includes('sun nxt') || n.includes('sunnxt')) return OTT_IMAGE_MAP.sunNxt;
+  if (n.includes('aha')) return OTT_IMAGE_MAP.aha;
+  if (n.includes('hoichoi')) return OTT_IMAGE_MAP.hoichoi;
+  if (n.includes('chaupal')) return OTT_IMAGE_MAP.chaupal;
+  if (n.includes('stage')) return OTT_IMAGE_MAP.stage;
+  if (n.includes('shemaroo')) return OTT_IMAGE_MAP.shemaroo;
+  if (n.includes('hungama')) return OTT_IMAGE_MAP.hungama;
+  if (n.includes('lionsgate')) return OTT_IMAGE_MAP.lionsgate;
+  if (n.includes('discovery')) return OTT_IMAGE_MAP.discoveryPlus;
+  if (n.includes('pocket fm') || n.includes('pocketfm')) return OTT_IMAGE_MAP.pocketFm;
+  if (n.includes('kuku')) return OTT_IMAGE_MAP.kukuFm;
+  if (n.includes('gaana')) return OTT_IMAGE_MAP.gaana;
+  if (n.includes('spotify')) return OTT_IMAGE_MAP.spotify;
+  if (n.includes('xstream')) return OTT_IMAGE_MAP.airtelXstream;
+  if (n.includes('hindustan times') || n.includes('ht digital') || n === 'ht') return OTT_IMAGE_MAP.hindustanTimes;
+  if (n.includes('indian express') || n.includes('express')) return OTT_IMAGE_MAP.indianExpress;
+  if (n.includes('apollo')) return OTT_IMAGE_MAP.apollo247;
+  if (n.includes('fitpass')) return OTT_IMAGE_MAP.fitpass;
+  if (n.includes('medibuddy')) return OTT_IMAGE_MAP.medibuddy;
   if (n.includes('torrent')) return BILLER_IMAGE_MAP.torrentpower;
   if (n.includes('lic') || n.includes('insurance') || n.includes('policy')) return BILLER_IMAGE_MAP.lic;
   if (n.includes('tata') || n.includes('tpddl') || n.includes('power')) return BILLER_IMAGE_MAP.tatapower;

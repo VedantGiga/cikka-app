@@ -9,11 +9,12 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import * as Linking from 'expo-linking';
-import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
-import { setAndroidNavBarLight } from '../utils/navigationBar';
+import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from '../utils/navigationBar';
+import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
 import { parseCikkaDeepLink, ParsedDeepLink, savePendingInviteCode } from '../utils/deepLinks';
 
@@ -76,6 +77,7 @@ function RootSecurityWrapper() {
   const { token } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
   const rootNavigationState = useRootNavigationState();
   const [pendingDeepLink, setPendingDeepLink] = useState<ParsedDeepLink | null>(null);
   const lastHandledUrlRef = useRef<string | null>(null);
@@ -126,9 +128,37 @@ function RootSecurityWrapper() {
     });
   }, [pendingDeepLink, rootNavigationState?.key, token, isLocked, segments, router]);
 
+  // Synchronize Android 3-button navigation bar:
+  // - Background is ALWAYS transparent on all screens.
+  // - Buttons are WHITE on all Reward Store screens.
+  // - Buttons are BLACK on all other screens.
   useEffect(() => {
-    setAndroidNavBarLight();
-  }, []);
+    if (Platform.OS !== 'android') return;
+
+    const syncNavBar = (activeTab?: string) => {
+      const inTabs = Array.isArray(segments) && segments[0] === '(main)' && segments[1] === '(tabs)';
+      const currentTab = activeTab ?? getGlobalLastActiveTab();
+      const isReward = inTabs
+        ? currentTab === 'rewards'
+        : isRewardStoreScreen(segments) || isRewardStoreScreen(pathname);
+
+      if (isReward) {
+        setAndroidNavBarLight();
+      } else {
+        setAndroidNavBarDark();
+      }
+    };
+
+    syncNavBar();
+
+    const unsub = subscribeGlobalActiveTab((tab) => {
+      syncNavBar(tab);
+    });
+
+    return () => {
+      unsub();
+    };
+  }, [segments, pathname]);
 
   const showLockScreen = Boolean(token && isLocked);
 

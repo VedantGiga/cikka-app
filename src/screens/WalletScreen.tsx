@@ -318,7 +318,7 @@ function PhoneLogoIcon({ size = 48 }: { size?: number }) {
 // ─── MAIN REWARDS WALLET SCREEN COMPONENT ───
 
 export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenProps) {
-  useAdaptiveAndroidNavBar('dark');
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { wallet, ledger, isRefreshing, refreshWallet, withdraw } = useWallet();
