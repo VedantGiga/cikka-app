@@ -2246,6 +2246,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop onPress={closeAddressSheet} />
@@ -2468,6 +2469,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={() => { if (!addCardSaving) closeCardSheet(); }}
       >
         <CikkaBlurBackdrop onPress={() => { if (!addCardSaving) closeCardSheet(); }} />
@@ -2641,6 +2643,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop onPress={closeOtpModal} />

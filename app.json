@@ -29,7 +29,6 @@
       "package": "com.cikka.app",
       "icon": "./assets/images/icon.png",
       "navigationBar": {
-        "visible": "always",
         "barStyle": "dark-content",
         "backgroundColor": "#00000000"
       },
@@ -82,11 +81,13 @@
       [
         "expo-navigation-bar",
         {
-          "enforceContrast": false,
-          "hidden": false,
-          "style": "dark"
+          "position": "absolute",
+          "visibility": "visible",
+          "behavior": "inset-touch",
+          "backgroundColor": "#00000000"
         }
       ],
+      "./plugins/withTransparentNavBar.js",
       "expo-web-browser",
       [
         "expo-build-properties",

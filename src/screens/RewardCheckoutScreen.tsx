@@ -1192,6 +1192,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop
@@ -1383,6 +1384,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeCardSheet}
       >
         <CikkaBlurBackdrop
@@ -1445,6 +1447,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop

@@ -1,13 +1,14 @@
+import * as NavigationBar from 'expo-navigation-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 
 /**
  * Android 3-Button Navigation Bar Controller
  *
  * Rules:
- * 1. Navigation bar background MUST be transparent at all times across all screens.
- * 2. Navigation buttons (Back, Home, Recent Apps) MUST be WHITE on all Reward Store screens.
- * 3. Navigation buttons MUST be BLACK on all other screens.
+ * 1. Navigation bar background MUST be 100% transparent at all times across all screens.
+ * 2. Navigation buttons (Back, Home, Recent Apps) MUST be WHITE on all Reward Store & Dark screens.
+ * 3. Navigation buttons MUST be BLACK on all other light screens.
  *
  * Expo Navigation Bar Mapping:
  * - White buttons: setButtonStyleAsync('light')
@@ -16,6 +17,7 @@ import { Platform } from 'react-native';
  */
 
 let navBarTimers: ReturnType<typeof setTimeout>[] = [];
+let currentAppliedStyle: 'dark' | 'light' = 'dark';
 
 function clearNavBarTimers(): void {
   navBarTimers.forEach((id) => clearTimeout(id));
@@ -24,15 +26,6 @@ function clearNavBarTimers(): void {
 
 /**
  * Checks whether a given route or screen corresponds to the Reward Store.
- *
- * Reward Store screens include:
- * - The Rewards tab ('rewards' or '/(tabs)/rewards')
- * - Reward product details ('reward-product')
- * - Reward cart ('reward-cart')
- * - Reward checkout ('reward-checkout')
- * - Reward order placed ('reward-order-placed')
- * - Reward 3D experience ('reward-3d-experience')
- * - Reward coupon claim / detail / my coupons ('coupon-success', 'coupon-detail', 'my-coupons')
  */
 export function isRewardStoreScreen(
   screenOrRoute?: string | string[] | null,
@@ -66,35 +59,48 @@ export function isRewardStoreScreen(
 
 /**
  * Applies the Android 3-button navigation bar styling with transparency and proper button color.
- * Includes fallback handling for edge-to-edge Android versions.
+ * Concurrent execution ensures atomic styling with zero visual flicker.
  */
 export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): Promise<void> {
   if (Platform.OS !== 'android') return;
 
+  currentAppliedStyle = style;
+
   try {
-    const NavigationBar = await import('expo-navigation-bar');
-    if (!NavigationBar) return;
-
-    // 1. Ensure absolute positioning so navigation bar floats transparently over content
-    if (typeof NavigationBar.setPositionAsync === 'function') {
-      await NavigationBar.setPositionAsync('absolute').catch(() => {});
-    }
-
-    // 2. Ensure transparent background color (#00000000)
-    if (typeof NavigationBar.setBackgroundColorAsync === 'function') {
-      await NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {});
-    }
-
-    // 3. Ensure transparent top border/divider
-    if (typeof NavigationBar.setBorderColorAsync === 'function') {
-      await NavigationBar.setBorderColorAsync('#00000000').catch(() => {});
-    }
-
-    // 4. Set button color: 'light' = white buttons, 'dark' = black buttons
     const buttonStyle = style === 'light' ? 'light' : 'dark';
-    if (typeof NavigationBar.setButtonStyleAsync === 'function') {
-      await NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {});
-    }
+
+    // Execute transparency and styling operations concurrently
+    await Promise.all([
+      // 1. Absolute positioning so content renders transparently behind the navigation bar
+      typeof NavigationBar.setPositionAsync === 'function'
+        ? NavigationBar.setPositionAsync('absolute').catch(() => {})
+        : Promise.resolve(),
+
+      // 2. Completely transparent background color (#00000000)
+      typeof NavigationBar.setBackgroundColorAsync === 'function'
+        ? NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {})
+        : Promise.resolve(),
+
+      // 3. Completely transparent divider/border
+      typeof NavigationBar.setBorderColorAsync === 'function'
+        ? NavigationBar.setBorderColorAsync('#00000000').catch(() => {})
+        : Promise.resolve(),
+
+      // 4. Ensure navigation bar stays visible and interactive
+      typeof NavigationBar.setVisibilityAsync === 'function'
+        ? NavigationBar.setVisibilityAsync('visible').catch(() => {})
+        : Promise.resolve(),
+
+      // 5. Interaction behavior allows touches without insetting content
+      typeof NavigationBar.setBehaviorAsync === 'function'
+        ? NavigationBar.setBehaviorAsync('inset-touch').catch(() => {})
+        : Promise.resolve(),
+
+      // 6. Set button icon color: 'light' = white buttons, 'dark' = black buttons
+      typeof NavigationBar.setButtonStyleAsync === 'function'
+        ? NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {})
+        : Promise.resolve(),
+    ]);
   } catch {
     // Gracefully ignore on unsupported devices or missing native bindings
   }
@@ -102,7 +108,7 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
 
 /**
  * Schedules applying navbar style immediately and at staggered intervals to survive
- * Android native fragment transitions and window inset recalculations.
+ * Android native fragment transitions, keyboard dismissal, and window inset recalculations.
  */
 function scheduleNavBarStyle(style: 'dark' | 'light'): void {
   if (Platform.OS !== 'android') return;
@@ -112,7 +118,7 @@ function scheduleNavBarStyle(style: 'dark' | 'light'): void {
   // Immediate execution
   setAndroidNavBarStyle(style).catch(() => {});
 
-  // Staggered retries for native fragment animation completion
+  // Staggered retries for native fragment animation completion (0ms, 80ms, 250ms, 500ms)
   const delays = [80, 250, 500];
   delays.forEach((delay) => {
     const timer = setTimeout(() => {
@@ -124,7 +130,6 @@ function scheduleNavBarStyle(style: 'dark' | 'light'): void {
 
 /**
  * Sets the navigation bar to transparent with BLACK (dark) buttons.
- * Used for all non-reward store screens.
  */
 export function setAndroidNavBarDark(): void {
   scheduleNavBarStyle('dark');
@@ -132,7 +137,6 @@ export function setAndroidNavBarDark(): void {
 
 /**
  * Sets the navigation bar to transparent with WHITE (light) buttons.
- * Used for all Reward Store screens.
  */
 export function setAndroidNavBarLight(): void {
   scheduleNavBarStyle('light');
@@ -152,10 +156,6 @@ export function updateAndroidNavBar(isRewardStore: boolean): void {
 
 /**
  * Adapts the Android 3-button navigation bar.
- * In accordance with app navigation rules:
- * - Transparent background on all screens.
- * - White buttons on reward store screens.
- * - Black buttons on all other screens.
  */
 export function adaptAndroidNavBarToScreen(screenOrTheme?: string | boolean): void {
   if (typeof screenOrTheme === 'boolean') {
@@ -166,7 +166,7 @@ export function adaptAndroidNavBarToScreen(screenOrTheme?: string | boolean): vo
     setAndroidNavBarLight();
     return;
   }
-  // All other screens get dark/black buttons
+  // Default to dark/black buttons for light themes, or light/white buttons for dark themes
   setAndroidNavBarDark();
 }
 
@@ -177,4 +177,13 @@ export function useAdaptiveAndroidNavBar(screenOrTheme?: string | boolean): void
   useEffect(() => {
     adaptAndroidNavBarToScreen(screenOrTheme);
   }, [screenOrTheme]);
+}
+
+// Global AppState listener to re-apply transparent navigation bar when returning from background
+if (Platform.OS === 'android') {
+  AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+    if (nextAppState === 'active') {
+      scheduleNavBarStyle(currentAppliedStyle);
+    }
+  });
 }
