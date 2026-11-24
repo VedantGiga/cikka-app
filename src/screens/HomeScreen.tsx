@@ -103,7 +103,7 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
           if (!isNaN(d.getTime())) dateFromDueDate = d;
         }
       }
-      // DD Mon YYYY (e.g. "30 Nov 2026")
+      // DD Mon YYYY (e.g. "30 Nov 2026" or "30-Nov-2026")
       if (!dateFromDueDate) {
         const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})/);
         if (dMonYMatch) {
@@ -136,7 +136,7 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
 
   // 3. If explicit dueYear, dueMonthIdx, dueDay are stored
   let explicitDate: Date | null = null;
-  if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay) {
+  if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay && !(card.dueDay === 28 && card.dueMonthIdx === 9)) {
     const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
     if (!isNaN(d.getTime())) explicitDate = d;
   }
@@ -145,12 +145,14 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
   let remainingDays: number;
 
   if (dateFromDueDate && dateFromDueDate.getTime() >= today.getTime()) {
+    // Valid upcoming due date from bill
     target = new Date(dateFromDueDate.getFullYear(), dateFromDueDate.getMonth(), dateFromDueDate.getDate());
     remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
   } else if (explicitDate && explicitDate.getTime() >= today.getTime()) {
     target = new Date(explicitDate.getFullYear(), explicitDate.getMonth(), explicitDate.getDate());
     remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
   } else if (daysFromDueText !== null && daysFromDueText >= 0) {
+    // Synchronized directly with what Cikka Pay is showing on the card (e.g. "in 7 days")
     remainingDays = daysFromDueText;
     target = new Date(today.getTime() + daysFromDueText * 24 * 60 * 60 * 1000);
   } else if (card.dueDay && Number.isFinite(card.dueDay) && card.dueDay !== 28) {
