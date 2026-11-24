@@ -35,7 +35,7 @@ export default function SecurityChoiceScreen({
   onBack,
   mode = 'onboarding',
 }: SecurityChoiceScreenProps) {
-  useAdaptiveAndroidNavBar('dark');
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const {
     lockType,

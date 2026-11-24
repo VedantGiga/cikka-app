@@ -1,6 +1,6 @@
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
-import { setAndroidNavBarDark, setAndroidNavBarLight } from '@/utils/navigationBar';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
@@ -62,7 +62,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
   const buttonAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    setAndroidNavBarLight();
+    setAndroidNavBarDark();
 
     // Stage 1: Soft tactile sensation as card begins vertical flip descent
     try {

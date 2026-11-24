@@ -66,7 +66,19 @@ async function deleteSecureItem(key: string): Promise<void> {
   }
 }
 
+let _cachedStatus: DeviceSecurityStatus | null = null;
+let _cachedStatusTime = 0;
+const STATUS_CACHE_TTL = 60000; // 60 seconds cache
+
 export const SecurityService = {
+  /**
+   * Invalidate cached device status (e.g. after returning from OS Settings).
+   */
+  invalidateDeviceStatusCache(): void {
+    _cachedStatus = null;
+    _cachedStatusTime = 0;
+  },
+
   /**
    * Get user's configured lock type ('DEVICE_LOCK')
    */
@@ -114,9 +126,13 @@ export const SecurityService = {
   },
 
   /**
-   * Determine device security status using native Android/iOS APIs
+   * Determine device security status using native Android/iOS APIs (cached for speed)
    */
-  async getDeviceSecurityStatus(): Promise<DeviceSecurityStatus> {
+  async getDeviceSecurityStatus(forceRefresh = false): Promise<DeviceSecurityStatus> {
+    if (!forceRefresh && _cachedStatus && Date.now() - _cachedStatusTime < STATUS_CACHE_TTL) {
+      return _cachedStatus;
+    }
+
     try {
       if (Platform.OS === 'web') {
         return {
@@ -147,12 +163,15 @@ export const SecurityService = {
 
       const hasDeviceLock = enrolledLevel !== LocalAuthentication.SecurityLevel.NONE || isEnrolled;
 
-      return {
+      const status: DeviceSecurityStatus = {
         hasDeviceLock,
         hasBiometrics: isEnrolled,
         biometricType,
         securityLevel: enrolledLevel,
       };
+      _cachedStatus = status;
+      _cachedStatusTime = Date.now();
+      return status;
     } catch (err) {
       console.warn('[SecurityService] getDeviceSecurityStatus error:', err);
       return {
@@ -176,7 +195,8 @@ export const SecurityService = {
         return { success: true };
       }
 
-      const status = await this.getDeviceSecurityStatus();
+      // Fast check using cached device status to avoid IPC bridge delay
+      const status = await this.getDeviceSecurityStatus(false);
       if (!status.hasDeviceLock) {
         return {
           success: false,

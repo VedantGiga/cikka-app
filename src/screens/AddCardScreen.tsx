@@ -53,6 +53,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
+  const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
 
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
@@ -410,6 +411,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsFetchingBill(false);
+        setCardModalType('duplicate');
         setDuplicateModalVisible(true);
         return;
       }
@@ -433,6 +435,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsFetchingBill(false);
+      setCardModalType('duplicate');
       setDuplicateModalVisible(true);
       return;
     }
@@ -480,21 +483,34 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         console.log('[AddCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: give Setu & bank switch up to 25s to fetch
+        // Safety fallback timer: give Setu up to 10s to verify and fetch
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[AddCard] Proxy session timeout after 25s, completing card addition');
-            finishCardAddition();
+            console.warn('[AddCard] Proxy session timeout after 10s - card could not be verified');
+            handleCardFetchError('TIMEOUT');
           }
-        }, 25000);
+        }, 10000);
       } else {
-        await finishCardAddition();
+        handleCardFetchError('NO_SESSION');
       }
     } catch (err) {
       console.warn('[AddCard] Error in card linking flow:', err);
-      await finishCardAddition();
+      handleCardFetchError('FLOW_ERROR');
     }
+  };
+
+  const handleCardFetchError = (reason?: string) => {
+    console.warn('[AddCard] Card fetch failed / card does not exist:', reason);
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    hasCompletedLinkingRef.current = false;
+    setIsFetchingBill(false);
+    setProxySessionUrl(null);
+    setCardModalType('not_found');
+    setDuplicateModalVisible(true);
   };
 
   return (
@@ -890,6 +906,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         bankName={selectedBank?.name}
         bankId={selectedBank?.id}
         last4={last4}
+        type={cardModalType}
       />
 
       {/* ── LIVE BILL FETCHING FEEDBACK OVERLAY ── */}
@@ -930,9 +947,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={25000}
+        timeoutMs={10000}
         onSuccess={(data) => finishCardAddition(data)}
-        onError={() => finishCardAddition()}
+        onError={(err) => handleCardFetchError(err)}
       />
     </View>
   );

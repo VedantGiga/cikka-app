@@ -52,8 +52,8 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const coldBootEvaluatedRef = useRef(false);
   const isPromptingRef = useRef(false);
 
-  const refreshDeviceCapabilities = useCallback(async (): Promise<DeviceSecurityStatus> => {
-    const status = await SecurityService.getDeviceSecurityStatus();
+  const refreshDeviceCapabilities = useCallback(async (force = false): Promise<DeviceSecurityStatus> => {
+    const status = await SecurityService.getDeviceSecurityStatus(force);
     setHasDeviceLock(status.hasDeviceLock);
     setHasBiometrics(status.hasBiometrics);
     setBiometricType(status.biometricType);
@@ -149,8 +149,8 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (result.success) {
-        setHasDeviceLock(true);
         setIsLocked(false);
+        setHasDeviceLock(true);
         return { success: true };
       }
 
@@ -170,7 +170,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       isPromptingRef.current = true;
       setIsPrompting(true);
 
-      const deviceStatus = await SecurityService.getDeviceSecurityStatus();
+      const deviceStatus = await SecurityService.getDeviceSecurityStatus(true);
       setHasDeviceLock(deviceStatus.hasDeviceLock);
       setHasBiometrics(deviceStatus.hasBiometrics);
       setBiometricType(deviceStatus.biometricType);
@@ -211,21 +211,12 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Auto-prompt once on cold start if locked with DEVICE_LOCK and phone lock exists
-  useEffect(() => {
-    if (!isLoadingSecurity && isLocked && token && lockType === 'DEVICE_LOCK' && hasDeviceLock) {
-      const timer = setTimeout(() => {
-        unlockApp();
-      }, 300);
-      return () => clearTimeout(timer);
-    }
-  }, [isLoadingSecurity, isLocked, token, lockType, hasDeviceLock, unlockApp]);
-
   const lockApp = useCallback(() => {
     setIsLocked(true);
   }, []);
 
   const openDeviceSecuritySettings = useCallback(() => {
+    SecurityService.invalidateDeviceStatusCache();
     return SecurityService.openDeviceSecuritySettings();
   }, []);
 
@@ -242,7 +233,11 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         }
       } else if (nextAppState === 'active') {
         setIsBackgrounded(false);
-        refreshDeviceCapabilities().catch(() => {});
+        // Only refresh device capabilities if returning from external settings,
+        // NEVER while or immediately after an in-app biometric/PIN prompt completes!
+        if (!isPromptingRef.current) {
+          refreshDeviceCapabilities(true).catch(() => {});
+        }
       }
     };
 

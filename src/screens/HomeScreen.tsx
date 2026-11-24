@@ -7,10 +7,11 @@ import {
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
+import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { useCards, type AppCardItem } from '@/context/CardContext';
+import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -413,6 +414,8 @@ export default function HomeScreen({
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
+  const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
+  const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
@@ -852,7 +855,14 @@ export default function HomeScreen({
         dueYear: parsedDueDate.getFullYear(),
         balance: formattedDue,
       });
-    } catch (_) { }
+    } catch (e: any) {
+      if (e?.code === 'CARD_ALREADY_EXISTS') {
+        setIsFetchingBill(false);
+        setCardModalType('duplicate');
+        setDuplicateModalVisible(true);
+        return;
+      }
+    }
 
     closeAddCard();
     if (onNavigate) {
@@ -874,11 +884,19 @@ export default function HomeScreen({
 
   const handleLinkCardSubmit = async () => {
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
-    setIsFetchingBill(true);
     hasCompletedLinkingRef.current = false;
 
     const bankMeta = getBillerForBank(selectedBank.id);
     const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+
+    if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
+      setIsFetchingBill(false);
+      setCardModalType('duplicate');
+      setDuplicateModalVisible(true);
+      return;
+    }
+
+    setIsFetchingBill(true);
 
     let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -918,15 +936,28 @@ export default function HomeScreen({
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            finishCardAddition();
+            handleCardFetchError('TIMEOUT');
           }
-        }, 25000);
+        }, 10000);
       } else {
-        await finishCardAddition();
+        handleCardFetchError('NO_SESSION');
       }
     } catch (err) {
-      await finishCardAddition();
+      handleCardFetchError('FLOW_ERROR');
     }
+  };
+
+  const handleCardFetchError = (reason?: string) => {
+    console.warn('[HomeScreen] Card fetch failed / card does not exist:', reason);
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    hasCompletedLinkingRef.current = false;
+    setIsFetchingBill(false);
+    setProxySessionUrl(null);
+    setCardModalType('not_found');
+    setDuplicateModalVisible(true);
   };
 
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -1924,6 +1955,16 @@ export default function HomeScreen({
           openAddCard();
         }}
       />
+      {/* Duplicate / Invalid Card Modal */}
+      <CardDuplicateModal
+        visible={duplicateModalVisible}
+        onClose={() => setDuplicateModalVisible(false)}
+        bankName={selectedBank?.name}
+        bankId={selectedBank?.id}
+        last4={last4}
+        type={cardModalType}
+      />
+
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
       <HeadlessSetuBillFetcher
         sessionUrl={proxySessionUrl}
@@ -1931,9 +1972,9 @@ export default function HomeScreen({
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={25000}
+        timeoutMs={10000}
         onSuccess={(data) => finishCardAddition(data)}
-        onError={() => finishCardAddition()}
+        onError={(err) => handleCardFetchError(err)}
       />
     </View >
   );

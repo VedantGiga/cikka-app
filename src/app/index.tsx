@@ -13,11 +13,17 @@ export default function Index() {
   const navigatedRef = useRef(false);
 
   useEffect(() => {
+    // If authenticated with security configured, skip splash delay so main app is immediately ready underneath
+    if (token && hasSecurityConfigured) {
+      setMinSplashDone(true);
+      return;
+    }
+
     const timer = setTimeout(() => {
       setMinSplashDone(true);
-    }, 2000);
+    }, 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [token, hasSecurityConfigured]);
 
   const rootNavigationState = useRootNavigationState();
 

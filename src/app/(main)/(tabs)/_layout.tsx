@@ -455,12 +455,12 @@ function TabsLayoutInner() {
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    if (isLightTab) {
-      setAndroidNavBarDark();
-    } else {
+    if (activeTab === 'rewards') {
       setAndroidNavBarLight();
+    } else {
+      setAndroidNavBarDark();
     }
-  }, [isTabsFocused, activeTab, isLightTab]);
+  }, [isTabsFocused, activeTab]);
 
   return (
     <View style={styles.container}>

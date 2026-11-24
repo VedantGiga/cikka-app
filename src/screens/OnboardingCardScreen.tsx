@@ -58,6 +58,7 @@ export default function OnboardingCardScreen({
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
+  const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
 
   // Form input states (defaults to empty with sleek placeholders so focus never jumps)
   const [last4, setLast4] = useState('');
@@ -400,6 +401,7 @@ export default function OnboardingCardScreen({
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsSubmitting(false);
         setIsFetchingBill(false);
+        setCardModalType('duplicate');
         setDuplicateModalVisible(true);
         return;
       }
@@ -432,6 +434,7 @@ export default function OnboardingCardScreen({
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsSubmitting(false);
       setIsFetchingBill(false);
+      setCardModalType('duplicate');
       setDuplicateModalVisible(true);
       return;
     }
@@ -482,21 +485,35 @@ export default function OnboardingCardScreen({
         console.log('[OnboardingCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: give Setu & bank switch up to 25s to fetch
+        // Safety fallback timer: give Setu up to 10s to verify and fetch
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[OnboardingCard] Proxy session timeout after 25s, completing card addition');
-            finishCardAddition();
+            console.warn('[OnboardingCard] Proxy session timeout after 10s - card could not be verified');
+            handleCardFetchError('TIMEOUT');
           }
-        }, 25000) as any;
+        }, 10000);
       } else {
-        await finishCardAddition();
+        handleCardFetchError('NO_SESSION');
       }
     } catch (err: any) {
       console.warn('[OnboardingCard] Fetch setup error:', err?.message);
-      await finishCardAddition();
+      handleCardFetchError('FLOW_ERROR');
     }
+  };
+
+  const handleCardFetchError = (reason?: string) => {
+    console.warn('[OnboardingCard] Card fetch failed / card does not exist:', reason);
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    hasCompletedLinkingRef.current = false;
+    setIsSubmitting(false);
+    setIsFetchingBill(false);
+    setProxySessionUrl(null);
+    setCardModalType('not_found');
+    setDuplicateModalVisible(true);
   };
 
   // Interpolated float transforms
@@ -914,13 +931,14 @@ export default function OnboardingCardScreen({
         onClose={() => setShowBankPicker(false)}
       />
 
-      {/* Duplicate Card Warning Modal */}
+      {/* Duplicate / Invalid Card Modal */}
       <CardDuplicateModal
         visible={duplicateModalVisible}
         onClose={() => setDuplicateModalVisible(false)}
         bankName={selectedBank?.name}
         bankId={selectedBank?.id}
         last4={last4}
+        type={cardModalType}
       />
 
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
@@ -930,15 +948,15 @@ export default function OnboardingCardScreen({
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || phone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
+        timeoutMs={10000}
         onSuccess={(data) => {
           console.log('[OnboardingCard] Headless Setu bill resolved:', JSON.stringify(data));
           finishCardAddition(data);
         }}
         onError={(err) => {
           console.warn('[OnboardingCard] Headless Setu fetch error:', err);
-          finishCardAddition();
+          handleCardFetchError(err);
         }}
-        timeoutMs={25000}
       />
     </View >
   );
