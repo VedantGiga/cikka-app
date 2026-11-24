@@ -2,6 +2,7 @@ import { createBillpaySession } from '@/api/billpay';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
@@ -71,6 +72,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     return (user?.phone || '').replace(/\D/g, '').slice(-10);
   });
   const hasCompletedLinkingRef = useRef(false);
+  const cardAddedReadyRef = useRef(false);
+  const pendingExitRef = useRef(false);
   const safetyTimerRef = useRef<any>(null);
 
   useEffect(() => {
@@ -286,7 +289,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     }
 
     setProxySessionUrl(null);
-    setIsFetchingBill(false);
 
     try {
       Vibration.vibrate([25, 30, 25]);
@@ -410,6 +412,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       });
     } catch (e: any) {
       if (e?.code === 'CARD_ALREADY_EXISTS') {
+        cardAddedReadyRef.current = false;
+        pendingExitRef.current = false;
         setIsFetchingBill(false);
         setCardModalType('duplicate');
         setDuplicateModalVisible(true);
@@ -418,16 +422,36 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       console.warn('Card submission error:', e);
     }
 
-    if (onNavigate) {
-      onNavigate('pay');
-    } else if (onBack) {
-      onBack();
+    cardAddedReadyRef.current = true;
+    if (pendingExitRef.current) {
+      pendingExitRef.current = false;
+      setIsFetchingBill(false);
+      if (onNavigate) {
+        onNavigate('pay');
+      } else if (onBack) {
+        onBack();
+      }
+    }
+  };
+
+  const handleRevealGotIt = () => {
+    if (cardAddedReadyRef.current) {
+      setIsFetchingBill(false);
+      if (onNavigate) {
+        onNavigate('pay');
+      } else if (onBack) {
+        onBack();
+      }
+    } else {
+      pendingExitRef.current = true;
     }
   };
 
   const handleLinkCardSubmit = async () => {
     Keyboard.dismiss();
     if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    cardAddedReadyRef.current = false;
+    pendingExitRef.current = false;
     setIsFetchingBill(true);
     hasCompletedLinkingRef.current = false;
 
@@ -507,6 +531,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       safetyTimerRef.current = null;
     }
     hasCompletedLinkingRef.current = false;
+    cardAddedReadyRef.current = false;
+    pendingExitRef.current = false;
     setIsFetchingBill(false);
     setProxySessionUrl(null);
     setCardModalType('not_found');
@@ -909,36 +935,11 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         type={cardModalType}
       />
 
-      {/* ── LIVE BILL FETCHING FEEDBACK OVERLAY ── */}
-      {isFetchingBill && (
-        <View style={styles.fetchingOverlay} pointerEvents="auto">
-          <View style={styles.fetchingCard}>
-            <View style={styles.fetchingBankLogoWrap}>
-              {BANK_IMAGE_MAP[selectedBank.id] ? (
-                <Image
-                  source={BANK_IMAGE_MAP[selectedBank.id]}
-                  style={styles.fetchingBankLogo}
-                  contentFit="contain"
-                />
-              ) : (
-                <View style={styles.fetchingBankPlaceholder}>
-                  <Text style={styles.fetchingBankPlaceholderText}>{selectedBank.name.slice(0, 2).toUpperCase()}</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.fetchingTitle}>Fetching {selectedBank.name} Bill</Text>
-            <Text style={styles.fetchingSubtitle}>
-              Connecting securely to Bharat Connect (BBPS) to fetch your latest due balance...
-            </Text>
-            <View style={styles.fetchingProgressRow}>
-              <ActivityIndicator size="small" color="#c084fc" />
-              <Text style={styles.fetchingStatusText}>
-                Verifying card ending in {(last4 || '4820').replace(/\D/g, '').slice(-4)}...
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
+      {/* ── WHITE BOTTOM-SHEET WALLET CARD REVEAL ANIMATION ── */}
+      <WalletCardRevealModal
+        visible={isFetchingBill}
+        onGotIt={handleRevealGotIt}
+      />
 
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
       <HeadlessSetuBillFetcher
@@ -1380,87 +1381,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#ffffff',
     letterSpacing: -0.2,
-  },
-  fetchingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(9, 9, 11, 0.88)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 28,
-    zIndex: 9999,
-  },
-  fetchingCard: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: 24,
-    backgroundColor: '#13111c',
-    borderWidth: 1,
-    borderColor: 'rgba(192, 132, 252, 0.22)',
-    padding: 24,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.45,
-    shadowRadius: 32,
-    elevation: 12,
-  },
-  fetchingBankLogoWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 18,
-    backgroundColor: '#1e1a2e',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  fetchingBankLogo: {
-    width: 40,
-    height: 40,
-  },
-  fetchingBankPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#272042',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fetchingBankPlaceholderText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 14,
-    color: '#c084fc',
-  },
-  fetchingTitle: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 17,
-    color: '#ffffff',
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  fetchingSubtitle: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    color: '#94a3b8',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 18,
-  },
-  fetchingProgressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: 'rgba(192, 132, 252, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(192, 132, 252, 0.16)',
-  },
-  fetchingStatusText: {
-    fontFamily: 'Inter_500Medium',
-    fontSize: 12.5,
-    color: '#c084fc',
   },
 });
