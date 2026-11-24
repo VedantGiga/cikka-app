@@ -6,7 +6,7 @@
  * and attaches smart follow-up suggestion pills.
  */
 
-import { handleClarification, handleOutOfDomain, handleRepeatedFallback } from './fallbackHandler';
+import { handleClarification, handleDynamicFallback, handleRepeatedFallback } from './fallbackHandler';
 import { CIKKA_KNOWLEDGE_BASE } from './knowledgeBase';
 import {
   ActionHook,
@@ -405,15 +405,24 @@ export function generateResponse(
       .filter((t) => t.role === 'bot')
       .slice(-1)[0];
 
+    const lastUserTurn = context.history
+      .filter((t) => t.role === 'user')
+      .slice(-1)[0];
+
     if (lastBotTurn && lastBotTurn.category === 'fallback') {
-      const resp = handleRepeatedFallback(context);
+      const resp = handleRepeatedFallback(context, userName);
       return {
         ...resp,
         updatedContext: recordBotTurn(context, resp.text, resp.intentId, resp.category),
       };
     }
 
-    const resp = handleOutOfDomain(context);
+    const resp = handleDynamicFallback(
+      lastUserTurn?.text || '',
+      match.matchedKeywords || [],
+      context,
+      userName
+    );
     return {
       ...resp,
       updatedContext: recordBotTurn(context, resp.text, resp.intentId, resp.category),
@@ -423,7 +432,16 @@ export function generateResponse(
   // 3. Known Intent Match
   const item = CIKKA_KNOWLEDGE_BASE[match.intentId];
   if (!item) {
-    const resp = handleOutOfDomain(context);
+    const lastUserTurn = context.history
+      .filter((t) => t.role === 'user')
+      .slice(-1)[0];
+
+    const resp = handleDynamicFallback(
+      lastUserTurn?.text || '',
+      match.matchedKeywords || [],
+      context,
+      userName
+    );
     return {
       ...resp,
       updatedContext: recordBotTurn(context, resp.text, resp.intentId, resp.category),

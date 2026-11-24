@@ -16,6 +16,7 @@ import { Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from '../utils/navigationBar';
 import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
+import '../utils/applyGlobalModalTranslucent';
 import { parseCikkaDeepLink, ParsedDeepLink, savePendingInviteCode } from '../utils/deepLinks';
 
 import { AddressProvider } from '../context/AddressContext';

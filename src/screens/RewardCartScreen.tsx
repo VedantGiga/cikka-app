@@ -107,41 +107,49 @@ export default function RewardCartScreen({ onNavigate, onBack, data }: RewardCar
       >
         {/* ── CART ITEM CARD (Exact to Image 3) ── */}
         {!removed && hasItem ? (
-          <View style={styles.itemCard}>
-            <View style={styles.thumbnailWrap}>
-              <Image source={{ uri: item.image }} style={styles.thumbnailImg} resizeMode="cover" />
-            </View>
-
-            <View style={styles.itemInfo}>
-              <View style={styles.itemHeaderRow}>
-                <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
-                <TouchableOpacity
-                  onPress={() => { setRemoved(true); removeFromCart(); }}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="X" size={16} color="rgba(255, 255, 255, 0.45)" />
-                </TouchableOpacity>
+          <>
+            <View style={styles.itemCard}>
+              <View style={styles.thumbnailWrap}>
+                <Image source={{ uri: item.image }} style={styles.thumbnailImg} resizeMode="cover" />
               </View>
 
-              <Text style={styles.itemTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
+              <View style={styles.itemInfo}>
+                <View style={styles.itemHeaderRow}>
+                  <Text style={styles.brandText}>{item.brand.toUpperCase()}</Text>
+                  <TouchableOpacity
+                    onPress={() => { setRemoved(true); removeFromCart(); }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                  >
+                    <CikkaIcon name="X" size={16} color="rgba(255, 255, 255, 0.45)" />
+                  </TouchableOpacity>
+                </View>
 
-              <View style={styles.itemMetaRow}>
-                <Text style={styles.itemPtsText}>{item.pts}</Text>
-                <Text style={styles.dotSeparator}>•</Text>
-                <View style={styles.cashWrap}>
-                  <View style={styles.greenDot} />
-                  <Text style={styles.zeroCashText}>₹0 CASH</Text>
+                <Text style={styles.itemTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+
+                <View style={styles.itemMetaRow}>
+                  <Text style={styles.itemPtsText}>{item.pts}</Text>
+                  <Text style={styles.dotSeparator}>•</Text>
+                  <View style={styles.cashWrap}>
+                    <View style={styles.greenDot} />
+                    <Text style={styles.zeroCashText}>₹0 CASH</Text>
+                  </View>
                 </View>
               </View>
             </View>
-          </View>
+
+            {/* ── SINGLE PRODUCT LIMIT NOTICE ── */}
+            <Text style={styles.limitNoticeText}>
+              Only 1 product can be added to C-Cart or redeemed at a time.
+            </Text>
+          </>
         ) : (
           <View style={styles.emptyContainer}>
             <CikkaIcon name="ShoppingBag" size={48} color="rgba(255, 255, 255, 0.2)" />
             <Text style={styles.emptyText}>Your C-Cart is empty</Text>
+            <Text style={styles.emptySubText}>Only 1 reward product can be added at a time to redeem with CI Points.</Text>
             <TouchableOpacity style={styles.browseBtn} onPress={() => onNavigate?.('rewards')} activeOpacity={0.85}>
               <Text style={styles.browseBtnText}>Explore Reward Store</Text>
             </TouchableOpacity>
@@ -295,6 +303,15 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
+  /* Single Item Limit Notice */
+  limitNoticeText: {
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.45)',
+    marginTop: 14,
+    marginHorizontal: 4,
+    lineHeight: 18,
+  },
+
   /* Empty Cart View */
   emptyContainer: {
     paddingTop: 80,
@@ -306,7 +323,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginTop: 16,
+    marginBottom: 6,
+  },
+  emptySubText: {
+    color: 'rgba(255, 255, 255, 0.4)',
+    fontSize: 12.5,
+    textAlign: 'center',
+    paddingHorizontal: 24,
     marginBottom: 20,
+    lineHeight: 18,
   },
   browseBtn: {
     paddingHorizontal: 20,

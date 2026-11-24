@@ -51,7 +51,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 export interface MallCheckoutScreenProps {
@@ -435,7 +435,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const otpSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   // Slider State (Brex-Style "Slide to Pay")
-  const [sliderTrackWidth, setSliderTrackWidth] = useState(0);
+  const [sliderTrackWidth, setSliderTrackWidth] = useState(
+    Math.max(280, SCREEN_WIDTH - 40)
+  );
   const slideX = useRef(new Animated.Value(0)).current;
 
   // 6-digit OTP state with default auto-fill "482910" for instantaneous testing
@@ -1256,10 +1258,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   const resetSlider = () => {
+    slideX.stopAnimation();
     Animated.spring(slideX, {
       toValue: 0,
-      friction: 6,
-      tension: 80,
+      friction: 8,
+      tension: 100,
       useNativeDriver: true,
     }).start();
   };
@@ -1788,17 +1791,27 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Slider gesture threshold: 48 thumb + 10 padding = 58
   const maxDrag = Math.max(0, sliderTrackWidth - 58);
-  const maxDragRef = useRef(0);
+  const maxDragRef = useRef(maxDrag);
   maxDragRef.current = maxDrag;
 
   const initiatePaymentRef = useRef(handleInitiateCardPayment);
   initiatePaymentRef.current = handleInitiateCardPayment;
 
+  const payingRef = useRef(paying);
+  payingRef.current = paying;
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !paying,
-        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 3 && !paying,
+        onStartShouldSetPanResponder: () => !payingRef.current,
+        onStartShouldSetPanResponderCapture: () => !payingRef.current,
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          !payingRef.current && (Math.abs(gesture.dx) > 1 || Math.abs(gesture.vx) > 0.05),
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          !payingRef.current && Math.abs(gesture.dx) > 1,
+        onPanResponderGrant: () => {
+          slideX.stopAnimation();
+        },
         onPanResponderMove: (_, gesture) => {
           const limit = maxDragRef.current;
           if (limit <= 0) return;
@@ -1808,10 +1821,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         onPanResponderRelease: (_, gesture) => {
           const limit = maxDragRef.current;
           if (limit <= 0) return;
-          if (gesture.dx >= limit * 0.72) {
+          if (gesture.dx >= limit * 0.68) {
             Animated.timing(slideX, {
               toValue: limit,
-              duration: 120,
+              duration: 100,
               easing: Easing.out(Easing.quad),
               useNativeDriver: true,
             }).start(() => {
@@ -1820,14 +1833,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           } else {
             Animated.spring(slideX, {
               toValue: 0,
-              friction: 6,
-              tension: 80,
+              friction: 8,
+              tension: 100,
               useNativeDriver: true,
             }).start();
           }
         },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderTerminate: () => {
+          slideX.stopAnimation();
+          Animated.spring(slideX, {
+            toValue: 0,
+            friction: 8,
+            tension: 100,
+            useNativeDriver: true,
+          }).start();
+        },
+        onShouldBlockNativeResponder: () => true,
       }),
-    [paying]
+    []
   );
 
   // ─────────────────────────────────────────────────────────────
@@ -2222,6 +2246,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop onPress={closeAddressSheet} />
@@ -2444,6 +2469,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={() => { if (!addCardSaving) closeCardSheet(); }}
       >
         <CikkaBlurBackdrop onPress={() => { if (!addCardSaving) closeCardSheet(); }} />
@@ -2617,6 +2643,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop onPress={closeOtpModal} />
@@ -2845,11 +2872,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FAF5FF',
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   rewardsWalletIconCircle: {
     width: 38,
