@@ -1,5 +1,5 @@
 import { BANK_IMAGE_MAP, CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { BlurView } from 'expo-blur';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef } from 'react';
 import {
@@ -253,17 +253,13 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
       statusBarTranslucent
     >
       <View style={styles.overlay}>
-        {/* Blurred Dim Backdrop */}
-        <TouchableWithoutFeedback onPress={onClose}>
-          <View style={StyleSheet.absoluteFill}>
-            <BlurView
-              intensity={Platform.OS === 'ios' ? 45 : 30}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.darkWash} />
-          </View>
-        </TouchableWithoutFeedback>
+        {/* Blurred / Dimmed Backdrop (inModal prevents Android BlurView white flash) */}
+        <CikkaBlurBackdrop
+          inModal
+          opacityAnim={opacityAnim}
+          darkness="rgba(7, 6, 14, 0.72)"
+          onPress={onClose}
+        />
 
         {/* Modal Content Container */}
         <Animated.View

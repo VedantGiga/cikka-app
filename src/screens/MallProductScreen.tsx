@@ -7,10 +7,8 @@ import { useWishlist } from '@/context/WishlistContext';
 import {
   MallProduct,
   getCIPointsForPrice,
-  isSpecialSellerProduct,
   getRedemptionPointsForPrice,
-  SPECIAL_SELLER_COMMISSION_RATE,
-  NORMAL_SELLER_COMMISSION_RATE,
+  isSpecialSellerProduct
 } from '@/data/mallCatalog';
 import { isDbProductId } from '@/services/mallPricing';
 import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
@@ -22,7 +20,6 @@ import {
   Dimensions,
   Image,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -34,10 +31,18 @@ import {
   View,
   useWindowDimensions
 } from 'react-native';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
 import Reanimated, {
+  Easing,
+  cancelAnimation,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
@@ -139,36 +144,57 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
   const mainScrollRef = useRef<ScrollView>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
-  // ── INTERACTIVE PULL-DOWN FULL-IMAGE EXPANSION ──
+  // ── INTERACTIVE PULL-DOWN FULL-IMAGE EXPANSION & ZOOM (UI-Thread Worklet) ──
   const heroHeight = useSharedValue(heroImageHeight);
+  const minHeightSV = useSharedValue(heroImageHeight);
+  const maxHeightSV = useSharedValue(maxExpandedHeroHeight);
+  const isExpandedSV = useSharedValue(false);
+  const scrollYSV = useSharedValue(0);
+  const startHeroHeightSV = useSharedValue(heroImageHeight);
+  const startTransYSV = useSharedValue(0);
+  const touchStartXSV = useSharedValue(0);
+  const touchStartYSV = useSharedValue(0);
+  const touchDecidedSV = useSharedValue(false);
+  const isHandleActiveSV = useSharedValue(false);
+
   const [isImageExpanded, setIsImageExpanded] = useState(false);
   const isExpandedRef = useRef(false);
   const scrollYRef = useRef(0);
-  const isDraggingRef = useRef(false);
-  const startHeroHeightRef = useRef(heroImageHeight);
 
-  // Sync hero height on orientation/window dimension change
-  useEffect(() => {
-    if (!isExpandedRef.current) {
-      heroHeight.value = heroImageHeight;
-    } else {
-      heroHeight.value = maxExpandedHeroHeight;
+  const syncExpandedState = useCallback((expanded: boolean, haptic: boolean) => {
+    isExpandedRef.current = expanded;
+    setIsImageExpanded(expanded);
+    if (haptic) {
+      Vibration.vibrate(expanded ? 15 : 10);
     }
+  }, []);
+
+  // Sync hero height bounds on orientation/window dimension change
+  useEffect(() => {
+    minHeightSV.value = heroImageHeight;
+    maxHeightSV.value = maxExpandedHeroHeight;
+    heroHeight.value = isExpandedRef.current ? maxExpandedHeroHeight : heroImageHeight;
   }, [heroImageHeight, maxExpandedHeroHeight]);
 
   const collapseImage = useCallback(() => {
-    heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
-    isExpandedRef.current = false;
-    setIsImageExpanded(false);
-    Vibration.vibrate(10);
-  }, [heroImageHeight]);
+    cancelAnimation(heroHeight);
+    heroHeight.value = withTiming(minHeightSV.value, {
+      duration: 300,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+    });
+    isExpandedSV.value = false;
+    syncExpandedState(false, true);
+  }, [syncExpandedState]);
 
   const expandImage = useCallback(() => {
-    heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
-    isExpandedRef.current = true;
-    setIsImageExpanded(true);
-    Vibration.vibrate(15);
-  }, [maxExpandedHeroHeight]);
+    cancelAnimation(heroHeight);
+    heroHeight.value = withTiming(maxHeightSV.value, {
+      duration: 300,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+    });
+    isExpandedSV.value = true;
+    syncExpandedState(true, true);
+  }, [syncExpandedState]);
 
   const toggleExpand = useCallback(() => {
     if (isExpandedRef.current) {
@@ -192,65 +218,204 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     return () => backHandler.remove();
   }, [collapseImage]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        const { dy, dx } = gestureState;
-        if (Math.abs(dy) <= Math.abs(dx) || Math.abs(dy) < 5) return false;
+  const nativeScrollGesture = useMemo(() => Gesture.Native(), []);
 
-        // When expanded: allow dragging UP to collapse
-        if (isExpandedRef.current) {
-          return dy < 0 || Math.abs(dy) > 6;
+  const handleGesture = useMemo(() => {
+    const startDrag = (transY: number) => {
+      'worklet';
+      cancelAnimation(heroHeight);
+      startHeroHeightSV.value = heroHeight.value;
+      startTransYSV.value = transY;
+    };
+
+    const updateDrag = (transY: number) => {
+      'worklet';
+      const minH = minHeightSV.value;
+      const maxH = maxHeightSV.value;
+      const rawH = startHeroHeightSV.value + (transY - startTransYSV.value);
+      heroHeight.value = rawH < minH ? minH : rawH > maxH ? maxH : rawH;
+    };
+
+    const finishDrag = (deltaY: number, velocityY: number) => {
+      'worklet';
+      const minH = minHeightSV.value;
+      const maxH = maxHeightSV.value;
+      const range = Math.max(1, maxH - minH);
+      const progress = (heroHeight.value - minH) / range;
+      const timingCfg = { duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+
+      if (!isExpandedSV.value) {
+        if (deltaY > 45 || velocityY > 280 || progress >= 0.35) {
+          heroHeight.value = withTiming(maxH, timingCfg);
+          isExpandedSV.value = true;
+          runOnJS(syncExpandedState)(true, true);
+        } else {
+          heroHeight.value = withTiming(minH, timingCfg);
+          isExpandedSV.value = false;
+          runOnJS(syncExpandedState)(false, false);
         }
-
-        // When at rest: only allow dragging DOWN if user is at top of scroll
-        if (dy > 0 && scrollYRef.current <= 8) {
-          return true;
+      } else {
+        if (deltaY < -35 || velocityY < -280 || progress <= 0.65) {
+          heroHeight.value = withTiming(minH, timingCfg);
+          isExpandedSV.value = false;
+          runOnJS(syncExpandedState)(false, true);
+        } else {
+          heroHeight.value = withTiming(maxH, timingCfg);
+          isExpandedSV.value = true;
+          runOnJS(syncExpandedState)(true, false);
         }
+      }
+    };
 
-        return false;
-      },
-      onPanResponderGrant: () => {
-        isDraggingRef.current = true;
-        startHeroHeightRef.current = heroHeight.value;
-      },
-      onPanResponderMove: (_, gestureState) => {
-        const newHeight = startHeroHeightRef.current + gestureState.dy;
-        heroHeight.value = Math.min(Math.max(newHeight, heroImageHeight), maxExpandedHeroHeight);
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        isDraggingRef.current = false;
-        const { dy, vy } = gestureState;
+    const handlePan = Gesture.Pan()
+      .minDistance(2)
+      .activeOffsetY([-2, 2])
+      .failOffsetX([-16, 16])
+      .shouldCancelWhenOutside(false)
+      .blocksExternalGesture(nativeScrollGesture)
+      .activeCursor('grab')
+      .onTouchesDown(() => {
+        'worklet';
+        isHandleActiveSV.value = true;
+      })
+      .onStart((e) => {
+        'worklet';
+        startDrag(e.translationY);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        updateDrag(e.translationY);
+      })
+      .onEnd((e) => {
+        'worklet';
+        finishDrag(e.translationY - startTransYSV.value, e.velocityY);
+      })
+      .onFinalize(() => {
+        'worklet';
+        isHandleActiveSV.value = false;
+      });
 
-        if (!isExpandedRef.current) {
-          if (dy > 55 || vy > 0.35) {
-            expandImage();
+    const handleTap = Gesture.Tap()
+      .maxDistance(8)
+      .onEnd(() => {
+        'worklet';
+        runOnJS(toggleExpand)();
+      });
+
+    return Gesture.Exclusive(handlePan, handleTap);
+  }, [nativeScrollGesture, syncExpandedState, toggleExpand]);
+
+  const sheetPanGesture = useMemo(() => {
+    return Gesture.Pan()
+      .manualActivation(true)
+      .shouldCancelWhenOutside(false)
+      .blocksExternalGesture(nativeScrollGesture)
+      .onTouchesDown((e) => {
+        'worklet';
+        const t = e.changedTouches[0];
+        if (t) {
+          touchStartXSV.value = t.absoluteX;
+          touchStartYSV.value = t.absoluteY;
+          touchDecidedSV.value = false;
+        }
+      })
+      .onTouchesMove((e, stateManager) => {
+        'worklet';
+        if (touchDecidedSV.value) return;
+        if (isHandleActiveSV.value) {
+          touchDecidedSV.value = true;
+          stateManager.fail();
+          return;
+        }
+        const t = e.allTouches[0] || e.changedTouches[0];
+        if (!t) return;
+        const dx = t.absoluteX - touchStartXSV.value;
+        const dy = t.absoluteY - touchStartYSV.value;
+        if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+        touchDecidedSV.value = true;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          stateManager.fail();
+          return;
+        }
+        if (isExpandedSV.value || (dy > 0 && scrollYSV.value <= 6)) {
+          stateManager.activate();
+        } else {
+          stateManager.fail();
+        }
+      })
+      .onTouchesUp((_e, stateManager) => {
+        'worklet';
+        if (!touchDecidedSV.value) {
+          touchDecidedSV.value = true;
+          stateManager.fail();
+        }
+      })
+      .onTouchesCancelled((_e, stateManager) => {
+        'worklet';
+        if (!touchDecidedSV.value) {
+          touchDecidedSV.value = true;
+          stateManager.fail();
+        }
+      })
+      .onStart((e) => {
+        'worklet';
+        cancelAnimation(heroHeight);
+        startHeroHeightSV.value = heroHeight.value;
+        startTransYSV.value = e.translationY;
+      })
+      .onUpdate((e) => {
+        'worklet';
+        const minH = minHeightSV.value;
+        const maxH = maxHeightSV.value;
+        const rawH = startHeroHeightSV.value + (e.translationY - startTransYSV.value);
+        heroHeight.value = rawH < minH ? minH : rawH > maxH ? maxH : rawH;
+      })
+      .onEnd((e) => {
+        'worklet';
+        const minH = minHeightSV.value;
+        const maxH = maxHeightSV.value;
+        const range = Math.max(1, maxH - minH);
+        const progress = (heroHeight.value - minH) / range;
+        const deltaY = e.translationY - startTransYSV.value;
+        const timingCfg = { duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+
+        if (!isExpandedSV.value) {
+          if (deltaY > 45 || e.velocityY > 280 || progress >= 0.35) {
+            heroHeight.value = withTiming(maxH, timingCfg);
+            isExpandedSV.value = true;
+            runOnJS(syncExpandedState)(true, true);
           } else {
-            heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
+            heroHeight.value = withTiming(minH, timingCfg);
+            isExpandedSV.value = false;
+            runOnJS(syncExpandedState)(false, false);
           }
         } else {
-          if (dy < -35 || vy < -0.35) {
-            collapseImage();
+          if (deltaY < -35 || e.velocityY < -280 || progress <= 0.65) {
+            heroHeight.value = withTiming(minH, timingCfg);
+            isExpandedSV.value = false;
+            runOnJS(syncExpandedState)(false, true);
           } else {
-            heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
+            heroHeight.value = withTiming(maxH, timingCfg);
+            isExpandedSV.value = true;
+            runOnJS(syncExpandedState)(true, false);
           }
         }
-      },
-      onPanResponderTerminate: () => {
-        isDraggingRef.current = false;
-        if (isExpandedRef.current) {
-          heroHeight.value = withSpring(maxExpandedHeroHeight, { damping: 20, stiffness: 220, mass: 0.8 });
-        } else {
-          heroHeight.value = withSpring(heroImageHeight, { damping: 22, stiffness: 260, mass: 0.8 });
-        }
-      },
-    })
-  ).current;
+      });
+  }, [nativeScrollGesture, syncExpandedState]);
 
   const animatedHeroStyle = useAnimatedStyle(() => {
     return {
       height: heroHeight.value,
+    };
+  });
+
+  const animatedHeroImageZoomStyle = useAnimatedStyle(() => {
+    const minH = minHeightSV.value;
+    const maxH = maxHeightSV.value;
+    const range = Math.max(1, maxH - minH);
+    const t = Math.min(Math.max((heroHeight.value - minH) / range, 0), 1);
+    return {
+      transform: [{ scale: 1 + t * 0.06 }],
     };
   });
 
@@ -650,601 +815,602 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
     : (isSpecial ? '#DBEAFE' : '#ffffff');
 
   return (
-    <View style={styles.container}>
+    <GestureHandlerRootView style={styles.container}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
       <View style={styles.contentWrap}>
         {/* ── SCROLLABLE PRODUCT BODY ── */}
-        <ScrollView
-          ref={mainScrollRef}
-          style={[styles.mainScroll, { backgroundColor: canvasBgColor }]}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-          nestedScrollEnabled={true}
-          scrollEnabled={!isImageExpanded}
-          onScroll={(e) => {
-            scrollYRef.current = e.nativeEvent.contentOffset.y;
-          }}
-          scrollEventThrottle={16}
-        >
+        <GestureDetector gesture={nativeScrollGesture}>
+          <ScrollView
+            ref={mainScrollRef}
+            style={[styles.mainScroll, { backgroundColor: canvasBgColor }]}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            nestedScrollEnabled={true}
+            scrollEnabled={!isImageExpanded}
+            onScroll={(e) => {
+              const y = e.nativeEvent.contentOffset.y;
+              scrollYRef.current = y;
+              scrollYSV.value = y;
+            }}
+            scrollEventThrottle={16}
+          >
 
-          {/* 1. 🖼️ Visual Hero Carousel & Top Bar (Expandable via Pull-Down) */}
-          <Reanimated.View style={[styles.heroSection, animatedHeroStyle]}>
-            {/* Horizontal Swipeable Media Carousel (Swipe Left/Right) */}
-            <ScrollView
-              ref={heroScrollRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              bounces={false}
-              nestedScrollEnabled={true}
-              decelerationRate="fast"
-              snapToInterval={screenWidth}
-              snapToAlignment="start"
-              disableIntervalMomentum={true}
-              onScroll={handleHeroScroll}
-              onMomentumScrollEnd={handleHeroScrollEnd}
-              scrollEventThrottle={16}
-              style={{ width: screenWidth, height: '100%' }}
-              contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: '100%' }}
-            >
-              {productImages.map((imgUri, index) => (
-                <View
-                  key={`hero-img-${index}`}
-                  style={{ width: screenWidth, height: '100%', overflow: 'hidden' }}
-                >
-                  <Image
-                    source={{ uri: imgUri }}
-                    style={{ width: screenWidth, height: '100%' }}
-                    resizeMode="cover"
-                  />
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* Subtle Top Vignette for Button Legibility */}
-            <LinearGradient
-              colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.1)', 'transparent']}
-              style={styles.heroTopGradient}
-              pointerEvents="none"
-            />
-
-            {/* Floating Glass Top Nav: Back Button (←), Share (<icon>), Wishlist Heart (♡) */}
-            <View style={[styles.heroTopBar, insets.top > 0 && { top: insets.top + 8 }]}>
-              <TouchableOpacity
-                style={styles.floatingGlassBtn}
-                onPress={() => {
-                  if (isExpandedRef.current) {
-                    collapseImage();
-                    return;
-                  }
-                  if (onBack) {
-                    onBack();
-                  } else if (onNavigate) {
-                    onNavigate('mall');
-                  } else if (router) {
-                    if (router.canGoBack()) {
-                      router.back();
-                    } else {
-                      router.replace('/(main)/(tabs)/mall' as any);
-                    }
-                  }
-                }}
-                accessibilityLabel="Back"
+            {/* 1. 🖼️ Visual Hero Carousel & Top Bar (Expandable via Pull-Down + Zoom) */}
+            <Reanimated.View style={[styles.heroSection, animatedHeroStyle]}>
+              {/* Horizontal Swipeable Media Carousel (Swipe Left/Right) */}
+              <ScrollView
+                ref={heroScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                bounces={false}
+                nestedScrollEnabled={true}
+                decelerationRate="fast"
+                snapToInterval={screenWidth}
+                snapToAlignment="start"
+                disableIntervalMomentum={true}
+                onScroll={handleHeroScroll}
+                onMomentumScrollEnd={handleHeroScrollEnd}
+                scrollEventThrottle={16}
+                style={{ width: screenWidth, height: '100%' }}
+                contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: '100%' }}
               >
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#1e293b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-                </Svg>
-              </TouchableOpacity>
+                {productImages.map((imgUri, index) => (
+                  <Reanimated.View
+                    key={`hero-img-${index}`}
+                    style={[{ width: screenWidth, height: '100%', overflow: 'hidden' }, animatedHeroImageZoomStyle]}
+                  >
+                    <Image
+                      source={{ uri: imgUri }}
+                      style={{ width: screenWidth, height: '100%' }}
+                      resizeMode="cover"
+                    />
+                  </Reanimated.View>
+                ))}
+              </ScrollView>
 
-              <View style={styles.heroTopRight}>
+              {/* Subtle Top Vignette for Button Legibility */}
+              <LinearGradient
+                colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0.1)', 'transparent']}
+                style={styles.heroTopGradient}
+                pointerEvents="none"
+              />
+
+              {/* Floating Glass Top Nav: Back Button (←), Share (<icon>), Wishlist Heart (♡) */}
+              <View style={[styles.heroTopBar, insets.top > 0 && { top: insets.top + 8 }]}>
                 <TouchableOpacity
                   style={styles.floatingGlassBtn}
-                  activeOpacity={0.8}
-                  onPress={handleShare}
-                  accessibilityLabel="Share Product"
+                  onPress={() => {
+                    if (isExpandedRef.current) {
+                      collapseImage();
+                      return;
+                    }
+                    if (onBack) {
+                      onBack();
+                    } else if (onNavigate) {
+                      onNavigate('mall');
+                    } else if (router) {
+                      if (router.canGoBack()) {
+                        router.back();
+                      } else {
+                        router.replace('/(main)/(tabs)/mall' as any);
+                      }
+                    }
+                  }}
+                  accessibilityLabel="Back"
                 >
-                  <Svg width={18} height={18} fill="none" stroke="#334155" strokeWidth={2.2} viewBox="0 0 24 24">
-                    <Circle cx="18" cy="5" r="3" />
-                    <Circle cx="6" cy="12" r="3" />
-                    <Circle cx="18" cy="19" r="3" />
-                    <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                    <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#1e293b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
                   </Svg>
                 </TouchableOpacity>
 
-                <AnimatedHeartButton
-                  isFav={isFavorite(product.id)}
-                  onPress={() => toggleWishlist(product.id)}
-                  size={18}
-                  buttonSize={44}
-                  style={styles.floatingGlassBtn}
-                  backgroundColor="rgba(255, 255, 255, 0.85)"
-                />
-              </View>
-            </View>
-
-            {/* Hero Carousel Swipe Dot Indicators (Frosted Dark Capsule) */}
-            {productImages.length > 1 && (
-              <View style={styles.heroDotsWrap}>
-                {productImages.map((_, idx) => (
+                <View style={styles.heroTopRight}>
                   <TouchableOpacity
-                    key={`dot-${idx}`}
-                    onPress={() => scrollToImage(idx)}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    style={idx === activeImageIndex ? styles.heroDotActive : styles.heroDot}
+                    style={styles.floatingGlassBtn}
+                    activeOpacity={0.8}
+                    onPress={handleShare}
+                    accessibilityLabel="Share Product"
+                  >
+                    <Svg width={18} height={18} fill="none" stroke="#334155" strokeWidth={2.2} viewBox="0 0 24 24">
+                      <Circle cx="18" cy="5" r="3" />
+                      <Circle cx="6" cy="12" r="3" />
+                      <Circle cx="18" cy="19" r="3" />
+                      <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                      <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                    </Svg>
+                  </TouchableOpacity>
+
+                  <AnimatedHeartButton
+                    isFav={isFavorite(product.id)}
+                    onPress={() => toggleWishlist(product.id)}
+                    size={18}
+                    buttonSize={44}
+                    style={styles.floatingGlassBtn}
+                    backgroundColor="rgba(255, 255, 255, 0.85)"
                   />
-                ))}
+                </View>
               </View>
-            )}
-          </Reanimated.View>
 
-          {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
-          <View style={[styles.bottomSheetCanvas, { backgroundColor: canvasBgColor }]}>
-            {/* Gesture Section: Drag handle + Core Info + Description */}
-            <View {...panResponder.panHandlers}>
-              {/* Drag Handle at Top of White Sheet */}
-              <TouchableOpacity
-                style={styles.sheetHandleWrap}
-                activeOpacity={0.8}
-                onPress={toggleExpand}
-              >
-                <View style={styles.sheetHandlePill} />
-              </TouchableOpacity>
+              {/* Hero Carousel Swipe Dot Indicators (Frosted Dark Capsule) */}
+              {productImages.length > 1 && (
+                <View style={styles.heroDotsWrap}>
+                  {productImages.map((_, idx) => (
+                    <TouchableOpacity
+                      key={`dot-${idx}`}
+                      onPress={() => scrollToImage(idx)}
+                      activeOpacity={0.7}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      style={idx === activeImageIndex ? styles.heroDotActive : styles.heroDot}
+                    />
+                  ))}
+                </View>
+              )}
+            </Reanimated.View>
 
-              {/* 2. 🏷️ Core Product Info & Pricing */}
-              <View style={styles.coreInfoSection}>
-                {exchangeContext && (
-                  <View style={styles.exchangeProductBanner}>
-                    <View style={styles.exchangePillBadge}>
-                      <Text style={styles.exchangePillBadgeText}>EXCHANGE REPLACEMENT</Text>
-                    </View>
-                    <Text style={styles.exchangeBannerMainText}>
-                      Replacing Order #{exchangeContext.originalOrderId.slice(-6).toUpperCase()}
-                    </Text>
-                    <Text style={styles.exchangeBannerCreditText}>
-                      Credit from Original Item: ₹{Number(exchangeContext.originalOrderPrice || 0).toLocaleString('en-IN')}
-                    </Text>
-                    <View style={styles.exchangeAdjustmentRow}>
-                      <Text style={styles.exchangeAdjustmentLabel}>Net Adjustment:</Text>
-                      <Text
-                        style={[
-                          styles.exchangeAdjustmentVal,
-                          exchangeDiff > 0 ? styles.diffPositive : exchangeDiff < 0 ? styles.diffNegative : styles.diffZero,
-                        ]}
-                      >
-                        {exchangeDiff > 0
-                          ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
-                          : exchangeDiff < 0
-                            ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
-                            : '₹0 (Even Exchange)'}
+            {/* ── BOTTOM CANVAS: PRODUCT DETAILS, SIZES, TRUST BADGES & REVIEWS ── */}
+            <GestureDetector gesture={sheetPanGesture}>
+              <View style={[styles.bottomSheetCanvas, { backgroundColor: canvasBgColor }]}>
+                {/* Drag Handle at Top of White Sheet */}
+                <GestureDetector gesture={handleGesture}>
+                  <View style={styles.sheetHandleWrap}>
+                    <View style={styles.sheetHandlePill} />
+                  </View>
+                </GestureDetector>
+
+                {/* 2. 🏷️ Core Product Info & Pricing */}
+                <View style={styles.coreInfoSection}>
+                  {exchangeContext && (
+                    <View style={styles.exchangeProductBanner}>
+                      <View style={styles.exchangePillBadge}>
+                        <Text style={styles.exchangePillBadgeText}>EXCHANGE REPLACEMENT</Text>
+                      </View>
+                      <Text style={styles.exchangeBannerMainText}>
+                        Replacing Order #{exchangeContext.originalOrderId.slice(-6).toUpperCase()}
                       </Text>
+                      <Text style={styles.exchangeBannerCreditText}>
+                        Credit from Original Item: ₹{Number(exchangeContext.originalOrderPrice || 0).toLocaleString('en-IN')}
+                      </Text>
+                      <View style={styles.exchangeAdjustmentRow}>
+                        <Text style={styles.exchangeAdjustmentLabel}>Net Adjustment:</Text>
+                        <Text
+                          style={[
+                            styles.exchangeAdjustmentVal,
+                            exchangeDiff > 0 ? styles.diffPositive : exchangeDiff < 0 ? styles.diffNegative : styles.diffZero,
+                          ]}
+                        >
+                          {exchangeDiff > 0
+                            ? `+₹${exchangeDiff.toLocaleString('en-IN')} (Pay Extra)`
+                            : exchangeDiff < 0
+                              ? `₹${Math.abs(exchangeDiff).toLocaleString('en-IN')} (Instant Refund)`
+                              : '₹0 (Even Exchange)'}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.brandRow}>
+                    <View style={styles.brandBadge}>
+                      <Text style={styles.brandBadgeText}>{product.brand || 'LUXURY EDIT'}</Text>
+                    </View>
+                    <View style={styles.multiplierBadge}>
+                      <Text style={styles.multiplierBadgeText}>{product.multiplier || 15}X Points</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.productTitle}>{product.title}</Text>
+
+                  {/* Price & Rating Summary (Clean Photo 1 layout) */}
+                  <View style={styles.priceRatingRow}>
+                    <View style={styles.priceContainer}>
+                      <Text style={styles.priceValue}>₹{product.price.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={styles.ratingBox}>
+                      <Text style={styles.starIcon}>★</Text>
+                      <Text style={styles.ratingScore}>
+                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                      </Text>
+                      <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
+                    </View>
+                  </View>
+
+                  {/* CI Points Redemption (Dual Calculator Mode 1) */}
+                  <View style={styles.pointsRedemptionRow}>
+                    <Text style={styles.pointsRedemptionText}>
+                      Or redeem with{' '}
+                      <Text style={styles.pointsRedemptionHighlight}>
+                        {redemptionPts.toLocaleString('en-IN')} CI Pts
+                      </Text>
+                    </Text>
+                  </View>
+                </View>
+
+                {/* 3. 📝 Product Description & Highlights */}
+                <View style={styles.descriptionSection}>
+                  <Text style={styles.descriptionText}>
+                    {product.description || (product.specs && product.specs.length > 0
+                      ? product.specs.join(' · ') + '. Designed for elite comfort, premium craftsmanship, and luxury exclusivity.'
+                      : 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.')}
+                  </Text>
+                </View>
+
+                {/* 4. 🎨 Color Selector (Photo 1 exact design) */}
+                {product.colors && product.colors.length > 0 && (
+                  <View style={styles.colorSection}>
+                    <View style={styles.colorHeaderRow}>
+                      <Text style={styles.colorHeading}>
+                        Select Color:{' '}
+                        <Text style={styles.colorSelectedName}>{selectedColor}</Text>
+                      </Text>
+                    </View>
+                    <View style={styles.colorOptionsRow}>
+                      {product.colors.map((colorName) => {
+                        const isSel = selectedColor === colorName;
+                        const isDark =
+                          colorName.toLowerCase().includes('black') ||
+                          colorName.toLowerCase().includes('dark') ||
+                          colorName.toLowerCase().includes('obsidian');
+                        return (
+                          <TouchableOpacity
+                            key={colorName}
+                            style={[
+                              styles.colorPillBtn,
+                              isSel ? styles.colorPillBtnActive : styles.colorPillBtnInactive,
+                            ]}
+                            activeOpacity={0.8}
+                            onPress={() => setSelectedColor(colorName)}
+                          >
+                            <View
+                              style={[
+                                styles.colorDotIndicator,
+                                {
+                                  backgroundColor: isDark ? '#18181b' : '#94a3b8',
+                                  borderWidth: isSel ? 1.5 : 0,
+                                  borderColor: isSel ? '#ffffff' : 'transparent',
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={[
+                                styles.colorPillText,
+                                isSel ? styles.colorPillTextActive : styles.colorPillTextInactive,
+                              ]}
+                            >
+                              {colorName}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
                   </View>
                 )}
 
-                <View style={styles.brandRow}>
-                  <View style={styles.brandBadge}>
-                    <Text style={styles.brandBadgeText}>{product.brand || 'LUXURY EDIT'}</Text>
+                {/* 5. 📐 Size Selector & Fitting Tools */}
+                {product.sizes && product.sizes.length > 0 && (!product.colors || product.colors.length === 0 || product.sizes.length > 1 || product.sizes[0] !== 'Standard') && (
+                  <View style={styles.sizeSection}>
+                    <View style={styles.sizeHeaderRow}>
+                      <Text style={styles.sizeHeading}>Select Size</Text>
+                      <TouchableOpacity activeOpacity={0.7}>
+                        <Text style={styles.sizeGuideLink}>Size Guide →</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.sizesRow}
+                    >
+                      {defaultSizes.map((sz) => {
+                        const isSel = selectedSize === sz;
+                        return (
+                          <TouchableOpacity
+                            key={sz}
+                            style={[styles.sizeBtn, isSel && styles.sizeBtnSelected]}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              setSelectedSize(sz);
+                              setJustAdded(false);
+                            }}
+                          >
+                            <Text style={[styles.sizeBtnText, isSel && styles.sizeBtnTextSelected]}>
+                              {sz}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
                   </View>
-                  <View style={styles.multiplierBadge}>
-                    <Text style={styles.multiplierBadgeText}>{product.multiplier || 15}X Points</Text>
-                  </View>
-                </View>
+                )}
 
-                <Text style={styles.productTitle}>{product.title}</Text>
-
-                {/* Price & Rating Summary (Clean Photo 1 layout) */}
-                <View style={styles.priceRatingRow}>
-                  <View style={styles.priceContainer}>
-                    <Text style={styles.priceValue}>₹{product.price.toLocaleString('en-IN')}</Text>
-                  </View>
-                  <View style={styles.ratingBox}>
-                    <Text style={styles.starIcon}>★</Text>
-                    <Text style={styles.ratingScore}>
-                      {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
-                    </Text>
-                    <Text style={styles.reviewsCount}>({totalReviewsCount} Reviews)</Text>
-                  </View>
-                </View>
-
-                {/* CI Points Redemption (Dual Calculator Mode 1) */}
-                <View style={styles.pointsRedemptionRow}>
-                  <Text style={styles.pointsRedemptionText}>
-                    Or redeem with{' '}
-                    <Text style={styles.pointsRedemptionHighlight}>
-                      {redemptionPts.toLocaleString('en-IN')} CI Pts
-                    </Text>
-                  </Text>
-                </View>
-              </View>
-
-              {/* 3. 📝 Product Description & Highlights */}
-              <View style={styles.descriptionSection}>
-                <Text style={styles.descriptionText}>
-                  {product.description || (product.specs && product.specs.length > 0
-                    ? product.specs.join(' · ') + '. Designed for elite comfort, premium craftsmanship, and luxury exclusivity.'
-                    : 'Premium quality product with excellent craftsmanship. Designed for comfort and style, perfect for everyday use.')}
-                </Text>
-              </View>
-            </View>
-
-            {/* 4. 🎨 Color Selector (Photo 1 exact design) */}
-            {product.colors && product.colors.length > 0 && (
-              <View style={styles.colorSection}>
-                <View style={styles.colorHeaderRow}>
-                  <Text style={styles.colorHeading}>
-                    Select Color:{' '}
-                    <Text style={styles.colorSelectedName}>{selectedColor}</Text>
-                  </Text>
-                </View>
-                <View style={styles.colorOptionsRow}>
-                  {product.colors.map((colorName) => {
-                    const isSel = selectedColor === colorName;
-                    const isDark =
-                      colorName.toLowerCase().includes('black') ||
-                      colorName.toLowerCase().includes('dark') ||
-                      colorName.toLowerCase().includes('obsidian');
-                    return (
-                      <TouchableOpacity
-                        key={colorName}
-                        style={[
-                          styles.colorPillBtn,
-                          isSel ? styles.colorPillBtnActive : styles.colorPillBtnInactive,
-                        ]}
-                        activeOpacity={0.8}
-                        onPress={() => setSelectedColor(colorName)}
-                      >
-                        <View
-                          style={[
-                            styles.colorDotIndicator,
-                            {
-                              backgroundColor: isDark ? '#18181b' : '#94a3b8',
-                              borderWidth: isSel ? 1.5 : 0,
-                              borderColor: isSel ? '#ffffff' : 'transparent',
-                            },
-                          ]}
+                {/* 6. 🛡️ Trust & Verification Badges */}
+                <View style={styles.trustBadgesGrid}>
+                  <View style={styles.trustBadgeItem}>
+                    <View style={[styles.trustIconCircle, { backgroundColor: '#d1fae5' }]}>
+                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                        <Path
+                          fill="#059669"
+                          d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"
                         />
-                        <Text
-                          style={[
-                            styles.colorPillText,
-                            isSel ? styles.colorPillTextActive : styles.colorPillTextInactive,
-                          ]}
-                        >
-                          {colorName}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
+                        <Path
+                          fill="#ffffff"
+                          d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"
+                        />
+                      </Svg>
+                    </View>
+                    <Text style={styles.trustTitle}>Verified Seller</Text>
+                    <Text style={styles.trustSubtitle}>Official Partner</Text>
+                  </View>
 
-            {/* 5. 📐 Size Selector & Fitting Tools */}
-            {product.sizes && product.sizes.length > 0 && (!product.colors || product.colors.length === 0 || product.sizes.length > 1 || product.sizes[0] !== 'Standard') && (
-              <View style={styles.sizeSection}>
-                <View style={styles.sizeHeaderRow}>
-                  <Text style={styles.sizeHeading}>Select Size</Text>
-                  <TouchableOpacity activeOpacity={0.7}>
-                    <Text style={styles.sizeGuideLink}>Size Guide →</Text>
+                  <View style={styles.trustBadgeItem}>
+                    <View style={[styles.trustIconCircle, { backgroundColor: '#dbeafe' }]}>
+                      <Svg width={18} height={18} fill="none" stroke="#1d4ed8" strokeWidth={2.2} viewBox="0 0 24 24">
+                        <Path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.trustTitle}>7 Days Return</Text>
+                    <Text style={styles.trustSubtitle}>Easy Pickup</Text>
+                  </View>
+
+                  <View style={styles.trustBadgeItem}>
+                    <View style={[styles.trustIconCircle, { backgroundColor: '#f3e8ff' }]}>
+                      <Svg width={18} height={18} fill="none" stroke="#7e22ce" strokeWidth={2.2} viewBox="0 0 24 24">
+                        <Path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </Svg>
+                    </View>
+                    <Text style={styles.trustTitle}>100% Original</Text>
+                    <Text style={styles.trustSubtitle}>Quality Checked</Text>
+                  </View>
+                </View>
+
+                {/* 7. ⭐ Ratings, Reviews & Recommendations */}
+                <View style={styles.ratingsSection}>
+                  <View style={styles.ratingsHeaderRow}>
+                    <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
+                      <Text style={styles.ratingsHeading}>Ratings &amp; Reviews</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
+                      <Text style={styles.viewAllReviewsLink}>
+                        View All ({totalReviewsCount}) →
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Rating Card Score Breakdown */}
+                  <TouchableOpacity
+                    style={styles.ratingScoreCard}
+                    activeOpacity={0.88}
+                    onPress={handleOpenReviews}
+                  >
+                    <View style={styles.scoreLeft}>
+                      <Text style={styles.bigScoreText}>
+                        {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
+                      </Text>
+                      <Text style={styles.fiveStars}>★★★★★</Text>
+                      <Text style={styles.scoreLabel}>Overall Rating</Text>
+                    </View>
+
+                    <View style={styles.barsRight}>
+                      {/* 5 Star */}
+                      <View style={styles.barRow}>
+                        <Text style={styles.barLabel}>5★</Text>
+                        <View style={styles.barTrack}>
+                          <View style={[styles.barFill, { width: `${pct5}%` }]} />
+                        </View>
+                        <Text style={styles.barPercent}>{pct5}%</Text>
+                      </View>
+                      {/* 4 Star */}
+                      <View style={styles.barRow}>
+                        <Text style={styles.barLabel}>4★</Text>
+                        <View style={styles.barTrack}>
+                          <View style={[styles.barFill, { width: `${pct4}%` }]} />
+                        </View>
+                        <Text style={styles.barPercent}>{pct4}%</Text>
+                      </View>
+                      {/* 3 Star */}
+                      <View style={styles.barRow}>
+                        <Text style={styles.barLabel}>3★</Text>
+                        <View style={styles.barTrack}>
+                          <View style={[styles.barFill, { width: `${pct3}%` }]} />
+                        </View>
+                        <Text style={styles.barPercent}>{pct3}%</Text>
+                      </View>
+                    </View>
                   </TouchableOpacity>
-                </View>
 
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.sizesRow}
-                >
-                  {defaultSizes.map((sz) => {
-                    const isSel = selectedSize === sz;
-                    return (
-                      <TouchableOpacity
-                        key={sz}
-                        style={[styles.sizeBtn, isSel && styles.sizeBtnSelected]}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                          setSelectedSize(sz);
-                          setJustAdded(false);
-                        }}
-                      >
-                        <Text style={[styles.sizeBtnText, isSel && styles.sizeBtnTextSelected]}>
-                          {sz}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
+                  {/* Verified Buyer Reviews List */}
+                  <View style={styles.reviewsListWrap}>
+                    {reviewsToDisplay.map((rev) => {
+                      const currentVote = helpfulVotes[rev.id] || null;
+                      const yesCount = (rev.helpfulYes || 0) + (currentVote === 'yes' ? 1 : 0);
+                      const noCount = (rev.helpfulNo || 0) + (currentVote === 'no' ? 1 : 0);
 
-            {/* 6. 🛡️ Trust & Verification Badges */}
-            <View style={styles.trustBadgesGrid}>
-              <View style={styles.trustBadgeItem}>
-                <View style={[styles.trustIconCircle, { backgroundColor: '#d1fae5' }]}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                    <Path
-                      fill="#059669"
-                      d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"
-                    />
-                    <Path
-                      fill="#ffffff"
-                      d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"
-                    />
-                  </Svg>
-                </View>
-                <Text style={styles.trustTitle}>Verified Seller</Text>
-                <Text style={styles.trustSubtitle}>Official Partner</Text>
-              </View>
+                      return (
+                        <View key={rev.id} style={styles.reviewItemCard}>
+                          <View style={styles.reviewItemHeader}>
+                            <View style={styles.reviewerInfo}>
+                              <Text style={styles.reviewerName}>{rev.userName || 'Verified Buyer'}</Text>
+                              {rev.isVerified !== false && (
+                                <View style={styles.verifiedBuyerTag}>
+                                  <Text style={styles.verifiedBuyerText}>✓ Verified Buyer</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={styles.reviewDate}>
+                              {rev.createdAt
+                                ? new Date(rev.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
+                                : 'Recently'}
+                            </Text>
+                          </View>
 
-              <View style={styles.trustBadgeItem}>
-                <View style={[styles.trustIconCircle, { backgroundColor: '#dbeafe' }]}>
-                  <Svg width={18} height={18} fill="none" stroke="#1d4ed8" strokeWidth={2.2} viewBox="0 0 24 24">
-                    <Path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                  </Svg>
-                </View>
-                <Text style={styles.trustTitle}>7 Days Return</Text>
-                <Text style={styles.trustSubtitle}>Easy Pickup</Text>
-              </View>
+                          <View style={styles.reviewItemStarsRow}>
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <Text
+                                key={s}
+                                style={[
+                                  styles.reviewItemStar,
+                                  { color: s <= (rev.rating || 5) ? '#f59e0b' : '#cbd5e1' },
+                                ]}
+                              >
+                                ★
+                              </Text>
+                            ))}
+                          </View>
 
-              <View style={styles.trustBadgeItem}>
-                <View style={[styles.trustIconCircle, { backgroundColor: '#f3e8ff' }]}>
-                  <Svg width={18} height={18} fill="none" stroke="#7e22ce" strokeWidth={2.2} viewBox="0 0 24 24">
-                    <Path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </Svg>
-                </View>
-                <Text style={styles.trustTitle}>100% Original</Text>
-                <Text style={styles.trustSubtitle}>Quality Checked</Text>
-              </View>
-            </View>
+                          {Boolean(rev.title) && (
+                            <Text style={styles.reviewTitleText}>{rev.title}</Text>
+                          )}
 
-            {/* 7. ⭐ Ratings, Reviews & Recommendations */}
-            <View style={styles.ratingsSection}>
-              <View style={styles.ratingsHeaderRow}>
-                <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
-                  <Text style={styles.ratingsHeading}>Ratings &amp; Reviews</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={handleOpenReviews} activeOpacity={0.7}>
-                  <Text style={styles.viewAllReviewsLink}>
-                    View All ({totalReviewsCount}) →
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                          <Text style={styles.reviewComment}>
+                            "{rev.comment}"
+                          </Text>
 
-              {/* Rating Card Score Breakdown */}
-              <TouchableOpacity
-                style={styles.ratingScoreCard}
-                activeOpacity={0.88}
-                onPress={handleOpenReviews}
-              >
-                <View style={styles.scoreLeft}>
-                  <Text style={styles.bigScoreText}>
-                    {liveReviewStats && liveReviewStats.total > 0 ? liveReviewStats.average.toFixed(1) : (product.rating || 4.9)}
-                  </Text>
-                  <Text style={styles.fiveStars}>★★★★★</Text>
-                  <Text style={styles.scoreLabel}>Overall Rating</Text>
-                </View>
-
-                <View style={styles.barsRight}>
-                  {/* 5 Star */}
-                  <View style={styles.barRow}>
-                    <Text style={styles.barLabel}>5★</Text>
-                    <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: `${pct5}%` }]} />
-                    </View>
-                    <Text style={styles.barPercent}>{pct5}%</Text>
-                  </View>
-                  {/* 4 Star */}
-                  <View style={styles.barRow}>
-                    <Text style={styles.barLabel}>4★</Text>
-                    <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: `${pct4}%` }]} />
-                    </View>
-                    <Text style={styles.barPercent}>{pct4}%</Text>
-                  </View>
-                  {/* 3 Star */}
-                  <View style={styles.barRow}>
-                    <Text style={styles.barLabel}>3★</Text>
-                    <View style={styles.barTrack}>
-                      <View style={[styles.barFill, { width: `${pct3}%` }]} />
-                    </View>
-                    <Text style={styles.barPercent}>{pct3}%</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Verified Buyer Reviews List */}
-              <View style={styles.reviewsListWrap}>
-                {reviewsToDisplay.map((rev) => {
-                  const currentVote = helpfulVotes[rev.id] || null;
-                  const yesCount = (rev.helpfulYes || 0) + (currentVote === 'yes' ? 1 : 0);
-                  const noCount = (rev.helpfulNo || 0) + (currentVote === 'no' ? 1 : 0);
-
-                  return (
-                    <View key={rev.id} style={styles.reviewItemCard}>
-                      <View style={styles.reviewItemHeader}>
-                        <View style={styles.reviewerInfo}>
-                          <Text style={styles.reviewerName}>{rev.userName || 'Verified Buyer'}</Text>
-                          {rev.isVerified !== false && (
-                            <View style={styles.verifiedBuyerTag}>
-                              <Text style={styles.verifiedBuyerText}>✓ Verified Buyer</Text>
+                          {rev.mediaUrls && rev.mediaUrls.length > 0 && (
+                            <View style={styles.reviewPhotosRow}>
+                              {rev.mediaUrls.map((photoUrl: string, pIdx: number) => (
+                                <TouchableOpacity
+                                  key={pIdx}
+                                  style={styles.reviewPhotoWrap}
+                                  activeOpacity={0.85}
+                                  onPress={() => setSelectedReviewPhoto(photoUrl)}
+                                >
+                                  <Image source={{ uri: photoUrl }} style={styles.reviewPhotoThumb} resizeMode="cover" />
+                                  <View style={styles.reviewPhotoZoomBadge}>
+                                    <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
+                                      <Circle cx="11" cy="11" r="8" />
+                                      <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+                                    </Svg>
+                                  </View>
+                                </TouchableOpacity>
+                              ))}
                             </View>
                           )}
-                        </View>
-                        <Text style={styles.reviewDate}>
-                          {rev.createdAt
-                            ? new Date(rev.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
-                            : 'Recently'}
-                        </Text>
-                      </View>
 
-                      <View style={styles.reviewItemStarsRow}>
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <Text
-                            key={s}
-                            style={[
-                              styles.reviewItemStar,
-                              { color: s <= (rev.rating || 5) ? '#f59e0b' : '#cbd5e1' },
-                            ]}
-                          >
-                            ★
-                          </Text>
-                        ))}
-                      </View>
-
-                      {Boolean(rev.title) && (
-                        <Text style={styles.reviewTitleText}>{rev.title}</Text>
-                      )}
-
-                      <Text style={styles.reviewComment}>
-                        "{rev.comment}"
-                      </Text>
-
-                      {rev.mediaUrls && rev.mediaUrls.length > 0 && (
-                        <View style={styles.reviewPhotosRow}>
-                          {rev.mediaUrls.map((photoUrl: string, pIdx: number) => (
+                          <View style={styles.helpfulRow}>
+                            <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
                             <TouchableOpacity
-                              key={pIdx}
-                              style={styles.reviewPhotoWrap}
-                              activeOpacity={0.85}
-                              onPress={() => setSelectedReviewPhoto(photoUrl)}
+                              style={[
+                                styles.voteBtn,
+                                currentVote === 'yes' && styles.voteBtnActiveYes,
+                                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                              ]}
+                              onPress={() => handleHelpfulVote(rev.id, 'yes')}
+                              activeOpacity={0.7}
                             >
-                              <Image source={{ uri: photoUrl }} style={styles.reviewPhotoThumb} resizeMode="cover" />
-                              <View style={styles.reviewPhotoZoomBadge}>
-                                <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4}>
-                                  <Circle cx="11" cy="11" r="8" />
-                                  <Line x1="21" y1="21" x2="16.65" y2="16.65" />
-                                </Svg>
+                              <Text style={[styles.voteBtnText, currentVote === 'yes' && styles.voteBtnTextActiveYes]}>
+                                👍 Yes ({yesCount})
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.voteBtn,
+                                currentVote === 'no' && styles.voteBtnActiveNo,
+                                Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+                              ]}
+                              onPress={() => handleHelpfulVote(rev.id, 'no')}
+                              activeOpacity={0.7}
+                            >
+                              <Text style={[styles.voteBtnText, currentVote === 'no' && styles.voteBtnTextActiveNo]}>
+                                👎 No ({noCount})
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Action Buttons: View All Reviews (Write a Review button removed as requested) */}
+                  <View style={styles.reviewActionsRow}>
+                    <TouchableOpacity
+                      style={styles.viewAllReviewsBtn}
+                      activeOpacity={0.85}
+                      onPress={handleOpenReviews}
+                    >
+                      <Text style={styles.viewAllReviewsBtnText}>
+                        View All ({totalReviewsCount}) Reviews →
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Recommendation Rail (Similar Products You'll Love - Exact match to Outside Card Pattern) */}
+                  <View style={styles.similarSection}>
+                    <View style={styles.similarHeaderRow}>
+                      <Text style={styles.similarHeading}>Similar Products You'll Love</Text>
+                      <TouchableOpacity onPress={() => onNavigate?.('mall-category', { category: 'all' })}>
+                        <Text style={styles.viewAllSimilar}>View All →</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.similarScroll}
+                    >
+                      {similarProducts.map((sim) => {
+                        const simIsSpecial = isSpecialSellerProduct(sim);
+                        const simPoints = getCIPointsForPrice(sim.price, 1, simIsSpecial);
+                        const isSimFav = isFavorite(sim.id);
+
+                        return (
+                          <View key={sim.id} style={styles.similarCardOuter}>
+                            <TouchableOpacity
+                              style={styles.similarCard}
+                              activeOpacity={0.88}
+                              onPress={() => handleSimilarProductPress(sim)}
+                            >
+                              <View style={styles.similarImageWrap}>
+                                <Image source={{ uri: sim.image }} style={styles.similarImage} resizeMode="cover" />
+                              </View>
+
+                              <View style={styles.similarInfoWrap}>
+                                <View style={styles.similarBrandRow}>
+                                  <Text style={styles.similarBrand} numberOfLines={1}>
+                                    {sim.brand?.toUpperCase() || 'OFFICIAL'}
+                                  </Text>
+                                  <View style={styles.similarRatingWrap}>
+                                    <Text style={styles.similarStar}>★</Text>
+                                    <Text style={styles.similarRatingScore}>
+                                      {sim.rating ? sim.rating.toFixed(1) : '4.9'}
+                                    </Text>
+                                  </View>
+                                </View>
+
+                                <Text style={styles.similarTitle} numberOfLines={1}>
+                                  {sim.title}
+                                </Text>
+
+                                <View style={styles.similarPriceRow}>
+                                  <Text style={styles.similarPrice}>
+                                    ₹{sim.price.toLocaleString('en-IN')}
+                                  </Text>
+                                  <View style={styles.similarPointsBadge}>
+                                    <Text style={styles.similarPointsBadgeText}>
+                                      +{simPoints}
+                                    </Text>
+                                  </View>
+                                </View>
                               </View>
                             </TouchableOpacity>
-                          ))}
-                        </View>
-                      )}
 
-                      <View style={styles.helpfulRow}>
-                        <Text style={styles.helpfulPrompt}>Was this helpful?</Text>
-                        <TouchableOpacity
-                          style={[
-                            styles.voteBtn,
-                            currentVote === 'yes' && styles.voteBtnActiveYes,
-                            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                          ]}
-                          onPress={() => handleHelpfulVote(rev.id, 'yes')}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={[styles.voteBtnText, currentVote === 'yes' && styles.voteBtnTextActiveYes]}>
-                            👍 Yes ({yesCount})
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[
-                            styles.voteBtn,
-                            currentVote === 'no' && styles.voteBtnActiveNo,
-                            Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
-                          ]}
-                          onPress={() => handleHelpfulVote(rev.id, 'no')}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={[styles.voteBtnText, currentVote === 'no' && styles.voteBtnTextActiveNo]}>
-                            👎 No ({noCount})
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-
-              {/* Action Buttons: View All Reviews (Write a Review button removed as requested) */}
-              <View style={styles.reviewActionsRow}>
-                <TouchableOpacity
-                  style={styles.viewAllReviewsBtn}
-                  activeOpacity={0.85}
-                  onPress={handleOpenReviews}
-                >
-                  <Text style={styles.viewAllReviewsBtnText}>
-                    View All ({totalReviewsCount}) Reviews →
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Recommendation Rail (Similar Products You'll Love - Exact match to Outside Card Pattern) */}
-              <View style={styles.similarSection}>
-                <View style={styles.similarHeaderRow}>
-                  <Text style={styles.similarHeading}>Similar Products You'll Love</Text>
-                  <TouchableOpacity onPress={() => onNavigate?.('mall-category', { category: 'all' })}>
-                    <Text style={styles.viewAllSimilar}>View All →</Text>
-                  </TouchableOpacity>
+                            <AnimatedHeartButton
+                              isFav={isSimFav}
+                              onPress={() => toggleWishlist(sim.id)}
+                              size={15}
+                              buttonSize={34}
+                              style={styles.similarHeartBtn}
+                              backgroundColor="rgba(255, 255, 255, 0.95)"
+                            />
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
                 </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.similarScroll}
-                >
-                  {similarProducts.map((sim) => {
-                    const simIsSpecial = isSpecialSellerProduct(sim);
-                    const simPoints = getCIPointsForPrice(sim.price, 1, simIsSpecial);
-                    const isSimFav = isFavorite(sim.id);
 
-                    return (
-                      <View key={sim.id} style={styles.similarCardOuter}>
-                        <TouchableOpacity
-                          style={styles.similarCard}
-                          activeOpacity={0.88}
-                          onPress={() => handleSimilarProductPress(sim)}
-                        >
-                          <View style={styles.similarImageWrap}>
-                            <Image source={{ uri: sim.image }} style={styles.similarImage} resizeMode="cover" />
-                          </View>
-
-                          <View style={styles.similarInfoWrap}>
-                            <View style={styles.similarBrandRow}>
-                              <Text style={styles.similarBrand} numberOfLines={1}>
-                                {sim.brand?.toUpperCase() || 'OFFICIAL'}
-                              </Text>
-                              <View style={styles.similarRatingWrap}>
-                                <Text style={styles.similarStar}>★</Text>
-                                <Text style={styles.similarRatingScore}>
-                                  {sim.rating ? sim.rating.toFixed(1) : '4.9'}
-                                </Text>
-                              </View>
-                            </View>
-
-                            <Text style={styles.similarTitle} numberOfLines={1}>
-                              {sim.title}
-                            </Text>
-
-                            <View style={styles.similarPriceRow}>
-                              <Text style={styles.similarPrice}>
-                                ₹{sim.price.toLocaleString('en-IN')}
-                              </Text>
-                              <View style={styles.similarPointsBadge}>
-                                <Text style={styles.similarPointsBadgeText}>
-                                  +{simPoints}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-                        </TouchableOpacity>
-
-                        <AnimatedHeartButton
-                          isFav={isSimFav}
-                          onPress={() => toggleWishlist(sim.id)}
-                          size={15}
-                          buttonSize={34}
-                          style={styles.similarHeartBtn}
-                          backgroundColor="rgba(255, 255, 255, 0.95)"
-                        />
-                      </View>
-                    );
-                  })}
-                </ScrollView>
+                <View style={{ height: 60 + safeBottomPadding }} />
               </View>
-            </View>
-
-            <View style={{ height: 60 + safeBottomPadding }} />
-          </View>
-        </ScrollView>
+            </GestureDetector>
+          </ScrollView>
+        </GestureDetector>
 
         {/* 5. 🛒 FIXED / STABLE FLOATING BOTTOM ACTION BAR (PINNED TO SCREEN BOTTOM) */}
         <View style={[styles.bottomFixedBar, { backgroundColor: canvasBgColor, paddingBottom: safeBottomPadding }]}>
@@ -1382,7 +1548,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           </View>
         </Pressable>
       </Modal>
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -1494,7 +1660,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingHorizontal: 22,
-    paddingTop: 10,
+    paddingTop: 4,
     marginTop: -28,
     gap: 14,
     shadowColor: '#000',
@@ -1507,8 +1673,15 @@ const styles = StyleSheet.create({
   sheetHandleWrap: {
     width: '100%',
     alignItems: 'center',
-    paddingTop: 4,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 14,
+    ...(Platform.OS === 'web'
+      ? ({
+        cursor: 'grab',
+        touchAction: 'none',
+        userSelect: 'none',
+      } as any)
+      : {}),
   },
   sheetHandlePill: {
     width: 44,

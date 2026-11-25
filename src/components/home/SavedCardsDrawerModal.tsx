@@ -130,15 +130,19 @@ export default function SavedCardsDrawerModal({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <View style={styles.modalOverlay}>
-        {/* Stationary Ambient Blur Backdrop (Minimal blurred effects on home page) */}
-        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
+      <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+        {/* Stationary Ambient Backdrop (inModal prevents Android dimezisBlurView white flash) */}
+        <CikkaBlurBackdrop
+          inModal
+          opacityAnim={backdropAnim}
+          darkness="rgba(15, 23, 42, 0.42)"
+          onPress={onClose}
+        />
 
         {/* Bottom Sheet Popup Container */}
         <Animated.View
           style={[
             styles.bottomSheetContainer,
-            { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) },
             { transform: [{ translateY: sheetAnim }] },
           ]}
         >
@@ -166,6 +170,8 @@ export default function SavedCardsDrawerModal({
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              overScrollMode="never"
               decelerationRate="fast"
               snapToInterval={CARD_SNAP_INTERVAL}
               snapToAlignment="start"
@@ -173,7 +179,7 @@ export default function SavedCardsDrawerModal({
               style={styles.cardsScrollView}
               contentContainerStyle={[
                 styles.cardsCarouselContent,
-                { paddingHorizontal: CARD_SIDE_INSET },
+                { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
               ]}
             >
               {displayCards.map((c, i) => (
@@ -294,20 +300,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
     justifyContent: 'flex-end',
+    paddingHorizontal: 14,
   },
   bottomSheetContainer: {
+    width: '100%',
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    borderRadius: 34,
     paddingHorizontal: 20,
     paddingTop: 18,
-    borderTopWidth: 1,
+    paddingBottom: 20,
+    borderWidth: 1,
     borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 10,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 0,
   },
   cardsDrawerHeader: {
     flexDirection: 'row',
@@ -315,8 +324,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 10,
     marginBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   savedCardsHeaderTitle: {
     fontSize: 16,
@@ -354,7 +361,7 @@ const styles = StyleSheet.create({
   },
   cardsScrollView: {
     marginHorizontal: -20,
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   cardsCarouselContent: {
     gap: CARD_GAP,
@@ -371,9 +378,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 0,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -494,7 +501,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 14,
+    marginBottom: 2,
   },
   cardsDoneBtnText: {
     fontSize: 15.5,

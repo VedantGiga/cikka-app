@@ -70,12 +70,12 @@ export const BRAND_IMAGE_MAP: Record<string, any> = {
 };
 
 /**
- * Returns the authentic brand/bank/product logo image source (never generic SVGs)
- * for any bank, product, voucher, or biller agent name and category.
+ * Returns the authentic brand/bank/product/biller logo image source if an exact
+ * name match exists, or null when no logo is available (never falling back to
+ * category guesses or the CI Points coin).
  */
-export const getBankOrBillerLogo = (name?: string, category?: string): any => {
+export const getExactBillerLogo = (name?: string): any | null => {
   const n = (name || '').toLowerCase();
-  const cat = (category || '').toLowerCase();
 
   // 1. Bank Credit Cards & Accounts
   if (n.includes('hdfc') || n.includes('infinia') || n.includes('regalia') || n.includes('millennia') || n.includes('diners')) return BANK_IMAGE_MAP.hdfc;
@@ -104,7 +104,7 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('dyson') || n.includes('airwrap')) return BRAND_IMAGE_MAP.dyson;
   if (n.includes('taj') || n.includes('ihcl') || n.includes('vivanta')) return BRAND_IMAGE_MAP.taj;
   if (n.includes('emirates') || n.includes('airline') || n.includes('flight')) return BRAND_IMAGE_MAP.emirates;
-  if (n.includes('upi') || n.includes('p2m') || n.includes('scan & pay') || cat.includes('upi')) return BRAND_IMAGE_MAP.upi;
+  if (n.includes('upi') || n.includes('p2m') || n.includes('scan & pay')) return BRAND_IMAGE_MAP.upi;
 
   // 3. Cikka Loyalty, Refund & Bonus Programs
   if (n.includes('cikka') || n.includes('welcome') || n.includes('onboarding') || n.includes('cancellation') || n.includes('restor')) return BRAND_IMAGE_MAP.cikka;
@@ -142,9 +142,24 @@ export const getBankOrBillerLogo = (name?: string, category?: string): any => {
   if (n.includes('act') || n.includes('atria')) return BILLER_IMAGE_MAP.act;
   if (n.includes('jio') || n.includes('reliance')) return BILLER_IMAGE_MAP.jio;
   if (n.includes('vi ') || n.includes('vi.') || n.includes('vodafone') || n.includes('idea')) return BILLER_IMAGE_MAP.vi;
-  if (n.includes('fastag') || cat.includes('fastag')) return BILLER_IMAGE_MAP.fastag;
+  if (n.includes('fastag')) return BILLER_IMAGE_MAP.fastag;
   if (n.includes('bharat connect') || n.includes('bharatconnect')) return BILLER_IMAGE_MAP.bharatconnect;
   if (n.includes('bbps') || n.includes('bharat billpay')) return BILLER_IMAGE_MAP.bbps;
+
+  return null;
+};
+
+/**
+ * Returns the authentic brand/bank/product logo image source (never generic SVGs)
+ * for any bank, product, voucher, or biller agent name and category.
+ */
+export const getBankOrBillerLogo = (name?: string, category?: string): any => {
+  const exact = getExactBillerLogo(name);
+  if (exact) return exact;
+
+  const cat = (category || '').toLowerCase();
+  if (cat.includes('upi')) return BRAND_IMAGE_MAP.upi;
+  if (cat.includes('fastag')) return BILLER_IMAGE_MAP.fastag;
 
   // 5. Fallback by Category
   if (cat.includes('card')) return BANK_IMAGE_MAP.hdfc;

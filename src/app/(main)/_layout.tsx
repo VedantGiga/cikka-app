@@ -20,6 +20,8 @@ export default function MainLayout() {
         options={{
           animation: 'none',
           animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen name="wallet" />
@@ -87,15 +89,19 @@ export default function MainLayout() {
       <Stack.Screen 
         name="payment-history" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          animation: 'none',
+          animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="history" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          animation: 'none',
+          animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen name="profile" />
