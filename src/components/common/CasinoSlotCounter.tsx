@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Platform,
   StyleProp,
   StyleSheet,
   Text,
@@ -129,17 +130,18 @@ function SingleReel({
         ]}
       >
         {REEL_STRIP.map((num, idx) => (
-          <View key={idx} style={[styles.digitCell, { height: digitHeight }]}>
+          <View key={idx} style={[styles.digitCell, { height: digitHeight, width: digitWidth }]}>
             <Text
               style={[
                 styles.digitText,
                 textStyle,
                 {
                   fontSize,
-                  lineHeight: digitHeight,
+                  includeFontPadding: false,
+                  textAlignVertical: 'center',
                 },
+                Platform.OS === 'ios' ? { lineHeight: digitHeight } : undefined,
               ]}
-              numberOfLines={1}
             >
               {num}
             </Text>
@@ -159,7 +161,7 @@ export default function CasinoSlotCounter({
   fontWeight = '900',
   fontFamily,
   digitHeight = Math.round(fontSize * 1.3),
-  digitWidth = Math.round(fontSize * 0.58),
+  digitWidth = Math.round(fontSize * 0.72),
   baseDuration = 480,
   staggerMs = 80,
   enableHaptics = true,
@@ -226,6 +228,8 @@ export default function CasinoSlotCounter({
     fontFamily,
     fontSize,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   };
 
   let digitCounter = 0;
@@ -247,7 +251,12 @@ export default function CasinoSlotCounter({
             styles.currencyText,
             defaultTextStyle,
             currencyStyle,
-            { fontSize: Math.round(fontSize * 0.95), lineHeight: digitHeight },
+            {
+              fontSize: Math.round(fontSize * 0.95),
+              includeFontPadding: false,
+              textAlignVertical: 'center',
+            },
+            Platform.OS === 'ios' ? { lineHeight: digitHeight } : undefined,
           ]}
         >
           {currency}
@@ -291,7 +300,7 @@ export default function CasinoSlotCounter({
               key={`sep-${formattedStr.length}-${idx}`}
               style={[
                 styles.separatorCell,
-                { height: digitHeight, width: Math.round(fontSize * 0.28) },
+                { height: digitHeight, width: Math.round(fontSize * 0.35) },
               ]}
             >
               <Text
@@ -299,7 +308,12 @@ export default function CasinoSlotCounter({
                   styles.separatorText,
                   defaultTextStyle,
                   textStyle,
-                  { fontSize, lineHeight: digitHeight },
+                  {
+                    fontSize,
+                    includeFontPadding: false,
+                    textAlignVertical: 'center',
+                  },
+                  Platform.OS === 'ios' ? { lineHeight: digitHeight } : undefined,
                 ]}
               >
                 {ch}
@@ -316,7 +330,12 @@ export default function CasinoSlotCounter({
             styles.suffixText,
             defaultTextStyle,
             suffixStyle,
-            { fontSize: Math.round(fontSize * 0.95), lineHeight: digitHeight },
+            {
+              fontSize: Math.round(fontSize * 0.95),
+              includeFontPadding: false,
+              textAlignVertical: 'center',
+            },
+            Platform.OS === 'ios' ? { lineHeight: digitHeight } : undefined,
           ]}
         >
           {suffix}
@@ -363,6 +382,8 @@ const styles = StyleSheet.create({
   digitText: {
     letterSpacing: 0,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
     paddingHorizontal: 0.5,
   },
   separatorCell: {

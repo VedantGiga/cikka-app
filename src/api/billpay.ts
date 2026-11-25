@@ -5,8 +5,9 @@ const BBPS_API_BASE_URL = PRODUCTION_API_URL;
 
 const bbpsRequest = <T = any>(path: string, options: ApiRequestOptions = {}) =>
   apiRequest<T>(path, {
+    timeoutMs: options.timeoutMs ?? 25000,
     ...options,
-    baseUrlOverride: BBPS_API_BASE_URL,
+    baseUrlOverride: process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ? undefined : BBPS_API_BASE_URL,
   });
 
 /**
@@ -28,10 +29,16 @@ export type BillpaySessionErrorCode =
   | 'UNAUTHORIZED'
   | 'UNKNOWN';
 
+export interface BillpayParam {
+  name: string;
+  value: string;
+}
+
 export interface CreateBillpaySessionOptions {
   /** Setu category name, pre-filters the biller list (see constants/billpayCategories.ts) */
   categoryName?: string;
   billerId?: string;
+  billParams?: BillpayParam[];
   /** Deep-link into Setu's transactions or complaints screen */
   redirectTo?: BillpayRedirectTo;
   /** Optional transaction / BBPS reference ID for Dispute Center prefill */
@@ -103,6 +110,7 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
   const baseBody: CreateBillpaySessionOptions = {};
   if (opts.categoryName) baseBody.categoryName = opts.categoryName;
   if (opts.billerId) baseBody.billerId = opts.billerId;
+  if (opts.billParams && opts.billParams.length > 0) baseBody.billParams = opts.billParams;
   if (opts.redirectTo) baseBody.redirectTo = opts.redirectTo;
 
   const cleanRef = opts.transactionRef?.trim();
@@ -136,6 +144,40 @@ export async function createBillpaySession(opts: CreateBillpaySessionOptions = {
   }
   return { link: response.link, sessionId: response.sessionId || '' };
 }
+
+export interface FetchCardBillParams {
+  billerId: string;
+  last4: string;
+  mobileNumber?: string;
+}
+
+export interface FetchCardBillResponse {
+  success: boolean;
+  status: 'SUCCESS' | 'NO_BILL_DUE' | 'FAILED' | 'TIMEOUT';
+  billAmount?: string;
+  dueDate?: string;
+  minDue?: string;
+  customerName?: string;
+  billNumber?: string;
+  billDate?: string;
+  code?: string;
+  message?: string;
+  failureReason?: any;
+  link?: string;
+  sessionId?: string;
+}
+
+/**
+ * Headless real-time Bharat Connect bill fetch for Credit Cards.
+ * Calls backend /bbps/fetch-card-bill without showing any Setu screens.
+ */
+export async function fetchCardBill(params: FetchCardBillParams): Promise<FetchCardBillResponse> {
+  return await bbpsRequest<FetchCardBillResponse>('/bbps/fetch-card-bill', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
 
 /** GET /bbps/history — the caller's last 50 bill payments, newest first. */
 export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {

@@ -25,10 +25,7 @@ interface SecurityContextType {
   isBackgrounded: boolean;
   isPrompting: boolean;
   setDeviceLockChoice: () => Promise<DeviceLockChoiceResult>;
-  setCikkaPinChoice: (pin: string) => Promise<{ success: boolean; error?: string }>;
   unlockApp: () => Promise<{ success: boolean; notEnrolled?: boolean; error?: string }>;
-  unlockWithPin: (pin: string) => Promise<{ success: boolean; error?: string }>;
-  verifyCikkaPin: (pin: string) => Promise<boolean>;
   lockApp: () => void;
   refreshSecurityStatus: () => Promise<void>;
   refreshDeviceCapabilities: () => Promise<DeviceSecurityStatus>;
@@ -55,8 +52,8 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const coldBootEvaluatedRef = useRef(false);
   const isPromptingRef = useRef(false);
 
-  const refreshDeviceCapabilities = useCallback(async (): Promise<DeviceSecurityStatus> => {
-    const status = await SecurityService.getDeviceSecurityStatus();
+  const refreshDeviceCapabilities = useCallback(async (force = false): Promise<DeviceSecurityStatus> => {
+    const status = await SecurityService.getDeviceSecurityStatus(force);
     setHasDeviceLock(status.hasDeviceLock);
     setHasBiometrics(status.hasBiometrics);
     setBiometricType(status.biometricType);
@@ -152,8 +149,8 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (result.success) {
-        setHasDeviceLock(true);
         setIsLocked(false);
+        setHasDeviceLock(true);
         return { success: true };
       }
 
@@ -173,7 +170,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       isPromptingRef.current = true;
       setIsPrompting(true);
 
-      const deviceStatus = await SecurityService.getDeviceSecurityStatus();
+      const deviceStatus = await SecurityService.getDeviceSecurityStatus(true);
       setHasDeviceLock(deviceStatus.hasDeviceLock);
       setHasBiometrics(deviceStatus.hasBiometrics);
       setBiometricType(deviceStatus.biometricType);
@@ -214,48 +211,12 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setCikkaPinChoice = useCallback(async (pin: string): Promise<{ success: boolean; error?: string }> => {
-    if (!pin || pin.length !== 6) {
-      return { success: false, error: 'PIN must be exactly 6 digits.' };
-    }
-    const ok = await SecurityService.setCikkaPin(pin);
-    if (ok) {
-      setLockType('CIKKA_PIN');
-      setHasSecurityConfigured(true);
-      setIsLocked(false);
-      return { success: true };
-    }
-    return { success: false, error: 'Failed to save PIN. Please try again.' };
-  }, []);
-
-  const verifyCikkaPin = useCallback(async (pin: string): Promise<boolean> => {
-    return await SecurityService.verifyCikkaPin(pin);
-  }, []);
-
-  const unlockWithPin = useCallback(async (pin: string): Promise<{ success: boolean; error?: string }> => {
-    const valid = await SecurityService.verifyCikkaPin(pin);
-    if (valid) {
-      setIsLocked(false);
-      return { success: true };
-    }
-    return { success: false, error: 'Incorrect PIN' };
-  }, []);
-
-  // Auto-prompt once on cold start if locked with DEVICE_LOCK and phone lock exists
-  useEffect(() => {
-    if (!isLoadingSecurity && isLocked && token && lockType === 'DEVICE_LOCK' && hasDeviceLock) {
-      const timer = setTimeout(() => {
-        unlockApp();
-      }, 300);
-      return () => clearTimeout(timer);
-    }
-  }, [isLoadingSecurity, isLocked, token, lockType, hasDeviceLock, unlockApp]);
-
   const lockApp = useCallback(() => {
     setIsLocked(true);
   }, []);
 
   const openDeviceSecuritySettings = useCallback(() => {
+    SecurityService.invalidateDeviceStatusCache();
     return SecurityService.openDeviceSecuritySettings();
   }, []);
 
@@ -272,7 +233,11 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         }
       } else if (nextAppState === 'active') {
         setIsBackgrounded(false);
-        refreshDeviceCapabilities().catch(() => {});
+        // Only refresh device capabilities if returning from external settings,
+        // NEVER while or immediately after an in-app biometric/PIN prompt completes!
+        if (!isPromptingRef.current) {
+          refreshDeviceCapabilities(true).catch(() => {});
+        }
       }
     };
 
@@ -293,10 +258,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         isBackgrounded,
         isPrompting,
         setDeviceLockChoice,
-        setCikkaPinChoice,
         unlockApp,
-        unlockWithPin,
-        verifyCikkaPin,
         lockApp,
         refreshSecurityStatus,
         refreshDeviceCapabilities,

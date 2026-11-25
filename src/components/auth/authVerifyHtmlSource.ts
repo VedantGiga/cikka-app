@@ -281,18 +281,18 @@ export function getAuthVerifyHtml(topInset = 44, bottomInset = 34, userName = 'M
       align-items: center;
       justify-content: center;
       gap: 8px;
-      box-shadow: 0 4px 20px rgba(255, 255, 255, 0.15);
+      box-shadow: none;
       cursor: pointer;
       opacity: 0.45;
       transform: scale(0.98);
       pointer-events: none;
-      transition: transform 0.25s ease, background-color 0.15s ease, opacity 0.4s ease, box-shadow 0.4s ease;
+      transition: transform 0.25s ease, background-color 0.15s ease, opacity 0.4s ease;
     }
     .enter-btn.unlocked {
       opacity: 1;
       transform: scale(1);
       pointer-events: auto;
-      box-shadow: 0 4px 24px rgba(255, 255, 255, 0.25), 0 0 12px rgba(192, 132, 252, 0.35);
+      box-shadow: none;
     }
     .enter-btn:active {
       transform: scale(0.98);

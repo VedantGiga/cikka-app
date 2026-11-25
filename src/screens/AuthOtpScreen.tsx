@@ -129,7 +129,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const seconds = countdown % 60;
   const formattedCountdown = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
-  const baseBottomPadding = Math.max(insets.bottom, 16) + 16;
+  const baseBottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   return (
     <View style={styles.container}>

@@ -330,7 +330,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
   const detailsInputRef = useRef<TextInput>(null);
 
   const topPad = Math.max(insets.top, Platform.OS === 'android' ? 24 : 16) + 6;
-  const bottomPad = Math.max(insets.bottom, 20);
+  const bottomPad = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);
 
   const selectedTicket = useMemo(
     () => tickets.find((t) => t.id === selectedTicketId) || tickets[0],

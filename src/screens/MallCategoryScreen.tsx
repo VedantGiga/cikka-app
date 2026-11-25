@@ -1,5 +1,4 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -15,21 +14,27 @@ import {
   Share,
   Vibration,
   Easing,
+  FlatList,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { FlashList } from '@shopify/flash-list';
-import { BlurView } from 'expo-blur';
 import Svg, { Path, Polyline, Line } from 'react-native-svg';
 import {
-  MallProduct,
   MALL_PRODUCTS,
+  MallProduct,
   getCIPointsForPrice,
+  getProductDiscount,
+  isSpecialSellerBrand,
+  isSpecialSellerProduct,
 } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { isDbProductId } from '@/services/mallPricing';
 import { getInMemoryCatalog } from '@/services/mallService';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
+import '@/utils/applyGlobalFont';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -55,6 +60,7 @@ interface MallCategoryProductCardProps {
   item: MallProduct;
   isFav: boolean;
   index: number;
+  isSpecialZone?: boolean;
   onPress: (p: MallProduct) => void;
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onShare: (p: MallProduct) => void;
@@ -65,12 +71,16 @@ const MallCategoryProductCard = React.memo(({
   item,
   isFav,
   index,
+  isSpecialZone = false,
   onPress,
   onHold,
   onShare,
   onToggleWishlist,
 }: MallCategoryProductCardProps) => {
-  const ciPts = getCIPointsForPrice(item.price, 1);
+  const isSpecial = isSpecialZone || isSpecialSellerProduct(item);
+  const numericPrice = Number(item.price || 0);
+  const ciPts = getCIPointsForPrice(numericPrice, 1, isSpecial);
+  const discount = getProductDiscount(item.id, item.title);
   const isLeft = index % 2 === 0;
 
   return (
@@ -78,6 +88,7 @@ const MallCategoryProductCard = React.memo(({
       collapsable={false}
       style={{
         flex: 1,
+        maxWidth: '50%',
         paddingLeft: isLeft ? 0 : 7,
         paddingRight: isLeft ? 7 : 0,
         marginBottom: 14,
@@ -85,23 +96,32 @@ const MallCategoryProductCard = React.memo(({
       }}
     >
       <HoldableCard
-        style={styles.cardContainer}
+        style={[
+          styles.cardContainer,
+          isSpecial ? styles.specialCardContainer : styles.normalCardContainer,
+        ]}
         onPress={() => onPress(item)}
         onHold={(origin) => onHold(item, origin)}
       >
         {/* Card Image Container */}
         <View style={styles.cardImageWrap}>
           <Image
-            source={{ uri: item.image }}
+            source={{ uri: item.image || '' }}
             style={styles.cardImage}
             contentFit="cover"
             cachePolicy="memory-disk"
             transition={150}
           />
+          {/* In Special Colourful Zone: Prominent discount tag (20% OFF, 25% OFF, 30% OFF, 40% OFF) */}
+          {isSpecial && (
+            <View style={styles.discountBadge}>
+              <Text style={styles.discountBadgeText}>{discount}% OFF</Text>
+            </View>
+          )}
         </View>
 
         {/* Card Info Container with Tinted Background */}
-        <View style={styles.cardInfoWrap}>
+        <View style={[styles.cardInfoWrap, !isSpecial && styles.normalCardInfoWrap]}>
           {/* Brand & Star Rating Row */}
           <View style={styles.cardBrandRow}>
             <Text style={styles.cardBrandText} numberOfLines={1}>
@@ -109,7 +129,7 @@ const MallCategoryProductCard = React.memo(({
             </Text>
             <View style={styles.cardRatingWrap}>
               <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{item.rating ? item.rating.toFixed(1) : '4.9'}</Text>
+              <Text style={styles.cardRatingScore}>{Number(item.rating || 4.9).toFixed(1)}</Text>
             </View>
           </View>
 
@@ -121,7 +141,7 @@ const MallCategoryProductCard = React.memo(({
           {/* Price & CI Points Badge Row */}
           <View style={styles.cardPriceRow}>
             <Text style={styles.cardPriceText}>
-              ₹{item.price.toLocaleString('en-IN')}
+              ₹{numericPrice.toLocaleString('en-IN')}
             </Text>
             <View style={styles.cardPointsBadge}>
               <Text style={styles.cardPointsBadgeText}>
@@ -145,17 +165,42 @@ const MallCategoryProductCard = React.memo(({
 });
 
 export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCategoryScreenProps) {
-  const initialCat = data?.category || 'All';
-  const initialBrand = data?.brand as string | undefined;
-  const initialBgColor = data?.bgColor as string | undefined;
+  useAdaptiveAndroidNavBar('light');
+  const sanitizeParam = (val: any): string | undefined => {
+    if (val === undefined || val === null) return undefined;
+    if (Array.isArray(val)) return sanitizeParam(val[0]);
+    const str = String(val).trim();
+    if (str === '' || str === 'undefined' || str === 'null') return undefined;
+    return str;
+  };
+
+  const rawCat = sanitizeParam(data?.category);
+  const initialCat = rawCat || 'All';
+  const initialBrand = sanitizeParam(data?.brand);
+  const initialBgColor = sanitizeParam(data?.bgColor);
   const showcaseBrands = useMemo(() => {
-    return (data?.showcaseBrands as string[] | undefined) || [];
+    const raw = data?.showcaseBrands;
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      } catch { }
+      return raw.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [];
   }, [data?.showcaseBrands]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const [currentBrand, setCurrentBrand] = useState<string | undefined>(initialBrand);
+
+  useEffect(() => {
+    setSelectedCategory(rawCat || 'All');
+    setCurrentBrand(sanitizeParam(data?.brand));
+  }, [rawCat, data?.brand]);
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
+  const { cartCount } = useCart();
   const { products: catalogProducts, loading, error, refreshing, refresh } = useMallProducts();
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
@@ -164,18 +209,62 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [isPreviewVisible, setIsPreviewVisible] = useState(false);
   const [shareProduct, setShareProduct] = useState<MallProduct | null>(null);
 
-  const isWishlistMode =
-    selectedCategory.toLowerCase() === 'wishlist' ||
-    selectedCategory.toLowerCase() === 'saved' ||
-    selectedCategory.toLowerCase() === 'favorites';
+  // Dedicated Sort Dropdown Popover State (anchored right below the Sort button)
+  const filterBtnRef = useRef<View>(null);
+  const [isSortDropdownVisible, setIsSortDropdownVisible] = useState(false);
+  const [dropdownCoords, setDropdownCoords] = useState<{ top: number; right: number }>({
+    top: 110,
+    right: 16,
+  });
 
-  // Strip theme color if opened from curated strips (initialBgColor), pure white for top category pills
-  const pageBgColor = initialBgColor || '#ffffff';
+  const toggleFilterDropdown = useCallback(() => {
+    if (isSortDropdownVisible) {
+      setIsSortDropdownVisible(false);
+      return;
+    }
+    setIsSortDropdownVisible(true);
+
+    if (filterBtnRef.current?.measureInWindow) {
+      filterBtnRef.current.measureInWindow((x, y, width, height) => {
+        if (y !== undefined && height !== undefined && y > 0) {
+          const windowWidth = Dimensions.get('window').width;
+          const rightOffset = Math.max(16, windowWidth - (x + width));
+          setDropdownCoords({
+            top: y + height + 6,
+            right: rightOffset,
+          });
+        }
+      });
+    }
+  }, [isSortDropdownVisible]);
+
+  const isWishlistMode = useMemo(() => {
+    const s = String(selectedCategory || '').toLowerCase();
+    return s === 'wishlist' || s === 'saved' || s === 'favorites';
+  }, [selectedCategory]);
+
+  const isAeraaSpecial = useMemo(() => {
+    return Boolean(
+      (currentBrand && isSpecialSellerBrand(currentBrand)) ||
+      (initialBrand && isSpecialSellerBrand(initialBrand)) ||
+      (selectedCategory && isSpecialSellerBrand(selectedCategory)) ||
+      (showcaseBrands && showcaseBrands.some((sb) => isSpecialSellerBrand(sb)))
+    );
+  }, [currentBrand, initialBrand, selectedCategory, showcaseBrands]);
 
   const isSpecialCategory = useMemo(() => {
-    if (typeof data?.isSpecial === 'boolean') return data.isSpecial;
-    return Boolean(initialBrand || initialBgColor || (showcaseBrands && showcaseBrands.length > 0));
-  }, [data?.isSpecial, initialBrand, initialBgColor, showcaseBrands]);
+    if (isAeraaSpecial) return true;
+    if (data?.isSpecial === true || data?.isSpecial === 'true') return true;
+    if (data?.isSpecial === false || data?.isSpecial === 'false') return false;
+    return Boolean(initialBgColor && initialBgColor !== '#ffffff') || Boolean(initialBrand || (showcaseBrands && showcaseBrands.length > 0));
+  }, [isAeraaSpecial, data?.isSpecial, initialBgColor, initialBrand, showcaseBrands]);
+
+  // Special sellers have their assigned special colour (#DBEAFE for AERAA); normal sellers have pure white #ffffff
+  const pageBgColor = useMemo(() => {
+    if (initialBgColor && initialBgColor !== '#ffffff') return initialBgColor;
+    if (isAeraaSpecial) return '#DBEAFE'; // AERAA Special Seller assigned luxury sky tint!
+    return '#ffffff'; // Normal sellers: pure white
+  }, [initialBgColor, isAeraaSpecial]);
 
   const categoryLabelShort = useMemo(() => {
     const catLower = (selectedCategory || 'all').toLowerCase();
@@ -191,7 +280,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   // SPECIAL CATEGORY (from curated strips/partnerships): "BRAND x CIKKA" or "CATEGORY x CIKKA"
   // NORMAL CATEGORY (from the 4 top pills): Clean professional category name only ("Cosmetics", "Fashion", "Bags", "Shoes")
   const headerTitle = useMemo(() => {
-    if (isWishlistMode) return 'Luxury Wishlist';
+    if (isWishlistMode) return 'Favorites';
 
     // 1. Special Brand Partnership or Strip Curated Group
     if (isSpecialCategory) {
@@ -199,9 +288,9 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         const b = currentBrand.toLowerCase() === 'zara' ? 'AERAA' : currentBrand.toUpperCase();
         return `${b} x CIKKA`;
       }
-      if (selectedCategory && selectedCategory.toLowerCase() !== 'all') {
-        const catKey = selectedCategory.toLowerCase();
-        let catLabel = selectedCategory.toUpperCase();
+      const catKey = String(selectedCategory || '').toLowerCase();
+      if (catKey && catKey !== 'all') {
+        let catLabel = String(selectedCategory).toUpperCase();
         if (catKey === 'cosmetic' || catKey === 'beauty') catLabel = 'BEAUTY';
         else if (catKey === 'shoeswear' || catKey === 'shoes') catLabel = 'SHOES';
         else if (catKey === 'perfumes' || catKey === 'perfume') catLabel = 'PERFUMES';
@@ -211,7 +300,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     }
 
     // 2. Normal Category: clean professional name only (e.g. "Cosmetics", "Fashion", "Bags", "Shoes")
-    const catLower = (selectedCategory || 'all').toLowerCase();
+    const catLower = String(selectedCategory || 'all').toLowerCase();
     switch (catLower) {
       case 'cosmetic':
       case 'cosmetics':
@@ -237,7 +326,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       case 'all':
         return 'All Products';
       default:
-        return selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase();
+        return selectedCategory ? selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1).toLowerCase() : 'All Products';
     }
   }, [isWishlistMode, isSpecialCategory, currentBrand, selectedCategory]);
 
@@ -272,11 +361,38 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   }, []);
 
   const matchesCategoryFilter = useCallback((product: MallProduct, cat: string): boolean => {
+    if (!product) return false;
     const pCat = (product.category || '').toLowerCase();
     const pBrand = (product.brand || '').toLowerCase();
+    const pTitle = (product.title || '').toLowerCase();
 
-    const catLower = (cat || 'all').trim().toLowerCase();
+    const catLower = String(cat || 'all').trim().toLowerCase();
     if (catLower === 'all') return true;
+    if (catLower === 'watch' || catLower === 'watches' || catLower === 'timepiece' || catLower === 'timepieces') {
+      return (
+        pCat.includes('watch') ||
+        pCat.includes('timepiece') ||
+        pCat.includes('horology') ||
+        pBrand.includes('watch') ||
+        pBrand.includes('timepiece') ||
+        pBrand.includes('rolex') ||
+        pBrand.includes('omega') ||
+        pBrand.includes('tissot') ||
+        pBrand.includes('tag heuer') ||
+        pBrand.includes('seiko') ||
+        pBrand.includes('cartier') ||
+        pBrand.includes('titan') ||
+        pBrand.includes('fossil') ||
+        pBrand.includes('casio') ||
+        pTitle.includes('watch') ||
+        pTitle.includes('chronograph') ||
+        pTitle.includes('datejust') ||
+        pTitle.includes('timepiece') ||
+        pTitle.includes('carrera') ||
+        pTitle.includes('speedmaster') ||
+        pTitle.includes('powermatic')
+      );
+    }
     if (catLower === 'fashion') {
       return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth') || pBrand.includes(catLower);
     }
@@ -300,6 +416,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     }
     if (catLower === 'bags') {
       return pCat.includes('bag') || pBrand.includes(catLower);
+    }
+    if (catLower === 'electronics' || catLower === 'tech') {
+      return (
+        pCat.includes('electr') ||
+        pCat.includes('tech') ||
+        pCat.includes('gadget') ||
+        pCat.includes('audio') ||
+        pBrand.includes(catLower)
+      );
     }
     return pCat.includes(catLower) || pBrand.includes(catLower);
   }, []);
@@ -361,6 +486,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     });
   }, [onNavigate, selectedCategory, pageBgColor]);
 
+  const handleCartPress = useCallback(() => {
+    onNavigate?.('cart');
+  }, [onNavigate]);
+
   const handleProductHold = useCallback((product: MallProduct, layout: OriginLayout | null) => {
     setOriginLayout(layout);
     setPreviewProduct(product);
@@ -373,7 +502,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
   const triggerNativeShare = async (prod: MallProduct) => {
     try {
-      const ciPts = getCIPointsForPrice(prod.price, 1);
+      const isProdSpecial = isSpecialCategory || isSpecialSellerProduct(prod);
+      const ciPts = getCIPointsForPrice(prod.price, 1, isProdSpecial);
       const { url } = buildProductShareMessage({
         id: prod.id,
         title: prod.title,
@@ -384,7 +514,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         title: `${prod.title} • Cikka Mall`,
         message: `Check out ${prod.title} on Cikka Mall\nPrice: ₹${prod.price.toLocaleString('en-IN')} (+${ciPts} CI Points)\n${url}`,
       });
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const renderItem = useCallback(
@@ -393,13 +523,14 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         item={item}
         isFav={isFavorite(item.id)}
         index={index}
+        isSpecialZone={isSpecialCategory}
         onPress={handleProductPress}
         onHold={handleProductHold}
         onShare={setShareProduct}
         onToggleWishlist={toggleWishlist}
       />
     ),
-    [isFavorite, handleProductPress, handleProductHold, toggleWishlist]
+    [isFavorite, handleProductPress, handleProductHold, toggleWishlist, isSpecialCategory]
   );
 
   const keyExtractor = useCallback((item: MallProduct) => `mall_cat_${item.id}`, []);
@@ -441,28 +572,42 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
               </View>
             )}
 
-            <Text style={styles.itemsCountText}>
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
-            </Text>
+            <View style={styles.itemsCountAndSortRow}>
+              <Text style={styles.itemsCountText}>
+                {filteredProducts.length} {filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} AVAILABLE
+              </Text>
 
-            <View style={styles.sortRow}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortChipsRow}>
-                {SORT_OPTIONS.map((opt) => {
-                  const isSelected = selectedSort === opt.id;
-                  return (
-                    <TouchableOpacity
-                      key={opt.id}
-                      style={[styles.sortChip, isSelected && styles.sortChipActive]}
-                      activeOpacity={0.8}
-                      onPress={() => setSelectedSort(opt.id)}
-                    >
-                      <Text style={[styles.sortChipText, isSelected && styles.sortChipTextActive]}>
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <TouchableOpacity
+                ref={filterBtnRef}
+                style={[
+                  styles.sortBtn,
+                  selectedSort !== 'popular' && styles.sortBtnActive,
+                ]}
+                activeOpacity={0.75}
+                onPress={toggleFilterDropdown}
+              >
+                <Text style={[styles.sortBtnText, selectedSort !== 'popular' && styles.sortBtnTextActive]}>
+                  Sort
+                </Text>
+                <Svg
+                  width={15}
+                  height={15}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={selectedSort !== 'popular' ? '#7C3AED' : '#475569'}
+                  strokeWidth={2.2}
+                >
+                  <Line x1="4" y1="21" x2="4" y2="14" />
+                  <Line x1="4" y1="10" x2="4" y2="3" />
+                  <Line x1="12" y1="21" x2="12" y2="12" />
+                  <Line x1="12" y1="8" x2="12" y2="3" />
+                  <Line x1="20" y1="21" x2="20" y2="16" />
+                  <Line x1="20" y1="12" x2="20" y2="3" />
+                  <Line x1="1" y1="14" x2="7" y2="14" />
+                  <Line x1="9" y1="8" x2="15" y2="8" />
+                  <Line x1="17" y1="16" x2="23" y2="16" />
+                </Svg>
+              </TouchableOpacity>
             </View>
           </View>
         ) : filteredProducts.length > 0 ? (
@@ -474,7 +619,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         ) : null}
       </View>
     );
-  }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort]);
+  }, [isWishlistMode, isSpecialCategory, showcaseBrands, currentBrand, categoryLabelShort, filteredProducts.length, selectedSort, toggleFilterDropdown]);
 
   const renderEmpty = useCallback(() => {
     if (loading && !refreshing) {
@@ -496,17 +641,17 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
         </View>
         <Text style={styles.emptyTitle}>
           {isWishlistMode
-            ? 'Your Wishlist is Empty'
+            ? 'No Favorites Yet'
             : error
-            ? 'Unable to Load Products'
-            : 'No Items Found'}
+              ? 'Unable to Load Products'
+              : 'No Items Found'}
         </Text>
         <Text style={styles.emptySub}>
           {isWishlistMode
             ? 'Tap the heart icon on any product in Cikka Mall to save your personal favorites here.'
             : error
-            ? error.message || 'Please check your connection and try again.'
-            : 'No products match this filter currently.'}
+              ? error.message || 'Please check your connection and try again.'
+              : 'No products match this filter currently.'}
         </Text>
         <TouchableOpacity
           style={styles.emptyCTA}
@@ -520,7 +665,7 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
           }}
         >
           <Text style={styles.emptyCTAText}>
-            {error ? 'Retry Loading →' : 'Explore Luxury Mall →'}
+            {error ? 'Retry Loading →' : 'Browse All Products →'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -534,50 +679,145 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
 
       {/* Header Bar */}
       <View style={[styles.headerBar, { backgroundColor: pageBgColor, borderBottomColor: 'rgba(0,0,0,0.06)' }]}>
-        <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
-          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="15 18 9 12 15 6" />
-          </Svg>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{headerTitle}</Text>
-        <TouchableOpacity
-          style={styles.headerWishlistBtn}
-          activeOpacity={0.8}
-          onPress={() => setSelectedCategory('Wishlist')}
-        >
-          <Svg
-            width={18}
-            height={18}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#09090b"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </Svg>
-          {wishlistCount > 0 && (
-            <View style={styles.headerWishlistBadge}>
-              <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
-            </View>
+        <View style={[styles.headerLeftWrap, { width: isWishlistMode ? 36 : 80 }]}>
+          <TouchableOpacity style={styles.backBtn} activeOpacity={0.75} onPress={onBack}>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+              <Polyline points="15 18 9 12 15 6" />
+            </Svg>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.headerTitle} numberOfLines={1}>{headerTitle}</Text>
+
+        <View style={[styles.headerIconsRow, { minWidth: isWishlistMode ? 36 : 80 }]}>
+          {!isWishlistMode && (
+            <TouchableOpacity
+              style={styles.headerWishlistBtn}
+              activeOpacity={0.8}
+              onPress={() => setSelectedCategory('Wishlist')}
+            >
+              <Svg
+                width={18}
+                height={18}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#09090b"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </Svg>
+              {wishlistCount > 0 && (
+                <View style={styles.headerWishlistBadge}>
+                  <Text style={styles.headerWishlistBadgeText}>{wishlistCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
           )}
-        </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.headerCartBtn}
+            activeOpacity={0.8}
+            onPress={handleCartPress}
+          >
+            <Svg
+              width={18}
+              height={18}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#09090b"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+              <Line x1="3" y1="6" x2="21" y2="6" />
+              <Path d="M16 10a4 4 0 0 1-8 0" />
+            </Svg>
+            {cartCount > 0 && (
+              <View style={styles.headerCartBadge}>
+                <Text style={styles.headerCartBadgeText}>{cartCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <FlashList
+      <FlatList
         data={filteredProducts}
         renderItem={renderItem}
         numColumns={2}
         keyExtractor={keyExtractor}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          filteredProducts.length === 0 && styles.scrollContentEmpty,
+        ]}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={refresh}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={filteredProducts.length > 0 ? <View style={{ height: 60 }} /> : null}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
       />
+
+      {/* ── SORT & FILTER DROPDOWN POPOVER (Matching MallScreen Search Bar Dropdown) ── */}
+      <Modal
+        visible={isSortDropdownVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsSortDropdownVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <View
+              style={[
+                styles.sortDropdownCard,
+                {
+                  top: dropdownCoords.top,
+                  right: dropdownCoords.right,
+                },
+              ]}
+            >
+              <TouchableWithoutFeedback>
+                <View style={styles.sortDropdownInner}>
+                  {SORT_OPTIONS.map((opt, idx) => {
+                    const isSelected = selectedSort === opt.id;
+                    const isLast = idx === SORT_OPTIONS.length - 1;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[
+                          styles.sortDropdownItem,
+                          !isLast && styles.sortDropdownItemDivider,
+                          isSelected && styles.sortDropdownItemActive,
+                        ]}
+                        activeOpacity={0.7}
+                        onPress={() => {
+                          setSelectedSort(opt.id);
+                          setIsSortDropdownVisible(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.sortDropdownText,
+                            isSelected && styles.sortDropdownTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal
@@ -649,7 +889,6 @@ const styles = StyleSheet.create({
   },
   scrollContentEmpty: {
     flexGrow: 1,
-    justifyContent: 'center',
     paddingBottom: 70,
   },
   filterPillsRow: {
@@ -714,6 +953,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 8,
   },
+  itemsCountAndSortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
   itemsCountText: {
     fontSize: 12,
     fontFamily: 'Inter_700Bold',
@@ -721,31 +966,73 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  sortRow: {
+  sortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-  },
-  sortChipsRow: {
-    gap: 6,
-  },
-  sortChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E2E8F0',
   },
-  sortChipActive: {
-    backgroundColor: '#09090b',
-    borderColor: '#09090b',
+  sortBtnActive: {
+    backgroundColor: '#EDE9FE',
+    borderColor: '#DDD6FE',
   },
-  sortChipText: {
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
-    color: '#475569',
+  sortBtnText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#334155',
+    letterSpacing: -0.2,
   },
-  sortChipTextActive: {
-    color: '#ffffff',
+  sortBtnTextActive: {
+    color: '#7C3AED',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  sortDropdownCard: {
+    position: 'absolute',
+    width: 215,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.85)',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 16,
+    zIndex: 99999,
+  },
+  sortDropdownInner: {
+    backgroundColor: '#FFFFFF',
+  },
+  sortDropdownItem: {
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  sortDropdownItemDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  sortDropdownItemActive: {
+    backgroundColor: '#FAF5FF',
+  },
+  sortDropdownText: {
+    fontSize: 15,
+    fontFamily: 'Inter_700Bold',
+    color: '#1E293B',
+    letterSpacing: -0.2,
+  },
+  sortDropdownTextActive: {
+    color: '#7C3AED',
   },
   gridContainer: {
     width: '100%',
@@ -761,13 +1048,27 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.06)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  specialCardContainer: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'transparent',
+    borderWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  normalCardContainer: {
+    backgroundColor: '#F8FAFC',
+    borderColor: 'transparent',
+    borderWidth: 0,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  normalCardInfoWrap: {
+    backgroundColor: '#F8FAFC',
   },
   cardImageWrap: {
     width: '100%',
@@ -775,8 +1076,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     position: 'relative',
     overflow: 'hidden',
-    borderTopLeftRadius: 23,
-    borderTopRightRadius: 23,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   cardImage: {
     width: '100%',
@@ -811,8 +1112,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     left: 10,
-    backgroundColor: '#EF4444',
-    paddingHorizontal: 7.5,
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 7,
     zIndex: 10,
@@ -827,6 +1128,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.3,
+  },
+  headerLeftWrap: {
+    width: 80,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  headerIconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  headerRightSpacer: {
+    width: 36,
+    height: 36,
   },
   headerWishlistBtn: {
     width: 36,
@@ -852,8 +1169,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
+    zIndex: 10,
   },
   headerWishlistBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+  },
+  headerCartBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    position: 'relative',
+  },
+  headerCartBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: '#8B5CF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 10,
+  },
+  headerCartBadgeText: {
     color: '#ffffff',
     fontSize: 9.5,
     fontFamily: 'Inter_800ExtraBold',
@@ -928,7 +1277,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    marginVertical: 0,
+    marginTop: 24,
   },
   emptyIconCircle: {
     width: 60,

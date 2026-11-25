@@ -12,12 +12,13 @@ import Svg, { Rect, Line, Path, Circle, Polyline } from 'react-native-svg';
 
 interface CikkaPayFlightControlsProps {
   onPayBill: () => void;
-  onSchedule: () => void;
+  onSchedule?: () => void;
   onViewDetails: () => void;
-  onCreditLimit: () => void;
+  onCreditLimit?: () => void;
   onStatement: () => void;
   onCardArt: () => void;
-  onRemoveCard: () => void;
+  onRemoveCard?: () => void;
+  canRemoveCard?: boolean;
   onClose?: () => void;
   progressAnim?: Animated.Value;
 }
@@ -30,6 +31,7 @@ export function CikkaPayFlightControls({
   onStatement,
   onCardArt,
   onRemoveCard,
+  canRemoveCard = true,
   onClose,
   progressAnim,
 }: CikkaPayFlightControlsProps) {
@@ -85,7 +87,7 @@ export function CikkaPayFlightControls({
 
   return (
     <Animated.View style={[styles.container, { opacity: effectiveOpacity }]}>
-      {/* 2 Compact Horizontal Buttons */}
+      {/* Single Full-Width Primary Action Button */}
       <Animated.View
         style={[
           styles.pillRow,
@@ -105,21 +107,6 @@ export function CikkaPayFlightControls({
             <Line x1="2" y1="10" x2="22" y2="10" />
           </Svg>
           <Text style={styles.payBillBtnText}>Pay Bill Now</Text>
-        </TouchableOpacity>
-
-        {/* Schedule (Light Grey Pill) */}
-        <TouchableOpacity
-          style={styles.scheduleBtn}
-          activeOpacity={0.88}
-          onPress={onSchedule}
-        >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#1c1a27" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Rect x="3" y="4" width="18" height="18" rx="2" />
-            <Line x1="16" y1="2" x2="16" y2="6" />
-            <Line x1="8" y1="2" x2="8" y2="6" />
-            <Line x1="3" y1="10" x2="21" y2="10" />
-          </Svg>
-          <Text style={styles.scheduleBtnText}>Schedule</Text>
         </TouchableOpacity>
       </Animated.View>
 
@@ -148,22 +135,7 @@ export function CikkaPayFlightControls({
           <Text style={styles.actionLabel}>View Card Details</Text>
         </TouchableOpacity>
 
-        {/* 2. Credit Limit */}
-        <TouchableOpacity
-          style={styles.actionRow}
-          activeOpacity={0.7}
-          onPress={onCreditLimit}
-        >
-          <View style={styles.iconSquircle}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <Polyline points="9 12 11 14 15 10" />
-            </Svg>
-          </View>
-          <Text style={styles.actionLabel}>Credit Limit</Text>
-        </TouchableOpacity>
-
-        {/* 3. Statement */}
+        {/* 2. Statement */}
         <TouchableOpacity
           style={styles.actionRow}
           activeOpacity={0.7}
@@ -180,9 +152,9 @@ export function CikkaPayFlightControls({
           <Text style={styles.actionLabel}>Statement</Text>
         </TouchableOpacity>
 
-        {/* 4. Card Art */}
+        {/* 3. Add Art */}
         <TouchableOpacity
-          style={styles.actionRow}
+          style={[styles.actionRow, (!canRemoveCard || !onRemoveCard) && styles.actionRowLast]}
           activeOpacity={0.7}
           onPress={onCardArt}
         >
@@ -195,23 +167,25 @@ export function CikkaPayFlightControls({
               <Path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.92 0 1.7-.72 1.7-1.65 0-.43-.17-.83-.44-1.14-.28-.31-.44-.71-.44-1.15 0-.93.75-1.68 1.68-1.68h1.99c3.08 0 5.51-2.43 5.51-5.51 0-4.97-4.48-8.87-10-8.87z" />
             </Svg>
           </View>
-          <Text style={styles.actionLabel}>Card Art</Text>
+          <Text style={styles.actionLabel}>Add Art</Text>
         </TouchableOpacity>
 
-        {/* 5. Remove Card */}
-        <TouchableOpacity
-          style={[styles.actionRow, styles.actionRowLast]}
-          activeOpacity={0.7}
-          onPress={onRemoveCard}
-        >
-          <View style={[styles.iconSquircle, styles.iconSquircleRed]}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points="3 6 5 6 21 6" />
-              <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </Svg>
-          </View>
-          <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
-        </TouchableOpacity>
+        {/* 5. Remove Card (Hidden when only 1 card is saved in Cikka Pay) */}
+        {canRemoveCard && onRemoveCard ? (
+          <TouchableOpacity
+            style={[styles.actionRow, styles.actionRowLast]}
+            activeOpacity={0.7}
+            onPress={onRemoveCard}
+          >
+            <View style={[styles.iconSquircle, styles.iconSquircleRed]}>
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Polyline points="3 6 5 6 21 6" />
+                <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </Svg>
+            </View>
+            <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
+          </TouchableOpacity>
+        ) : null}
       </Animated.View>
     </Animated.View>
   );

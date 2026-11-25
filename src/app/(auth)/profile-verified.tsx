@@ -7,6 +7,7 @@ export default function ProfileVerifiedRoute() {
   const params = useLocalSearchParams();
   const registeredName = typeof params.registeredName === 'string' ? params.registeredName : '';
   const pan = typeof params.pan === 'string' ? params.pan : '';
+  const phone = typeof params.phone === 'string' ? params.phone : '';
 
   const handleContinue = () => {
     router.push({
@@ -14,6 +15,7 @@ export default function ProfileVerifiedRoute() {
       params: {
         registeredName,
         pan,
+        phone,
       },
     });
   };

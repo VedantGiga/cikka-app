@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
@@ -275,6 +276,7 @@ export interface PaymentHistoryScreenProps {
 }
 
 export default function PaymentHistoryScreen({ onNavigate, onBack, data }: PaymentHistoryScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
   const initialFilterParam: 'all' | 'cards' | 'utilities' | 'failed' =
@@ -685,17 +687,18 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       <Modal
         visible={!!selectedTx}
         transparent
+        statusBarTranslucent
         animationType="fade"
         onRequestClose={() => setSelectedTx(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
           <TouchableOpacity
             style={StyleSheet.absoluteFillObject}
             activeOpacity={1}
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={[styles.receiptCard, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'android' ? 44 : 16) + 16 }]}>
+            <View style={styles.receiptCard}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
                 <Image
@@ -848,10 +851,10 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Image
                   source={require('../../assets/images/cikka-logo.png')}
-                  style={{ width: 34, height: 34 }}
+                  style={{ width: 32, height: 32 }}
                   resizeMode="contain"
                 />
-                <Text style={styles.shareCanvasBrand}>CIKKA PAY</Text>
+                <Text style={styles.shareCanvasBrand}>Cikka Pay</Text>
               </View>
               <View style={styles.shareCanvasReceiptBadge}>
                 <Text style={styles.shareCanvasReceiptText}>Official Payment Receipt</Text>
@@ -1186,15 +1189,23 @@ const styles = StyleSheet.create({
   /* Receipt Modal */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(9, 9, 11, 0.5)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
+    paddingHorizontal: 14,
   },
   receiptCard: {
+    width: '100%',
     backgroundColor: '#ffffff',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
+    borderRadius: 34,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    padding: 22,
     alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
+    elevation: 20,
   },
   receiptTopHandle: {
     width: 40,
@@ -1344,10 +1355,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   shareCanvasBrand: {
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    color: '#09090b',
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: '#0f172a',
   },
   shareCanvasReceiptBadge: {
     backgroundColor: '#f1f5f9',

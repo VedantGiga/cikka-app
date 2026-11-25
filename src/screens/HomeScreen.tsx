@@ -1,3 +1,4 @@
+import { createBillpaySession } from '@/api/billpay';
 import {
   AutoPayScheduleModal,
   AutoPaySuccessDetails,
@@ -6,18 +7,22 @@ import {
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
+import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
+import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
-import { useCards } from '@/context/CardContext';
+import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+import { AUTH_STORAGE_KEYS, getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
@@ -52,7 +57,137 @@ function getGreeting() {
   return 'Good Evening,';
 }
 
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+interface CardDueResolution {
+  target: Date;
+  remainingDays: number;
+  dayNum: number;
+  monthShort: string;
+  formattedCountdown: string;
+}
+
+const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResolution => {
+  // 1. Check card.dueText as shown in Cikka Pay card UI (e.g. "in 7 days", "in 25 days", "Due tomorrow")
+  let daysFromDueText: number | null = null;
+  if (card.dueText) {
+    const dtLower = card.dueText.toLowerCase().trim();
+    if (dtLower.includes('today')) {
+      daysFromDueText = 0;
+    } else if (dtLower.includes('tomorrow')) {
+      daysFromDueText = 1;
+    } else {
+      const match = dtLower.match(/(\d+)/);
+      if (match) {
+        daysFromDueText = parseInt(match[1], 10);
+      }
+    }
+  }
+
+  // 2. Parse card.dueDate while filtering out any stale mock dates (e.g. "28 Oct" or past dates)
+  let dateFromDueDate: Date | null = null;
+  if (card.dueDate && typeof card.dueDate === 'string') {
+    const trimmed = card.dueDate.trim();
+    if (!trimmed.toLowerCase().includes('28 oct') && !trimmed.toLowerCase().includes('28-oct')) {
+      // ISO format YYYY-MM-DD or YYYY/MM/DD
+      const isoMatch = trimmed.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      if (isoMatch) {
+        const d = new Date(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10));
+        if (!isNaN(d.getTime())) dateFromDueDate = d;
+      }
+      // DD/MM/YYYY or DD-MM-YYYY
+      if (!dateFromDueDate) {
+        const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (dmyMatch) {
+          const d = new Date(parseInt(dmyMatch[3], 10), parseInt(dmyMatch[2], 10) - 1, parseInt(dmyMatch[1], 10));
+          if (!isNaN(d.getTime())) dateFromDueDate = d;
+        }
+      }
+      // DD Mon YYYY (e.g. "30 Nov 2026" or "30-Nov-2026")
+      if (!dateFromDueDate) {
+        const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})/);
+        if (dMonYMatch) {
+          const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+          const mIdx = months.indexOf(dMonYMatch[2].slice(0, 3).toLowerCase());
+          if (mIdx !== -1) {
+            const d = new Date(parseInt(dMonYMatch[3], 10), mIdx, parseInt(dMonYMatch[1], 10));
+            if (!isNaN(d.getTime())) dateFromDueDate = d;
+          }
+        }
+      }
+      // Mon DD, YYYY (e.g. "Nov 30, 2026")
+      if (!dateFromDueDate) {
+        const monDYMatch = trimmed.match(/^([A-Za-z]{3,9})[\s\-]+(\d{1,2}),?[\s\-]+(\d{4})/);
+        if (monDYMatch) {
+          const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+          const mIdx = months.indexOf(monDYMatch[1].slice(0, 3).toLowerCase());
+          if (mIdx !== -1) {
+            const d = new Date(parseInt(monDYMatch[3], 10), mIdx, parseInt(monDYMatch[2], 10));
+            if (!isNaN(d.getTime())) dateFromDueDate = d;
+          }
+        }
+      }
+      if (!dateFromDueDate) {
+        const standard = new Date(trimmed);
+        if (!isNaN(standard.getTime())) dateFromDueDate = standard;
+      }
+    }
+  }
+
+  // 3. If explicit dueYear, dueMonthIdx, dueDay are stored
+  let explicitDate: Date | null = null;
+  if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay && !(card.dueDay === 28 && card.dueMonthIdx === 9)) {
+    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+    if (!isNaN(d.getTime())) explicitDate = d;
+  }
+
+  let target: Date;
+  let remainingDays: number;
+
+  if (dateFromDueDate && dateFromDueDate.getTime() >= today.getTime()) {
+    // Valid upcoming due date from bill
+    target = new Date(dateFromDueDate.getFullYear(), dateFromDueDate.getMonth(), dateFromDueDate.getDate());
+    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+  } else if (explicitDate && explicitDate.getTime() >= today.getTime()) {
+    target = new Date(explicitDate.getFullYear(), explicitDate.getMonth(), explicitDate.getDate());
+    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+  } else if (daysFromDueText !== null && daysFromDueText >= 0) {
+    // Synchronized directly with what Cikka Pay is showing on the card (e.g. "in 7 days")
+    remainingDays = daysFromDueText;
+    target = new Date(today.getTime() + daysFromDueText * 24 * 60 * 60 * 1000);
+  } else if (card.dueDay && Number.isFinite(card.dueDay) && card.dueDay !== 28) {
+    let d = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
+    if (d.getTime() < today.getTime()) {
+      d = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
+    }
+    target = d;
+    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+  } else {
+    // Default to 7 days upcoming, never overdue or stale Oct
+    remainingDays = 7;
+    target = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
+
+  const dayNum = target.getDate();
+  const monthShort = SHORT_MONTHS[target.getMonth()];
+
+  let formattedCountdown = '';
+  if (remainingDays === 0) {
+    formattedCountdown = `Due today · ${dayNum} ${monthShort}`;
+  } else if (remainingDays === 1) {
+    formattedCountdown = `Due tomorrow · ${dayNum} ${monthShort}`;
+  } else {
+    formattedCountdown = `Due in ${remainingDays} days · ${dayNum} ${monthShort}`;
+  }
+
+  return {
+    target,
+    remainingDays,
+    dayNum,
+    monthShort,
+    formattedCountdown,
+  };
+};
 
 const parseDueAmount = (val?: string | number): number => {
   if (typeof val === 'number') return val;
@@ -207,6 +342,7 @@ export default function HomeScreen({
         decimal: '.00',
         dueText: 'No dues pending',
         earliestCard: null,
+        hasDues: false,
       };
     }
 
@@ -214,52 +350,35 @@ export default function HomeScreen({
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    const mapped = cards.map((card) => {
-      let target: Date;
-      if (card.dueDay && Number.isFinite(card.dueDay)) {
-        target = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
-        if (target.getTime() < today.getTime()) {
-          target = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
-        }
-      } else if (card.dueDate) {
-        const parsed = new Date(card.dueDate);
-        if (!isNaN(parsed.getTime())) {
-          target = parsed;
-          if (target.getTime() < today.getTime()) {
-            target = new Date(now.getFullYear(), now.getMonth(), parsed.getDate());
-            if (target.getTime() < today.getTime()) {
-              target = new Date(now.getFullYear(), now.getMonth() + 1, parsed.getDate());
-            }
-          }
-        } else {
-          target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
-        }
-      } else {
-        target = new Date(today.getTime() + 4 * 24 * 60 * 60 * 1000);
-      }
+    if (total <= 0) {
+      return {
+        totalAmount: 0,
+        amountFormatted: '0',
+        decimal: '.00',
+        dueText: 'No dues pending',
+        earliestCard: null,
+        hasDues: false,
+      };
+    }
 
-      const diffDays = Math.max(0, Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+    const mapped = cards.map((card) => {
+      const res = resolveCardDue(card, now, today);
       return {
         card,
-        target,
-        remainingDays: diffDays,
-        dayNum: target.getDate(),
-        monthShort: SHORT_MONTHS[target.getMonth()],
+        ...res,
       };
     });
 
     mapped.sort((a, b) => a.target.getTime() - b.target.getTime());
     const earliest = mapped[0];
 
-    const daysText = earliest.remainingDays === 1 ? '1 day' : `${earliest.remainingDays} days`;
-    const dueCountdownText = `Due in ${daysText}, ${earliest.dayNum} ${earliest.monthShort}`;
-
     return {
       totalAmount: total,
       amountFormatted: Math.floor(total).toLocaleString('en-IN'),
       decimal: (total % 1).toFixed(2).slice(1),
-      dueText: dueCountdownText,
+      dueText: earliest.formattedCountdown,
       earliestCard: earliest.card,
+      hasDues: true,
     };
   }, [cards]);
 
@@ -271,18 +390,23 @@ export default function HomeScreen({
 
   const homeAutoPayCards = useMemo(() => {
     if (!cards || cards.length === 0) return undefined;
-    return cards.map((c, idx) => ({
-      id: idx,
-      name: c.name,
-      last: c.last4,
-      dueAmount: c.dueAmount || c.balance || '₹0.00',
-      minDue: c.minDue || '₹1,000.00',
-      dueDate: c.dueDate || '28 Oct 2026',
-      dueDay: c.dueDay || 28,
-      dueMonthIdx: c.dueMonthIdx ?? 9,
-      dueYear: c.dueYear || 2026,
-      bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
-    }));
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return cards.map((c, idx) => {
+      const res = resolveCardDue(c, now, today);
+      return {
+        id: idx,
+        name: c.name,
+        last: c.last4,
+        dueAmount: c.dueAmount || c.balance || '₹0.00',
+        minDue: c.minDue || '₹1,000.00',
+        dueDate: `${res.dayNum} ${res.monthShort} ${res.target.getFullYear()}`,
+        dueDay: res.dayNum,
+        dueMonthIdx: res.target.getMonth(),
+        dueYear: res.target.getFullYear(),
+        bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
+      };
+    });
   }, [cards]);
 
   // Add Card In-Place Mode State & Form Fields
@@ -290,6 +414,8 @@ export default function HomeScreen({
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
+  const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
+  const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
   const [last4, setLast4] = useState('4820');
   const [expiry, setExpiry] = useState('12/28');
   const [cvv, setCvv] = useState('');
@@ -305,6 +431,33 @@ export default function HomeScreen({
       setCardholder(user.name.toUpperCase());
     }
   }, [user?.name]);
+
+  // Headless Setu BBPS Proxy State
+  const [isFetchingBill, setIsFetchingBill] = useState(false);
+  const [proxySessionUrl, setProxySessionUrl] = useState<string | null>(null);
+  const [resolvedPhone, setResolvedPhone] = useState<string>(() => {
+    return (user?.phone || '').replace(/\D/g, '').slice(-10);
+  });
+  const hasCompletedLinkingRef = useRef(false);
+  const safetyTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    let p = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (p) {
+      setResolvedPhone(p);
+    } else {
+      AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE)
+        .then((raw) => {
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.phone) {
+              setResolvedPhone(String(parsed.phone).replace(/\D/g, '').slice(-10));
+            }
+          }
+        })
+        .catch(() => { });
+    }
+  }, [user?.phone]);
 
   // Animation drivers for In-Place Add Card Mode
   const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
@@ -570,34 +723,241 @@ export default function HomeScreen({
     });
   };
 
-  const handleLinkCardSubmit = async () => {
+  const parseIndianBankDate = (dateStr: string): Date | null => {
+    if (!dateStr) return null;
+    const trimmed = dateStr.trim();
+    let parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) return parsed;
+    const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+      const day = parseInt(dmyMatch[1], 10);
+      const month = parseInt(dmyMatch[2], 10) - 1;
+      const year = parseInt(dmyMatch[3], 10);
+      const d = new Date(year, month, day);
+      if (!isNaN(d.getTime())) return d;
+    }
+    const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
+    if (dMonYMatch) {
+      const day = parseInt(dMonYMatch[1], 10);
+      const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
+      const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      const monthIdx = months.indexOf(monthStr);
+      const year = parseInt(dMonYMatch[3], 10);
+      if (monthIdx !== -1) {
+        const d = new Date(year, monthIdx, day);
+        if (!isNaN(d.getTime())) return d;
+      }
+    }
+    return null;
+  };
+
+  const finishCardAddition = async (billData?: FetchedBillData) => {
+    if (hasCompletedLinkingRef.current) return;
+    hasCompletedLinkingRef.current = true;
+
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+
+    setProxySessionUrl(null);
+    setIsFetchingBill(false);
+
     try {
       Vibration.vibrate([25, 30, 25]);
     } catch (e) { }
+
+    let formattedDue = '₹0.00';
+    let formattedMinDue = '₹0.00';
+    let parsedDueDate = new Date();
+    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+    let dueText = 'in 25 days';
+
+    if (billData?.billAmount) {
+      let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
+      let numAmt = parseFloat(cleanAmt);
+
+      // Guard: If an unscaled paise integer was passed (e.g. 2659876 without a decimal point)
+      if (/^[0-9]+$/.test(cleanAmt) && !cleanAmt.includes('.') && numAmt > 10000) {
+        numAmt = numAmt / 100;
+        cleanAmt = numAmt.toFixed(2);
+      }
+
+      if (!isNaN(numAmt) && numAmt > 0) {
+        formattedDue = `₹${numAmt.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+      } else if (cleanAmt) {
+        formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
+      }
+
+      if (billData.minDue) {
+        let cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+        let numMin = parseFloat(cleanMin);
+
+        // Guard: If minDue was also in paise and exceeds numAmt
+        if (!isNaN(numMin) && !isNaN(numAmt) && numMin > numAmt && /^[0-9]+$/.test(cleanMin)) {
+          numMin = numMin / 100;
+          cleanMin = numMin.toFixed(2);
+        }
+
+        if (!isNaN(numMin) && numMin > 0) {
+          formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
+            minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
+            maximumFractionDigits: 2,
+          })}`;
+        } else if (cleanMin) {
+          formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
+        }
+      }
+
+      if (billData.dueDate) {
+        const d = parseIndianBankDate(billData.dueDate);
+        if (d && !isNaN(d.getTime())) {
+          parsedDueDate = d;
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const target = new Date(d);
+          target.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          if (diffDays > 1) {
+            dueText = `in ${diffDays} days`;
+          } else if (diffDays === 1) {
+            dueText = 'Due tomorrow';
+          } else if (diffDays === 0) {
+            dueText = 'Due today';
+          } else if (diffDays < 0) {
+            dueText = `${Math.abs(diffDays)} days overdue`;
+          }
+        } else {
+          dueText = billData.dueDate;
+        }
+      }
+    }
+
     try {
       await addCard({
         name: selectedBank.name,
         bankName: selectedBank.name,
-        last4: last4 || '4820',
+        last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
         expiry: expiry || '12/28',
-        cardholder: cardholder || 'CIKKA MEMBER',
+        cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
         network: (selectedBank.network?.toLowerCase() as any) || 'visa',
-        balance: '₹0.00',
-        dueAmount: '₹0.00',
+        gradient: [selectedBank.bgGradient[0], selectedBank.bgGradient[2]],
+        color: selectedBank.bgGradient[1],
+        dueAmount: formattedDue,
+        minDue: formattedMinDue,
+        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueText,
+        dueDay: parsedDueDate.getDate(),
+        dueMonthIdx: parsedDueDate.getMonth(),
+        dueYear: parsedDueDate.getFullYear(),
+        balance: formattedDue,
       });
-    } catch (_) { }
+    } catch (e: any) {
+      if (e?.code === 'CARD_ALREADY_EXISTS') {
+        setIsFetchingBill(false);
+        setCardModalType('duplicate');
+        setDuplicateModalVisible(true);
+        return;
+      }
+    }
+
     closeAddCard();
     if (onNavigate) {
       onNavigate('pay', {
         newCard: {
           name: selectedBank.name,
-          last4: last4 || '4820',
+          last4: (last4 || '4820').replace(/\D/g, '').slice(-4),
           expiry: expiry || '12/28',
-          cardholder: cardholder || 'CIKKA MEMBER',
+          cardholder: (billData?.customerName || cardholder || 'CIKKA MEMBER').toUpperCase(),
           network: selectedBank.network.toLowerCase(),
+          balance: formattedDue,
+          dueAmount: formattedDue,
+          minDue: formattedMinDue,
+          dueText,
         },
       });
     }
+  };
+
+  const handleLinkCardSubmit = async () => {
+    if (isFetchingBill || hasCompletedLinkingRef.current) return;
+    hasCompletedLinkingRef.current = false;
+
+    const bankMeta = getBillerForBank(selectedBank.id);
+    const cleanLast4 = (last4 || '4820').replace(/\D/g, '').slice(-4);
+
+    if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
+      setIsFetchingBill(false);
+      setCardModalType('duplicate');
+      setDuplicateModalVisible(true);
+      return;
+    }
+
+    setIsFetchingBill(true);
+
+    let phoneToUse = (resolvedPhone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch (e) { }
+    }
+
+    try {
+      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
+      let session: { link: string; sessionId: string } | null = null;
+
+      try {
+        session = await createBillpaySession({
+          categoryName: 'Credit Card',
+          billerId: bankMeta.billerId,
+          billParams,
+        });
+      } catch (firstErr: any) {
+        try {
+          session = await createBillpaySession({ categoryName: 'Credit Card' });
+        } catch (secondErr: any) {
+          try {
+            session = await createBillpaySession({});
+          } catch (thirdErr: any) { }
+        }
+      }
+
+      if (session?.link) {
+        setProxySessionUrl(session.link);
+        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = setTimeout(() => {
+          if (!hasCompletedLinkingRef.current) {
+            handleCardFetchError('TIMEOUT');
+          }
+        }, 10000);
+      } else {
+        handleCardFetchError('NO_SESSION');
+      }
+    } catch (err) {
+      handleCardFetchError('FLOW_ERROR');
+    }
+  };
+
+  const handleCardFetchError = (reason?: string) => {
+    console.warn('[HomeScreen] Card fetch failed / card does not exist:', reason);
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    hasCompletedLinkingRef.current = false;
+    setIsFetchingBill(false);
+    setProxySessionUrl(null);
+    setCardModalType('not_found');
+    setDuplicateModalVisible(true);
   };
 
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -976,60 +1336,46 @@ export default function HomeScreen({
                 },
               ]}
             >
-              {/* Dues Info (Header & Amount) shifted slightly upwards */}
+              {/* Dues Info (Header & Amount) matching Screens.html */}
               <View style={styles.duesInfoBlock}>
                 {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                </View >
+                </View>
 
-                {/* Line 2: Amount (Left) + Due countdown (Right - in place of linked card) */}
-                < View style={styles.duesLine2} >
+                {/* Line 2: Amount (Left) & Due countdown (Right) */}
+                <View style={styles.duesLine2}>
                   <View style={styles.amountWrap}>
                     <Text style={styles.duesAmount}>
                       ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
                     </Text>
                   </View>
-                  <View style={styles.dueCountdownRow}>
-                    <View style={styles.purplePulseDot} />
-                    <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
-                  </View>
-                </View >
-              </View >
+                  {duesInfo.hasDues && (
+                    <View style={styles.dueCountdownRow}>
+                      <View style={styles.purplePulseDot} />
+                      <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
 
-              {/* Line 3: Pay Now, Schedule, Cards */}
-              < View style={styles.actionPillsRow} >
+              {/* Line 3: Pay Now, Cards */}
+              <View style={styles.actionPillsRow}>
                 {/* 1. Pay Now (Solid White Pill CTA) */}
-                < TouchableOpacity
+                <TouchableOpacity
                   style={styles.payNowBtn}
                   activeOpacity={0.88}
-                  onPress={() => onNavigate?.('pay')
-                  }
+                  onPress={() => onNavigate?.('pay')}
                 >
                   <Text style={styles.payNowBtnText}>Pay Now</Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
-                </TouchableOpacity >
+                </TouchableOpacity>
 
-                {/* 2. Schedule */}
-                < TouchableOpacity
-                  style={styles.scheduleBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setAutoPayModalVisible(true)}
-                >
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="3" y="4" width="18" height="18" rx="2" />
-                    <Line x1="16" y1="2" x2="16" y2="6" />
-                    <Line x1="8" y1="2" x2="8" y2="6" />
-                    <Line x1="3" y1="10" x2="21" y2="10" />
-                  </Svg>
-                  <Text style={styles.scheduleBtnText}>Schedule</Text>
-                </TouchableOpacity >
-
-                {/* 3. Cards */}
-                < TouchableOpacity
+                {/* 2. Cards */}
+                <TouchableOpacity
                   style={styles.cardsBtn}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
@@ -1040,10 +1386,10 @@ export default function HomeScreen({
                     <Line x1="2" y1="12" x2="20" y2="12" />
                   </Svg>
                   <Text style={styles.cardsBtnText}>Cards</Text>
-                </TouchableOpacity >
-              </View >
-            </Animated.View >
-          </Animated.View >
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          </Animated.View>
         )}
 
         {/* ADD CARD STAGE VIEW (Title + Floating Live Card) */}
@@ -1104,7 +1450,11 @@ export default function HomeScreen({
                   >
                     {/* Brushed Titanium Surface */}
                     <LinearGradient
-                      colors={['#1c1c24', '#0f0f14', '#181820']}
+                      colors={
+                        selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
+                          ? ['#0d9488', '#083344', '#042f2e']
+                          : ['#1c1c24', '#0f0f14', '#181820']
+                      }
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}
@@ -1183,10 +1533,10 @@ export default function HomeScreen({
                     </View>
                   </Animated.View>
                 </Animated.View>
-              </View >
-            </Animated.View >
+              </View>
+            </Animated.View>
           )}
-      </Animated.View >
+      </Animated.View>
 
       {/* ── LOWER WHITE SHEET (EXPLORE SECTION) ── */}
       <Animated.View
@@ -1257,10 +1607,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                          <Rect x="2" y="5" width="20" height="14" rx="3" />
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Rect x="2" y="5" width="20" height="14" rx="2.5" />
                           <Line x1="2" y1="10" x2="22" y2="10" />
-                          <Circle cx="6.5" cy="14.5" r="1.75" fill="#363442" />
+                          <Circle cx="6.5" cy="14.5" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
                           <Path d="M16 13a2.5 2.5 0 0 1 0 3.5" strokeDasharray="1 1" />
                           <Path d="M18.5 11.5a5.5 5.5 0 0 1 0 6.5" />
                         </Svg>
@@ -1271,7 +1621,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1285,10 +1635,10 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
                           <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
-                          <Circle cx="12" cy="14" r="1.75" fill="#363442" />
+                          <Circle cx="12" cy="14" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
@@ -1297,7 +1647,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1311,9 +1661,9 @@ export default function HomeScreen({
                   >
                     <View style={styles.serviceLeft}>
                       <View style={styles.serviceIconBox}>
-                        <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
                           <Polyline points="20 12 20 22 4 22 4 12" />
-                          <Rect x="2" y="7" width="20" height="5" />
+                          <Rect x="2" y="7" width="20" height="5" rx="1" />
                           <Line x1="12" y1="22" x2="12" y2="7" />
                           <Path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
                           <Path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
@@ -1325,7 +1675,7 @@ export default function HomeScreen({
                       </View>
                     </View>
                     <View style={styles.serviceChevronBox}>
-                      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1417,7 +1767,25 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 2. Last 4 Digits of Card */}
+                {/* 2. Registered Mobile (For BBPS Due Fetch) */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
+                  <View style={styles.phoneInputWrap}>
+                    <Text style={styles.phonePrefixText}>+91</Text>
+                    <TextInput
+                      style={styles.phoneTextInput}
+                      value={resolvedPhone}
+                      onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                      placeholder="10-digit mobile number"
+                      placeholderTextColor="#94a3b8"
+                      onFocus={() => handleInputFocus(100)}
+                    />
+                  </View>
+                </View>
+
+                {/* 3. Last 4 Digits of Card */}
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
                   <View style={styles.last4InputWrap}>
@@ -1435,7 +1803,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 3. Expiry Date & CVV */}
+                {/* 4. Expiry Date & CVV */}
                 <View style={styles.formRowGrid}>
                   <View style={[styles.formGroup, { flex: 1 }]}>
                     <Text style={styles.formLabel}>EXPIRY DATE</Text>
@@ -1470,7 +1838,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 4. Cardholder Name */}
+                {/* 5. Cardholder Name */}
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
                   <TextInput
@@ -1485,17 +1853,27 @@ export default function HomeScreen({
                 </View>
 
 
-                {/* 5. CTA Button: Link Card & Fetch Bills */}
+                {/* 6. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
                   style={styles.submitCardBtn}
                   onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
+                  disabled={isFetchingBill}
                 >
-                  <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Line x1="5" y1="12" x2="19" y2="12" />
-                    <Polyline points="12 5 19 12 12 19" />
-                  </Svg>
+                  {isFetchingBill ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <ActivityIndicator size="small" color="#ffffff" />
+                      <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
+                    </View>
+                  ) : (
+                    <>
+                      <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                        <Line x1="5" y1="12" x2="19" y2="12" />
+                        <Polyline points="12 5 19 12 12 19" />
+                      </Svg>
+                    </>
+                  )}
                 </TouchableOpacity>
               </Animated.View>
             )}
@@ -1553,6 +1931,27 @@ export default function HomeScreen({
           setSavedCardsDrawerVisible(false);
           openAddCard();
         }}
+      />
+      {/* Duplicate / Invalid Card Modal */}
+      <CardDuplicateModal
+        visible={duplicateModalVisible}
+        onClose={() => setDuplicateModalVisible(false)}
+        bankName={selectedBank?.name}
+        bankId={selectedBank?.id}
+        last4={last4}
+        type={cardModalType}
+      />
+
+      {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
+      <HeadlessSetuBillFetcher
+        sessionUrl={proxySessionUrl}
+        targetBankName={selectedBank.name}
+        billerId={getBillerForBank(selectedBank.id).billerId}
+        mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
+        last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
+        timeoutMs={10000}
+        onSuccess={(data) => finishCardAddition(data)}
+        onError={(err) => handleCardFetchError(err)}
       />
     </View >
   );
@@ -1877,6 +2276,33 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#94a3b8',
   },
+  phoneInputWrap: {
+    width: '100%',
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#e8e9ee',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.09)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  phonePrefixText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14.5,
+    color: '#64748b',
+    letterSpacing: 0.5,
+  },
+  phoneTextInput: {
+    flex: 1,
+    height: '100%',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 15,
+    color: '#09090b',
+    letterSpacing: 1.5,
+    padding: 0,
+  },
   last4InputWrap: {
     width: '100%',
     height: 50,
@@ -2055,7 +2481,7 @@ const styles = StyleSheet.create({
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
     marginBottom: 6,
   },
   duesLabel: {
@@ -2066,7 +2492,7 @@ const styles = StyleSheet.create({
   },
   duesLine2: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
     marginBottom: 6,
   },
@@ -2090,22 +2516,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    transform: [{ translateY: 7 }],
   },
   purplePulseDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#a855f7',
-    shadowColor: '#a855f7',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#c084fc',
+    shadowColor: '#c084fc',
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
+    shadowOpacity: 0.85,
     shadowRadius: 4,
   },
   dueCountdownText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 11.5,
+    fontWeight: '500',
     color: '#ddd6fe',
+  },
+  linkedCardsLinkText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.50)',
   },
   /* Action Pills */
   actionPillsRow: {

@@ -1,4 +1,14 @@
+import { CikkaIcon } from '@/components/CikkaComponents';
+import { getBankOrBillerLogo } from '@/constants/billerLogos';
+import {
+  getTimeBucket,
+  isNotificationExpired,
+  NotificationItem,
+  useNotifications
+} from '@/context/NotificationContext';
 import '@/utils/applyGlobalFont';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
+import { resolveNotificationTarget } from '@/utils/notificationRouting';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -20,16 +30,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CikkaIcon } from '@/components/CikkaComponents';
-import {
-  getTimeBucket,
-  isNotificationExpired,
-  NotificationItem,
-  TimeBucket,
-  useNotifications,
-} from '@/context/NotificationContext';
-import { getBankOrBillerLogo } from '@/constants/billerLogos';
-import { resolveNotificationTarget } from '@/utils/notificationRouting';
 
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -119,6 +119,7 @@ function isCreditCardReminder(item: NotificationItem): boolean {
 }
 
 export default function NotificationsScreen({ onNavigate, onBack }: NotificationsScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const {
     notifications,
@@ -173,7 +174,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
   const handleMarkAllRead = useCallback(() => {
     try {
       Vibration.vibrate(12);
-    } catch {}
+    } catch { }
     contextMarkAllRead();
   }, [contextMarkAllRead]);
 
@@ -239,7 +240,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
   const [activeCcIndex, setActiveCcIndex] = useState(0);
   const activeCcIndexRef = useRef(0);
   const ccScrollRef = useRef<ScrollView>(null);
-  const ccTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const ccTimerRef = useRef<any>(null);
 
   const snapOffsets = useMemo(
     () => creditCardReminders.map((_, i) => i * cardWidth),
@@ -337,8 +338,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   const renderMedallion = (item: NotificationItem) => {
     let imgSrc: any = null;
-    if (item.image) {
-      imgSrc = item.image;
+    const itemAny = item as any;
+    if (itemAny.image) {
+      imgSrc = itemAny.image;
     } else if (item.metadata?.imageUrl) {
       imgSrc = { uri: item.metadata.imageUrl };
     } else {
@@ -662,7 +664,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
           <View
             style={[
               styles.prefSheet,
-              { paddingBottom: Math.max(insets.bottom + 18, 28) },
+              { paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 28) },
             ]}
           >
             <View style={styles.prefHandle} />

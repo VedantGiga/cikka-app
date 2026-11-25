@@ -74,6 +74,10 @@ const resolveImageUrl = (url?: string): string | null => {
   return url;
 };
 
+const SOCIAL_WHATSAPP = require('../../../assets/images/social/whatsapp.jpg');
+const SOCIAL_INSTAGRAM = require('../../../assets/images/social/instagram.jpg');
+const SOCIAL_X = require('../../../assets/images/social/x.jpg');
+
 export default function BrandVoucherShareModal({
   visible,
   onClose,
@@ -149,18 +153,18 @@ export default function BrandVoucherShareModal({
 
   const logoUri = resolveImageUrl(
     brand.iconImageUrl ||
-      brand.thumbnailUrl ||
-      brand.logoUrl ||
-      brand.image ||
-      brand.logo ||
-      brand.brandLogo
+    brand.thumbnailUrl ||
+    brand.logoUrl ||
+    brand.image ||
+    brand.logo ||
+    brand.brandLogo
   );
 
   const brandKey = String(
     brand.id ||
-      (brand as any).brandId ||
-      (brand as any).productId ||
-      brandName.toLowerCase().replace(/\s+/g, '-')
+    (brand as any).brandId ||
+    (brand as any).productId ||
+    brandName.toLowerCase().replace(/\s+/g, '-')
   );
   const hasOwnedVoucher = Boolean(voucher?.id || voucherCode);
   const discoveryShare = buildCouponDiscoveryShareMessage({
@@ -172,9 +176,8 @@ export default function BrandVoucherShareModal({
   const shareUrl = fullUrl.replace(/^https?:\/\//, '');
 
   const companionText = hasOwnedVoucher
-    ? `Redeem the ${brandName} coupon with Cikka\n\nCoupon Code: ${voucherCode}${
-        voucherPin ? `\nPIN: ${voucherPin}` : ''
-      }\n${fullUrl}`
+    ? `Redeem the ${brandName} coupon with Cikka\n\nCoupon Code: ${voucherCode}${voucherPin ? `\nPIN: ${voucherPin}` : ''
+    }\n${fullUrl}`
     : discoveryShare.message;
   const shareTitle = hasOwnedVoucher
     ? `Redeem the ${brandName} coupon with Cikka`
@@ -184,7 +187,7 @@ export default function BrandVoucherShareModal({
     try {
       Vibration.vibrate(20);
       await copyToClipboard(fullUrl);
-    } catch (_) {}
+    } catch (_) { }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -192,16 +195,29 @@ export default function BrandVoucherShareModal({
   const captureVoucherPass = async (): Promise<string | null> => {
     if (!voucherCanvasRef.current) return null;
     try {
-      await new Promise((r) => setTimeout(r, 120));
-      const uri = await captureRef(voucherCanvasRef, {
-        format: 'png',
-        quality: 1.0,
-        result: 'tmpfile',
-      });
+      await new Promise((r) => setTimeout(r, 200));
+      let uri: string | null = null;
+      if (typeof voucherCanvasRef.current.capture === 'function') {
+        uri = await voucherCanvasRef.current.capture();
+      } else {
+        uri = await captureRef(voucherCanvasRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+      }
       return uri;
     } catch (e) {
       console.warn('[BrandVoucherShare] Failed to capture voucher pass:', e);
-      return null;
+      try {
+        return await captureRef(voucherCanvasRef, {
+          format: 'png',
+          quality: 0.95,
+          result: 'tmpfile',
+        });
+      } catch (err) {
+        return null;
+      }
     }
   };
 
@@ -229,7 +245,20 @@ export default function BrandVoucherShareModal({
         return;
       }
 
-      await Share.share({ message: companionText, title: shareTitle });
+      const encoded = encodeURIComponent(companionText);
+      const waUrl = `whatsapp://send?text=${encoded}`;
+      const supported = await Linking.canOpenURL(waUrl).catch(() => false);
+      if (supported) {
+        await Linking.openURL(waUrl);
+      } else {
+        const webWaUrl = `https://api.whatsapp.com/send?text=${encoded}`;
+        const webSupported = await Linking.canOpenURL(webWaUrl).catch(() => false);
+        if (webSupported) {
+          await Linking.openURL(webWaUrl);
+        } else {
+          await Share.share({ message: companionText, url: fullUrl, title: shareTitle });
+        }
+      }
     } catch (_) {
       await Share.share({ message: companionText, title: shareTitle });
     } finally {
@@ -244,7 +273,11 @@ export default function BrandVoucherShareModal({
       await copyToClipboard(companionText);
 
       if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
         return;
       }
 
@@ -253,7 +286,7 @@ export default function BrandVoucherShareModal({
       if (supported) {
         await Linking.openURL(igUrl);
       }
-    } catch (_) {}
+    } catch (_) { }
     finally {
       setSharingPass(false);
     }
@@ -266,11 +299,22 @@ export default function BrandVoucherShareModal({
       await copyToClipboard(companionText);
 
       if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: companionText });
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: companionText,
+          UTI: 'public.png',
+        });
         return;
       }
 
-      await Share.share({ message: companionText, title: shareTitle });
+      const encoded = encodeURIComponent(companionText);
+      const xUrl = `twitter://post?message=${encoded}`;
+      const supported = await Linking.canOpenURL(xUrl).catch(() => false);
+      if (supported) {
+        await Linking.openURL(xUrl);
+      } else {
+        await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
+      }
     } catch (_) {
       await Share.share({ message: companionText, title: shareTitle });
     } finally {
@@ -306,7 +350,7 @@ export default function BrandVoucherShareModal({
         title: shareTitle,
         message: companionText,
       });
-    } catch (_) {}
+    } catch (_) { }
     finally {
       setSharingPass(false);
     }
@@ -326,9 +370,7 @@ export default function BrandVoucherShareModal({
       {/* Top Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <View style={styles.shareIconCircle}>
-            <CikkaIcon name="Share2" size={15} color="#A78BFA" />
-          </View>
+          <CikkaIcon name="Share2" size={18} color="#FFFFFF" />
           <Text style={styles.headerTitle}>Share Gift Card</Text>
         </View>
 
@@ -440,21 +482,15 @@ export default function BrandVoucherShareModal({
               {/* WhatsApp */}
               <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToWhatsApp}>
                 <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="#25D366">
-                    <Path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-1.143 4.174 4.286-1.124z" />
-                  </Svg>
+                  <Image source={SOCIAL_WHATSAPP} style={styles.socialIconImg} resizeMode="cover" />
                 </View>
                 <Text style={styles.socialLabel}>WhatsApp</Text>
               </TouchableOpacity>
 
-              {/* IG Feed */}
+              {/* Instagram */}
               <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
                 <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                    <Rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                    <Path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                    <Line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                  </Svg>
+                  <Image source={SOCIAL_INSTAGRAM} style={styles.socialIconImg} resizeMode="cover" />
                 </View>
                 <Text style={styles.socialLabel}>Instagram</Text>
               </TouchableOpacity>
@@ -462,17 +498,15 @@ export default function BrandVoucherShareModal({
               {/* X / Twitter */}
               <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToX}>
                 <View style={styles.socialIconBox}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="#FFFFFF">
-                    <Path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                  </Svg>
+                  <Image source={SOCIAL_X} style={styles.socialIconImg} resizeMode="cover" />
                 </View>
                 <Text style={styles.socialLabel}>X</Text>
               </TouchableOpacity>
 
               {/* More */}
               <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareMore}>
-                <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#A78BFA" strokeWidth={2.2}>
+                <View style={[styles.socialIconBox, styles.socialIconBoxMore]}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E2E8F0" strokeWidth={2.2}>
                     <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
                     <Polyline points="16 6 12 2 8 6" />
                     <Line x1="12" y1="2" x2="12" y2="15" />
@@ -528,7 +562,7 @@ export default function BrandVoucherShareModal({
     </Animated.View>
   );
 
-    const renderVoucherPassCanvas = () => (
+  const renderVoucherPassCanvas = () => (
     <View style={styles.offscreenVoucherCapture} pointerEvents="none" collapsable={false}>
       <ViewShot
         ref={voucherCanvasRef}
@@ -540,13 +574,13 @@ export default function BrandVoucherShareModal({
           colors={['#18181b', '#09090b', '#000000']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
         />
         <LinearGradient
           colors={['rgba(139, 92, 246, 0.18)', 'rgba(0, 0, 0, 0)']}
           start={{ x: 0, y: 0 }}
           end={{ x: 0.8, y: 0.8 }}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, { borderRadius: 24 }]}
         />
 
         {/* Dual Brand Header: Company Brand Logo + Authentic Cikka Logo */}
@@ -560,9 +594,11 @@ export default function BrandVoucherShareModal({
                 resizeMode="contain"
               />
             ) : (
-              <Text style={styles.voucherBrandLogoInitial}>
-                {brandName.slice(0, 2).toUpperCase()}
-              </Text>
+              <View style={styles.cleanInitialDot}>
+                <Text style={styles.cleanInitialText}>
+                  {brandName.charAt(0).toUpperCase()}
+                </Text>
+              </View>
             )}
           </View>
 
@@ -581,10 +617,9 @@ export default function BrandVoucherShareModal({
           </View>
         </View>
 
-        {/* Minimal Divider */}
         <View style={styles.voucherShotDivider} />
 
-        {/* Voucher Title & Brand Name */}
+        {/* Title Section */}
         <View style={styles.voucherShotTitleSection}>
           <Text style={styles.voucherShotTag}>EXCLUSIVE PRIVILEGE VOUCHER</Text>
           <Text style={styles.voucherShotBrandName} numberOfLines={1}>
@@ -602,14 +637,22 @@ export default function BrandVoucherShareModal({
           <View style={styles.voucherShotDetailsBox}>
             <View style={styles.voucherShotDetailRow}>
               <Text style={styles.voucherShotDetailLabel}>COUPON CODE</Text>
-              <Text style={styles.voucherShotDetailValue}>
+              <Text
+                style={styles.voucherShotDetailValue}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {voucherCode}
               </Text>
             </View>
             <View style={styles.voucherShotDetailLine} />
             <View style={styles.voucherShotDetailRow}>
               <Text style={styles.voucherShotDetailLabel}>PIN</Text>
-              <Text style={styles.voucherShotDetailValue}>
+              <Text
+                style={styles.voucherShotDetailValue}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {voucherPin || 'Not Required'}
               </Text>
             </View>
@@ -621,25 +664,25 @@ export default function BrandVoucherShareModal({
               <Text style={styles.voucherShotDetailValue}>Never Expires</Text>
             </View>
             <View style={styles.voucherShotDetailLine} />
-            <View style={styles.voucherShotDetailRow}>
+            <View style={styles.voucherShotLinkSection}>
               <Text style={styles.voucherShotDetailLabel}>CIKKA LINK</Text>
-              <Text style={styles.voucherShotDetailValue} numberOfLines={1}>
+              <Text style={styles.voucherShotFullLinkText} numberOfLines={2}>
                 {shareUrl}
               </Text>
             </View>
           </View>
         )}
 
-        {/* Footer: Official Authenticity Tag */}
-        <View style={styles.voucherShotFooter}>
-          <View style={styles.voucherShotFooterDot} />
-          <Text style={styles.voucherShotFooterText}>
-            Official Cikka Reward Voucher • Verified
-          </Text>
-        </View>
-      </ViewShot>
-    </View>
-  );
+          {/* Footer: Official Authenticity Tag */}
+          <View style={styles.voucherShotFooter}>
+            <View style={styles.voucherShotFooterDot} />
+            <Text style={styles.voucherShotFooterText}>
+              Official Cikka Reward Voucher • Verified
+            </Text>
+          </View>
+        </ViewShot>
+      </View>
+    );
 
   if (isDirectContent) {
     return (
@@ -651,53 +694,53 @@ export default function BrandVoucherShareModal({
   }
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={handleClose}
-      statusBarTranslucent
-    >
-      <View style={styles.modalOverlay}>
-        {/* Dark Glass Backdrop with Fade Animation */}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}>
-          {Platform.OS === 'ios' ? (
-            <BlurView
-              intensity={16}
-              tint="dark"
-              style={StyleSheet.absoluteFill}
-            />
-          ) : (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: 'rgba(9, 8, 16, 0.78)' },
-              ]}
-            />
-          )}
-          <TouchableOpacity
+  <Modal
+    visible={visible}
+    transparent
+    animationType="none"
+    onRequestClose={handleClose}
+    statusBarTranslucent
+  >
+    <View style={styles.modalOverlay}>
+      {/* Dark Glass Backdrop with Fade Animation */}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}>
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            intensity={16}
+            tint="dark"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : (
+          <View
             style={[
               StyleSheet.absoluteFill,
-              {
-                backgroundColor: 'rgba(5, 4, 10, 0.45)',
-                ...(Platform.OS === 'web'
-                  ? ({
-                      backdropFilter: 'blur(8px)',
-                      WebkitBackdropFilter: 'blur(8px)',
-                    } as any)
-                  : {}),
-              },
+              { backgroundColor: 'rgba(9, 8, 16, 0.78)' },
             ]}
-            activeOpacity={1}
-            onPress={handleClose}
           />
-        </Animated.View>
+        )}
+        <TouchableOpacity
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: 'rgba(5, 4, 10, 0.45)',
+              ...(Platform.OS === 'web'
+                ? ({
+                  backdropFilter: 'blur(8px)',
+                  WebkitBackdropFilter: 'blur(8px)',
+                } as any)
+                : {}),
+            },
+          ]}
+          activeOpacity={1}
+          onPress={handleClose}
+        />
+      </Animated.View>
 
-        {renderCardContent()}
-      </View>
-      {renderVoucherPassCanvas()}
-    </Modal>
-  );
+      {renderCardContent()}
+    </View>
+    {renderVoucherPassCanvas()}
+  </Modal>
+);
 }
 
 const styles = StyleSheet.create({
@@ -736,16 +779,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  shareIconCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(124, 58, 237, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 15,
@@ -976,12 +1009,25 @@ const styles = StyleSheet.create({
   socialIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 14,
+    backgroundColor: '#0F172A',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  socialIconBoxMore: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  socialIconImg: {
+    width: '100%',
+    height: '100%',
   },
   socialLabel: {
     fontSize: 10,
@@ -1086,25 +1132,19 @@ const styles = StyleSheet.create({
   voucherBrandLogoBox: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 4,
+    backgroundColor: 'transparent',
   },
   voucherBrandLogoImg: {
-    width: '100%',
-    height: '100%',
+    width: 44,
+    height: 44,
+    borderRadius: 10,
   },
   voucherBrandLogoInitial: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
-    color: '#09090b',
+    color: '#ffffff',
   },
   voucherDualCrossWrap: {
     alignItems: 'center',
@@ -1184,24 +1224,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 5,
+    gap: 12,
   },
   voucherShotDetailLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#94a3b8',
     letterSpacing: 0.5,
+    flexShrink: 0,
   },
   voucherShotDetailValue: {
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: 0.8,
+    letterSpacing: 0.3,
+    flex: 1,
+    textAlign: 'right',
   },
   voucherShotDetailLine: {
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     marginVertical: 8,
+  },
+  voucherShotLinkSection: {
+    paddingVertical: 4,
+    gap: 4,
+  },
+  voucherShotFullLinkText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+    lineHeight: 18,
   },
   voucherShotFooter: {
     flexDirection: 'row',

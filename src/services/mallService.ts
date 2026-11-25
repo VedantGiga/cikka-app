@@ -34,6 +34,10 @@ export interface BackendSellerSummary {
   businessName: string;
   onboardingStatus?: string;
   rating?: number;
+  isSpecialSeller?: boolean;
+  onboarding?: {
+    businessCategory?: string | null;
+  } | null;
 }
 
 export interface BackendProduct {
@@ -52,6 +56,7 @@ export interface BackendProduct {
   videoUrl?: string | null;
   status: string;
   createdAt?: string;
+  isSpecialSeller?: boolean;
   seller?: BackendSellerSummary | null;
   variants?: BackendProductVariant[];
 }
@@ -139,8 +144,9 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
   }
 
   const sellerBrand = raw.brandName || raw.seller?.businessName || 'Cikka Exclusive';
+  const isSpecial = Boolean(raw.seller?.isSpecialSeller || (raw as any).isSpecialSeller);
   const loyaltyPoints = raw.loyaltyPoints ?? 0;
-  const multiplier = loyaltyPoints > 0 ? Math.max(1, Math.round(loyaltyPoints / 100)) : 5;
+  const multiplier = loyaltyPoints > 0 ? Math.max(1, Math.round(loyaltyPoints / 100)) : (isSpecial ? 15 : 5);
 
   const displayDescription =
     raw.description && raw.description.trim().length > 0
@@ -163,6 +169,8 @@ export const mapBackendProductToMallProduct = (raw: BackendProduct): MallProduct
     colors: colorVariants.length > 0 ? colorVariants : undefined,
     sizes: sizeVariants.length > 0 ? sizeVariants : undefined,
     sale: Boolean(mrp && mrp > price),
+    isSpecialSeller: isSpecial,
+    sellerBusinessCategory: raw.seller?.onboarding?.businessCategory || null,
     variants: Array.isArray(raw.variants)
       ? raw.variants
           .filter((v) => v && v.id && v.value)
@@ -281,7 +289,7 @@ export const fetchActiveProductsFromApi = async (
     let lastEndpointErr: any = null;
     for (const endpoint of candidateEndpoints) {
       try {
-        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint);
+        response = await apiRequest<{ data: BackendProduct[]; meta?: any }>(endpoint, { timeoutMs: 3500 });
         lastEndpointErr = null;
         break;
       } catch (err: any) {

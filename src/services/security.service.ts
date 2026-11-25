@@ -1,15 +1,13 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
 import { SECURITY_STORAGE_KEYS } from '../utils/sessionStorage';
 
 const LOCK_TYPE_KEY = SECURITY_STORAGE_KEYS.LOCK_TYPE;
 const PIN_HASH_KEY = SECURITY_STORAGE_KEYS.PIN_HASH;
-const PIN_SALT = 'CIKKA_LUXURY_PIN_SALT_V2';
 
-export type SecurityLockType = 'DEVICE_LOCK' | 'CIKKA_PIN';
+export type SecurityLockType = 'DEVICE_LOCK';
 export type BiometricType = 'FACE_ID' | 'FINGERPRINT' | 'BIOMETRICS' | 'NONE';
 
 export interface DeviceSecurityStatus {
@@ -17,13 +15,6 @@ export interface DeviceSecurityStatus {
   hasBiometrics: boolean; // Phone has fingerprint or face enrolled
   biometricType: BiometricType;
   securityLevel: LocalAuthentication.SecurityLevel;
-}
-
-async function hashPin(pin: string): Promise<string> {
-  return await Crypto.digestStringAsync(
-    Crypto.CryptoDigestAlgorithm.SHA256,
-    `${PIN_SALT}_${pin}`
-  );
 }
 
 async function saveSecureItem(key: string, value: string): Promise<void> {
@@ -75,15 +66,33 @@ async function deleteSecureItem(key: string): Promise<void> {
   }
 }
 
+let _cachedStatus: DeviceSecurityStatus | null = null;
+let _cachedStatusTime = 0;
+const STATUS_CACHE_TTL = 60000; // 60 seconds cache
+
 export const SecurityService = {
   /**
-   * Get user's configured lock type ('DEVICE_LOCK' or 'CIKKA_PIN')
+   * Invalidate cached device status (e.g. after returning from OS Settings).
+   */
+  invalidateDeviceStatusCache(): void {
+    _cachedStatus = null;
+    _cachedStatusTime = 0;
+  },
+
+  /**
+   * Get user's configured lock type ('DEVICE_LOCK')
    */
   async getLockType(): Promise<SecurityLockType | null> {
     try {
       const val = await AsyncStorage.getItem(LOCK_TYPE_KEY);
-      if (val === 'DEVICE_LOCK' || val === 'CIKKA_PIN') {
+      if (val === 'DEVICE_LOCK') {
         return val;
+      }
+      if (val === 'CIKKA_PIN') {
+        // Automatically migrate legacy CIKKA_PIN to native DEVICE_LOCK and delete PIN hash
+        await AsyncStorage.setItem(LOCK_TYPE_KEY, 'DEVICE_LOCK');
+        await deleteSecureItem(PIN_HASH_KEY);
+        return 'DEVICE_LOCK';
       }
       return null;
     } catch {
@@ -99,47 +108,11 @@ export const SecurityService = {
   },
 
   /**
-   * Save custom 6-digit Cikka PIN securely
-   */
-  async setCikkaPin(pin: string): Promise<boolean> {
-    if (!pin || pin.length !== 6 || !/^\d{6}$/.test(pin)) {
-      return false;
-    }
-    const hashed = await hashPin(pin);
-    await saveSecureItem(PIN_HASH_KEY, hashed);
-    await AsyncStorage.setItem(LOCK_TYPE_KEY, 'CIKKA_PIN');
-    return true;
-  },
-
-  /**
-   * Verify input 6-digit PIN against stored SHA-256 hash
-   */
-  async verifyCikkaPin(pin: string): Promise<boolean> {
-    if (!pin || pin.length !== 6) return false;
-    const storedHash = await getSecureItem(PIN_HASH_KEY);
-    if (!storedHash) return false;
-    const inputHash = await hashPin(pin);
-    return inputHash === storedHash;
-  },
-
-  /**
-   * Check if 6-digit PIN is stored
-   */
-  async hasPinConfigured(): Promise<boolean> {
-    const storedHash = await getSecureItem(PIN_HASH_KEY);
-    return Boolean(storedHash);
-  },
-
-  /**
-   * Check if user has already configured their lock choice
+   * Check if user has already configured native device lock
    */
   async hasSecurityConfigured(): Promise<boolean> {
     const lockType = await this.getLockType();
-    if (lockType === 'DEVICE_LOCK') return true;
-    if (lockType === 'CIKKA_PIN') {
-      return await this.hasPinConfigured();
-    }
-    return false;
+    return lockType === 'DEVICE_LOCK';
   },
 
   /**
@@ -153,9 +126,13 @@ export const SecurityService = {
   },
 
   /**
-   * Determine device security status using native Android/iOS APIs
+   * Determine device security status using native Android/iOS APIs (cached for speed)
    */
-  async getDeviceSecurityStatus(): Promise<DeviceSecurityStatus> {
+  async getDeviceSecurityStatus(forceRefresh = false): Promise<DeviceSecurityStatus> {
+    if (!forceRefresh && _cachedStatus && Date.now() - _cachedStatusTime < STATUS_CACHE_TTL) {
+      return _cachedStatus;
+    }
+
     try {
       if (Platform.OS === 'web') {
         return {
@@ -186,12 +163,15 @@ export const SecurityService = {
 
       const hasDeviceLock = enrolledLevel !== LocalAuthentication.SecurityLevel.NONE || isEnrolled;
 
-      return {
+      const status: DeviceSecurityStatus = {
         hasDeviceLock,
         hasBiometrics: isEnrolled,
         biometricType,
         securityLevel: enrolledLevel,
       };
+      _cachedStatus = status;
+      _cachedStatusTime = Date.now();
+      return status;
     } catch (err) {
       console.warn('[SecurityService] getDeviceSecurityStatus error:', err);
       return {
@@ -215,7 +195,8 @@ export const SecurityService = {
         return { success: true };
       }
 
-      const status = await this.getDeviceSecurityStatus();
+      // Fast check using cached device status to avoid IPC bridge delay
+      const status = await this.getDeviceSecurityStatus(false);
       if (!status.hasDeviceLock) {
         return {
           success: false,

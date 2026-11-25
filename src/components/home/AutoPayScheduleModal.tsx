@@ -15,6 +15,7 @@ import {
   Image,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect, Circle, Path, Line, Polyline, Polygon } from 'react-native-svg';
 import { CikkaIcon } from '../CikkaComponents';
 
@@ -173,454 +174,467 @@ export const AutoPayScheduleModal: React.FC<AutoPayScheduleModalProps> = ({
     return day === 0 ? 6 : day - 1;
   }, [year, monthIdx]);
 
+  const fallbackDue = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 25);
+    return {
+      year: d.getFullYear(),
+      month: d.getMonth(),
+      day: d.getDate(),
+      str: `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`,
+    };
+  }, []);
+
   const isAfterDueDate = useMemo(() => {
     const selectedDateObj = new Date(year, monthIdx, selectedDay);
-    const cardDueYear = currentCard?.dueYear ?? 2026;
-    const cardDueMonth = currentCard?.dueMonthIdx ?? 8;
-    const cardDueDay = currentCard?.dueDay ?? 28;
+    const cardDueYear = currentCard?.dueYear ?? fallbackDue.year;
+    const cardDueMonth = currentCard?.dueMonthIdx ?? fallbackDue.month;
+    const cardDueDay = currentCard?.dueDay ?? fallbackDue.day;
     const dueDateObj = new Date(cardDueYear, cardDueMonth, cardDueDay);
     return selectedDateObj.getTime() > dueDateObj.getTime();
-  }, [year, monthIdx, selectedDay, currentCard]);
+}, [year, monthIdx, selectedDay, currentCard, fallbackDue]);
 
-  const daysDiff = useMemo(() => {
-    const selectedDateObj = new Date(year, monthIdx, selectedDay);
-    const cardDueYear = currentCard?.dueYear ?? 2026;
-    const cardDueMonth = currentCard?.dueMonthIdx ?? 8;
-    const cardDueDay = currentCard?.dueDay ?? 28;
-    const dueDateObj = new Date(cardDueYear, cardDueMonth, cardDueDay);
-    const diff = Math.round((selectedDateObj.getTime() - dueDateObj.getTime()) / (1000 * 60 * 60 * 24));
-    return diff;
-  }, [year, monthIdx, selectedDay, currentCard]);
+const daysDiff = useMemo(() => {
+  const selectedDateObj = new Date(year, monthIdx, selectedDay);
+  const cardDueYear = currentCard?.dueYear ?? fallbackDue.year;
+  const cardDueMonth = currentCard?.dueMonthIdx ?? fallbackDue.month;
+  const cardDueDay = currentCard?.dueDay ?? fallbackDue.day;
+  const dueDateObj = new Date(cardDueYear, cardDueMonth, cardDueDay);
+  const diff = Math.round((selectedDateObj.getTime() - dueDateObj.getTime()) / (1000 * 60 * 60 * 24));
+  return diff;
+  }, [year, monthIdx, selectedDay, currentCard, fallbackDue]);
 
-  const handlePrevMonth = () => {
-    if (monthIdx === 0) {
-      setMonthIdx(11);
-      setYear(year - 1);
-    } else {
-      setMonthIdx(monthIdx - 1);
-    }
-  };
+const handlePrevMonth = () => {
+  if (monthIdx === 0) {
+    setMonthIdx(11);
+    setYear(year - 1);
+  } else {
+    setMonthIdx(monthIdx - 1);
+  }
+};
 
-  const handleNextMonth = () => {
-    if (monthIdx === 11) {
-      setMonthIdx(0);
-      setYear(year + 1);
-    } else {
-      setMonthIdx(monthIdx + 1);
-    }
-  };
+const handleNextMonth = () => {
+  if (monthIdx === 11) {
+    setMonthIdx(0);
+    setYear(year + 1);
+  } else {
+    setMonthIdx(monthIdx + 1);
+  }
+};
 
-  const handleConfirm = () => {
-    const cardDueAmount = currentCard?.dueAmount || '₹0.00';
-    const cardMinDue = currentCard?.minDue || '₹0.00';
-    const chosenAmount =
-      amountType === 'total'
-          ? cardDueAmount
-          : amountType === 'min'
-              ? cardMinDue
-              : `₹${customAmount || '1,000'}.00`;
+const handleConfirm = () => {
+  const cardDueAmount = currentCard?.dueAmount || '₹0.00';
+  const cardMinDue = currentCard?.minDue || '₹0.00';
+  const chosenAmount =
+    amountType === 'total'
+      ? cardDueAmount
+      : amountType === 'min'
+        ? cardMinDue
+        : `₹${customAmount || '1,000'}.00`;
 
-    const chosenDate = `${selectedDay} ${MONTH_NAMES[monthIdx].slice(0, 3)} ${year}`;
-    const chosenSource = SOURCES.find((s) => s.id === selectedSourceId)?.full || 'UPI AutoPay Mandate';
+  const chosenDate = `${selectedDay} ${MONTH_NAMES[monthIdx].slice(0, 3)} ${year}`;
+  const chosenSource = SOURCES.find((s) => s.id === selectedSourceId)?.full || 'UPI AutoPay Mandate';
 
-    onSuccess({
-      cardName: currentCard?.name || 'Cikka Card',
-      amount: chosenAmount,
-      date: chosenDate,
-      source: chosenSource,
-    });
-  };
+  onSuccess({
+    cardName: currentCard?.name || 'Cikka Card',
+    amount: chosenAmount,
+    date: chosenDate,
+    source: chosenSource,
+  });
+};
 
-  const renderCardLogo = (bankType?: string, size = 28) => {
-    if (bankType === 'icici') return <IciciBankLogo size={size} />;
-    if (bankType === 'axis') return <AxisBankLogo size={size} />;
-    return <HdfcBankLogo size={size} />;
-  };
+const renderCardLogo = (bankType?: string, size = 28) => {
+  if (bankType === 'icici') return <IciciBankLogo size={size} />;
+  if (bankType === 'axis') return <AxisBankLogo size={size} />;
+  return <HdfcBankLogo size={size} />;
+};
 
-  const [modalVisible, setModalVisible] = useState(visible);
-  const isClosing = useRef(false);
-  const blurAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(0)).current;
+const insets = useSafeAreaInsets();
+const [modalVisible, setModalVisible] = useState(visible);
+const isClosing = useRef(false);
+const blurAnim = useRef(new Animated.Value(0)).current;
+const sheetAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    if (visible) {
-      isClosing.current = false;
-      setModalVisible(true);
-      blurAnim.setValue(0);
-      sheetAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(blurAnim, {
-          toValue: 1,
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheetAnim, {
-          toValue: 1,
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      setModalVisible(false);
-    }
-  }, [visible]);
-
-  const handleDismiss = () => {
-    if (isClosing.current) return;
-    isClosing.current = true;
+useEffect(() => {
+  if (visible) {
+    isClosing.current = false;
+    setModalVisible(true);
+    blurAnim.setValue(0);
+    sheetAnim.setValue(0);
     Animated.parallel([
       Animated.timing(blurAnim, {
-        toValue: 0,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(sheetAnim, {
-        toValue: 0,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      isClosing.current = false;
-      setModalVisible(false);
-      onClose();
-    });
-  };
+    ]).start();
+  } else {
+    setModalVisible(false);
+  }
+}, [visible]);
 
-  const blurTranslateY = blurAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-FULL_HEIGHT, 0],
+const handleDismiss = () => {
+  if (isClosing.current) return;
+  isClosing.current = true;
+  Animated.parallel([
+    Animated.timing(blurAnim, {
+      toValue: 0,
+      duration: 240,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }),
+    Animated.timing(sheetAnim, {
+      toValue: 0,
+      duration: 240,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }),
+  ]).start(() => {
+    isClosing.current = false;
+    setModalVisible(false);
+    onClose();
   });
+};
 
-  const blurOpacity = blurAnim.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0, 0.75, 1],
-  });
+const blurTranslateY = blurAnim.interpolate({
+  inputRange: [0, 1],
+  outputRange: [-FULL_HEIGHT, 0],
+});
 
-  const sheetTranslateY = sheetAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [600, 0],
-  });
+const blurOpacity = blurAnim.interpolate({
+  inputRange: [0, 0.2, 1],
+  outputRange: [0, 0.75, 1],
+});
 
-  if (!modalVisible) return null;
+const sheetTranslateY = sheetAnim.interpolate({
+  inputRange: [0, 1],
+  outputRange: [600, 0],
+});
 
-  return (
-    <Modal visible={modalVisible} transparent animationType="none" onRequestClose={handleDismiss}>
-      <View style={styles.overlay}>
-        {/* Blur Backdrop curtain rolling down from the top */}
-        <Animated.View
-          pointerEvents="box-none"
+if (!modalVisible) return null;
+
+return (
+  <Modal visible={modalVisible} transparent animationType="none" onRequestClose={handleDismiss}>
+    <View style={styles.overlay}>
+      {/* Blur Backdrop curtain rolling down from the top */}
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            transform: [{ translateY: blurTranslateY }],
+            opacity: blurOpacity,
+          },
+        ]}
+      >
+        <BlurView
+          intensity={15}
+          tint="dark"
+          experimentalBlurMethod="dimezisBlurView"
+          style={StyleSheet.absoluteFill}
+        />
+        <View
           style={[
             StyleSheet.absoluteFill,
-            {
-              transform: [{ translateY: blurTranslateY }],
-              opacity: blurOpacity,
-            },
+            { backgroundColor: 'rgba(10, 8, 20, 0.32)' },
           ]}
-        >
-          <BlurView
-            intensity={15}
-            tint="dark"
-            experimentalBlurMethod="dimezisBlurView"
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: 'rgba(10, 8, 20, 0.32)' },
-            ]}
-          />
-        </Animated.View>
+        />
+      </Animated.View>
 
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={handleDismiss} />
+      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={handleDismiss} />
 
-        <Animated.View
-          style={[
-            styles.sheetContainer,
-            {
-              transform: [{ translateY: sheetTranslateY }],
-            },
-          ]}
-        >
-          {/* Drag Handle */}
-          <View style={styles.dragHandle} />
+      <Animated.View
+        style={[
+          styles.sheetContainer,
+          {
+            paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
+            transform: [{ translateY: sheetTranslateY }],
+          },
+        ]}
+      >
+        {/* Drag Handle */}
+        <View style={styles.dragHandle} />
 
-          {/* Header Card Switcher */}
-          <View style={styles.headerBar}>
-            <TouchableOpacity
-              style={styles.cardSelectBtn}
-              activeOpacity={0.8}
-              onPress={() => setCardDropdownOpen(!cardDropdownOpen)}
-            >
-              {renderCardLogo(currentCard?.bankType, 30)}
-              <View style={styles.cardInfoCol}>
-                <View style={styles.cardTitleRow}>
-                  <Text style={styles.cardTitle}>
-                    {(currentCard?.name || 'Cikka Card').split(' ')[0]} Bank •••• {(currentCard?.last || '0000').slice(0, 1)}...
-                  </Text>
-                  <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points={cardDropdownOpen ? "18 15 12 9 6 15" : "6 9 12 15 18 9"} />
-                  </Svg>
-                </View>
-                <Text style={styles.cardSubtitle} numberOfLines={1}>
-                  Due Date: {currentCard?.dueDate || '28 Oct 2026'} • ...
+        {/* Header Card Switcher */}
+        <View style={styles.headerBar}>
+          <TouchableOpacity
+            style={styles.cardSelectBtn}
+            activeOpacity={0.8}
+            onPress={() => setCardDropdownOpen(!cardDropdownOpen)}
+          >
+            {renderCardLogo(currentCard?.bankType, 30)}
+            <View style={styles.cardInfoCol}>
+              <View style={styles.cardTitleRow}>
+                <Text style={styles.cardTitle}>
+                  {(currentCard?.name || 'Cikka Card').split(' ')[0]} Bank •••• {(currentCard?.last || '0000').slice(0, 1)}...
                 </Text>
+                <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points={cardDropdownOpen ? "18 15 12 9 6 15" : "6 9 12 15 18 9"} />
+                </Svg>
               </View>
-              <View style={styles.switchBadge}>
-                <Text style={styles.switchBadgeText}>SWITCH</Text>
-              </View>
-            </TouchableOpacity>
+              <Text style={styles.cardSubtitle} numberOfLines={1}>
+                Due Date: {currentCard?.dueDate || fallbackDue.str} • ...
+              </Text>
+            </View>
+            <View style={styles.switchBadge}>
+              <Text style={styles.switchBadgeText}>SWITCH</Text>
+            </View>
+          </TouchableOpacity>
 
-            <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={handleDismiss}>
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
+          <TouchableOpacity style={styles.closeBtn} activeOpacity={0.7} onPress={handleDismiss}>
+            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="18" y1="6" x2="6" y2="18" />
+              <Line x1="6" y1="6" x2="18" y2="18" />
+            </Svg>
+          </TouchableOpacity>
+        </View>
+
+        {/* Dropdown Card Picker */}
+        {cardDropdownOpen && (
+          <View style={styles.dropdownContainer}>
+            <Text style={styles.dropdownHeader}>SLIDE &amp; SELECT CARD</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cardScroll}>
+              {
+                activeCards.map((c, idx) => (
+                  <TouchableOpacity
+                    key={c.id ?? idx}
+                    style={[
+                      styles.cardPillItem,
+                      idx === selectedCardIdx && styles.cardPillItemActive,
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setSelectedCardIdx(idx);
+                      setCardDropdownOpen(false);
+                    }}
+                  >
+                    {renderCardLogo(c.bankType, 24)}
+                    <View>
+                      <Text style={styles.cardPillTitle}>{c.name} •••• {c.last}</Text>
+                      <Text style={styles.cardPillDue}>{c.dueAmount}</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))
+              }
+            </ScrollView>
+          </View>
+        )}
+
+        <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false} bounces={false}>
+          {/* 1. SELECT PAYMENT AMOUNT */}
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>1. SELECT PAYMENT AMOUNT</Text>
+            <View style={styles.amountGrid}>
+              {/* Total Dues */}
+              <TouchableOpacity
+                style={[styles.amountChip, amountType === 'total' && styles.amountChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setAmountType('total')}
+              >
+                <Text style={[styles.amountChipTag, amountType === 'total' && styles.amountChipTagActive]}>
+                  TOTAL DUES
+                </Text>
+                <Text style={[styles.amountChipVal, amountType === 'total' && styles.amountChipValActive]}>
+                  {(currentCard?.dueAmount || '₹0.00').slice(0, 8)}...
+                </Text>
+              </TouchableOpacity>
+
+              {/* Minimum */}
+              <TouchableOpacity
+                style={[styles.amountChip, amountType === 'min' && styles.amountChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setAmountType('min')}
+              >
+                <Text style={[styles.amountChipTag, amountType === 'min' && styles.amountChipTagActive]}>
+                  MINIMUM
+                </Text>
+                <Text style={[styles.amountChipVal, amountType === 'min' && styles.amountChipValActive]}>
+                  {currentCard?.minDue || '₹0.00'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Custom */}
+              <TouchableOpacity
+                style={[styles.amountChip, amountType === 'custom' && styles.amountChipActive]}
+                activeOpacity={0.7}
+                onPress={() => setAmountType('custom')}
+              >
+                <Text style={[styles.amountChipTag, amountType === 'custom' && styles.amountChipTagActive]}>
+                  CUSTOM
+                </Text>
+                <Text style={[styles.amountChipVal, amountType === 'custom' && styles.amountChipValActive]}>
+                  Specify ₹
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {amountType === 'custom' && (
+              <View style={styles.customInputWrap}>
+                <Text style={styles.currencyPrefix}>₹</Text>
+                <TextInput
+                  style={styles.customInput}
+                  keyboardType="numeric"
+                  placeholder="Enter custom amount"
+                  placeholderTextColor="#94a3b8"
+                  value={customAmount}
+                  onChangeText={setCustomAmount}
+                />
+              </View>
+            )}
           </View>
 
-          {/* Dropdown Card Picker */}
-          {cardDropdownOpen && (
-            <View style={styles.dropdownContainer}>
-              <Text style={styles.dropdownHeader}>SLIDE &amp; SELECT CARD</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.cardScroll}>
-                  {
-                    activeCards.map((c, idx) => (
-                      <TouchableOpacity
-                        key={c.id ?? idx}
-                        style={[
-                          styles.cardPillItem,
-                          idx === selectedCardIdx && styles.cardPillItemActive,
-                        ]}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                          setSelectedCardIdx(idx);
-                          setCardDropdownOpen(false);
-                        }}
-                      >
-                        {renderCardLogo(c.bankType, 24)}
-                        <View>
-                          <Text style={styles.cardPillTitle}>{c.name} •••• {c.last}</Text>
-                          <Text style={styles.cardPillDue}>{c.dueAmount}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))
-                  }
-              </ScrollView>
-            </View>
-          )}
-
-          <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false} bounces={false}>
-            {/* 1. SELECT PAYMENT AMOUNT */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>1. SELECT PAYMENT AMOUNT</Text>
-              <View style={styles.amountGrid}>
-                {/* Total Dues */}
-                <TouchableOpacity
-                  style={[styles.amountChip, amountType === 'total' && styles.amountChipActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setAmountType('total')}
-                >
-                  <Text style={[styles.amountChipTag, amountType === 'total' && styles.amountChipTagActive]}>
-                    TOTAL DUES
-                  </Text>
-                  <Text style={[styles.amountChipVal, amountType === 'total' && styles.amountChipValActive]}>
-                    {(currentCard?.dueAmount || '₹0.00').slice(0, 8)}...
-                  </Text>
+          {/* 2. SELECT AUTOPAY DATE */}
+          <View style={styles.section}>
+            <View style={styles.calendarHeaderRow}>
+              <Text style={styles.sectionLabel}>2. SELECT AUTOPAY DATE</Text>
+              <View style={styles.monthControls}>
+                <TouchableOpacity onPress={handlePrevMonth} style={styles.monthNavBtn}>
+                  <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="15 18 9 12 15 6" />
+                  </Svg>
                 </TouchableOpacity>
-
-                {/* Minimum */}
-                <TouchableOpacity
-                  style={[styles.amountChip, amountType === 'min' && styles.amountChipActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setAmountType('min')}
-                >
-                  <Text style={[styles.amountChipTag, amountType === 'min' && styles.amountChipTagActive]}>
-                    MINIMUM
-                  </Text>
-                  <Text style={[styles.amountChipVal, amountType === 'min' && styles.amountChipValActive]}>
-                    {currentCard?.minDue || '₹0.00'}
-                  </Text>
+                <Text style={styles.monthLabel}>
+                  {MONTH_NAMES[monthIdx]} {year}
+                </Text>
+                <TouchableOpacity onPress={handleNextMonth} style={styles.monthNavBtn}>
+                  <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                    <Polyline points="9 18 15 12 9 6" />
+                  </Svg>
                 </TouchableOpacity>
-
-                {/* Custom */}
-                <TouchableOpacity
-                  style={[styles.amountChip, amountType === 'custom' && styles.amountChipActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setAmountType('custom')}
-                >
-                  <Text style={[styles.amountChipTag, amountType === 'custom' && styles.amountChipTagActive]}>
-                    CUSTOM
-                  </Text>
-                  <Text style={[styles.amountChipVal, amountType === 'custom' && styles.amountChipValActive]}>
-                    Specify ₹
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {amountType === 'custom' && (
-                <View style={styles.customInputWrap}>
-                  <Text style={styles.currencyPrefix}>₹</Text>
-                  <TextInput
-                    style={styles.customInput}
-                    keyboardType="numeric"
-                    placeholder="Enter custom amount"
-                    placeholderTextColor="#94a3b8"
-                    value={customAmount}
-                    onChangeText={setCustomAmount}
-                  />
-                </View>
-              )}
-            </View>
-
-            {/* 2. SELECT AUTOPAY DATE */}
-            <View style={styles.section}>
-              <View style={styles.calendarHeaderRow}>
-                <Text style={styles.sectionLabel}>2. SELECT AUTOPAY DATE</Text>
-                <View style={styles.monthControls}>
-                  <TouchableOpacity onPress={handlePrevMonth} style={styles.monthNavBtn}>
-                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="15 18 9 12 15 6" />
-                    </Svg>
-                  </TouchableOpacity>
-                  <Text style={styles.monthLabel}>
-                    {MONTH_NAMES[monthIdx]} {year}
-                  </Text>
-                  <TouchableOpacity onPress={handleNextMonth} style={styles.monthNavBtn}>
-                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="9 18 15 12 9 6" />
-                    </Svg>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.calendarBox}>
-                {/* Day of Week Headers */}
-                <View style={styles.dayNamesRow}>
-                  {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
-                    <Text key={d} style={styles.dayNameText}>{d}</Text>
-                  ))}
-                </View>
-
-                {/* Day Grid */}
-                <View style={styles.daysGrid}>
-                  {Array.from({ length: firstDayOffset }).map((_, i) => (
-                    <View key={`empty-${i}`} style={styles.dayCellEmpty} />
-                  ))}
-                  {Array.from({ length: daysInMonth }).map((_, i) => {
-                    const day = i + 1;
-                    const isSelected = selectedDay === day;
-                    const isDueDay = currentCard?.dueDay === day && currentCard?.dueMonthIdx === monthIdx;
-                    const isPast = day <= 20;
-
-                    return (
-                      <TouchableOpacity
-                        key={`day-${day}`}
-                        style={[
-                          styles.dayCell,
-                          isSelected && styles.dayCellSelected,
-                        ]}
-                        activeOpacity={0.7}
-                        onPress={() => setSelectedDay(day)}
-                      >
-                        <Text
-                          style={[
-                            styles.dayText,
-                            isPast && styles.dayTextPast,
-                            !isPast && styles.dayTextActive,
-                            isDueDay && styles.dayTextDue,
-                            isSelected && styles.dayTextSelected,
-                          ]}
-                        >
-                          {day}
-                        </Text>
-                        {isDueDay && <View style={styles.dueDot} />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
               </View>
             </View>
 
-            {/* 3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY) */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY)</Text>
-              <View style={styles.sourcesRow}>
-                {SOURCES.map((s) => {
-                  const isSelected = selectedSourceId === s.id;
+            <View style={styles.calendarBox}>
+              {/* Day of Week Headers */}
+              <View style={styles.dayNamesRow}>
+                {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
+                  <Text key={d} style={styles.dayNameText}>{d}</Text>
+                ))}
+              </View>
+
+              {/* Day Grid */}
+              <View style={styles.daysGrid}>
+                {Array.from({ length: firstDayOffset }).map((_, i) => (
+                  <View key={`empty-${i}`} style={styles.dayCellEmpty} />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const day = i + 1;
+                  const isSelected = selectedDay === day;
+                  const isDueDay = currentCard?.dueDay === day && currentCard?.dueMonthIdx === monthIdx;
+                  const isPast = day <= 20;
+
                   return (
                     <TouchableOpacity
-                      key={s.id}
-                      style={[styles.sourceCardItem, isSelected && styles.sourceCardItemActive]}
-                      activeOpacity={0.75}
-                      onPress={() => setSelectedSourceId(s.id)}
+                      key={`day-${day}`}
+                      style={[
+                        styles.dayCell,
+                        isSelected && styles.dayCellSelected,
+                      ]}
+                      activeOpacity={0.7}
+                      onPress={() => setSelectedDay(day)}
                     >
-                      {s.type === 'upi' && <UpiLogo size={26} />}
-                      {s.type === 'icici' && <IciciBankLogo size={26} />}
-                      {s.type === 'axis' && <AxisBankLogo size={26} />}
-                      <View style={styles.sourceTextCol}>
-                        <Text style={[styles.sourceName, isSelected && styles.sourceNameActive]} numberOfLines={1}>
-                          {s.name}
-                        </Text>
-                        <Text style={styles.sourceSub} numberOfLines={1}>{s.sub}</Text>
-                      </View>
+                      <Text
+                        style={[
+                          styles.dayText,
+                          isPast && styles.dayTextPast,
+                          !isPast && styles.dayTextActive,
+                          isDueDay && styles.dayTextDue,
+                          isSelected && styles.dayTextSelected,
+                        ]}
+                      >
+                        {day}
+                      </Text>
+                      {isDueDay && <View style={styles.dueDot} />}
                     </TouchableOpacity>
                   );
                 })}
               </View>
             </View>
+          </View>
 
-            {/* Scheduled Confirmation / Caution Banner */}
-            {isAfterDueDate ? (
-              <View style={styles.cautionBanner}>
-                <View style={styles.cautionHeader}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <Line x1="12" y1="9" x2="12" y2="13" />
-                    <Line x1="12" y1="17" x2="12.01" y2="17" />
-                  </Svg>
-                  <Text style={styles.cautionTitle}>Caution: Scheduled After Due Date</Text>
-                </View>
-                <Text style={styles.cautionText}>
-                  Your selected date ({selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)}) is <Text style={{ fontWeight: '800', color: '#b45309' }}>{daysDiff} day{daysDiff > 1 ? 's' : ''} after the bill due date ({currentCard?.dueDate || '28 Oct 2026'})</Text>. Late payment charges or interest fees may be levied by your bank.
+          {/* 3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY) */}
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>3. SELECT PAYMENT SOURCE (AUTOPAY PRIORITY)</Text>
+            <View style={styles.sourcesRow}>
+              {SOURCES.map((s) => {
+                const isSelected = selectedSourceId === s.id;
+                return (
+                  <TouchableOpacity
+                    key={s.id}
+                    style={[styles.sourceCardItem, isSelected && styles.sourceCardItemActive]}
+                    activeOpacity={0.75}
+                    onPress={() => setSelectedSourceId(s.id)}
+                  >
+                    {s.type === 'upi' && <UpiLogo size={26} />}
+                    {s.type === 'icici' && <IciciBankLogo size={26} />}
+                    {s.type === 'axis' && <AxisBankLogo size={26} />}
+                    <View style={styles.sourceTextCol}>
+                      <Text style={[styles.sourceName, isSelected && styles.sourceNameActive]} numberOfLines={1}>
+                        {s.name}
+                      </Text>
+                      <Text style={styles.sourceSub} numberOfLines={1}>{s.sub}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Scheduled Confirmation / Caution Banner */}
+          {isAfterDueDate ? (
+            <View style={styles.cautionBanner}>
+              <View style={styles.cautionHeader}>
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <Line x1="12" y1="9" x2="12" y2="13" />
+                  <Line x1="12" y1="17" x2="12.01" y2="17" />
+                </Svg>
+                <Text style={styles.cautionTitle}>Caution: Scheduled After Due Date</Text>
+              </View>
+              <Text style={styles.cautionText}>
+                Your selected date ({selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)}) is <Text style={{ fontWeight: '800', color: '#b45309' }}>{daysDiff} day{daysDiff > 1 ? 's' : ''} after the bill due date ({currentCard?.dueDate || fallbackDue.str})</Text>. Late payment charges or interest fees may be levied by your bank.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.scheduleSummaryBanner}>
+              <View style={styles.safeScheduledHeader}>
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <Polyline points="22 4 12 14.01 9 11.01" />
+                </Svg>
+                <Text style={styles.scheduleSummaryText}>
+                  Scheduled for <Text style={styles.scheduleSummaryBold}>{selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)} {year}</Text> ({Math.abs(daysDiff) === 0 ? 'On Due Date' : `${Math.abs(daysDiff)} days before Due Date`})
                 </Text>
               </View>
-            ) : (
-              <View style={styles.scheduleSummaryBanner}>
-                <View style={styles.safeScheduledHeader}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                    <Polyline points="22 4 12 14.01 9 11.01" />
-                  </Svg>
-                  <Text style={styles.scheduleSummaryText}>
-                    Scheduled for <Text style={styles.scheduleSummaryBold}>{selectedDay} {MONTH_NAMES[monthIdx].slice(0, 3)} {year}</Text> ({Math.abs(daysDiff) === 0 ? 'On Due Date' : `${Math.abs(daysDiff)} days before Due Date`})
-                  </Text>
-                </View>
-              </View>
-            )}
+            </View>
+          )}
 
-            {/* Confirm CTA Button */}
-            <TouchableOpacity
-              style={[styles.confirmBtn, selectedSourceId ? styles.confirmBtnActive : styles.confirmBtnDisabled]}
-              activeOpacity={0.85}
-              onPress={handleConfirm}
-            >
-              <Text style={[styles.confirmBtnText, selectedSourceId ? styles.confirmBtnTextActive : styles.confirmBtnTextDisabled]}>
-                {selectedSourceId ? 'Schedule AutoPay' : 'Select Priority Source to Schedule'}
-              </Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={selectedSourceId ? "#ffffff" : "#8a99ad"} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="5" y1="12" x2="19" y2="12" />
-                <Polyline points="12 5 19 12 12 19" />
-              </Svg>
-            </TouchableOpacity>
-          </ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
-  );
+          {/* Confirm CTA Button */}
+          <TouchableOpacity
+            style={[styles.confirmBtn, selectedSourceId ? styles.confirmBtnActive : styles.confirmBtnDisabled]}
+            activeOpacity={0.85}
+            onPress={handleConfirm}
+          >
+            <Text style={[styles.confirmBtnText, selectedSourceId ? styles.confirmBtnTextActive : styles.confirmBtnTextDisabled]}>
+              {selectedSourceId ? 'Schedule AutoPay' : 'Select Priority Source to Schedule'}
+            </Text>
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={selectedSourceId ? "#ffffff" : "#8a99ad"} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+              <Line x1="5" y1="12" x2="19" y2="12" />
+              <Polyline points="12 5 19 12 12 19" />
+            </Svg>
+          </TouchableOpacity>
+        </ScrollView>
+      </Animated.View>
+    </View>
+  </Modal>
+);
 };
 
 /* ── AutoPay Success Modal ── */

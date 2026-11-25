@@ -1,8 +1,9 @@
 import type { BillpayRedirectTo } from '@/api/billpay';
 import { getSetuCategoryName } from '@/constants/billpayCategories';
 import BillpayWebviewScreen from '@/screens/BillpayWebviewScreen';
+import { setGlobalLastActiveTab } from '@/utils/activeTabState';
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
-import { goBackOrToTab, handleMainNavigate } from '@/utils/mainNavigation';
+import { handleMainNavigate, navigateToMainTab } from '@/utils/mainNavigation';
 import { useRouter } from 'expo-router';
 import React, { useCallback } from 'react';
 
@@ -31,7 +32,8 @@ export default function BillpayWebviewRoute({
   const handleClose = useCallback(() => {
     // A payment or complaint may have happened inside Setu: let history screens refresh.
     notifyBillpayClosed();
-    goBackOrToTab(router, 'pay');
+    setGlobalLastActiveTab('pay');
+    navigateToMainTab(router, 'pay');
   }, [router]);
 
   const handleNavigate = useCallback(
@@ -48,7 +50,7 @@ export default function BillpayWebviewRoute({
   return (
     <BillpayWebviewScreen
       title={title || category || 'Pay bills'}
-      setuCategory={getSetuCategoryName(category)}
+      setuCategory={getSetuCategoryName(category || title)}
       billerId={billerId}
       redirectTo={redirectTo}
       transactionRef={transactionRef}

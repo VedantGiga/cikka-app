@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
@@ -33,42 +34,17 @@ export interface SavedAddressesScreenProps {
   toastMessage?: string | null;
 }
 
-const getTagTheme = (tag: 'HOME' | 'OFFICE' | 'OTHER') => {
-  if (tag === 'HOME') {
-    return {
-      bg: '#09090B',
-      border: '#09090B',
-      text: '#FFFFFF',
-      iconColor: '#FFFFFF',
-    };
-  }
-  if (tag === 'OFFICE') {
-    return {
-      bg: '#EEF2FF',
-      border: '#C7D2FE',
-      text: '#3730A3',
-      iconColor: '#4338CA',
-    };
-  }
-  return {
-    bg: '#F1F5F9',
-    border: '#CBD5E1',
-    text: '#334155',
-    iconColor: '#334155',
-  };
-};
-
-const renderTagSvg = (tag: 'HOME' | 'OFFICE' | 'OTHER', color: string) => {
+const renderTagSvg = (tag: 'HOME' | 'OFFICE' | 'OTHER', color: string = '#0F172A') => {
   if (tag === 'HOME') {
     return (
-      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <Path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z" />
       </Svg>
     );
   }
   if (tag === 'OFFICE') {
     return (
-      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <Rect x="4" y="2" width="16" height="20" rx="2" />
         <Line x1="9" y1="7" x2="9.01" y2="7" />
         <Line x1="15" y1="7" x2="15.01" y2="7" />
@@ -79,7 +55,7 @@ const renderTagSvg = (tag: 'HOME' | 'OFFICE' | 'OTHER', color: string) => {
     );
   }
   return (
-    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
       <Circle cx="12" cy="10" r="3" />
     </Svg>
@@ -115,12 +91,10 @@ export default function SavedAddressesScreen({
         </TouchableOpacity>
 
         <Text style={styles.headerTitle} numberOfLines={1}>
-          Saved Delivery Addresses
+          Delivery Addresses
         </Text>
 
-        <View style={styles.countPill}>
-          <Text style={styles.countPillText}>{addresses.length} Saved</Text>
-        </View>
+        <View style={{ width: 38 }} />
       </View>
 
       <ScrollView
@@ -132,7 +106,7 @@ export default function SavedAddressesScreen({
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.subtitleText}>
-          Manage shipping destinations for your Cikka Mall orders, complimentary gift rewards, and welcome metal cards.
+          Manage your delivery addresses for orders and rewards.
         </Text>
 
         {addresses.length === 0 ? (
@@ -151,40 +125,22 @@ export default function SavedAddressesScreen({
         ) : (
           <View style={styles.listGap}>
             {addresses.map((a) => {
-              const tagTheme = getTagTheme(a.tag);
               return (
                 <View
                   key={a.id}
-                  style={[
-                    styles.addressCard,
-                    a.isDefault && styles.addressCardDefault,
-                  ]}
+                  style={styles.addressCard}
                 >
-                  {/* Top Row: Adaptive Tag + Default Badge on left, Edit + Dustbin SVG on right */}
+                  {/* Top Row: Tag Icon + Minimal Default Indicator on left, Edit + Dustbin on right */}
                   <View style={styles.cardTopRow}>
                     <View style={styles.badgeCluster}>
-                      <View
-                        style={[
-                          styles.tagBadge,
-                          {
-                            backgroundColor: tagTheme.bg,
-                            borderColor: tagTheme.border,
-                          },
-                        ]}
-                      >
-                        {renderTagSvg(a.tag, tagTheme.iconColor)}
-                        <Text style={[styles.tagBadgeText, { color: tagTheme.text }]}>
-                          {a.tag}
-                        </Text>
-                      </View>
+                      {renderTagSvg(a.tag, '#0F172A')}
 
                       {a.isDefault && (
-                        <View style={styles.defaultBadge}>
-                          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                            <Polyline points="22 4 12 14.01 9 11.01" />
+                        <View style={styles.defaultCheckmarkBadge}>
+                          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                            <Circle cx="12" cy="12" r="10" fill="#F5F3FF" stroke="#7C3AED" strokeWidth={1.5} />
+                            <Path d="M8 12.2L10.8 15L16 9" stroke="#7C3AED" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
                           </Svg>
-                          <Text style={styles.defaultBadgeText}>DEFAULT ADDRESS</Text>
                         </View>
                       )}
                     </View>
@@ -197,7 +153,7 @@ export default function SavedAddressesScreen({
                         accessibilityLabel={`Edit ${a.tag.toLowerCase()} address`}
                         accessibilityRole="button"
                       >
-                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#1E293B" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                           <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                           <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </Svg>
@@ -212,7 +168,7 @@ export default function SavedAddressesScreen({
                         accessibilityLabel="Remove address"
                         accessibilityRole="button"
                       >
-                        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
                           <Path d="M3 6h18" />
                           <Path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                           <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
@@ -223,11 +179,14 @@ export default function SavedAddressesScreen({
                     </View>
                   </View>
 
-                  {/* Recipient Details (clean non-bold grey body copy) */}
+                  {/* Recipient Details: Bold name and bold phone number */}
                   <View style={styles.recipientRow}>
                     <Text style={styles.recipientName}>{a.name}</Text>
                     {!!a.phone && (
-                      <Text style={styles.recipientPhone}>({a.phone})</Text>
+                      <View style={styles.phoneWrap}>
+                        <Text style={styles.recipientBullet}>•</Text>
+                        <Text style={styles.recipientPhone}>{a.phone}</Text>
+                      </View>
                     )}
                   </View>
 
@@ -251,13 +210,13 @@ export default function SavedAddressesScreen({
                       accessibilityRole="button"
                     >
                       <View style={styles.setDefaultLeft}>
-                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0F172A" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
+                        <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
                           <Circle cx="12" cy="12" r="9" />
                           <Polyline points="9 12 11.2 14.2 15.5 9.8" />
                         </Svg>
                         <Text style={styles.setDefaultBtnText}>Set as Default Address</Text>
                       </View>
-                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                      <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </TouchableOpacity>
@@ -269,14 +228,8 @@ export default function SavedAddressesScreen({
         )}
       </ScrollView>
 
-      {!!toastMessage && (
-        <View style={[styles.toastFloating, { bottom: Math.max(insets.bottom + 84, 98) }]}>
-          <Text style={styles.toastFloatingText}>{toastMessage}</Text>
-        </View>
-      )}
-
       {/* Sticky Bottom Add Address Footer */}
-      <View style={[styles.stickyFooter, { paddingBottom: Math.max(insets.bottom + 14, 22) }]}>
+      <View style={[styles.stickyFooter, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24) }]}>
         <TouchableOpacity
           style={styles.addCtaBtn}
           activeOpacity={0.88}
@@ -362,18 +315,12 @@ const styles = StyleSheet.create({
   addressCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    padding: 18,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
     elevation: 2,
-  },
-  addressCardDefault: {
-    borderColor: '#0F172A',
-    shadowOpacity: 0.07,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -386,40 +333,11 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
-  tagBadge: {
-    flexDirection: 'row',
+  defaultCheckmarkBadge: {
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  tagBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  defaultBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-  },
-  defaultBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#047857',
-    letterSpacing: 0.4,
+    justifyContent: 'center',
   },
   actionCluster: {
     flexDirection: 'row',
@@ -429,45 +347,53 @@ const styles = StyleSheet.create({
   editBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    height: 32,
-    paddingHorizontal: 11,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
   },
   editBtnText: {
     fontSize: 11.5,
-    fontWeight: '700',
-    color: '#1E293B',
+    fontWeight: '600',
+    color: '#475569',
   },
   removeIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
   },
   recipientRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 4,
+    marginBottom: 5,
   },
   recipientName: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  phoneWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  recipientBullet: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#94A3B8',
   },
   recipientPhone: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: '#64748B',
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: -0.1,
   },
   addressBodyText: {
     fontSize: 13.5,
@@ -489,11 +415,9 @@ const styles = StyleSheet.create({
   setDefaultBtn: {
     marginTop: 14,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 12,
     backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -504,9 +428,9 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   setDefaultBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
   },
   emptyCard: {
     marginTop: 16,
@@ -514,9 +438,12 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     paddingVertical: 38,
     paddingHorizontal: 24,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
     alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
   },
   emptyIconCircle: {
     width: 60,
@@ -570,24 +497,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 0.2,
-  },
-  toastFloating: {
-    position: 'absolute',
-    alignSelf: 'center',
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 22,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  toastFloatingText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
 });
 

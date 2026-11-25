@@ -6,7 +6,6 @@ import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
-import { useSecurity } from '@/context/SecurityContext';
 import { useWallet } from '@/context/WalletContext';
 import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import '@/utils/applyGlobalFont';
@@ -19,6 +18,7 @@ import {
   buildReferralShareMessage,
 } from '@/utils/shareLinks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEV_MOCK_ORDERS } from '@/data/devMockData';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
@@ -53,6 +53,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import AddAddressScreen, { AddAddressScreenData } from './AddAddressScreen';
+import PaymentHistoryScreen from './PaymentHistoryScreen';
 import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
 import SupportConciergeScreen from './SupportConciergeScreen';
 
@@ -146,6 +147,7 @@ function SmoothDrawerModal({
   containerStyle,
   toastMsg: propToastMsg,
   instantHide = false,
+  floating = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -153,6 +155,7 @@ function SmoothDrawerModal({
   containerStyle?: StyleProp<ViewStyle>;
   toastMsg?: string | null;
   instantHide?: boolean;
+  floating?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const context = useContext(ProfileToastContext);
@@ -244,28 +247,53 @@ function SmoothDrawerModal({
     }
   }, [visible, instantHide]);
 
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
   if (!visible && !rendered) return null;
 
   const combinedTranslateY = Animated.subtract(sheetAnim, keyboardShiftAnim);
 
   return (
-    <Modal
-      visible={true}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-      statusBarTranslucent={true}
+    <View
+      style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]}
+      pointerEvents="auto"
     >
-      <View style={styles.modalOverlay}>
-        {/* Stationary Ambient Blur Backdrop (Smooth progressive blur transition) */}
-        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
+      <View
+        style={[
+          styles.modalOverlay,
+          floating && {
+            paddingHorizontal: 14,
+            paddingBottom: Math.max(insets.bottom + 8, 16),
+          },
+        ]}
+      >
+        {/* Stationary Ambient Blur Backdrop (In-tree so Android dimezisBlurView blurs ProfileScreen cleanly with zero white flash) */}
+        <CikkaBlurBackdrop
+          opacityAnim={backdropAnim}
+          blurIntensity={12}
+          darkness="rgba(0, 0, 0, 0.14)"
+          onPress={onClose}
+        />
 
         {/* Bottom Sheet Popup Container (Slides smoothly from bottom and shifts above keyboard) */}
         <Animated.View
           style={[
             styles.bottomSheetContainer,
-            { paddingBottom: Math.max(insets.bottom + 16, 28) },
+            floating && styles.floatingSheetContainer,
+            { width: '100%' },
             containerStyle,
+            {
+              paddingBottom: floating
+                ? 20
+                : Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
+            },
             { transform: [{ translateY: combinedTranslateY }] },
           ]}
         >
@@ -285,7 +313,7 @@ function SmoothDrawerModal({
           </View>
         )}
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -293,7 +321,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, updateUserProfile, logout } = useAuth();
-  const { lockType, hasSecurityConfigured } = useSecurity();
   const { refreshNotifications } = useNotifications();
   const { wallet, claimAppRatingReward, refreshWallet } = useWallet();
   const appRatingClaimed = wallet.appRatingClaimed;
@@ -561,8 +588,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
 
 
-  // Orders State (populated from live backend user orders API)
-  const [userOrders, setUserOrders] = useState<UserOrderItem[]>([]);
+  // Orders State (defaults to DEV_MOCK_ORDERS for seamless development/bypass testing)
+  const [userOrders, setUserOrders] = useState<UserOrderItem[]>(DEV_MOCK_ORDERS);
 
   // Modal / Drawer Active States
   const [activeDrawer, setActiveDrawer] = useState<
@@ -627,7 +654,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const fetchBackendOrders = useCallback(async () => {
     const requestUserId = token && user?.id ? user.id : null;
     if (!requestUserId) {
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
       return;
     }
 
@@ -643,7 +673,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               withdrawnOrderIds = parsed.map(String);
             }
           }
-        } catch {}
+        } catch { }
       }
 
       const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
@@ -691,11 +721,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
           ],
         }));
-        // Populate Mall orders strictly from the live backend API
-        setUserOrders(liveOrders);
+        // Populate Mall orders from live backend API, or fallback to dev mock data for testing
+        setUserOrders(liveOrders.length > 0 ? liveOrders : DEV_MOCK_ORDERS);
       }
     } catch (err: any) {
       console.warn('[ProfileScreen] Orders fetch notice:', err.message);
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
     }
     // Re-fetch when the signed-in account changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -710,7 +744,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
     }
     if (token && user?.id) {
       fetchBackendOrders();
@@ -746,10 +783,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         addressesSlideAnim.setValue(0);
         setIsAddressesPageOpen(true);
       }
-      if (returnState.toastMessage) {
-        showToast(returnState.toastMessage);
-      }
-    }, [isActive, showToast])
+    }, [isActive])
   );
 
   // Detail drawer modal state
@@ -792,6 +826,32 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setIsStatementsPageOpen(false);
     });
   };
+
+  // Dedicated slide animation for full-screen Payment History Page (matching Statements)
+  const historySlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [isHistoryPageOpen, setIsHistoryPageOpen] = useState(false);
+
+  const openHistoryPage = () => {
+    setIsHistoryPageOpen(true);
+    historySlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(historySlideAnim, {
+      toValue: 0,
+      duration: 320,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeHistoryPage = useCallback(() => {
+    Animated.timing(historySlideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 260,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setIsHistoryPageOpen(false);
+    });
+  }, [historySlideAnim]);
 
   // Dedicated slide animation for full-screen 24/7 Support & Concierge Page
   const supportSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
@@ -883,11 +943,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start(() => {
       addAddressClosingRef.current = false;
       setAddAddressFormData(null);
-      if (toastMessage) {
-        showToast(toastMessage);
-      }
     });
-  }, [addAddressSlideAnim, showToast]);
+  }, [addAddressSlideAnim]);
 
   useFocusEffect(
     useCallback(() => {
@@ -898,6 +955,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       });
       return () => sub.remove();
     }, [isAddressesPageOpen, isActive, addAddressFormData, closeAddressesPage])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isHistoryPageOpen || !isActive) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        closeHistoryPage();
+        return true;
+      });
+      return () => sub.remove();
+    }, [isHistoryPageOpen, isActive, closeHistoryPage])
   );
 
   useEffect(() => {
@@ -931,7 +999,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
-      onNavigate?.('payment-history', { from: 'profile' });
+      openHistoryPage();
     } else if (itemKey === 'BankAccounts') {
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
@@ -989,7 +1057,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => prev.filter((o) => !o.isLive));
+      setUserOrders((prev) => {
+        const nonLive = prev.filter((o) => !o.isLive);
+        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
+      });
       setConfirmSignOutVisible(false);
       onNavigate?.('auth');
       await logout();
@@ -1020,24 +1091,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     onConfirm: () => void;
     confirmDisabled?: boolean;
     confirmVariant?: 'primary' | 'destructive';
-  }) => (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={styles.blurModalOverlay}>
-        <TouchableWithoutFeedback onPress={onClose}>
-          <View style={StyleSheet.absoluteFill}>
-            <BlurView
-              intensity={8}
-              tint="light"
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-        </TouchableWithoutFeedback>
+  }) => {
+    if (!visible) return null;
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, { zIndex: 10000, elevation: 10000 }]}
+        pointerEvents="auto"
+      >
+        <View style={styles.blurModalOverlay}>
+          <CikkaBlurBackdrop
+            blurIntensity={12}
+            darkness="rgba(0, 0, 0, 0.16)"
+            onPress={onClose}
+          />
 
         <View style={styles.warningCardSheet}>
           <View style={styles.warningIconCircle}>
@@ -1083,9 +1149,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
         )}
+        </View>
       </View>
-    </Modal>
-  );
+    );
+  };
 
   const handleRemoveSavedCard = (id: string) => {
     removeCard(id);
@@ -1134,7 +1201,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setDeletingAddress(true);
       await contextDeleteAddress(addressToRemove.id);
       setAddressToRemove(null);
-      showToast('✓ Delivery address removed');
     } catch (e: any) {
       showToast('Failed to remove address');
     } finally {
@@ -1147,7 +1213,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const handleSetDefaultAddress = async (id: string) => {
     try {
       await contextSetDefaultAddress(id);
-      showToast('Set as default delivery address');
     } catch (e: any) {
       showToast('Failed to set default address');
     }
@@ -1515,36 +1580,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             <View style={styles.divider} />
 
-            {/* 3. Bank Accounts & AutoPay */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('BankAccounts')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Line x1="3" y1="21" x2="21" y2="21" />
-                  <Line x1="3" y1="10" x2="21" y2="10" />
-                  <Polyline points="5 6 12 3 19 6" />
-                  <Line x1="4" y1="10" x2="4" y2="21" />
-                  <Line x1="20" y1="10" x2="20" y2="21" />
-                  <Line x1="8" y1="14" x2="8" y2="17" />
-                  <Line x1="12" y1="14" x2="12" y2="17" />
-                  <Line x1="16" y1="14" x2="16" y2="17" />
-                </Svg>
-                <Text style={styles.menuTitle}>Bank Accounts &amp; AutoPay</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>HDFC, ICICI</Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 4. Statements & Tax Invoices */}
+            {/* 3. Statements */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -1558,7 +1594,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   <Line x1="16" y1="17" x2="8" y2="17" />
                   <Polyline points="10 9 9 9 8 9" />
                 </Svg>
-                <Text style={styles.menuTitle}>Statements &amp; Tax Invoices</Text>
+                <Text style={styles.menuTitle}>Statements</Text>
               </View>
               <View style={styles.menuRight}>
                 <Text style={styles.menuSubText}>Bills &amp; Orders</Text>
@@ -1633,7 +1669,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
                   <Path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </Svg>
-                <Text style={styles.menuTitle}>Luxury Wishlist</Text>
+                <Text style={styles.menuTitle}>Favorites</Text>
               </View>
               <View style={styles.menuRight}>
                 <Text style={styles.menuSubText}>Saved Deals</Text>
@@ -1671,9 +1707,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* ─── SECTION 3: PREFERENCES & SECURITY ─── */}
+          {/* ─── SECTION 3: PREFERENCES ─── */}
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>PREFERENCES &amp; SECURITY</Text>
+            <Text style={styles.sectionLabel}>PREFERENCES</Text>
           </View>
           <View style={styles.menuGroup}>
             {/* 1. Notifications */}
@@ -1699,34 +1735,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
             <View style={styles.divider} />
 
-            {/* 2. Security & App Lock */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              activeOpacity={0.7}
-              onPress={() => handleProfileItem('Security')}
-            >
-              <View style={styles.menuLeft}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </Svg>
-                <Text style={styles.menuTitle}>Security &amp; App Lock</Text>
-              </View>
-              <View style={styles.menuRight}>
-                <Text style={styles.menuSubText}>
-                  {lockType === 'DEVICE_LOCK' || hasSecurityConfigured
-                    ? 'Device Lock'
-                    : 'Not set'}
-                </Text>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Polyline points="9 18 15 12 9 6" />
-                </Svg>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            {/* 3. Delivery Addresses */}
+            {/* 2. Delivery Addresses */}
             <TouchableOpacity
               style={styles.menuItem}
               activeOpacity={0.7}
@@ -1953,6 +1962,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'cards'}
           onClose={() => setActiveDrawer('none')}
+          floating
         >
           {/* Header: Saved Cards (count) on left, +Add pill button on right */}
           <View style={styles.cardsDrawerHeader}>
@@ -1979,6 +1989,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              overScrollMode="never"
               decelerationRate="fast"
               snapToInterval={CARD_SNAP_INTERVAL}
               snapToAlignment="start"
@@ -1986,7 +1998,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               style={styles.cardsScrollView}
               contentContainerStyle={[
                 styles.cardsCarouselContent,
-                { paddingHorizontal: CARD_SIDE_INSET },
+                { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
               ]}
             >
               {displayCards.map((c, i) => (
@@ -2082,18 +2094,20 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       </View>
                     </View>
 
-                    {/* Minimal & Visible Remove Saved Card Button */}
-                    <TouchableOpacity
-                      style={styles.cardRemoveBtn}
-                      activeOpacity={0.75}
-                      onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
-                    >
-                      <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                        <Polyline points="3 6 5 6 21 6" />
-                        <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </Svg>
-                      <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
-                    </TouchableOpacity>
+                    {/* Minimal & Visible Remove Saved Card Button (Only if more than 1 card exists) */}
+                    {displayCards.length > 1 && (
+                      <TouchableOpacity
+                        style={styles.cardRemoveBtn}
+                        activeOpacity={0.75}
+                        onPress={() => setCardToRemove({ id: c.id, name: c.name || 'Credit Card' })}
+                      >
+                        <Svg width={13.5} height={13.5} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="3 6 5 6 21 6" />
+                          <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </Svg>
+                        <Text style={styles.cardRemoveBtnText}>Remove Saved Card</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               ))}
@@ -2247,7 +2261,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           onRequestClose={() => setSelectedMandate(null)}
         >
           {selectedMandate && (
-            <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+            <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }]}>
               {/* Header bar with Back Chevron and Title */}
               <View style={styles.mandateScreenHeaderBar}>
                 <TouchableOpacity
@@ -2453,7 +2467,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'orders'}
           onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750) }}
+          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750), width: '100%' }}
         >
           {/* Header */}
           <View style={styles.ordersDrawerHeader}>
@@ -2470,12 +2484,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* Filter Tabs Bar */}
-          <View style={{ marginBottom: 16 }}>
+          {/* Filter Tabs Bar — Full Bleed Horizontal Scroll */}
+          <View style={{ marginHorizontal: -20, marginBottom: 16 }}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.orderFilterTabsRow}
+              contentContainerStyle={[styles.orderFilterTabsRow, { paddingHorizontal: 20 }]}
             >
               {[
                 { id: 'all', label: `All Orders (${userOrders.length})` },
@@ -2767,6 +2781,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
+                                  setActiveDrawer('none');
                                   onNavigate?.('rate-review', {
                                     id: order.id,
                                     title: order.title,
@@ -2781,7 +2796,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                                 </Svg>
                                 <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
                                 </Text>
                               </TouchableOpacity>
                             </View>
@@ -2828,6 +2843,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 style={styles.orderLightBtn}
                                 activeOpacity={0.8}
                                 onPress={() => {
+                                  setActiveDrawer('none');
                                   onNavigate?.('rate-review', {
                                     id: order.id,
                                     title: order.title,
@@ -2842,7 +2858,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                                 </Svg>
                                 <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Rated` : 'Rate Product'}
+                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
                                 </Text>
                               </TouchableOpacity>
                             </View>
@@ -3271,17 +3287,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
               </View>
 
-              {/* Return Item Warning Banner */}
+              {/* Return Policy Notice — Minimal & Premium (No Red, No Border) */}
               <View style={styles.returnWarningCard}>
                 <View style={styles.returnWarningIconWrap}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <Line x1="12" y1="9" x2="12" y2="13" />
-                    <Line x1="12" y1="17" x2="12.01" y2="17" />
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   </Svg>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.returnWarningTitle}>Important Return &amp; Verification Policy</Text>
+                  <Text style={styles.returnWarningTitle}>Return &amp; Verification Policy</Text>
                   <Text style={styles.returnWarningDesc}>
                     Please ensure original luxury packaging, warranty card, security tags, and bundled accessories are intact. The pickup agent will perform a physical verification before authorizing your instant 100% CI Points restoration.
                   </Text>
@@ -3546,7 +3560,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'referrals'}
           onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.90, 720) }}
+          floating
+          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.88, 720) }}
         >
           {/* Header */}
           <View style={styles.referralDrawerHeader}>
@@ -3770,7 +3785,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               onEditAddress={openEditAddressScreen}
               onRemoveAddress={handleRemoveAddress}
               onSetDefaultAddress={handleSetDefaultAddress}
-              toastMessage={toastMsg}
             />
           </Animated.View>
         )}
@@ -3859,6 +3873,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'rateCikka'}
           onClose={() => setActiveDrawer('none')}
+          floating
         >
           <View style={styles.drawerHeader}>
             <View style={{ flex: 1, paddingRight: 12 }}>
@@ -3955,6 +3970,30 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </Text>
           </TouchableOpacity>
         </SmoothDrawerModal>
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* ── FULL-SCREEN PAYMENT HISTORY PAGE (Slides exactly like Statements) ── */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {isHistoryPageOpen && (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#ffffff',
+                zIndex: 60,
+                transform: [{ translateX: historySlideAnim }],
+              },
+            ]}
+          >
+            <PaymentHistoryScreen
+              onBack={closeHistoryPage}
+              onNavigate={(screen, navData) => {
+                onNavigate?.(screen, navData);
+              }}
+              data={{ from: 'profile' }}
+            />
+          </Animated.View>
+        )}
+
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -4351,7 +4390,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 const styles = StyleSheet.create({
   blurModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.12)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -4836,8 +4875,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
     justifyContent: 'flex-end',
+    width: '100%',
   },
   bottomSheetContainer: {
+    width: '100%',
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
@@ -4852,14 +4893,27 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 10,
   },
+  floatingSheetContainer: {
+    borderRadius: 34,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    borderBottomLeftRadius: 34,
+    borderBottomRightRadius: 34,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 0,
+  },
   cardsDrawerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingBottom: 10,
     marginBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   savedCardsHeaderTitle: {
     fontSize: 16,
@@ -4885,8 +4939,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
-    marginBottom: Platform.OS === 'android' ? 36 : 16,
+    marginTop: 14,
+    marginBottom: 2,
   },
   cardsDoneBtnText: {
     fontSize: 15.5,
@@ -4956,7 +5010,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 36,
     borderTopRightRadius: 36,
     padding: 20,
-    paddingBottom: 28,
+    paddingBottom: 4,
   },
   photoSheetHeader: {
     flexDirection: 'row',
@@ -5007,23 +5061,23 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     width: '100%',
-    height: 48,
+    height: 50,
     borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#18181B',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+    marginTop: 8,
   },
   cancelBtnText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#FFFFFF',
   },
 
   /* ── Metal Cards Carousel (Exact match to Reference Screenshot & Profile Menu.html) ── */
   cardsScrollView: {
     marginHorizontal: -20,
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   cardsCarouselContent: {
     gap: CARD_GAP,
@@ -5040,9 +5094,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 0,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -7217,38 +7271,38 @@ const styles = StyleSheet.create({
     backgroundColor: '#cbd5e1',
   },
 
-  /* ── Return Warning Notice Box ── */
+  /* ── Return Verification Policy Section (Premium & Minimal, No Red, No Border) ── */
   returnWarningCard: {
     flexDirection: 'row',
     gap: 12,
-    backgroundColor: '#fff1f2',
-    borderWidth: 1.5,
-    borderColor: '#fecdd3',
+    backgroundColor: '#f8fafc',
     borderRadius: 16,
     padding: 14,
     marginBottom: 16,
     alignItems: 'flex-start',
+    borderWidth: 0,
   },
   returnWarningIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#ffe4e6',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
   returnWarningTitle: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#e11d48',
+    fontWeight: '700',
+    color: '#0f172a',
+    letterSpacing: -0.2,
     marginBottom: 3,
   },
   returnWarningDesc: {
-    fontSize: 11.5,
-    color: '#9f1239',
-    lineHeight: 16.5,
-    fontWeight: '500',
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+    fontWeight: '400',
   },
 
   /* ── Edit Address Action Pill ── */

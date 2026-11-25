@@ -16194,17 +16194,8 @@ window.createRewardProductCardHTML = function(p) {
 
             window.getCIPointsForPrice = function(price, qty = 1) {
                 const total = (price || 0) * (qty || 1);
-                let rate = 0.42;
-                if (total >= 100000) {
-                    rate = 0.48;
-                } else if (total >= 40000) {
-                    rate = 0.46;
-                } else if (total >= 15000) {
-                    rate = 0.44;
-                } else {
-                    rate = 0.42;
-                }
-                const pts = Math.round(total * rate);
+                // 25% reward at 6 CI Points = ₹1 (total * 0.25 * 6 = total * 1.5)
+                const pts = Math.round(total * 1.5);
                 return pts.toLocaleString('en-IN');
             };
 

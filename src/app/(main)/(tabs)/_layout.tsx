@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../../../utils/activeTabState';
 import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
+import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
 import HomeRoute from './home';
 import MallRoute from './mall';
 import PayRoute from './pay';
@@ -36,7 +37,24 @@ const INDEX_TAB_MAP: { [key: number]: MainTabName } = {
   3: 'rewards',
 };
 
-import { NavVisibilityProvider, useNavVisibility } from '../../../context/NavVisibilityContext';
+import { NavVisibilityProvider, useNavScrollHandlers, useNavVisibility } from '../../../context/NavVisibilityContext';
+
+const ManagedFloatingBottomNav = React.memo<{
+  isAddCardOpen: boolean;
+  activeTab: number;
+  onTabPress: (index: number) => void;
+  onActionSelect: (actionName: string) => void;
+}>(({ isAddCardOpen, activeTab, onTabPress, onActionSelect }) => {
+  const { isNavVisible } = useNavVisibility();
+  return (
+    <FloatingBottomNav
+      visible={!isAddCardOpen && isNavVisible}
+      activeTab={activeTab}
+      onTabPress={onTabPress}
+      onActionSelect={onActionSelect}
+    />
+  );
+});
 
 const getUrlTabFromSegments = (
   segments: string[],
@@ -57,9 +75,9 @@ const getUrlTabFromSegments = (
 function TabsLayoutInner() {
   const segments = useSegments();
   const router = useRouter();
-  const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string }>();
+  const localParams = useLocalSearchParams<{ tab?: string; fromWelcome?: string; openAddCard?: string }>();
   const [isFromWelcome] = useState(() => localParams?.fromWelcome === 'true' || consumeWelcomeEntrance());
-  const { isNavVisible, resetNavScroll } = useNavVisibility();
+  const { resetNavScroll } = useNavScrollHandlers();
 
   const isTabsFocused = Array.isArray(segments) && (segments as string[]).includes('(tabs)');
   const currentUrlTab = getUrlTabFromSegments(segments, localParams?.tab);
@@ -111,6 +129,7 @@ function TabsLayoutInner() {
   // Synchronous refs to prevent stale closures and keep callbacks stable across renders
   const activeTabRef = React.useRef<MainTabName>(activeTab);
   const addCardOpenRef = React.useRef(isAddCardOpen);
+  const addCardOriginTabRef = React.useRef<MainTabName>('home');
   const previousTabRef = React.useRef<MainTabName>('home');
   const isTabsFocusedRef = React.useRef(isTabsFocused);
   isTabsFocusedRef.current = isTabsFocused;
@@ -125,9 +144,38 @@ function TabsLayoutInner() {
     addCardOpenRef.current = isAddCardOpen;
   }, [isAddCardOpen]);
 
+  const handleToggleAddCard = React.useCallback((isOpen: boolean, fromTab?: MainTabName | string) => {
+    if (isOpen) {
+      if (fromTab === 'pay') {
+        addCardOriginTabRef.current = 'pay';
+      } else if (activeTabRef.current !== 'home') {
+        addCardOriginTabRef.current = activeTabRef.current;
+      }
+    }
+    addCardOpenRef.current = isOpen;
+    setIsAddCardOpen(isOpen);
+
+    if (!isOpen) {
+      addCardOriginTabRef.current = 'home';
+    }
+  }, []);
+
   const applyTabData = React.useCallback((tab: MainTabName, data?: any) => {
     if (!data || typeof data !== 'object') return;
-    if (tab === 'pay') {
+    if (tab === 'home') {
+      if (
+        data.openAddCard === 'true' ||
+        data.openAddCard === true ||
+        data.addCard === true ||
+        data.addCard === 'true'
+      ) {
+        const fromTab = data.from === 'pay' || data.fromTab === 'pay' ? 'pay' : undefined;
+        if (fromTab) {
+          addCardOriginTabRef.current = 'pay';
+        }
+        handleToggleAddCard(true, fromTab);
+      }
+    } else if (tab === 'pay') {
       const act = data.action || data.tab;
       if (typeof act === 'string') {
         setPayInitialAction(act.toLowerCase());
@@ -149,7 +197,13 @@ function TabsLayoutInner() {
         setProfileRouteData({ ...data, _ts: Date.now() });
       }
     }
-  }, []);
+  }, [handleToggleAddCard]);
+
+  React.useEffect(() => {
+    if (localParams?.openAddCard === 'true') {
+      handleToggleAddCard(true);
+    }
+  }, [localParams?.openAddCard, handleToggleAddCard]);
 
   React.useEffect(() => {
     registerTabsLayoutMounted(true);
@@ -230,12 +284,14 @@ function TabsLayoutInner() {
       activeTabRef.current = currentUrlTab;
       setGlobalLastActiveTab(currentUrlTab);
       setMountedTabs((prev) => (prev[currentUrlTab] ? prev : { ...prev, [currentUrlTab]: true }));
+      Keyboard.dismiss();
       setActiveTab(currentUrlTab);
       resetNavScroll();
     }
   }, [isTabsFocused, currentUrlTab, resetNavScroll, applyTabData]);
 
   const handleTabPress = React.useCallback((tabName: string) => {
+    Keyboard.dismiss();
     const normalizedTab = normalizeMainTab(tabName);
     if (!normalizedTab) return;
 
@@ -281,11 +337,6 @@ function TabsLayoutInner() {
     setGlobalLastActiveTab(normalizedTab);
     setActiveTab(normalizedTab);
   }, [resetNavScroll]);
-
-  const handleToggleAddCard = React.useCallback((isOpen: boolean) => {
-    addCardOpenRef.current = isOpen;
-    setIsAddCardOpen(isOpen);
-  }, []);
 
   const handleClearPayAction = React.useCallback(() => {
     setPayInitialAction(null);
@@ -362,9 +413,7 @@ function TabsLayoutInner() {
     } else if (act === 'support') {
       router.push('/(main)/help-support' as any);
     } else if (act === 'help center' || act === 'help-center') {
-      Linking.openURL('https://www.cikka.club/help-center').catch((err) => {
-        console.warn('Failed to open Help Center URL:', err);
-      });
+      router.push('/(main)/help-center' as any);
     } else if (act === 'about cikka' || act === 'terms') {
       handleTabPress('profile');
     } else if (act === 'history' || act === 'payment-history') {
@@ -404,8 +453,17 @@ function TabsLayoutInner() {
     ...(Platform.OS === 'web' ? { visibility: isVisible ? 'visible' : 'hidden' } : null),
   });
 
+  React.useEffect(() => {
+    if (!isTabsFocused || Platform.OS === 'web') return;
+    if (activeTab === 'rewards') {
+      setAndroidNavBarLight();
+    } else {
+      setAndroidNavBarDark();
+    }
+  }, [isTabsFocused, activeTab]);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isLightTab && { backgroundColor: '#FFFFFF' }]}>
       {isTabsFocused && (
         <StatusBar
           barStyle={tabStatusBarStyle}
@@ -414,7 +472,7 @@ function TabsLayoutInner() {
         />
       )}
       {/* Active Screen Container — Zero Flicker Coordinated Stages */}
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, isLightTab && { backgroundColor: '#FFFFFF' }]}>
         {/* Layer 0: Home Screen */}
         {mountedTabs.home && (
           <View
@@ -455,6 +513,7 @@ function TabsLayoutInner() {
               isActive={activeTab === 'pay'}
               action={payInitialAction}
               onClearAction={handleClearPayAction}
+              onToggleAddCard={handleToggleAddCard}
             />
           </View>
         )}
@@ -524,8 +583,8 @@ function TabsLayoutInner() {
 
       {/* Global Floating Bottom Navigation Dock Bar with auto-hide on scroll */}
       {activeTab !== 'profile' && (
-        <FloatingBottomNav
-          visible={!isAddCardOpen && isNavVisible}
+        <ManagedFloatingBottomNav
+          isAddCardOpen={isAddCardOpen}
           activeTab={TAB_INDEX_MAP[activeTab] ?? 0}
           onTabPress={handleNavTabPress}
           onActionSelect={handleNavActionSelect}

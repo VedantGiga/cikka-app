@@ -1,5 +1,6 @@
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { useCards } from '@/context/CardContext';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
@@ -61,6 +62,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
   const buttonAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    setAndroidNavBarDark();
 
     // Stage 1: Soft tactile sensation as card begins vertical flip descent
     try {
@@ -70,8 +72,8 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     // Master Entrance Animation: Emerge from top & execute slow, attractive 3D vertical flip
     Animated.timing(entranceProgress, {
       toValue: 1,
-      duration: 1250,
-      easing: Easing.bezier(0.12, 0.95, 0.22, 1),
+      duration: 2000,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) {
@@ -134,13 +136,13 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
           Animated.sequence([
             Animated.timing(floatAnim, {
               toValue: 1,
-              duration: 2800,
+              duration: 4800,
               easing: Easing.inOut(Easing.sin),
               useNativeDriver: true,
             }),
             Animated.timing(floatAnim, {
               toValue: 0,
-              duration: 2800,
+              duration: 4800,
               easing: Easing.inOut(Easing.sin),
               useNativeDriver: true,
             }),
@@ -148,6 +150,10 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         ).start();
       }
     });
+
+    return () => {
+      setAndroidNavBarDark();
+    };
   }, []);
 
   const handlePressComplete = () => {
@@ -271,10 +277,18 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     return <Text style={styles.visaText}>VISA</Text>;
   };
 
-  const cardGradientColors =
-    activeCard?.gradient && activeCard.gradient.length >= 2
-      ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
-      : ['#1E1D28', '#13121B', '#09080E'];
+  const isFederal =
+    /federal/i.test(bankName) ||
+    activeCard?.bankType === 'federal' ||
+    /federal/i.test(activeCard?.name || '') ||
+    /federal/i.test(activeCard?.bankName || '');
+
+  const cardGradientColors: readonly [string, string, ...string[]] =
+    isFederal
+      ? ['#0d9488', '#083344', '#042f2e']
+      : activeCard?.gradient && activeCard.gradient.length >= 2
+        ? [activeCard.gradient[0], '#18122B', activeCard.gradient[1]]
+        : ['#1E1D28', '#13121B', '#09080E'];
 
   return (
     <View style={styles.container}>
@@ -529,14 +543,14 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 
         {/* Minimal Clean Typography with Exact Sequential Reveal */}
         <View style={styles.textWrap}>
-          {/* Step 1: "Card added" */}
+          {/* Step 1: "Card linked and added" */}
           <Animated.View
             style={{
               opacity: headlineOpacity,
               transform: [{ translateY: headlineTranslateY }],
             }}
           >
-            <Text style={styles.headline}>Card added</Text>
+            <Text style={styles.headline}>Card linked and added</Text>
           </Animated.View>
 
           {/* Step 2: "Your card is ready to earn CI Points." */}
@@ -558,7 +572,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         style={[
           styles.footerWrap,
           {
-            paddingBottom: Math.max(insets.bottom, 24),
+            paddingBottom: Math.max(insets.bottom + 18, 36),
             opacity: buttonOpacity,
             transform: [
               { translateY: buttonTranslateY },
@@ -608,8 +622,8 @@ const styles = StyleSheet.create({
     left: 0,
     borderRadius: 20,
     overflow: 'hidden',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 0,
+    borderColor: 'transparent',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 18 },
     shadowOpacity: 0.75,
@@ -926,11 +940,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 6,
   },
   enterClubBtnText: {
     fontFamily: 'Inter_700Bold',

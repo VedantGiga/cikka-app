@@ -1,4 +1,12 @@
 /* ── CIKKA MALL CATALOG DATA SERVICE & OPTIMIZED CONSTANTS ── */
+import {
+  CI_POINTS_PER_RUPEE,
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+  calculateRewardProductPoints,
+  calculatePointsPurchasingPower,
+  calculatePointsBoostPercentage,
+} from '@/constants/rewards';
 
 export interface MallProduct {
   id: string;
@@ -17,6 +25,8 @@ export interface MallProduct {
   colors?: string[];
   sizes?: string[];
   sale?: boolean;
+  isSpecialSeller?: boolean;
+  sellerBusinessCategory?: string | null;
   /**
    * Backend ProductVariant rows (live products only). Used to send the real `variantId`
    * for the selected size/colour; prices always come from POST /mall/quote.
@@ -272,7 +282,7 @@ export const MALL_PRODUCTS: MallProduct[] = [
     id: 'p7',
     title: 'Prestige Chronograph 42mm',
     brand: 'Prestige Timepieces',
-    category: 'Fashion',
+    category: 'Watches',
     price: 185000,
     rating: 5.0,
     reviews: 320,
@@ -300,12 +310,12 @@ export const MALL_PRODUCTS: MallProduct[] = [
     id: 'p10',
     title: 'Oyster Perpetual Datejust 36',
     brand: 'Rolex',
-    category: 'Fashion',
+    category: 'Watches',
     price: 780000,
     rating: 5.0,
     reviews: 190,
     multiplier: 20,
-    image: optimizeImageUrl('https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=800&q=80', 450),
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=80', 450),
     specs: ['Oystersteel & Gold', 'Fluted Bezel'],
     colors: ['Silver & Gold'],
     sizes: ['36mm'],
@@ -1323,24 +1333,167 @@ export const MALL_PRODUCTS: MallProduct[] = [
     colors: ['Smoky Grey Glass'],
     sizes: ['100ml'],
   },
+  {
+    id: 'w1',
+    title: 'Speedmaster Moonwatch Professional',
+    brand: 'Omega',
+    category: 'Watches',
+    price: 645000,
+    rating: 5.0,
+    reviews: 540,
+    multiplier: 20,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=80', 450),
+    description: 'Iconic Co-Axial Master Chronometer calibre 3861 chronograph with asymmetrical stainless steel case and black step dial.',
+    specs: ['Co-Axial Master Chronometer', 'Sapphire Crystal Caseback', '50m Water Resistance'],
+    colors: ['Brushed Steel & Black'],
+    sizes: ['42mm'],
+  },
+  {
+    id: 'w2',
+    title: 'Carrera Calibre Heuer 02 Chronograph',
+    brand: 'TAG Heuer',
+    category: 'Watches',
+    price: 485000,
+    rating: 4.9,
+    reviews: 410,
+    multiplier: 15,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1547996160-71dfabb1a7b1?w=800&q=80', 450),
+    description: 'Sporty luxury mechanical chronograph engineered with an 80-hour power reserve and ceramic tachymeter bezel.',
+    specs: ['80-Hour Power Reserve', 'Automatic Movement', '100m Water Resistance'],
+    colors: ['Midnight Blue', 'Obsidian Black'],
+    sizes: ['44mm'],
+  },
+  {
+    id: 'w3',
+    title: 'PRX Powermatic 80 Automatic',
+    brand: 'Tissot',
+    category: 'Watches',
+    price: 69500,
+    rating: 4.8,
+    reviews: 920,
+    multiplier: 12,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80', 450),
+    description: 'Sleek 1970s-inspired integrated tonneau steel bracelet timepiece featuring a textured waffle dial and Swiss automatic calibre.',
+    specs: ['Swiss Powermatic 80', 'Integrated Steel Bracelet', 'Anti-Reflective Sapphire'],
+    colors: ['Ice Blue', 'Emerald Green', 'Midnight Navy'],
+    sizes: ['40mm'],
+  },
+  {
+    id: 'w4',
+    title: 'Santos de Cartier Automatic',
+    brand: 'Cartier',
+    category: 'Watches',
+    price: 695000,
+    rating: 5.0,
+    reviews: 280,
+    multiplier: 18,
+    image: optimizeImageUrl('https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=800&q=80', 450),
+    description: 'Timeless square bezel architecture paired with Roman numeral indices, QuickSwitch interchangeable strap system, and Swiss automatic calibre.',
+    specs: ['Calibre 1847 MC Automatic', 'QuickSwitch Steel & Calfskin Straps', '100m Water Resistance'],
+    colors: ['Silver & Steel'],
+    sizes: ['Large 39.8mm'],
+  },
 ];
+
+export const SPECIAL_SELLER_BRANDS = new Set(['aeraa', 'zara']);
+
+export const isSpecialSellerBrand = (brand?: string | null): boolean => {
+  if (!brand) return false;
+  const b = brand.trim().toLowerCase();
+  return b.includes('aeraa') || b.includes('zara');
+};
+
+export const isSpecialSellerProduct = (
+  product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): boolean => {
+  if (!product) return false;
+  if (product.isSpecialSeller === true) return true;
+  if (isSpecialSellerBrand(product.brand)) return true;
+  const name = String(product.title || product.name || '').trim().toLowerCase();
+  if (name.includes('aeraa') || name.includes('zara')) return true;
+  return false;
+};
+
+export const getSpecialSellerBgColor = (brand?: string | null, isSpecialSeller?: boolean): string => {
+  if (isSpecialSeller || isSpecialSellerBrand(brand)) {
+    return '#DBEAFE'; // Special Seller assigned luxury sky tint
+  }
+  return '#ffffff'; // Normal sellers: pure white background
+};
 
 /* ── HELPER: CIKKA PLATFORM REWARDS & CI POINTS ENGINE ──
  * RULES:
  * 1. ZERO Cashback on Rewards Store Redemptions (strictly points burn).
  * 2. Rewards (Cashback & CI Points) are ONLY offered on Cikka Pay Bill Payments & Cikka Mall purchases.
+ * 3. Invariant: 6 CI Points = ₹1 (CI_POINTS_PER_RUPEE = 6).
+ *    - Normal Seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV.
+ *      Reward (INR) = GSV * 0.085 -> CI Points = (GSV * 0.085) * 6 = GSV * 0.51.
+ *      (e.g., ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI Points).
+ *    - Special Seller (e.g. AERAA): Committed 25% reward:
+ *      Reward (INR) = price * 0.25 -> CI Points = (price * 0.25) * 6 = price * 1.5.
  */
-export const getCIPointsForPrice = (price: number, qty = 1): string => {
+// Re-export canonical values
+export {
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+  calculateRewardProductPoints,
+  calculatePointsPurchasingPower,
+  calculatePointsBoostPercentage,
+};
+
+export const NORMAL_SELLER_BUYER_REWARD_RATE = 0.085; // 8.5% of GSV (Gross Selling Price)
+
+export const getCommissionRateForProduct = (
+  product?: { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): number => {
+  return isSpecialSellerProduct(product)
+    ? SPECIAL_SELLER_COMMISSION_RATE
+    : NORMAL_SELLER_COMMISSION_RATE;
+};
+
+/**
+ * Dual Calculator Mode 1 for product points redemption:
+ * P = ceil( 6 * (1 - c) * V )
+ * Special seller (42% comm): 3,480 pts on ₹1,000 (saves 42% pts).
+ * Normal seller (22% comm): 4,680 pts on ₹1,000 (saves 22% pts).
+ */
+export const getRedemptionPointsForPrice = (
+  price: number,
+  isSpecialOrProduct?: boolean | { brand?: string; title?: string; name?: string; isSpecialSeller?: boolean } | null
+): number => {
+  const isSpecial = typeof isSpecialOrProduct === 'boolean'
+    ? isSpecialOrProduct
+    : isSpecialSellerProduct(isSpecialOrProduct);
+  const commRate = isSpecial ? SPECIAL_SELLER_COMMISSION_RATE : NORMAL_SELLER_COMMISSION_RATE;
+  return calculateRewardProductPoints(price, commRate);
+};
+
+export const getCIPointsForPrice = (
+  price: number,
+  qty = 1,
+  isSpecialOrPercent: boolean | number = false,
+  brand?: string | null
+): string => {
   const total = (price || 0) * (qty || 1);
-  let rate = 0.42;
-  if (total >= 100000) {
-    rate = 0.48;
-  } else if (total >= 40000) {
-    rate = 0.46;
-  } else if (total >= 15000) {
-    rate = 0.44;
+  if (total <= 0) return '0';
+
+  const isSpecial =
+    isSpecialOrPercent === true ||
+    isSpecialOrPercent === 25 ||
+    (typeof brand === 'string' && isSpecialSellerBrand(brand));
+
+  let pts = 0;
+  if (isSpecial) {
+    // Special seller: committed 25% rewards at 6 CI Points = ₹1 -> total * 0.25 * 6 = total * 1.5
+    pts = Math.round(total * 0.25 * (CI_POINTS_PER_RUPEE || 6));
+  } else if (typeof isSpecialOrPercent === 'number' && isSpecialOrPercent > 0) {
+    pts = Math.round(total * (isSpecialOrPercent / 100) * (CI_POINTS_PER_RUPEE || 6));
+  } else {
+    // Normal seller: Cikka Commission = 22% of Net Base, Buyer Reward Rate (r) = 8.5% of GSV
+    // CI Points = (GSV * 0.085) * 6 = GSV * 0.51
+    // e.g. ₹3,899 GSV -> ₹331.42 reward -> 1,988 CI points
+    pts = Math.round(total * NORMAL_SELLER_BUYER_REWARD_RATE * (CI_POINTS_PER_RUPEE || 6));
   }
-  const pts = Math.round(total * rate);
   return pts.toLocaleString('en-IN');
 };
 
@@ -1374,13 +1527,20 @@ export const getCashbackForPrice = (price: number, qty = 1, isSpecialSeller = fa
   return isSpecialSeller ? baseCashback * 2 : baseCashback;
 };
 
-export const getCIPointsForBillPayment = (amount: number): number => {
-  return Math.round((Number(amount) || 0) * 0.1);
+export const getCIPointsForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).ciPoints;
 };
 
-export const getCashbackForBillPayment = (amount: number): number => {
-  const num = Number(amount) || 0;
-  return num > 0 ? Math.min(100, Math.max(15, Math.round(num * 0.0025))) : 0;
+export const getCashbackForBillPayment = (
+  amount: number,
+  category: 'credit_card' | 'utility' = 'credit_card'
+): number => {
+  const { calculateClientCikkaPayRewards } = require('@/constants/cikkaPayRewards');
+  return calculateClientCikkaPayRewards(amount, category).cashback;
 };
 
 /* ── 5 HERO AD BANNERS ── */
@@ -1391,7 +1551,7 @@ export const BANNERS = [
     title1: 'Time is the',
     titleAccent: 'Rarest Luxury.',
     cta: 'Shop Collection →',
-    sub: '25% off · Ends Sunday',
+    sub: '25% Rewards · Ends Sunday',
     gradientColors: ['#3A3C40', '#25272A'] as const,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&q=80', 600),
     accentColor: '#EAB308',
@@ -1421,7 +1581,7 @@ export const BANNERS = [
     title1: 'iPhone 16 Pro.',
     titleAccent: 'Titanium.',
     cta: 'Shop Now →',
-    sub: '10X Points · Extra 5% off',
+    sub: '10X Points · Extra 5% Rewards',
     gradientColors: ['#0A1224', '#02050D'] as const,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80', 600),
     accentColor: '#38BDF8',
@@ -1468,7 +1628,7 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     id: 'Cosmetic',
     name: 'Cosmetics',
     label: 'Cosmetics',
-    discount: 'UP TO 45% OFF',
+    discount: 'UP TO 45% REWARDS',
     topBgColor: '#F5EBE1',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=800&q=80', 400),
   },
@@ -1476,7 +1636,7 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     id: 'Fashion',
     name: 'Fashion',
     label: 'Fashion',
-    discount: 'UP TO 55% OFF',
+    discount: 'UP TO 55% REWARDS',
     topBgColor: '#E8EEF8',
     bottomImage: '',
     isSplit: true,
@@ -1487,7 +1647,7 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     id: 'Bags',
     name: 'Bags',
     label: 'Bags',
-    discount: 'UP TO 35% OFF',
+    discount: 'UP TO 35% REWARDS',
     topBgColor: '#E2ECE4',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&q=80', 400),
     titleColor: '#7C3AED',
@@ -1496,7 +1656,7 @@ export const CATEGORY_ITEMS: CategoryPillItem[] = [
     id: 'Shoeswear',
     name: 'Shoes',
     label: 'Shoes',
-    discount: 'UP TO 50% OFF',
+    discount: 'UP TO 50% REWARDS',
     topBgColor: '#FDF2F4',
     bottomImage: optimizeImageUrl('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80', 400),
   },
@@ -1720,7 +1880,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Tailored Wool Blend Overcoat',
     price: 18990,
-    ciText: `+${getCIPointsForPrice(18990, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(18990, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&q=80', 450),
     rating: 4.9,
     category: 'Fashion',
@@ -1753,7 +1913,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Minimalist Silk Evening Shirt',
     price: 9490,
-    ciText: `+${getCIPointsForPrice(9490, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(9490, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=80', 450),
     rating: 4.8,
     category: 'Fashion',
@@ -1786,7 +1946,7 @@ export const FASHION_ESSENTIALS: CuratedEssentialItem[] = [
     brand: 'AERAA',
     title: 'AERAA Italian Pleated Trousers',
     price: 14500,
-    ciText: `+${getCIPointsForPrice(14500, 1)} CI`,
+    ciText: `+${getCIPointsForPrice(14500, 1, true)} CI`,
     image: optimizeImageUrl('https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&q=80', 450),
     rating: 4.8,
     category: 'Fashion',

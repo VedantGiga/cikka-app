@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
+import { getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -28,8 +28,7 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -52,7 +51,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
 
 export interface MallCheckoutScreenProps {
@@ -436,7 +435,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const otpSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   // Slider State (Brex-Style "Slide to Pay")
-  const [sliderTrackWidth, setSliderTrackWidth] = useState(0);
+  const [sliderTrackWidth, setSliderTrackWidth] = useState(
+    Math.max(280, SCREEN_WIDTH - 40)
+  );
   const slideX = useRef(new Animated.Value(0)).current;
 
   // 6-digit OTP state with default auto-fill "482910" for instantaneous testing
@@ -460,11 +461,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     data?.deliveryOption === 'express' || data?.deliveryMode === 'express' ? 'express' : 'standard'
   );
 
-  const { clearCart: clearCartContext } = useCart();
+  const { cartItems: contextCartItems, clearCart: clearCartContext } = useCart();
 
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
-  const { refreshWallet } = useWallet();
+  const { wallet, refreshWallet } = useWallet();
   const { addCard: addCardToWallet } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
@@ -476,7 +477,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Refresh saved addresses on screen mount
   useEffect(() => {
-    refreshAddresses().catch(() => {});
+    refreshAddresses().catch(() => { });
   }, [refreshAddresses]);
 
   useEffect(() => {
@@ -549,7 +550,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Cards are saved inside Razorpay Checkout ("save card" with our customer_id); the app never
   // handles card numbers. -1 = pay with a new card, UPI or netbanking in Checkout.
   const [cardsList, setCardsList] = useState<CardItem[]>([]);
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(-1);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cardsNotice, setCardsNotice] = useState('');
 
@@ -603,7 +604,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     if (!data) return [];
 
     // CartScreen: CartContext items { product, qty, size, color, variantId }
-    const cartItems = parse(data.cartItems);
+    const parsedCart = parse(data?.cartItems);
+    const cartItems = parsedCart.length > 0 ? parsedCart : (contextCartItems || []);
     if (cartItems.length > 0) {
       return cartItems.map((ci: any) => {
         const product = ci.product || {};
@@ -612,8 +614,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           productId: product.id || ci.productId,
           variantId: ci.variantId || resolveVariantId(product, ci.size, ci.color),
           name: product.title || product.name || ci.name,
+          title: product.title || product.name || ci.name,
           qty: ci.qty || 1,
-          image: product.image || ci.image,
+          image: product.image || (Array.isArray(product.images) ? product.images[0] : '') || ci.image,
+          brand: product.brand || ci.brand || '',
+          price: product.price || ci.price || 0,
+          size: ci.size || '',
+          color: ci.color || '',
+          variant: ci.size ? `${ci.color ? `${ci.color} • ` : ''}Size ${ci.size}` : (ci.variant || ''),
         };
       });
     }
@@ -629,17 +637,49 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           id: productId,
           productId,
           variantId: it.variantId || resolveVariantId(source, it.selectedSize || it.size, it.selectedColor || it.color),
-          name: it.name || it.title || source?.title,
+          name: it.name || it.title || source?.title || source?.name,
+          title: it.name || it.title || source?.title || source?.name,
           qty: it.qty || 1,
-          image: it.image || source?.image,
+          image: it.image || source?.image || (Array.isArray(source?.images) ? source.images[0] : ''),
+          brand: source?.brand || it.brand || '',
+          price: source?.price || it.price || 0,
+          size: it.selectedSize || it.size || '',
+          color: it.selectedColor || it.color || '',
+          variant: (it.selectedSize || it.size) ? `${(it.selectedColor || it.color) ? `${it.selectedColor || it.color} • ` : ''}Size ${it.selectedSize || it.size}` : (it.variant || ''),
         };
       });
     }
     if (product?.id) {
-      return [{ id: product.id, productId: product.id, name: product.title || product.name, qty: 1, image: product.image }];
+      return [{
+        id: product.id,
+        productId: product.id,
+        name: product.title || product.name,
+        title: product.title || product.name,
+        qty: 1,
+        image: product.image || (Array.isArray(product.images) ? product.images[0] : ''),
+        brand: product.brand || '',
+        price: product.price || 0,
+        variant: 'Standard',
+      }];
     }
     return [];
   }, [data]);
+
+  const isOrderSpecial = React.useMemo(() => {
+    if (data?.isSpecial === true || data?.isSpecial === 'true') return true;
+    const prod = typeof data?.product === 'string' ? JSON.parse(data.product || '{}') : data?.product;
+    if (isSpecialSellerProduct(prod)) return true;
+    if (Array.isArray(itemsList)) {
+      for (const it of itemsList) {
+        const itemAny = it as any;
+        if (isSpecialSellerProduct(itemAny) || isSpecialSellerProduct(itemAny?.product)) return true;
+        if (isSpecialSellerBrand(itemAny?.brand || itemAny?.product?.brand)) return true;
+        const n = String(itemAny?.name || itemAny?.title || '').toLowerCase();
+        if (n.includes('aeraa') || n.includes('zara')) return true;
+      }
+    }
+    return false;
+  }, [data?.isSpecial, data?.product, itemsList]);
 
   // Exchange Flow Context
   const exchangeContext = React.useMemo(() => {
@@ -661,7 +701,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   }, [exchangeContext]);
 
   // Cashback is chosen on the cart screen (router params arrive as strings)
-  const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true');
+  const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
+  const useCashback = !exchangeContext && (data?.applyCashback === true || data?.applyCashback === 'true') && realCashbackBalance > 0;
 
   // ── SERVER PRICING (POST /mall/quote) ──
   const { items: quoteItems, blocked: blockedItems } = React.useMemo(() => buildQuoteItems(itemsList), [itemsList]);
@@ -672,9 +713,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       items: quoteItems,
       deliveryOption,
       useCashback,
+      availableCashback: realCashbackBalance,
       ...(exchangeRef ? { exchange: exchangeRef } : {}),
     };
-  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, exchangeContext, exchangeRef]);
+  }, [quoteItems, blockedItems.length, deliveryOption, useCashback, realCashbackBalance, exchangeContext, exchangeRef]);
 
   const initialQuote = React.useMemo<MallQuote | null>(() => {
     try {
@@ -1216,10 +1258,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   const resetSlider = () => {
+    slideX.stopAnimation();
     Animated.spring(slideX, {
       toValue: 0,
-      friction: 6,
-      tension: 80,
+      friction: 8,
+      tension: 100,
       useNativeDriver: true,
     }).start();
   };
@@ -1293,7 +1336,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       id: line.product_id || line.productId || line.id,
       productId: line.product_id || line.productId || line.id,
       variantId: line.variant_id || line.variantId,
-      name: line.name,
+      name: line.name || line.title,
+      title: line.title || line.name,
+      brand: line.brand || '',
+      image: line.image || (Array.isArray(line.images) ? line.images[0] : '') || '',
       price: Number(line.unit_price ?? line.price ?? 0),
       qty: Number(line.qty ?? 1),
     })),
@@ -1347,7 +1393,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     refreshWallet().catch(() => { });
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
-    onNavigate?.('mall-order-placed', {
+    const firstItem: any = itemsList[0] || {};
+    const fullShippingAddress = activeAddress?.fullAddr || (
+      [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
+    ) || '';
+
+    const variantLabel = itemsList.length > 1
+      ? `${itemsList.length} items`
+      : (firstItem.variant || (firstItem.size ? `Size ${firstItem.size}` : 'Standard'));
+
+    const placedPayload = {
       step: 'order-placed',
       total: formatRupees(paidTotal),
       finalTotal: paidTotal,
@@ -1358,7 +1413,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       ciPointsEarned: res?.ci_points_earned,
       cashbackEarned: res?.cashback_earned,
       orderProcessing: Boolean(res?.processing),
-    });
+      productTitle: firstItem.title || firstItem.name || 'Neverfull MM Monogram',
+      productBrand: firstItem.brand || 'LOUIS VUITTON',
+      productImage: firstItem.image || (Array.isArray(firstItem.images) ? firstItem.images[0] : ''),
+      productVariant: variantLabel,
+      productPrice: formatRupees(paidTotal),
+      shippingAddress: fullShippingAddress,
+      items: JSON.stringify(itemsList),
+      item: JSON.stringify(firstItem),
+    };
+
+    setGlobalLastPlacedOrder(placedPayload);
+    onNavigate?.('mall-order-placed', placedPayload);
   };
 
   /** Pricing errors from create-order / pay-with-card. Returns true when handled. */
@@ -1448,14 +1514,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         return;
       }
 
-      onNavigate?.('mall-order-placed', {
+      const firstExchangeItem: any = itemsList[0] || {};
+      const fullExchangeAddr = activeAddress?.fullAddr || (
+        [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
+      ) || '';
+
+      const exchangePayload = {
         step: 'order-placed',
         total: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
+        finalTotal: refundDue > 0 ? 0 : 0,
         paymentId: 'EXCHANGE_AUTO_PROCESSED',
         orderId: exchangeRef?.orderNumber || exchangeRef?.orderId,
         carrier: 'Shipway Automated Reverse + Forward Dispatch',
         paymentMethod: 'Exchange Credit Applied',
-      });
+        productTitle: firstExchangeItem.title || firstExchangeItem.name,
+        productBrand: firstExchangeItem.brand,
+        productImage: firstExchangeItem.image || (Array.isArray(firstExchangeItem.images) ? firstExchangeItem.images[0] : ''),
+        productVariant: firstExchangeItem.variant || 'Exchange Item',
+        productPrice: refundDue > 0 ? `Refund due: ${formatRupees(refundDue)}` : '₹0 (Even Exchange)',
+        shippingAddress: fullExchangeAddr,
+        items: JSON.stringify(itemsList),
+        item: JSON.stringify(firstExchangeItem),
+      };
+
+      setGlobalLastPlacedOrder(exchangePayload);
+      onNavigate?.('mall-order-placed', exchangePayload);
       setPaying(false);
       return;
     }
@@ -1696,27 +1779,39 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   };
 
-  const safeCardIdx = selectedCardIdx < cardsList.length ? selectedCardIdx : -1;
+  const safeCardIdx = cardsList.length > 0
+    ? (selectedCardIdx >= 0 && selectedCardIdx < cardsList.length ? selectedCardIdx : 0)
+    : -1;
   const selectedCard: Pick<CardItem, 'name' | 'bankName' | 'last' | 'cardNetwork'> = cardsList[safeCardIdx] || {
-    name: 'New card, UPI or netbanking',
-    bankName: '',
+    name: 'Card',
+    bankName: 'Card',
     last: '',
     cardNetwork: 'VISA',
   };
 
   // Slider gesture threshold: 48 thumb + 10 padding = 58
   const maxDrag = Math.max(0, sliderTrackWidth - 58);
-  const maxDragRef = useRef(0);
+  const maxDragRef = useRef(maxDrag);
   maxDragRef.current = maxDrag;
 
   const initiatePaymentRef = useRef(handleInitiateCardPayment);
   initiatePaymentRef.current = handleInitiateCardPayment;
 
+  const payingRef = useRef(paying);
+  payingRef.current = paying;
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !paying,
-        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 3 && !paying,
+        onStartShouldSetPanResponder: () => !payingRef.current,
+        onStartShouldSetPanResponderCapture: () => !payingRef.current,
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          !payingRef.current && (Math.abs(gesture.dx) > 1 || Math.abs(gesture.vx) > 0.05),
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          !payingRef.current && Math.abs(gesture.dx) > 1,
+        onPanResponderGrant: () => {
+          slideX.stopAnimation();
+        },
         onPanResponderMove: (_, gesture) => {
           const limit = maxDragRef.current;
           if (limit <= 0) return;
@@ -1726,10 +1821,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         onPanResponderRelease: (_, gesture) => {
           const limit = maxDragRef.current;
           if (limit <= 0) return;
-          if (gesture.dx >= limit * 0.72) {
+          if (gesture.dx >= limit * 0.68) {
             Animated.timing(slideX, {
               toValue: limit,
-              duration: 120,
+              duration: 100,
               easing: Easing.out(Easing.quad),
               useNativeDriver: true,
             }).start(() => {
@@ -1738,14 +1833,25 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           } else {
             Animated.spring(slideX, {
               toValue: 0,
-              friction: 6,
-              tension: 80,
+              friction: 8,
+              tension: 100,
               useNativeDriver: true,
             }).start();
           }
         },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderTerminate: () => {
+          slideX.stopAnimation();
+          Animated.spring(slideX, {
+            toValue: 0,
+            friction: 8,
+            tension: 100,
+            useNativeDriver: true,
+          }).start();
+        },
+        onShouldBlockNativeResponder: () => true,
       }),
-    [paying]
+    []
   );
 
   // ─────────────────────────────────────────────────────────────
@@ -1870,32 +1976,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   </TouchableOpacity>
                 );
               })}
-
-              {/* New card / UPI / netbanking option */}
-              <TouchableOpacity
-                style={[
-                  styles.cardItem,
-                  safeCardIdx === -1 ? styles.cardItemActive : styles.cardItemInactive,
-                ]}
-                onPress={() => setSelectedCardIdx(-1)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.cardItemLeft}>
-                  <View style={[styles.bankLogoWrap, { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
-                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="2" y="5" width="20" height="14" rx="2" />
-                      <Line x1="2" y1="10" x2="22" y2="10" />
-                    </Svg>
-                  </View>
-                  <View style={styles.cardItemTextWrap}>
-                    <Text style={styles.cardItemName}>New card, UPI or netbanking</Text>
-                    <Text style={styles.cardItemDue}>Pay via card, UPI or netbanking</Text>
-                  </View>
-                </View>
-                <View style={[styles.radioCircle, safeCardIdx === -1 && styles.radioCircleActive]}>
-                  {safeCardIdx === -1 && <View style={styles.radioDot} />}
-                </View>
-              </TouchableOpacity>
             </View>
           )}
 
@@ -1922,7 +2002,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.rewardsWalletBannerTitle}>
-              +{getCIPointsForPrice(quote?.subtotal || 0, 1)} CI Points Earned
+              +{getCIPointsForPrice(quote?.subtotal || 0, 1, isOrderSpecial)} CI Points Earned
             </Text>
             <Text style={styles.rewardsWalletBannerSub}>
               Credited to your Rewards Wallet on order confirmation
@@ -2166,6 +2246,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop onPress={closeAddressSheet} />
@@ -2174,6 +2255,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={[
               styles.bottomSheet,
               {
+                paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
                 transform: [
                   { translateY: addressSheetAnim },
                   { translateY: keyboardShiftAnim },
@@ -2387,6 +2469,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={() => { if (!addCardSaving) closeCardSheet(); }}
       >
         <CikkaBlurBackdrop onPress={() => { if (!addCardSaving) closeCardSheet(); }} />
@@ -2395,6 +2478,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             style={[
               styles.bottomSheet,
               {
+                paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
                 transform: [
                   { translateY: cardSheetAnim },
                   { translateY: keyboardShiftAnim },
@@ -2559,6 +2643,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         transparent
         animationType="fade"
         statusBarTranslucent={true}
+        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop onPress={closeOtpModal} />
@@ -2780,18 +2865,15 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: Platform.OS === 'android' ? 150 : 130,
+    paddingBottom: Platform.OS === 'android' ? 240 : 200,
     gap: 16,
   },
   rewardsWalletBannerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#FAF5FF',
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   rewardsWalletIconCircle: {
     width: 38,
@@ -3586,18 +3668,15 @@ const styles = StyleSheet.create({
   addAddressToggleBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: '#c4b5fd',
-    backgroundColor: '#f5f3ff',
+    backgroundColor: '#27272a',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
   addAddressToggleText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontFamily: 'Inter_700Bold',
-    color: '#7c3aed',
+    color: '#ffffff',
   },
   newAddrHeading: {
     fontSize: 13,

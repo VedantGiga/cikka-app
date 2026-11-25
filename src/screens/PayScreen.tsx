@@ -5,12 +5,21 @@ import {
 } from '@/components/home/AutoPayScheduleModal';
 import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
-import { getBankOrBillerLogo } from '@/constants/billerLogos';
+import { PayServiceTile } from '@/components/pay/PayServiceTile';
+import { getBankOrBillerLogo, getExactBillerLogo } from '@/constants/billerLogos';
+import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
 import '@/utils/applyGlobalFont';
+import { setAndroidNavBarDark } from '@/utils/navigationBar';
+import {
+  SelectedBillerItem,
+  subscribeSelectedBillers,
+} from '@/utils/selectedBillersStore';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Dimensions,
   Easing,
@@ -18,6 +27,7 @@ import {
   Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -31,15 +41,22 @@ import Svg, {
   Defs,
   Line,
   Path,
-  Polygon,
   Polyline,
   RadialGradient,
   Rect,
-  Stop,
+  Stop
 } from 'react-native-svg';
+import ViewShot, { captureRef } from 'react-native-view-shot';
 import PaymentHistoryScreen from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const STATUS_STYLE: Record<string, { color: string; receiptText: string }> = {
+  Successful: { color: '#16a34a', receiptText: 'Payment Completed & Settled' },
+  Pending: { color: '#52525b', receiptText: 'Payment Pending' },
+  Failed: { color: '#dc2626', receiptText: 'Payment Failed' },
+  Refunded: { color: '#334155', receiptText: 'Payment Refunded' },
+};
 
 const USER_CARDS: CardItem[] = [
   {
@@ -96,6 +113,22 @@ export default function PayScreen({
   const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
   const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
 
+  // Selected Service Billers (Electricity, Loan Repayment, Insurance)
+  const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
+
+  useEffect(() => {
+    const unsub = subscribeSelectedBillers((billers) => {
+      setSelectedBillers(billers);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (isActive) {
+      setAndroidNavBarDark();
+    }
+  }, [isActive]);
+
   useEffect(() => {
     if (!action) return;
     const act = action.toLowerCase();
@@ -121,7 +154,10 @@ export default function PayScreen({
     name: c.name,
     last4: c.last4,
     dueText: c.dueText,
-    balance: c.balance,
+    balance: c.balance || c.dueAmount || '₹0.00',
+    dueAmount: c.dueAmount || c.balance || '₹0.00',
+    minDue: c.minDue,
+    dueDate: c.dueDate,
     gradient: c.gradient,
     network: c.network,
   }));
@@ -156,9 +192,6 @@ export default function PayScreen({
   }, [isExpanded]);
 
   const handleToggleExpand = () => {
-    if (!isExpanded && scrollOffsetYRef.current > 10) {
-      mainScrollViewRef.current?.scrollTo({ y: 0, animated: true });
-    }
     setIsExpanded((prev) => !prev);
   };
 
@@ -169,6 +202,46 @@ export default function PayScreen({
 
   // Dedicated Payment History Subpage Modal State
   const [paymentHistoryVisible, setPaymentHistoryVisible] = useState(false);
+
+  // Recent History Receipt Popup State
+  const [selectedTx, setSelectedTx] = useState<any | null>(null);
+  const [sharingReceipt, setSharingReceipt] = useState(false);
+  const receiptShotRef = useRef<any>(null);
+
+  const handleShareReceipt = async (tx: any) => {
+    if (sharingReceipt || !tx) return;
+    setSharingReceipt(true);
+    try {
+      if (receiptShotRef.current) {
+        const uri = await captureRef(receiptShotRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: 'image/png',
+            dialogTitle: `${tx.amount} of ${tx.name} bill has been paid`,
+            UTI: 'public.png',
+          });
+          return;
+        }
+      }
+      await Share.share({
+        message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}\nCategory: ${tx.category}\nPayment Method: ${tx.paymentMethod}\nStatus: ${tx.status}`,
+        title: `Cikka Receipt - ${tx.name}`,
+      });
+    } catch (_err) {
+      try {
+        await Share.share({
+          message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}`,
+          title: `Cikka Receipt - ${tx.name}`,
+        });
+      } catch (_) { }
+    } finally {
+      setSharingReceipt(false);
+    }
+  };
 
   // Card Removal Blurred Confirmation Popup State
   const [cardToRemove, setCardToRemove] = useState<CardItem | null>(null);
@@ -261,35 +334,75 @@ export default function PayScreen({
     });
   };
 
+  const serviceMap = React.useMemo(() => {
+    const map: Record<string, PayServiceItem> = {};
+    PAY_SERVICES_CATALOG.forEach((item) => {
+      map[item.id] = item;
+    });
+    return map;
+  }, []);
+
   const SERVICE_ROUTE_MAP: Record<string, string> = {
     'Mobile Recharge': 'mobile-recharge',
+    'Mobile Postpaid': 'mobile-recharge',
     'Electricity': 'electricity',
+    'Torrent Power': 'electricity',
     'DTH': 'dth',
+    'Broadband': 'cikka-pay-service',
     'Cable TV': 'cable-tv',
-    'FASTag': 'fastag',
-    'Piped Gas': 'piped-gas',
     'Water': 'water',
+    'Piped Gas': 'piped-gas',
     'Book Cylinder': 'book-cylinder',
-    'Insurance': 'insurance',
+    'Credit Card': 'cikka-pay-service',
     'Loan Repayment': 'loan-repayment',
+    'Insurance': 'insurance',
+    'Recurring Deposit': 'cikka-pay-service',
+    'FASTag': 'fastag',
+    'Metro': 'cikka-pay-service',
+    'Metro Card': 'cikka-pay-service',
+    'EV Charging': 'cikka-pay-service',
+    'Municipal Taxes': 'taxes',
     'Taxes': 'taxes',
+    'Housing Society': 'cikka-pay-service',
+    'Traffic Challan': 'cikka-pay-service',
     'GST Payment': 'gst-payment',
+    'Education Fees': 'cikka-pay-service',
+    'Clubs': 'cikka-pay-service',
+    'Hospital': 'cikka-pay-service',
+    'Subscription': 'cikka-pay-service',
+    'Amazon Prime': 'cikka-pay-service',
+    'Jio Hotstar': 'cikka-pay-service',
+    'Sony Liv': 'cikka-pay-service',
+    'Zee 5': 'cikka-pay-service',
   };
 
-  const handleServicePress = (serviceName: string) => {
-    const route = SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
-    onNavigate?.(route, { category: serviceName, title: serviceName });
+  const handleServicePress = (serviceName: string, serviceRoute?: string, setuCategory?: string, billerId?: string) => {
+    const catalogItem = PAY_SERVICES_CATALOG.find(
+      (s) => s.name.toLowerCase() === serviceName.toLowerCase() || s.id === serviceName.toLowerCase()
+    );
+    const route = serviceRoute || catalogItem?.route || SERVICE_ROUTE_MAP[serviceName] || 'cikka-pay-service';
+    const category = setuCategory || catalogItem?.setuCategory || serviceName;
+    const title = catalogItem?.name || serviceName;
+    const resolvedBillerId = billerId || catalogItem?.billerId;
+
+    onNavigate?.(route, {
+      category,
+      title,
+      serviceId: catalogItem?.id,
+      billerId: resolvedBillerId,
+    });
   };
 
   return (
     <View style={styles.container}>
       <ScrollView
         ref={mainScrollViewRef}
-        scrollEnabled={!isDeckDragging}
+        scrollEnabled={!isDeckDragging && !isExpanded}
         style={styles.mainScrollView}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
         bounces={!isExpanded}
+        overScrollMode={isExpanded ? 'never' : 'auto'}
         scrollEventThrottle={16}
         onScroll={(e) => {
           scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
@@ -449,12 +562,11 @@ export default function PayScreen({
             >
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
-                onSchedule={() => setAutoPayModalVisible(true)}
                 onViewDetails={() => onNavigate?.('payment-options', { from: 'pay' })}
-                onCreditLimit={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onCardArt={() => setCardArtModalVisible(true)}
-                onRemoveCard={() => setCardToRemove(currentCard)}
+                canRemoveCard={cards.length > 1}
+                onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
                 progressAnim={expandProgress}
               />
@@ -521,7 +633,7 @@ export default function PayScreen({
                 </TouchableOpacity>
               </Animated.View>
 
-              {/* SEGMENT 1: RECHARGE & BILLS (4-Column Grid) */}
+              {/* ── 1. SERVICES (Electricity, Loan Repayment, Insurance) ── */}
               <Animated.View
                 style={[
                   styles.segmentWrap,
@@ -538,99 +650,51 @@ export default function PayScreen({
                   },
                 ]}
               >
-                <Text style={styles.segmentHeading}>RECHARGE &amp; BILLS</Text>
+                <View style={styles.segmentHeaderRow}>
+                  <Text style={styles.segmentHeading}>SERVICES</Text>
+                </View>
                 <View style={styles.grid4}>
-                  {/* 1. Mobile Recharge */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Mobile Recharge')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Rect x="6" y="2" width="12" height="20" rx="3" />
-                        <Line x1="12" y1="18" x2="12.01" y2="18" strokeWidth={2.5} />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Mobile{'\n'}Recharge</Text>
-                  </TouchableOpacity>
-
-                  {/* 2. Electricity */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Electricity')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Polygon points="13 2 4 13 11 13 10 22 20 11 13 11 14 2" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Electricity</Text>
-                  </TouchableOpacity>
-
-                  {/* 3. DTH */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('DTH')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M4 11a9 9 0 0 1 9 9" />
-                        <Path d="M4 4a16 16 0 0 1 16 16" />
-                        <Circle cx="5" cy="19" r="1.2" fill="#000000" stroke="#000000" strokeWidth={1} />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>DTH</Text>
-                  </TouchableOpacity>
-
-                  {/* 4. Cable TV */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Cable TV')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Rect x="3" y="7" width="18" height="14" rx="3" />
-                        <Polyline points="8 2 12 7 16 2" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Cable TV</Text>
-                  </TouchableOpacity>
-
-                  {/* 5. FASTag */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('FASTag')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Rect x="4" y="4" width="16" height="16" rx="3" />
-                        <Line x1="8" y1="9" x2="16" y2="9" />
-                        <Line x1="8" y1="13" x2="13" y2="13" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>FASTag</Text>
-                  </TouchableOpacity>
-
-                  {/* 6. Piped Gas */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Piped Gas')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M12 3.5c-2.4 3.8-4.2 6.2-4.2 9a4.2 4.2 0 0 0 8.4 0c0-2.8-1.8-5.2-4.2-9z" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Piped Gas</Text>
-                  </TouchableOpacity>
-
-                  {/* 7. Water */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Water')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M12 2.5C12 2.5 5.5 10 5.5 14.8a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Water</Text>
-                  </TouchableOpacity>
-
-                  {/* 8. Book Cylinder */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Book Cylinder')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Rect x="7.5" y="6" width="9" height="15" rx="3.5" />
-                        <Path d="M9.5 6V3.5h5V6" />
-                        <Line x1="10" y1="3.5" x2="14" y2="3.5" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Book{'\n'}Cylinder</Text>
-                  </TouchableOpacity>
+                  {['electricity', 'loan-repayment', 'insurance'].map((id) => {
+                    const item = serviceMap[id];
+                    if (!item) return null;
+                    const selBiller = selectedBillers[id];
+                    return (
+                      <React.Fragment key={id}>
+                        {selBiller && (() => {
+                          // 1. Prefer local known-brand asset (never shows CI coin)
+                          const localLogo = getExactBillerLogo(selBiller.name);
+                          // 2. Only use remote logoUrl as fallback when no local asset found
+                          const resolvedLogo = localLogo
+                            ? localLogo
+                            : (selBiller.logoUrl ? { uri: selBiller.logoUrl } : null);
+                          return (
+                            <PayServiceTile
+                              key={`biller-${id}-${selBiller.name}`}
+                              item={{
+                                id: `biller-${id}`,
+                                name: selBiller.shortName || selBiller.name,
+                                category: 'services',
+                                categoryName: selBiller.category,
+                                isImage: Boolean(resolvedLogo),
+                                imageSource: resolvedLogo ?? undefined,
+                                route: item.route,
+                              }}
+                              onPress={() => handleServicePress(selBiller.name, item.route, item.setuCategory)}
+                            />
+                          );
+                        })()}
+                        <PayServiceTile
+                          key={item.id}
+                          item={item}
+                          onPress={() => handleServicePress(item.name, item.route, item.setuCategory)}
+                        />
+                      </React.Fragment>
+                    );
+                  })}
                 </View>
               </Animated.View>
 
-              {/* SEGMENT 2: INSURANCE */}
+              {/* ── 2. OTT & SUBSCRIPTIONS (4 Authentic Logo Tiles) ── */}
               <Animated.View
                 style={[
                   styles.segmentWrap,
@@ -647,74 +711,32 @@ export default function PayScreen({
                   },
                 ]}
               >
-                <Text style={styles.segmentHeading}>INSURANCE</Text>
-                <View style={styles.grid4}>
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Insurance')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Insurance</Text>
+                <View style={styles.segmentHeaderRow}>
+                  <Text style={styles.segmentHeading}>OTT &amp; SUBSCRIPTIONS</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => onNavigate?.('pay-see-all', { category: 'ott-subscriptions' })}
+                    style={styles.categoryArrowBtn}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Circle cx={12} cy={12} r={10} />
+                      <Polyline points="10 8 14 12 10 16" />
+                    </Svg>
                   </TouchableOpacity>
                 </View>
-              </Animated.View>
-
-              {/* SEGMENT 3: EMI & TAXES */}
-              <Animated.View
-                style={[
-                  styles.segmentWrap,
-                  {
-                    opacity: item3Anim,
-                    transform: [
-                      {
-                        translateY: item3Anim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [14, 0],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Text style={styles.segmentHeading}>EMI &amp; TAXES</Text>
                 <View style={styles.grid4}>
-                  {/* 1. Loan Repayment */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Loan Repayment')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Rect x="2" y="6" width="20" height="12" rx="2.5" />
-                        <Circle cx="12" cy="12" r="2" />
-                        <Line x1="6" y1="12" x2="6.01" y2="12" strokeWidth={2.5} />
-                        <Line x1="18" y1="12" x2="18.01" y2="12" strokeWidth={2.5} />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Loan{'\n'}Repayment</Text>
-                  </TouchableOpacity>
-
-                  {/* 2. Taxes & Services */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('Taxes')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <Polyline points="14 2 14 8 20 8" />
-                        <Line x1="9" y1="12" x2="15" y2="12" />
-                        <Line x1="9" y1="15.5" x2="15" y2="15.5" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>Taxes &amp;{'\n'}Services</Text>
-                  </TouchableOpacity>
-
-                  {/* 3. GST Payment */}
-                  <TouchableOpacity style={styles.gridItem} activeOpacity={0.7} onPress={() => handleServicePress('GST Payment')}>
-                    <View style={styles.serviceIconSquircle}>
-                      <Svg width={25} height={25} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                        <Path d="M7 20V10a5 5 0 0 1 10 0v10" />
-                        <Line x1="4" y1="20" x2="20" y2="20" />
-                      </Svg>
-                    </View>
-                    <Text style={styles.serviceItemLabel}>GST Payment</Text>
-                  </TouchableOpacity>
+                  {['amazon-prime', 'jio-hotstar', 'sony-liv', 'zee-5'].map((id) => {
+                    const item = serviceMap[id];
+                    if (!item) return null;
+                    return (
+                      <PayServiceTile
+                        key={item.id}
+                        item={item}
+                        onPress={() => handleServicePress(item.name, item.route, item.setuCategory, item.billerId)}
+                      />
+                    );
+                  })}
                 </View>
               </Animated.View>
 
@@ -756,7 +778,23 @@ export default function PayScreen({
                 </View>
 
                 {/* 1. HDFC Regalia Bill */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={handlePayBill}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'hdfc_regalia_tx',
+                      name: 'HDFC Regalia Bill',
+                      amount: '₹45,230.00',
+                      dateStr: '14 Sep 2026, 02:45 PM',
+                      category: 'Credit Card',
+                      paymentMethod: 'Net Banking',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-984210',
+                      pointsEarned: 27138,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('HDFC Regalia Bill', 'Credit Card')}
@@ -772,7 +810,23 @@ export default function PayScreen({
                 </TouchableOpacity>
 
                 {/* 2. Tata Power */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Electricity')}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'tata_power_tx',
+                      name: 'Tata Power Electricity',
+                      amount: '₹3,420.00',
+                      dateStr: '10 Sep 2026, 11:20 AM',
+                      category: 'Electricity',
+                      paymentMethod: 'UPI',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-883192',
+                      pointsEarned: 2052,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('Tata Power Electricity', 'Electricity')}
@@ -788,7 +842,23 @@ export default function PayScreen({
                 </TouchableOpacity>
 
                 {/* 3. Airtel Mobile Recharge */}
-                <TouchableOpacity style={styles.historyCard} activeOpacity={0.8} onPress={() => handleServicePress('Mobile Recharge')}>
+                <TouchableOpacity
+                  style={styles.historyCard}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    setSelectedTx({
+                      id: 'airtel_mobile_tx',
+                      name: 'Airtel Mobile Recharge',
+                      amount: '₹999.00',
+                      dateStr: '02 Sep 2026, 06:15 PM',
+                      category: 'Mobile',
+                      paymentMethod: 'Credit Card',
+                      status: 'Completed',
+                      referenceId: 'CIK-TX-774019',
+                      pointsEarned: 599,
+                    })
+                  }
+                >
                   <View style={styles.historyIconBox}>
                     <Image
                       source={getBankOrBillerLogo('Airtel Mobile Recharge', 'Mobile')}
@@ -988,6 +1058,223 @@ export default function PayScreen({
           </View>
         </View>
       </Modal>
+
+      {/* ── 4. RECENT HISTORY DETAILED RECEIPT MODAL SHEET (Matching PaymentHistoryScreen) ── */}
+      <Modal
+        visible={!!selectedTx}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setSelectedTx(null)}
+      >
+        <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFillObject}
+            activeOpacity={1}
+            onPress={() => setSelectedTx(null)}
+          />
+          {selectedTx && (
+            <View style={styles.receiptCard}>
+              <View style={styles.receiptTopHandle} />
+              <View style={styles.receiptIconCircle}>
+                <Image
+                  source={getBankOrBillerLogo(selectedTx.name, selectedTx.category)}
+                  style={{ width: 34, height: 34 }}
+                  resizeMode="contain"
+                />
+              </View>
+
+              <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
+              <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
+
+              <View style={styles.receiptBadgeSuccess}>
+                <View style={styles.receiptGreenDot} />
+                <Text style={styles.receiptBadgeSuccessText}>Payment Successful</Text>
+              </View>
+
+              <View style={styles.receiptDetailsBox}>
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Transaction ID</Text>
+                  <Text style={[styles.detailValue, styles.detailValueWrap]} selectable>
+                    {selectedTx.referenceId}
+                  </Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Date & Time</Text>
+                  <Text style={styles.detailValue}>{selectedTx.dateStr}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Category</Text>
+                  <Text style={styles.detailValue}>{selectedTx.category}</Text>
+                </View>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Payment Method</Text>
+                  <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
+                </View>
+              </View>
+
+              <View style={styles.modalActionsRow}>
+                <TouchableOpacity
+                  style={styles.shareReceiptBtn}
+                  activeOpacity={0.8}
+                  disabled={sharingReceipt}
+                  onPress={() => handleShareReceipt(selectedTx)}
+                >
+                  {sharingReceipt ? (
+                    <ActivityIndicator size="small" color="#09090b" />
+                  ) : (
+                    <>
+                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2}>
+                        <Circle cx="18" cy="5" r="3" />
+                        <Circle cx="6" cy="12" r="3" />
+                        <Circle cx="18" cy="19" r="3" />
+                        <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                        <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                      </Svg>
+                      <Text style={styles.shareReceiptBtnText}>Share Receipt</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.closeReceiptBtn}
+                  activeOpacity={0.88}
+                  onPress={() => setSelectedTx(null)}
+                >
+                  <Text style={styles.closeReceiptBtnText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.havingIssueBtn}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+                onPress={() => {
+                  setSelectedTx(null);
+                  if (onNavigate) {
+                    onNavigate('support-concierge', { txId: selectedTx.referenceId });
+                  }
+                }}
+              >
+                <Text style={styles.havingIssueText}>Having an issue?</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Modal>
+
+      {/* ── HIGH RES OFF-SCREEN VIEWSHOT RECEIPT CANVAS FOR PNG/JPEG SHARING ── */}
+      {selectedTx && (
+        <View style={styles.offscreenCaptureWrapper} pointerEvents="none">
+          <ViewShot
+            ref={receiptShotRef}
+            options={{ format: 'png', quality: 1.0 }}
+            style={styles.shareReceiptCanvas}
+          >
+            {/* Brand Header */}
+            <View style={styles.shareCanvasHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Image
+                  source={require('../../assets/images/cikka-logo.png')}
+                  style={{ width: 32, height: 32 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.shareCanvasBrand}>Cikka Pay</Text>
+              </View>
+              <View style={styles.shareCanvasReceiptBadge}>
+                <Text style={styles.shareCanvasReceiptText}>Official Payment Receipt</Text>
+              </View>
+            </View>
+
+            <View style={styles.shareCanvasDivider} />
+
+            {/* Biller / Bank Details */}
+            <View style={styles.shareCanvasBillerRow}>
+              <View style={styles.shareCanvasLogoBox}>
+                <Image
+                  source={getBankOrBillerLogo(selectedTx.name, selectedTx.category)}
+                  style={{ width: 44, height: 44 }}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.shareCanvasBillerTitle} numberOfLines={2}>
+                  {selectedTx.name}
+                </Text>
+                <Text style={styles.shareCanvasDateText}>{selectedTx.dateStr}</Text>
+              </View>
+            </View>
+
+            {/* Amount */}
+            <View style={styles.shareCanvasAmountBox}>
+              <Text style={styles.shareCanvasAmountLabel}>TOTAL AMOUNT PAID</Text>
+              <Text style={styles.shareCanvasAmountValue}>{selectedTx.amount}</Text>
+            </View>
+
+            {/* Exact User Requirement: "X amount of Y bill has been paid" */}
+            <View style={styles.shareCanvasSummaryPill}>
+              <Text style={styles.shareCanvasSummaryText}>
+                {selectedTx.status === 'Successful' || !selectedTx.status
+                  ? `${selectedTx.amount} of ${selectedTx.name} bill has been paid`
+                  : `${selectedTx.amount} ${selectedTx.name} bill payment: ${selectedTx.status}`}
+              </Text>
+            </View>
+
+            {/* Status (Green text & dot, no frame) */}
+            <View style={styles.shareCanvasStatusRow}>
+              <View
+                style={[
+                  styles.shareCanvasGreenDot,
+                  { backgroundColor: (selectedTx.status && STATUS_STYLE[selectedTx.status]?.color) || '#16a34a' },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.shareCanvasStatusText,
+                  { color: (selectedTx.status && STATUS_STYLE[selectedTx.status]?.color) || '#059669' },
+                ]}
+              >
+                {(selectedTx.status && STATUS_STYLE[selectedTx.status]?.receiptText) || 'Payment Completed & Settled'}
+              </Text>
+            </View>
+
+            {/* Details Table */}
+            <View style={styles.shareCanvasTable}>
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Transaction ID</Text>
+                <Text style={[styles.shareTableValue, { fontVariant: ['tabular-nums'] }]}>
+                  {selectedTx.referenceId || 'CKA9821849182'}
+                </Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Date & Time</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.dateStr}</Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Category</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.category}</Text>
+              </View>
+              <View style={styles.shareTableDivider} />
+              <View style={styles.shareTableRow}>
+                <Text style={styles.shareTableLabel}>Payment Method</Text>
+                <Text style={styles.shareTableValue}>{selectedTx.paymentMethod || 'UPI Instant Pay'}</Text>
+              </View>
+            </View>
+
+            {/* Footer */}
+            <View style={styles.shareCanvasFooter}>
+              <Text style={styles.shareCanvasFooterText}>
+                Secured by Cikka Pay • NPCI Bharat BillPay Certified
+              </Text>
+            </View>
+          </ViewShot>
+        </View>
+      )}
 
       {/* BBPS Pop-up modal removed in favor of dedicated white-theme pages */}
     </View>
@@ -1209,22 +1496,34 @@ const styles = StyleSheet.create({
   /* Segments */
   segmentWrap: {
     width: '100%',
-    gap: 12,
-    marginTop: 10,
+    gap: 10,
+    marginTop: 14,
+  },
+  segmentHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    marginBottom: 4,
   },
   segmentHeading: {
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: '800',
-    color: '#50647e',
+    color: '#54667d',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    marginBottom: 4,
+  },
+  categoryArrowBtn: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   grid4: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    rowGap: 18,
-    justifyContent: 'space-between',
+    rowGap: 14,
+    width: '100%',
   },
   gridItem: {
     width: '23%',
@@ -1617,5 +1916,311 @@ const styles = StyleSheet.create({
   cardArtBtnTextActive: {
     color: '#ffffff',
     fontWeight: '600',
+  },
+
+  /* ── Recent History Receipt Modal Styles (Matching PaymentHistoryScreen) ── */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 14,
+  },
+  receiptCard: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 34,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    padding: 22,
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
+    elevation: 20,
+  },
+  receiptTopHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  receiptIconCircle: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  receiptTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#09090b',
+    textAlign: 'center',
+  },
+  receiptAmount: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#09090b',
+    marginTop: 4,
+    letterSpacing: -0.5,
+  },
+  receiptBadgeSuccess: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'transparent',
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  receiptGreenDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#059669',
+  },
+  receiptBadgeSuccessText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  receiptDetailsBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 16,
+    marginBottom: 20,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  detailDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 4,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  detailValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  detailValueWrap: {
+    flexShrink: 1,
+    textAlign: 'right',
+    marginLeft: 12,
+  },
+  modalActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  shareReceiptBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  shareReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  closeReceiptBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#09090b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeReceiptBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  havingIssueBtn: {
+    marginTop: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    alignSelf: 'center',
+  },
+  havingIssueText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+
+  /* ── Off-screen Capture Canvas for PNG Receipt Sharing ── */
+  offscreenCaptureWrapper: {
+    position: 'absolute',
+    left: -9999,
+    top: -9999,
+    width: 380,
+  },
+  shareReceiptCanvas: {
+    width: 380,
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  shareCanvasHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  shareCanvasBrand: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 21,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: '#0f172a',
+  },
+  shareCanvasReceiptBadge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  shareCanvasReceiptText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  shareCanvasDivider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginBottom: 16,
+  },
+  shareCanvasBillerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 18,
+  },
+  shareCanvasLogoBox: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareCanvasBillerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#09090b',
+  },
+  shareCanvasDateText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  shareCanvasAmountBox: {
+    backgroundColor: '#09090b',
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  shareCanvasAmountLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: 'rgba(255, 255, 255, 0.65)',
+    marginBottom: 2,
+  },
+  shareCanvasAmountValue: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.5,
+  },
+  shareCanvasSummaryPill: {
+    backgroundColor: '#f1f5f9',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  shareCanvasSummaryText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  shareCanvasStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 16,
+  },
+  shareCanvasGreenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#16a34a',
+  },
+  shareCanvasStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  shareCanvasTable: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 14,
+  },
+  shareTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 5,
+  },
+  shareTableDivider: {
+    height: 1,
+    backgroundColor: '#edf2f7',
+    marginVertical: 3,
+  },
+  shareTableLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  shareTableValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  shareCanvasFooter: {
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  shareCanvasFooterText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#94a3b8',
   },
 });

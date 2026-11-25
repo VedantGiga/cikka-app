@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   StyleSheet, Text, View, TouchableOpacity, ScrollView, Modal, TouchableWithoutFeedback, Platform
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import Svg, { Path, Line } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -13,13 +14,16 @@ export interface SavedCardsScreenProps {
 }
 
 export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScreenProps) {
+  const insets = useSafeAreaInsets();
   const { cards, removeCard } = useCards();
   const [cardToRemove, setCardToRemove] = useState<AppCardItem | null>(null);
+
+  const bottomNavPadding = Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 24);
 
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top + 8 : (Platform.OS === 'android' ? 44 : 52) }]}>
         <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.8}>
           <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
         </TouchableOpacity>
@@ -27,7 +31,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 90, 110) }]} showsVerticalScrollIndicator={false}>
         <View style={styles.cardList}>
           {cards.map((card) => (
             <View key={card.id} style={styles.cardItem}>
@@ -36,13 +40,15 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
                   <Text style={styles.bankName}>{card.bankName || card.name}</Text>
                   <Text style={styles.cardName}>{card.name}</Text>
                 </View>
-                <TouchableOpacity
-                  onPress={() => setCardToRemove(card)}
-                  style={styles.deleteCardBtn}
-                  activeOpacity={0.7}
-                >
-                  <CikkaIcon name="Trash2" color="#ef4444" size={16} />
-                </TouchableOpacity>
+                {cards.length > 1 && (
+                  <TouchableOpacity
+                    onPress={() => setCardToRemove(card)}
+                    style={styles.deleteCardBtn}
+                    activeOpacity={0.7}
+                  >
+                    <CikkaIcon name="Trash2" color="#ef4444" size={16} />
+                  </TouchableOpacity>
+                )}
               </View>
 
               <View style={styles.cardBottomRow}>
@@ -55,7 +61,7 @@ export default function SavedCardsScreen({ onNavigate, onBack }: SavedCardsScree
       </ScrollView>
 
       {/* Floating Add Card Button */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { bottom: bottomNavPadding }]}>
         <TouchableOpacity
           style={styles.addCardBtn}
           onPress={() => onNavigate?.('add-card')}

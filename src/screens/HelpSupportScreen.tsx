@@ -11,6 +11,7 @@ import {
   Image,
   Modal,
 } from 'react-native';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -47,6 +48,14 @@ const renderTicketIcon = (iconName: string, size: number = 20, color: string = '
       return <MessageSquare size={size} color={color} />;
   }
 };
+
+const ModernHeadphonesIcon = ({ size = 22, color = '#9333EA' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Path d="M11.5 2.25 L12.45 2.25 L14.15 2.5 L15.7 2.95 L17.3 3.7 L18.15 4.25 L19.0 4.95 L19.9 5.95 L20.55 6.9 L21.05 7.9 L21.45 9.0 L21.8 10.65 L21.95 12.4 L21.9 14.7 L21.7 16.35 L21.25 18.1 L20.55 19.4 L20.35 19.6 L19.75 19.9 L19.45 19.95 L19.25 19.75 L19.5 17.55 L19.85 15.55 L20.1 15.2 L20.3 14.65 L20.45 12.85 L20.2 10.75 L19.55 8.8 L19.1 7.9 L18.35 6.8 L17.1 5.55 L16.3 5.0 L15.4 4.55 L14.5 4.25 L13.3 4.05 L10.65 4.05 L9.45 4.25 L8.55 4.55 L7.1 5.35 L6.6 5.75 L5.4 7.05 L4.7 8.15 L4.1 9.5 L3.7 10.9 L3.5 12.35 L3.6 14.4 L3.8 15.15 L4.1 15.55 L4.5 18.0 L4.55 19.15 L4.7 19.7 L4.5 19.95 L4.05 19.85 L3.6 19.6 L3.05 18.9 L2.55 17.7 L2.2 16.1 L2.0 13.85 L2.0 11.6 L2.2 10.1 L2.45 9.05 L3.15 7.3 L3.65 6.45 L4.3 5.6 L5.15 4.75 L6.45 3.8 L7.4 3.3 L9.0 2.7 L10.6 2.35 L11.45 2.3 Z" />
+    <Path d="M5.9 12.85 L6.4 12.85 L6.95 13.05 L7.45 13.5 L7.65 13.9 L8.5 19.7 L8.5 20.5 L8.25 21.05 L7.55 21.6 L7.15 21.7 L6.55 21.65 L5.65 21.2 L5.35 20.85 L5.2 20.5 L4.35 14.3 L4.55 13.75 L4.95 13.3 L5.55 12.95 L5.85 12.9 Z" />
+    <Path d="M17.55 12.85 L18.25 12.9 L18.8 13.15 L19.45 13.85 L19.6 14.4 L18.8 20.3 L18.45 21.05 L18.1 21.35 L17.6 21.6 L16.8 21.7 L16.05 21.4 L15.7 21.05 L15.45 20.5 L15.45 19.7 L16.3 13.85 L16.65 13.3 L17.2 12.95 L17.5 12.9 Z" />
+  </Svg>
+);
 
 export interface HelpSupportScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -263,6 +272,7 @@ export const ISSUE_TOPICS = [
 ];
 
 function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const headerTopPad = Math.max(insets.top, Platform.OS === 'android' ? 28 : 20) + 8;
   const { user } = useAuth();
@@ -446,9 +456,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         >
           {/* Priority Client Support Card */}
           <View style={styles.priorityCard}>
-            <View style={styles.priorityIconSquare}>
-              <Headphones color="#9333EA" size={22} />
-            </View>
+            <ModernHeadphonesIcon size={38} color="#9333EA" />
             <View style={styles.priorityTextWrap}>
               <Text style={styles.priorityTitle}>Priority Client Support</Text>
               <Text style={styles.prioritySubtitle}>
@@ -551,17 +559,8 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             )}
           </View>
 
-          {/* Dual Action Buttons (Request Callback on left, Submit Ticket on right) */}
+          {/* Action Button: Submit Ticket */}
           <View style={styles.deskActionBar}>
-            <TouchableOpacity
-              style={styles.callbackBtn}
-              activeOpacity={0.85}
-              onPress={handleRequestCallback}
-            >
-              <Phone size={18} color="#0F172A" />
-              <Text style={styles.callbackBtnText}>Request Callback</Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.submitTicketBtn}
               activeOpacity={0.85}
@@ -969,7 +968,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             activeOpacity={0.85}
             onPress={() => setCurrentView('contact-desk')}
           >
-            <Headphones color="#FFFFFF" size={20} />
+            <ModernHeadphonesIcon color="#FFFFFF" size={20} />
             <Text style={styles.contactSupportBtnText}>Contact support</Text>
           </TouchableOpacity>
         </View>
@@ -1234,16 +1233,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.02,
     shadowRadius: 4,
     elevation: 1,
-  },
-  priorityIconSquare: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: '#F3E8FF',
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   priorityTextWrap: {
     flex: 1,

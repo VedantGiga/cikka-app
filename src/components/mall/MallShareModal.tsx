@@ -1,39 +1,41 @@
+import { CikkaLogo } from '@/components/auth/CikkaLogo';
+import { getCIPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
+import type { MallProduct } from '@/screens/MallScreen';
 import '@/utils/applyGlobalFont';
-import React, { useState, useEffect, useRef } from 'react';
+import { copyToClipboard } from '@/utils/clipboard';
+import { buildProductShareMessage, CIKKA_WEB_ORIGIN } from '@/utils/shareLinks';
+import { BlurView } from 'expo-blur';
+import * as Sharing from 'expo-sharing';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
+  Animated,
   Dimensions,
+  Easing,
   Image,
+  Linking,
   Modal,
   Platform,
-  Animated,
-  Linking,
   Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
   Vibration,
-  Easing,
+  View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
-import Svg, {
-  Path,
-  Line,
-  Circle,
-  Polyline,
-  Rect,
-  Defs,
-  LinearGradient,
-  Stop,
-} from 'react-native-svg';
 import QRCode from 'react-native-qrcode-svg';
-import { CikkaLogo } from '@/components/auth/CikkaLogo';
-import { getCIPointsForPrice } from '@/data/mallCatalog';
-import type { MallProduct } from '@/screens/MallScreen';
-import { copyToClipboard } from '@/utils/clipboard';
-import { buildProductShareMessage } from '@/utils/shareLinks';
+import Svg, {
+  Circle,
+  Line,
+} from 'react-native-svg';
+import ViewShot, { captureRef } from 'react-native-view-shot';
 
 const { width: SCREEN_W } = Dimensions.get('window');
+
+const CI_COIN_IMAGE = require('../../../assets/images/ci-coin.png');
+const CIKKA_LOGO_IMAGE = require('../../../assets/images/cikka-logo.png');
+const SOCIAL_WHATSAPP = require('../../../assets/images/social/whatsapp.jpg');
+const SOCIAL_INSTAGRAM = require('../../../assets/images/social/instagram.jpg');
+const SOCIAL_X = require('../../../assets/images/social/x.jpg');
 
 export interface MallShareModalProps {
   visible: boolean;
@@ -52,6 +54,8 @@ export function MallShareModal({
 }: MallShareModalProps) {
   const [activeTab, setActiveTab] = useState<'link' | 'qr'>('link');
   const [copied, setCopied] = useState(false);
+  const [sharingPass, setSharingPass] = useState(false);
+  const shareCardCanvasRef = useRef<any>(null);
 
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -60,8 +64,13 @@ export function MallShareModal({
     if (visible) {
       setActiveTab('link');
       setCopied(false);
+      setSharingPass(false);
       scaleAnim.setValue(0.92);
       opacityAnim.setValue(0);
+
+      if (productImage) {
+        Image.prefetch(productImage).catch(() => { });
+      }
 
       Animated.parallel([
         Animated.spring(scaleAnim, {
@@ -101,83 +110,162 @@ export function MallShareModal({
   if (!visible && !product) return null;
   if (!product) return null;
 
-  const ciPts = getCIPointsForPrice(product.price, 1);
-  const rewardPoints = Number((product as any).ptsNum ?? product.price ?? 0);
+  const isSpecial = isSpecialSellerProduct(product);
+  const ciPts = (product as any).ciPts || getCIPointsForPrice(product.price, 1, isSpecial);
+  const rawPts = (product as any).ptsNum ?? (product as any).pts;
+  const rewardPoints = rawPts !== undefined && rawPts !== null
+    ? (typeof rawPts === 'number' ? rawPts : Number(String(rawPts).replace(/[^0-9]/g, '')) || 0)
+    : (product.price ? Math.round(product.price * 6) : 0);
   const rewardPtsDisplay = `${Math.round(rewardPoints).toLocaleString('en-IN')} CI Pts`;
+  const productImage =
+    product.image ||
+    (product as any).imageUrl ||
+    (product as any).imageUrls?.[0] ||
+    'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80';
+
   const sharedPayload = buildProductShareMessage({
     id: product.id || 'p1',
     title: product.title,
     brand: product.brand,
     price: product.price,
     points: rewardPoints,
+    image: productImage,
     isRewardStore,
   });
   const fullUrl = sharedPayload.url;
-  const shareUrl = fullUrl.replace(/^https?:\/\//, '');
+  const cleanProductUrl = isRewardStore
+    ? `${CIKKA_WEB_ORIGIN}/rewards/product/${encodeURIComponent(String(product.id || 'p1'))}`
+    : `${CIKKA_WEB_ORIGIN}/mall/${encodeURIComponent(String(product.id || 'p1'))}`;
+  const shareDisplayUrl = cleanProductUrl.replace(/^https?:\/\//, '');
   const shareTitle = isRewardStore
     ? `${product.title} • Cikka Reward Store`
     : `${product.title} • Cikka Mall`;
   const shareText = isRewardStore
-    ? sharedPayload.message
-    : `${sharedPayload.message}\nEarn +${ciPts} CI Points on Cikka Mall`;
+    ? `${product.title}\nRedeem for ${rewardPtsDisplay} on Cikka Reward Store\n\n${fullUrl}`
+    : `${product.brand ? `${product.brand} ` : ''}${product.title} — ₹${Math.round(product.price).toLocaleString('en-IN')}\nEarn +${ciPts} CI Points on Cikka Mall\n\n${fullUrl}`;
 
   const copyLink = async () => {
     try {
       Vibration.vibrate(20);
       await copyToClipboard(fullUrl);
-    } catch (_) {}
+    } catch (_) { }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const shareToWhatsApp = async () => {
-    const encoded = encodeURIComponent(shareText);
-    const waUrl = `whatsapp://send?text=${encoded}`;
+  const captureAestheticSharePass = async (): Promise<string | null> => {
+    if (!shareCardCanvasRef.current) return null;
     try {
-      const supported = await Linking.canOpenURL(waUrl);
+      await new Promise((r) => setTimeout(r, 200));
+      let uri: string | null = null;
+      if (typeof shareCardCanvasRef.current.capture === 'function') {
+        uri = await shareCardCanvasRef.current.capture();
+      } else {
+        uri = await captureRef(shareCardCanvasRef, {
+          format: 'png',
+          quality: 1.0,
+          result: 'tmpfile',
+        });
+      }
+      return uri;
+    } catch (e) {
+      console.warn('[MallShareModal] captureRef failed, retrying with fallback:', e);
+      try {
+        return await captureRef(shareCardCanvasRef, {
+          format: 'png',
+          quality: 0.95,
+          result: 'tmpfile',
+        });
+      } catch (err) {
+        console.warn('[MallShareModal] fallback captureRef failed:', err);
+        return null;
+      }
+    }
+  };
+
+  const shareToWhatsApp = async () => {
+    setSharingPass(true);
+    try {
+      await copyToClipboard(shareText);
+      const encoded = encodeURIComponent(shareText);
+      const waUrl = `whatsapp://send?text=${encoded}`;
+      const supported = await Linking.canOpenURL(waUrl).catch(() => false);
       if (supported) {
         await Linking.openURL(waUrl);
       } else {
-        await Linking.openURL(`https://wa.me/?text=${encoded}`);
+        const webWaUrl = `https://api.whatsapp.com/send?text=${encoded}`;
+        const webSupported = await Linking.canOpenURL(webWaUrl).catch(() => false);
+        if (webSupported) {
+          await Linking.openURL(webWaUrl);
+        } else {
+          await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+        }
       }
     } catch (_) {
-      await Share.share({ message: shareText, title: shareTitle });
+      await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+    } finally {
+      setSharingPass(false);
     }
   };
 
   const shareToInstagram = async () => {
-    await copyLink();
+    setSharingPass(true);
     try {
+      const uri = await captureAestheticSharePass();
+      await copyToClipboard(shareText);
+
+      if (uri && (await Sharing.isAvailableAsync())) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: shareTitle,
+          UTI: 'public.png',
+        });
+        return;
+      }
+
       const igUrl = 'instagram://app';
       const supported = await Linking.canOpenURL(igUrl);
       if (supported) {
         await Linking.openURL(igUrl);
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      setSharingPass(false);
+    }
   };
 
   const shareToX = async () => {
-    const encoded = encodeURIComponent(shareText);
-    const xUrl = `twitter://post?message=${encoded}`;
+    setSharingPass(true);
     try {
-      const supported = await Linking.canOpenURL(xUrl);
+      await copyToClipboard(shareText);
+      const encoded = encodeURIComponent(shareText);
+      const xUrl = `twitter://post?message=${encoded}`;
+      const supported = await Linking.canOpenURL(xUrl).catch(() => false);
       if (supported) {
         await Linking.openURL(xUrl);
       } else {
         await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
       }
     } catch (_) {
-      await Share.share({ message: shareText, title: shareTitle });
+      await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
+    } finally {
+      setSharingPass(false);
     }
   };
 
   const shareMore = async () => {
+    setSharingPass(true);
     try {
+      await copyToClipboard(shareText);
       await Share.share({
         title: shareTitle,
         message: shareText,
+        url: fullUrl,
       });
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      setSharingPass(false);
+    }
   };
 
   const renderCardContent = () => (
@@ -194,15 +282,13 @@ export function MallShareModal({
       {/* Top Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <View style={styles.shareIconCircle}>
-            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#9333EA" strokeWidth={2.2}>
-              <Circle cx="18" cy="5" r="3" />
-              <Circle cx="6" cy="12" r="3" />
-              <Circle cx="18" cy="19" r="3" />
-              <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-              <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-            </Svg>
-          </View>
+          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0F172A" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Circle cx="18" cy="5" r="3" />
+            <Circle cx="6" cy="12" r="3" />
+            <Circle cx="18" cy="19" r="3" />
+            <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </Svg>
           <Text style={styles.headerTitle}>Share Privilege Product</Text>
         </View>
 
@@ -237,15 +323,12 @@ export function MallShareModal({
         </TouchableOpacity>
       </View>
 
-      {/* Product Preview Card (Compact) */}
+      {/* Product Preview Card */}
       <View style={styles.productCard}>
         <View style={styles.productThumbWrap}>
           <Image
             source={{
-              uri:
-                product.image ||
-                (product as any).imageUrl ||
-                'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80',
+              uri: productImage,
             }}
             style={styles.productThumb}
             resizeMode="cover"
@@ -265,18 +348,22 @@ export function MallShareModal({
                 <Text style={[styles.productPriceVal, { color: '#8B5CF6' }]}>
                   {rewardPtsDisplay}
                 </Text>
-                <Text style={[styles.productPointsVal, { color: '#10B981', fontWeight: '800' }]}>
-                  ● ₹0 CASH
-                </Text>
+                <View style={styles.productPointsBadge}>
+                  <Text style={[styles.productPointsVal, { color: '#10B981', fontWeight: '800' }]}>
+                    0 CASH
+                  </Text>
+                </View>
               </>
             ) : (
               <>
                 <Text style={styles.productPriceVal}>
                   ₹{product.price.toLocaleString('en-IN')}
                 </Text>
-                <Text style={styles.productPointsVal}>
-                  ● +{ciPts} Pts
-                </Text>
+                <View style={styles.productPointsBadge}>
+                  <Text style={styles.productPointsVal}>
+                    +{ciPts} CI Pts
+                  </Text>
+                </View>
               </>
             )}
           </View>
@@ -291,7 +378,7 @@ export function MallShareModal({
             <Text style={styles.fieldLabel}>PRODUCT LINK</Text>
             <View style={styles.linkBar}>
               <Text style={styles.linkText} numberOfLines={1}>
-                {shareUrl}
+                {shareDisplayUrl}
               </Text>
               <TouchableOpacity
                 style={[styles.copyPillBtn, copied && styles.copyPillBtnSuccess]}
@@ -305,94 +392,107 @@ export function MallShareModal({
             </View>
           </View>
 
-          {/* Social Platforms Row (5 Columns) */}
+          {/* Social Platforms Row (4 Columns) with Official Brand Logos */}
           <View style={styles.fieldSection}>
-            <Text style={styles.fieldLabel}>SHARE VIA PLATFORM</Text>
+            <Text style={styles.fieldLabel}>SHARE AESTHETIC CARD & LINK</Text>
             <View style={styles.socialGrid}>
               {/* WhatsApp */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToWhatsApp}>
+              <TouchableOpacity
+                style={styles.socialBtn}
+                activeOpacity={0.8}
+                disabled={sharingPass}
+                onPress={shareToWhatsApp}
+              >
                 <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="#25D366">
-                    <Path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-1.143 4.174 4.286-1.124z" />
-                  </Svg>
+                  <Image
+                    source={SOCIAL_WHATSAPP}
+                    style={styles.socialIconImg}
+                    resizeMode="cover"
+                  />
                 </View>
                 <Text style={styles.socialLabel}>WhatsApp</Text>
               </TouchableOpacity>
 
-              {/* IG Feed */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
+              {/* Instagram */}
+              <TouchableOpacity
+                style={styles.socialBtn}
+                activeOpacity={0.8}
+                disabled={sharingPass}
+                onPress={shareToInstagram}
+              >
                 <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                    <Rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                    <Path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                    <Line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                  </Svg>
+                  <Image
+                    source={SOCIAL_INSTAGRAM}
+                    style={styles.socialIconImg}
+                    resizeMode="cover"
+                  />
                 </View>
-                <Text style={styles.socialLabel}>IG Feed</Text>
+                <Text style={styles.socialLabel}>Instagram</Text>
               </TouchableOpacity>
 
-              {/* IG Story */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToInstagram}>
+              {/* X (Twitter) */}
+              <TouchableOpacity
+                style={styles.socialBtn}
+                activeOpacity={0.8}
+                disabled={sharingPass}
+                onPress={shareToX}
+              >
                 <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E4405F" strokeWidth={2}>
-                    <Circle cx="12" cy="12" r="9" strokeDasharray="4 2" />
-                    <Path d="M12 8v8m-4-4h8" strokeLinecap="round" />
-                  </Svg>
+                  <Image
+                    source={SOCIAL_X}
+                    style={styles.socialIconImg}
+                    resizeMode="cover"
+                  />
                 </View>
-                <Text style={styles.socialLabel}>IG Story</Text>
+                <Text style={styles.socialLabel}>X (Twitter)</Text>
               </TouchableOpacity>
 
-              {/* X / Twitter */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareToX}>
-                <View style={styles.socialIconBox}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="#09090B">
-                    <Path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                  </Svg>
-                </View>
-                <Text style={styles.socialLabel}>X</Text>
-              </TouchableOpacity>
-
-              {/* More */}
-              <TouchableOpacity style={styles.socialBtn} activeOpacity={0.8} onPress={shareMore}>
-                <View style={styles.socialIconBox}>
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#9333EA" strokeWidth={2.2}>
-                    <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                    <Polyline points="16 6 12 2 8 6" />
-                    <Line x1="12" y1="2" x2="12" y2="15" />
+              {/* More / Native */}
+              <TouchableOpacity
+                style={styles.socialBtn}
+                activeOpacity={0.8}
+                disabled={sharingPass}
+                onPress={shareMore}
+              >
+                <View style={[styles.socialIconBox, styles.socialIconBoxMore]}>
+                  <Svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#334155"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <Circle cx="18" cy="5" r="3" />
+                    <Circle cx="6" cy="12" r="3" />
+                    <Circle cx="18" cy="19" r="3" />
+                    <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                   </Svg>
                 </View>
                 <Text style={styles.socialLabel}>More</Text>
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* Full Width Copy Link Button */}
-          <TouchableOpacity
-            style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
-            activeOpacity={0.85}
-            onPress={copyLink}
-          >
-            <Text style={styles.qrCopyFullBtnText}>
-              {copied ? 'Copied to Clipboard! ✓' : 'Copy Link'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        </View >
+      )
+      }
 
       {/* TAB 2: QR Code View */}
-      {activeTab === 'qr' && (
-        <View style={styles.tabContent}>
+      {
+        activeTab === 'qr' && (
           <View style={styles.qrContentWrap}>
-            <Text style={styles.qrHeaderLabel}>SCAN QR TO VIEW PRODUCT</Text>
+            <Text style={styles.qrHeaderLabel}>SCAN TO VIEW PRIVILEGE PRODUCT</Text>
 
-            {/* Dynamic Generated Scannable QR Code with Centered Cikka Logo Badge */}
             <View style={styles.qrMatrixWrap}>
               <QRCode
-                value={fullUrl}
-                size={136}
+                value={cleanProductUrl}
+                size={132}
                 color="#09090B"
                 backgroundColor="#FFFFFF"
-                ecl="H"
+                ecl="M"
                 quietZone={2}
               />
               <View style={styles.qrLogoCenterBadge} pointerEvents="none">
@@ -401,104 +501,185 @@ export function MallShareModal({
             </View>
 
             <Text style={styles.qrSubtitle}>
-              Scan with camera to view product details
+              Scan with any smartphone camera to open directly in Cikka Mall
             </Text>
-          </View>
 
-          {/* Full Width Copy Link Button */}
-          <TouchableOpacity
-            style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
-            activeOpacity={0.85}
-            onPress={copyLink}
-          >
-            <Text style={styles.qrCopyFullBtnText}>
-              {copied ? 'Copied to Clipboard! ✓' : 'Copy Link'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </Animated.View>
+            {/* Full Width Copy Link Button */}
+            <TouchableOpacity
+              style={[styles.qrCopyFullBtn, copied && styles.copyPillBtnSuccess]}
+              activeOpacity={0.85}
+              onPress={copyLink}
+            >
+              <Text style={styles.qrCopyFullBtnText}>
+                {copied ? 'Copied to Clipboard! ✓' : 'Copy Product Link'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )
+      }
+    </Animated.View >
   );
 
-  if (isDirectContent) {
-    return renderCardContent();
-  }
+  /**
+   * Premium & Aesthetic White Background Product Card PNG
+   * Minimal text, luxury editorial typography, hero image, CI Coin logo & QR Code.
+   */
+  const renderAestheticShareCard = () => (
+          <View style={styles.offscreenCapture} pointerEvents="none" collapsable={false}>
+            <ViewShot
+              ref={shareCardCanvasRef}
+              options={{ format: 'png', quality: 1.0 }}
+              style={[
+                styles.aestheticShotCanvas,
+                isRewardStore && styles.aestheticShotCanvasReward,
+              ]}
+            >
+              {/* Luxury Top Header */}
+              <View style={styles.shotHeader}>
+                <View style={styles.shotHeaderTagWrap}>
+                  <View style={[styles.shotHeaderDot, isRewardStore && styles.shotHeaderDotReward]} />
+                  <Text style={[styles.shotHeaderTag, isRewardStore && styles.shotHeaderTagReward]}>
+                    {isRewardStore ? 'CIKKA REWARD STORE' : 'CIKKA MALL'}
+                  </Text>
+                </View>
+
+                  <View style={styles.shotCikkaBrandWrap}>
+                    <Image
+                      source={CIKKA_LOGO_IMAGE}
+                      style={styles.shotCikkaLogo}
+                      resizeMode="contain"
+                    />
+                    <Text style={[styles.shotCikkaText, isRewardStore && styles.shotCikkaTextReward]}>CIKKA</Text>
+                  </View>
+                </View>
+
+                {/* Hero Product Image */}
+                <View style={[styles.shotImageWrap, isRewardStore && styles.shotImageWrapReward]}>
+                  <Image
+                    source={{ uri: productImage }}
+                    style={styles.shotImage}
+                    resizeMode="cover"
+                  />
+                </View>
+
+                {/* Product Details Section - Minimal & Aesthetic */}
+                <View style={styles.shotBody}>
+                  <View style={styles.shotBrandRow}>
+                    <Text style={[styles.shotBrandText, isRewardStore && styles.shotBrandTextReward]} numberOfLines={1}>
+                      {product.brand?.toUpperCase() || 'OFFICIAL PARTNER'}
+                    </Text>
+                    <View style={styles.shotRatingWrap}>
+                      <Text style={styles.shotStar}>★</Text>
+                      <Text style={[styles.shotRatingScore, isRewardStore && styles.shotRatingScoreReward]}>
+                        {product.rating ? product.rating.toFixed(1) : '4.9'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={[styles.shotTitleText, isRewardStore && styles.shotTitleTextReward]} numberOfLines={2}>
+                    {product.title}
+                  </Text>
+
+                  <Text style={[styles.shotSubtitleText, isRewardStore && styles.shotSubtitleTextReward]} numberOfLines={1}>
+                    {product.specs?.join(' • ') || (isRewardStore ? 'Official Reward Catalog • Zero Cash' : 'Premium Quality • Official Cikka Mall')}
+                  </Text>
+
+                  {/* Price & Reward Row */}
+                  <View style={styles.shotPriceRow}>
+                    <View>
+                      <Text style={[styles.shotPriceLabel, isRewardStore && styles.shotPriceLabelReward]}>
+                        {isRewardStore ? 'REWARD PRICE' : 'EXCLUSIVE PRICE'}
+                      </Text>
+                      <Text style={[styles.shotPriceValue, isRewardStore && styles.shotPriceValueReward]}>
+                        {isRewardStore ? rewardPtsDisplay : `₹${product.price.toLocaleString('en-IN')}`}
+                      </Text>
+                    </View>
+
+                    <View style={[styles.shotRewardPill, isRewardStore && styles.shotRewardPillReward]}>
+                      <Image
+                        source={CI_COIN_IMAGE}
+                        style={styles.shotCoinIcon}
+                        resizeMode="contain"
+                      />
+                      <Text style={[styles.shotRewardPillText, isRewardStore && styles.shotRewardPillTextReward]}>
+                        {isRewardStore ? '0 CASH REQUIRED' : `+${ciPts} CI Points`}
+                      </Text>
+                    </View>
+                  </View>
+          </View>
+      </ViewShot>
+    </View>
+  );
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={handleClose}
-      statusBarTranslucent
-    >
-      <View style={styles.modalOverlay}>
-        {/* Backdrop with Profile Blur */}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: opacityAnim }]}>
-          <BlurView
-            intensity={12}
-            tint="dark"
-            experimentalBlurMethod="dimezisBlurView"
-            style={StyleSheet.absoluteFill}
-          />
-          <TouchableOpacity
-            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10, 8, 20, 0.32)' }]}
-            activeOpacity={1}
-            onPress={handleClose}
-          />
-        </Animated.View>
+    <>
+      {isDirectContent ? (
+        <>
+          {renderCardContent()}
+          {renderAestheticShareCard()}
+        </>
+      ) : (
+        <Modal
+          visible={visible}
+          transparent
+          animationType="none"
+          onRequestClose={handleClose}
+          statusBarTranslucent
+        >
+          <View style={styles.modalRoot}>
+            <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill}>
+              <TouchableOpacity
+                style={StyleSheet.absoluteFill}
+                activeOpacity={1}
+                onPress={handleClose}
+              />
+            </BlurView>
 
-        {renderCardContent()}
-      </View>
-    </Modal>
+            {renderCardContent()}
+          </View>
+
+          {renderAestheticShareCard()}
+        </Modal>
+      )}
+    </>
   );
 }
 
-export default MallShareModal;
-
 const styles = StyleSheet.create({
-  modalOverlay: {
+  modalRoot: {
     flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
-    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(5, 5, 12, 0.45)',
+    paddingHorizontal: 20,
   },
   shareCard: {
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 356,
     backgroundColor: '#FFFFFF',
-    borderRadius: 28,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderRadius: 24,
+    padding: 18,
+    gap: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.28,
-    shadowRadius: 24,
-    elevation: 20,
-    gap: 12,
+    shadowOpacity: 0.22,
+    shadowRadius: 28,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
+
+  /* Header */
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingBottom: 2,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  shareIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#F3E8FF',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 14,
@@ -598,10 +779,23 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_900Black',
     color: '#0F172A',
   },
+  productPointsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+    gap: 3.5,
+  },
+  ciCoinBadge: {
+    width: 12,
+    height: 12,
+  },
   productPointsVal: {
-    fontSize: 9.5,
+    fontSize: 10,
     fontFamily: 'Inter_800ExtraBold',
-    color: '#9333EA',
+    color: '#7E22CE',
   },
 
   /* Tab Content */
@@ -666,19 +860,27 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   socialIconBox: {
-    width: 46,
-    height: 46,
+    width: 48,
+    height: 48,
     borderRadius: 13,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowRadius: 2,
-    elevation: 1,
+    elevation: 2,
+  },
+  socialIconBoxMore: {
+    backgroundColor: '#F8FAFC',
+  },
+  socialIconImg: {
+    width: '100%',
+    height: '100%',
   },
   socialLabel: {
     fontSize: 10,
@@ -753,4 +955,232 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
   },
+
+  /* ── Aesthetic White Background Share Pass Canvas (Offscreen for ViewShot) ── */
+  offscreenCapture: {
+    position: 'absolute',
+    left: -9999,
+    top: -9999,
+    width: 360,
+    opacity: 1,
+  },
+  aestheticShotCanvas: {
+    width: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 18,
+    paddingBottom: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  aestheticShotCanvasReward: {
+    backgroundColor: '#120E1C',
+    borderColor: 'rgba(168, 85, 247, 0.28)',
+  },
+  shotHeaderDotReward: {
+    backgroundColor: '#C084FC',
+  },
+  shotHeaderTagReward: {
+    color: '#C084FC',
+  },
+  shotCikkaTextReward: {
+    color: '#FFFFFF',
+  },
+  shotImageWrapReward: {
+    backgroundColor: '#120E1C',
+    borderColor: 'rgba(168, 85, 247, 0.2)',
+  },
+  shotBrandTextReward: {
+    color: '#A1A1AA',
+  },
+  shotRatingScoreReward: {
+    color: '#F4F4F5',
+  },
+  shotTitleTextReward: {
+    color: '#FFFFFF',
+  },
+  shotSubtitleTextReward: {
+    color: '#9CA3AF',
+  },
+  shotPriceLabelReward: {
+    color: '#A855F7',
+  },
+  shotPriceValueReward: {
+    color: '#C084FC',
+  },
+  shotRewardPillReward: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  shotRewardPillTextReward: {
+    color: '#34D399',
+  },
+  shotHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  shotHeaderTagWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  shotHeaderDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#9333EA',
+  },
+  shotHeaderTag: {
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748B',
+    letterSpacing: 1.0,
+  },
+  shotCikkaBrandWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  shotCikkaLogo: {
+    width: 16,
+    height: 16,
+  },
+  shotCikkaText: {
+    fontSize: 12,
+    fontFamily: 'Inter_900Black',
+    color: '#0F172A',
+    letterSpacing: 0.8,
+  },
+  shotImageWrap: {
+    width: '100%',
+    height: 340,
+    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  shotImage: {
+    width: '100%',
+    height: '100%',
+  },
+  shotBody: {
+    paddingTop: 14,
+  },
+  shotBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  shotBrandText: {
+    fontSize: 10.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748B',
+    letterSpacing: 0.8,
+  },
+  shotRatingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  shotStar: {
+    color: '#F59E0B',
+    fontSize: 12,
+  },
+  shotRatingScore: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#0F172A',
+  },
+  shotTitleText: {
+    fontSize: 16.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#0F172A',
+    lineHeight: 22,
+    marginBottom: 4,
+  },
+  shotSubtitleText: {
+    fontSize: 11,
+    fontFamily: 'Inter_500Medium',
+    color: '#94A3B8',
+    marginBottom: 12,
+  },
+  shotPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  shotPriceLabel: {
+    fontSize: 9,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#94A3B8',
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  shotPriceValue: {
+    fontSize: 22,
+    fontFamily: 'Inter_900Black',
+    color: '#0F172A',
+    lineHeight: 26,
+  },
+  shotRewardPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 12,
+    gap: 5,
+  },
+  shotCoinIcon: {
+    width: 15,
+    height: 15,
+  },
+  shotRewardPillText: {
+    fontSize: 12,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#7E22CE',
+  },
+  shotDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginVertical: 12,
+  },
+  shotFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  shotFooterLeft: {
+    flex: 1,
+    marginRight: 10,
+  },
+  shotFooterSite: {
+    fontSize: 11,
+    fontFamily: 'Inter_700Bold',
+    color: '#64748B',
+    marginBottom: 2,
+  },
+  shotFooterTagline: {
+    fontSize: 9.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#94A3B8',
+  },
+  shotQrWrap: {
+    width: 72,
+    height: 72,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
+  },
 });
+
+export default MallShareModal;

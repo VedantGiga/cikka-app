@@ -1,19 +1,27 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { SmartSearchTicker } from '@/components/common/SmartSearchTicker';
 import { HubbleCouponsSection } from '@/components/HubbleCouponsSection';
+import { RewardStoreAdCarousel } from '@/components/rewards/RewardStoreAdCarousel';
+import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
+import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/ProductHoldPreviewModal';
 import { useAuth } from '@/context/AuthContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useWallet } from '@/context/WalletContext';
+import { getRedemptionPointsForPrice, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallProducts } from '@/hooks/useMallProducts';
 import { HubbleAppService } from '@/services/hubbleService';
 import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import {
+  Animated,
   Dimensions,
+  Keyboard,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,6 +37,17 @@ const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 const { width } = Dimensions.get('window');
 
 type RewardTab = 'coupons' | 'real';
+
+const REWARD_PRODUCTS_SEARCH_ITEMS = [
+  'iPhone...',
+  'MacBook...',
+  'AirPods...',
+  'Luxury...',
+  'Watches...',
+  'Gold...',
+  'Electronics...',
+  'Vouchers...',
+];
 
 const normalizeRewardTab = (rawTab?: any): RewardTab => {
   if (!rawTab) return 'coupons';
@@ -51,19 +70,20 @@ export interface RewardsScreenProps {
 interface RewardProductCardProps {
   item: any;
   onPress: (item: any) => void;
+  onHold: (item: any, origin: OriginLayout | null) => void;
   onShare: (item: any) => void;
   index: number;
 }
 
-const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardProductCardProps) => {
+const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }: RewardProductCardProps) => {
   const isLeft = index % 2 === 0;
   return (
     <View style={{ flex: 1, paddingLeft: isLeft ? 0 : 6, paddingRight: isLeft ? 6 : 0, marginBottom: 12 }}>
       <View style={{ position: 'relative' }}>
-        <TouchableOpacity
+        <HoldableCard
           style={styles.referenceProductCard}
-          activeOpacity={0.88}
           onPress={() => onPress(item)}
+          onHold={(origin) => onHold(item, origin)}
         >
           <View style={styles.cardImageArea}>
             <Image
@@ -75,29 +95,29 @@ const RewardProductCard = React.memo(({ item, onPress, onShare, index }: RewardP
             />
           </View>
 
-        <View style={styles.cardBottomMeta}>
-          <View style={styles.cardMetaTopRow}>
-            <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
-            <View style={styles.cardRatingPill}>
-              <CikkaIcon name="Star" color="#FBBF24" size={11} />
-              <Text style={styles.cardRatingText}>{item.rating}</Text>
+          <View style={styles.cardBottomMeta}>
+            <View style={styles.cardMetaTopRow}>
+              <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
+              <View style={styles.cardRatingPill}>
+                <CikkaIcon name="Star" color="#FBBF24" size={11} />
+                <Text style={styles.cardRatingText}>{item.rating}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.cardTitleText} numberOfLines={1}>
+              {item.shortTitle || item.title}
+            </Text>
+
+            <View style={styles.cardPointsRow}>
+              <Image
+                source={CI_COIN_IMAGE}
+                style={{ width: 13, height: 13, marginRight: 4 }}
+                contentFit="contain"
+              />
+              <Text style={styles.cardPointsText}>{item.pts}</Text>
             </View>
           </View>
-
-          <Text style={styles.cardTitleText} numberOfLines={1}>
-            {item.shortTitle || item.title}
-          </Text>
-
-          <View style={styles.cardPointsRow}>
-            <Image
-              source={CI_COIN_IMAGE}
-              style={{ width: 13, height: 13, marginRight: 4 }}
-              contentFit="contain"
-            />
-            <Text style={styles.cardPointsText}>{item.pts}</Text>
-          </View>
-        </View>
-      </TouchableOpacity>
+        </HoldableCard>
       </View>
     </View>
   );
@@ -110,15 +130,60 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
+  const rewardsTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
+  const [, startTransition] = useTransition();
+
+  // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
+  React.useEffect(() => {
+    if (!isActive) {
+      Keyboard.dismiss();
+      searchInputRef.current?.blur();
+      setIsSearchFocused(false);
+      setIsCouponsSearchOpen(false);
+      if (!search) {
+        rewardsTickerOpacity.setValue(1);
+      }
+    }
+  }, [isActive, search, rewardsTickerOpacity]);
+
+  // Reset search state on sub-tab switch ('coupons' <-> 'real')
+  React.useEffect(() => {
+    Keyboard.dismiss();
+    searchInputRef.current?.blur();
+    setIsSearchFocused(false);
+    setIsCouponsSearchOpen(false);
+    if (!search) {
+      rewardsTickerOpacity.setValue(1);
+    }
+  }, [tab, search, rewardsTickerOpacity]);
   const [shareItem, setShareItem] = useState<any | null>(null);
+  const [previewProduct, setPreviewProduct] = useState<any | null>(null);
+  const [isPreviewVisible, setIsPreviewVisible] = useState(false);
+  const [originLayout, setOriginLayout] = useState<OriginLayout | null>(null);
+
+  const handleHoldProduct = useCallback((product: any, origin: OriginLayout | null) => {
+    setPreviewProduct(product);
+    setOriginLayout(origin);
+    setIsPreviewVisible(true);
+  }, []);
+
+  const handleClosePreview = useCallback(() => {
+    setIsPreviewVisible(false);
+    setPreviewProduct(null);
+    setOriginLayout(null);
+  }, []);
+
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const { products: mallProducts, refreshing, refresh } = useMallProducts();
 
   const combinedProducts = useMemo(() => {
     const liveRewards = (mallProducts || []).map((p) => {
-      // Standard Cikka valuation: 1 CI Point = ₹1 Face Value
-      const points = Math.round(p.price);
+      // Dual Calculator Mode 1: P = ceil( 6 * (1 - c) * V )
+      const isSpecial = isSpecialSellerProduct(p);
+      const points = getRedemptionPointsForPrice(p.price, isSpecial);
       return {
         id: p.id,
         cat: (p.category || p.brand || 'EXCLUSIVE').toUpperCase(),
@@ -127,6 +192,8 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         shortTitle: p.title.length > 22 ? p.title.slice(0, 20) + '...' : p.title,
         pts: `${points.toLocaleString('en-IN')} Pts`,
         ptsNum: points,
+        mrpPrice: p.price,
+        isSpecialSeller: isSpecial,
         rating: p.rating || 5,
         desc: p.description || '',
         image: p.image,
@@ -176,9 +243,15 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
   const renderProductItem = useCallback(
     ({ item, index }: { item: any; index: number }) => (
-      <RewardProductCard item={item} onPress={handleProductPress} onShare={handleProductShare} index={index} />
+      <RewardProductCard
+        item={item}
+        onPress={handleProductPress}
+        onHold={handleHoldProduct}
+        onShare={handleProductShare}
+        index={index}
+      />
     ),
-    [handleProductPress, handleProductShare]
+    [handleProductPress, handleHoldProduct, handleProductShare]
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
@@ -222,630 +295,762 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               />
               <Text style={styles.headerBalancePoints}>{wallet.ciPoints.toLocaleString()}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.cartBtn} activeOpacity={0.85} onPress={() => onNavigate?.('reward-cart')}>
+          </View>
+        </View>
+
+          {/* 2. Sleek Floating Segment Switcher (Coupons / Products) with C-Cart on the same horizontal line */}
+          <View style={styles.tabBarRow}>
+            <View style={styles.tabBar}>
+              <TouchableOpacity
+                style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
+                activeOpacity={0.85}
+                onPress={() => {
+                  startTransition(() => {
+                    setTab('coupons');
+                    setIsCouponsSearchOpen(false);
+                  });
+                }}
+              >
+                <CikkaIcon
+                  name="Gift"
+                  color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                  size={16}
+                />
+                <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
+                  Coupons
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
+                activeOpacity={0.85}
+                onPress={() => {
+                  startTransition(() => {
+                    setTab('real');
+                    setIsCouponsSearchOpen(false);
+                  });
+                }}
+              >
+                <CikkaIcon
+                  name="ShoppingBag"
+                  color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                  size={16}
+                />
+                <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
+                  Products
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.cartBtn}
+              activeOpacity={0.85}
+              onPress={() => onNavigate?.('reward-cart')}
+            >
               <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{cartCount}</Text>
-              </View>
+              {cartCount > 0 && (
+                <View style={styles.cartBadge}>
+                  <Text style={styles.cartBadgeText}>{cartCount}</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
-        </View>
+          {tab === 'real' && (
+            <View style={styles.searchWrap}>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  rewardsTickerOpacity.setValue(0);
+                  setIsSearchFocused(true);
+                  searchInputRef.current?.focus();
+                }}
+                style={styles.searchIconWrap}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <CikkaIcon name="Search" color="#94A3B8" size={18} />
+              </TouchableOpacity>
 
-        {/* 2. Sleek Floating Segment Switcher (Coupons / Products) */}
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => {
-              setTab('coupons');
-              setIsCouponsSearchOpen(false);
-            }}
-          >
-            <CikkaIcon
-              name="Gift"
-              color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-              size={16}
-            />
-            <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
-              Coupons
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
-            activeOpacity={0.85}
-            onPress={() => {
-              setTab('real');
-              setIsCouponsSearchOpen(false);
-            }}
-          >
-            <CikkaIcon
-              name="ShoppingBag"
-              color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-              size={16}
-            />
-            <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
-              Products
-            </Text>
-          </TouchableOpacity>
-        </View>
-        {tab === 'real' && (
-          <View style={styles.searchWrap}>
-            <View style={styles.searchIconWrap}>
-              <CikkaIcon name="Search" color="#94A3B8" size={18} />
+              <Pressable
+                style={{ flex: 1, height: '100%', justifyContent: 'center', position: 'relative' }}
+                onPress={() => {
+                  rewardsTickerOpacity.setValue(0);
+                  setIsSearchFocused(true);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFillObject,
+                    {
+                      opacity: rewardsTickerOpacity,
+                      display: isSearchFocused || !!search ? 'none' : 'flex',
+                    },
+                  ]}
+                >
+                  <SmartSearchTicker
+                    prefix="Redeem for "
+                    items={REWARD_PRODUCTS_SEARCH_ITEMS}
+                    isActive={isActive && tab === 'real' && !isSearchFocused && !search}
+                    prefixStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                    wordStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                  />
+                </Animated.View>
+
+                <TextInput
+                  ref={searchInputRef}
+                  style={styles.searchInput}
+                  value={search}
+                  onChangeText={(text) => {
+                    setSearch(text);
+                    if (text) rewardsTickerOpacity.setValue(0);
+                  }}
+                  onTouchStart={() => {
+                    rewardsTickerOpacity.setValue(0);
+                    setIsSearchFocused(true);
+                  }}
+                  onFocus={() => {
+                    if (!isActive || tab !== 'real') {
+                      searchInputRef.current?.blur();
+                      return;
+                    }
+                    rewardsTickerOpacity.setValue(0);
+                    setIsSearchFocused(true);
+                  }}
+                  onBlur={() => {
+                    setIsSearchFocused(false);
+                    if (!search) {
+                      Animated.timing(rewardsTickerOpacity, {
+                        toValue: 1,
+                        duration: 150,
+                        useNativeDriver: true,
+                      }).start();
+                    }
+                  }}
+                  cursorColor="#7C3AED"
+                  selectionColor="rgba(124, 58, 237, 0.25)"
+                />
+              </Pressable>
             </View>
-            <TextInput
-              style={styles.searchInput}
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Redeem for ..."
-              placeholderTextColor="#94A3B8"
+          )}
+
+          {/* 4. Horizontal Category Filter Chips */}
+          {tab === 'real' && (
+            <View style={styles.categoriesBar}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
+                {CATEGORIES.map((cat) => {
+                  const isActiveCat = selectedCategory === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.catPill, isActiveCat && styles.catPillActive]}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedCategory(cat)}
+                    >
+                      <Text style={[styles.catPillText, isActiveCat && styles.catPillTextActive]}>{cat}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+
+        {/* 5. Tab Content Body */}
+        <View style={tab !== 'real' ? styles.tabHidden : styles.flashListContainer}>
+            <FlashList
+              data={filteredProducts}
+              renderItem={renderProductItem}
+              keyExtractor={keyExtractor}
+              numColumns={2}
+              contentContainerStyle={styles.flashListContent}
+              showsVerticalScrollIndicator={false}
+              refreshing={refreshing}
+              onRefresh={refresh}
+              onScroll={onScrollHandler}
+              scrollEventThrottle={16}
+              onScrollEndDrag={onScrollEndHandler}
+              onMomentumScrollEnd={onScrollEndHandler}
+              ListHeaderComponent={
+                <View style={styles.productListHeader}>
+                  <RewardStoreAdCarousel
+                    onNavigate={onNavigate}
+                    style={styles.adCarouselContainer}
+                  />
+                  <View style={styles.trendingHeaderRow}>
+                    <Text style={styles.trendingTitle}>Trending Offers</Text>
+                    <Text style={styles.trendingSubtitle}>Most popular rewards to redeem</Text>
+                  </View>
+                </View>
+              }
+              ListEmptyComponent={
+                <View style={{ paddingVertical: 48, alignItems: 'center', paddingHorizontal: 24 }}>
+                  <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center' }}>
+                    {refreshing ? 'Loading rewards…' : 'No rewards available right now. Pull down to refresh.'}
+                  </Text>
+                </View>
+              }
             />
-          </View>
-        )}
-
-        {/* 4. Horizontal Category Filter Chips */}
-        {tab === 'real' && (
-          <View style={styles.categoriesBar}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
-              {CATEGORIES.map((cat) => {
-                const isActiveCat = selectedCategory === cat;
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[styles.catPill, isActiveCat && styles.catPillActive]}
-                    activeOpacity={0.8}
-                    onPress={() => setSelectedCategory(cat)}
-                  >
-                    <Text style={[styles.catPillText, isActiveCat && styles.catPillTextActive]}>{cat}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-      </View>
-
-      {/* 5. Tab Content Body */}
-      {tab === 'real' ? (
-        <View style={styles.flashListContainer}>
-          <FlashList
-            data={filteredProducts}
-            renderItem={renderProductItem}
-            keyExtractor={keyExtractor}
-            numColumns={2}
-            contentContainerStyle={styles.flashListContent}
-            showsVerticalScrollIndicator={false}
-            refreshing={refreshing}
-            onRefresh={refresh}
-            onScroll={onScrollHandler}
-            scrollEventThrottle={16}
-            onScrollEndDrag={onScrollEndHandler}
-            onMomentumScrollEnd={onScrollEndHandler}
-            ListEmptyComponent={
-              <View style={{ paddingVertical: 48, alignItems: 'center', paddingHorizontal: 24 }}>
-                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, textAlign: 'center' }}>
-                  {refreshing ? 'Loading rewards…' : 'No rewards available right now. Pull down to refresh.'}
-                </Text>
-              </View>
-            }
-          />
         </View>
-      ) : (
-        /* Inline Hubble Money Coupons Section */
-        <View style={styles.couponsTabWrap}>
-          <HubbleCouponsSection
-            userPhone={user?.phone || ''}
-            userName={user?.name || ''}
-            userEmail={user?.email || ''}
-            onNavigate={onNavigate}
-            isActive={isActive && tab === 'coupons'}
-            initialBrandId={data?.brandId ? String(data.brandId) : undefined}
-            onSearchOpenChange={setIsCouponsSearchOpen}
-            onOrderSuccess={() => {
-              refreshWallet().catch(() => { });
-            }}
-          />
+        {/* Inline Hubble Money Coupons Section */}
+        <View style={tab !== 'coupons' ? styles.tabHidden : styles.couponsTabWrap}>
+            <HubbleCouponsSection
+              userPhone={user?.phone || ''}
+              userName={user?.name || ''}
+              userEmail={user?.email || ''}
+              onNavigate={onNavigate}
+              isActive={isActive && tab === 'coupons'}
+              initialBrandId={data?.brandId ? String(data.brandId) : undefined}
+              onSearchOpenChange={setIsCouponsSearchOpen}
+              onOrderSuccess={() => {
+                refreshWallet().catch(() => { });
+              }}
+            />
         </View>
-      )}
 
-      <MallShareModal
-        visible={!!shareItem}
-        product={
-          shareItem
-            ? ({
+        <MallShareModal
+          visible={!!shareItem}
+          product={
+            shareItem
+              ? ({
                 id: shareItem.id,
                 title: shareItem.title,
                 brand: shareItem.brand || shareItem.cat,
-                price: shareItem.ptsNum || 0,
+                price: shareItem.mrpPrice || shareItem.price || 0,
                 image: shareItem.image || shareItem.images?.[0],
                 pts: shareItem.pts,
                 ptsNum: shareItem.ptsNum,
+                isSpecialSeller: shareItem.isSpecialSeller,
               } as any)
-            : null
-        }
-        isRewardStore={true}
-        onClose={() => setShareItem(null)}
-      />
-    </View>
-  );
+              : null
+          }
+          isRewardStore={true}
+          onClose={() => setShareItem(null)}
+        />
+
+        {/* ── HOLD / LONG-PRESS POP-UP PREVIEW FOR REWARD PRODUCTS (BG #120E1C) ── */}
+        <ProductHoldPreviewModal
+          visible={isPreviewVisible}
+          product={previewProduct}
+          originLayout={originLayout}
+          onClose={handleClosePreview}
+          isRewardStore={true}
+          onPressProduct={handleProductPress}
+        />
+      </View>
+      );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050408' },
-  scroll: { flex: 1 },
-  scrollContent: { paddingBottom: 88 },
+      const styles = StyleSheet.create({
+        container: {flex: 1, backgroundColor: '#050408' },
+      scroll: {flex: 1 },
+      scrollContent: {paddingBottom: 88 },
 
-  stickyHeader: { backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 0 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  headerTitle: { fontSize: 24, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
-  headerRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+      stickyHeader: {backgroundColor: '#050408', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 0 },
+      headerRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+      headerTitle: {fontSize: 24, fontWeight: '900', color: '#ffffff', letterSpacing: -0.5 },
+      headerRightGroup: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
   },
-  balanceSummaryWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+      balanceSummaryWrap: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: 'rgba(255, 255, 255, 0.06)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.1)',
   },
-  headerBalanceRupee: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+      headerBalanceRupee: {
+        color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '800',
   },
-  headerDot: {
-    color: '#6B7280',
-    fontSize: 13,
-    fontWeight: '700',
+      headerDot: {
+        color: '#6B7280',
+      fontSize: 13,
+      fontWeight: '700',
   },
-  headerBalancePoints: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+      headerBalancePoints: {
+        color: '#FFFFFF',
+      fontSize: 13,
+      fontWeight: '800',
   },
-  headerCashbackIcon: {
-    width: 22,
-    height: 11,
-    marginRight: -1,
+      headerCashbackIcon: {
+        width: 22,
+      height: 11,
+      marginRight: -1,
   },
-  headerCoinIcon: {
-    width: 15,
-    height: 15,
-    marginRight: -2,
+      headerCoinIcon: {
+        width: 15,
+      height: 15,
+      marginRight: -2,
   },
-  cartBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
+      tabBarRow: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginBottom: 10,
   },
-  cartBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#A855F7',
-    alignItems: 'center',
-    justifyContent: 'center',
+      cartBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: 'rgba(255, 255, 255, 0.08)',
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.12)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
   },
-  cartBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9.5,
-    fontWeight: '900',
+      cartBadge: {
+        position: 'absolute',
+      top: -2,
+      right: -2,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: '#A855F7',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 3,
   },
-
-  /* Sleek Floating Pill Segment matching Image 2 */
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 999,
-    padding: 3.5,
-    marginBottom: 10,
-    height: 46,
-    borderWidth: 0,
-    borderColor: 'transparent',
-  },
-  tabBtn: {
-    flex: 1,
-    height: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 999,
-  },
-  tabBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
-    elevation: 3,
-    ...(Platform.OS === 'web' ? ({ boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)' } as any) : {}),
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.65)',
-    letterSpacing: 0.2,
-  },
-  tabTextActive: {
-    color: '#09090b',
-    fontWeight: '800',
+      cartBadgeText: {
+        color: '#FFFFFF',
+      fontSize: 9.5,
+      fontWeight: '900',
   },
 
-  couponsTabWrap: {
-    flex: 1,
-    paddingHorizontal: 0,
-    paddingBottom: 75,
+      /* Sleek Floating Pill Segment matching Image 2 */
+      tabBar: {
+        flex: 1,
+      flexDirection: 'row',
+      backgroundColor: 'rgba(255, 255, 255, 0.08)',
+      borderRadius: 999,
+      padding: 3.5,
+      height: 44,
+      borderWidth: 0,
+      borderColor: 'transparent',
+  },
+      tabBtn: {
+        flex: 1,
+      height: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      borderRadius: 999,
+  },
+      tabBtnActive: {
+        backgroundColor: '#FFFFFF',
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 5,
+      elevation: 3,
+      ...(Platform.OS === 'web' ? ({boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)' } as any) : { }),
+  },
+      tabText: {
+        fontSize: 14,
+      fontWeight: '700',
+      color: 'rgba(255, 255, 255, 0.65)',
+      letterSpacing: 0.2,
+  },
+      tabTextActive: {
+        color: '#09090b',
+      fontWeight: '800',
   },
 
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.45)',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    paddingHorizontal: 20,
-    marginBottom: 14,
+      couponsTabWrap: {
+        flex: 1,
+      paddingHorizontal: 0,
+      paddingBottom: 75,
   },
 
-  /* Recommended Cards - Vibrant Visual Showcase */
-  recommendedGrid: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 12,
-    marginBottom: 24,
-  },
-  recCard: {
-    flex: 1,
-    backgroundColor: '#0f0c18',
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 4,
-  },
-  recImageWrap: {
-    height: 138,
-    position: 'relative',
-    backgroundColor: '#161224',
-  },
-  recIconFloatingBadge: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recInfoArea: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-  catText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.45)',
-    marginBottom: 4,
-    letterSpacing: 0.5,
-  },
-  titleText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginBottom: 8,
-    lineHeight: 18,
-  },
-  recRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  pointsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  ptsText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#FBBF24',
-  },
-  leftText: {
-    fontSize: 10.5,
-    color: 'rgba(255, 255, 255, 0.45)',
-    fontWeight: '600',
+      tabHidden: {
+        display: 'none',
   },
 
-  /* Sponsored Pass Banner */
-  sponsoredWrap: {
-    paddingHorizontal: 20,
-    marginBottom: 24,
-  },
-  sponsoredCard: {
-    borderRadius: 22,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.3)',
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sponsoredContent: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  sponsoredBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginBottom: 8,
-  },
-  sponsoredBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 1.2,
-  },
-  sponsoredTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    marginBottom: 4,
-    letterSpacing: -0.3,
-  },
-  sponsoredSub: {
-    fontSize: 12.5,
-    color: 'rgba(255, 255, 255, 0.75)',
-    lineHeight: 17,
-  },
-  giftIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
+      sectionLabel: {
+        fontSize: 11,
+      fontWeight: '800',
+      color: 'rgba(255, 255, 255, 0.45)',
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      paddingHorizontal: 20,
+      marginBottom: 14,
   },
 
-  /* Hot Picks Grid */
-  productGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 20,
-    gap: 12,
+      /* Recommended Cards - Vibrant Visual Showcase */
+      recommendedGrid: {
+        flexDirection: 'row',
+      paddingHorizontal: 20,
+      gap: 12,
+      marginBottom: 24,
   },
-  productCard: {
-    width: (width - 52) / 2,
-    backgroundColor: '#0f0c18',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 20,
-    overflow: 'hidden',
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 3,
+      recCard: {
+        flex: 1,
+      backgroundColor: '#0f0c18',
+      borderRadius: 20,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.08)',
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: 8 },
+      shadowOpacity: 0.4,
+      shadowRadius: 14,
+      elevation: 4,
   },
-  productTopArea: {
-    height: 120,
-    backgroundColor: '#161224',
-    position: 'relative',
+      recImageWrap: {
+        height: 138,
+      position: 'relative',
+      backgroundColor: '#161224',
   },
-  badge: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 5,
+      recIconFloatingBadge: {
+        position: 'absolute',
+      top: 10,
+      right: 10,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: 'rgba(0, 0, 0, 0.55)',
+      alignItems: 'center',
+      justifyContent: 'center',
   },
-  badgeText: {
-    fontSize: 8.5,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.8,
+      recInfoArea: {
+        paddingHorizontal: 12,
+      paddingTop: 12,
+      paddingBottom: 16,
   },
-  productInfoArea: {
-    padding: 12,
+      catText: {
+        fontSize: 9.5,
+      fontWeight: '800',
+      color: 'rgba(255, 255, 255, 0.45)',
+      marginBottom: 4,
+      letterSpacing: 0.5,
   },
-  productPtsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
+      titleText: {
+        fontSize: 13,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      marginBottom: 8,
+      lineHeight: 18,
   },
-  productRowFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+      recRow: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
   },
-  /* Category Filter Pills Row (matching Image 1) */
-  categoriesBar: {
-    marginTop: 10,
-    marginHorizontal: -20,
-    paddingBottom: 10,
+      pointsPill: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
   },
-  categoriesScroll: {
-    paddingHorizontal: 20,
-    gap: 8,
+      ptsText: {
+        fontSize: 11.5,
+      fontWeight: '800',
+      color: '#FBBF24',
   },
-  catPill: {
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: '#1E1730',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  catPillActive: {
-    backgroundColor: '#D1D5DB',
-    borderColor: '#D1D5DB',
-  },
-  catPillText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#9CA3AF',
-  },
-  catPillTextActive: {
-    color: '#0F172A',
-    fontWeight: '800',
+      leftText: {
+        fontSize: 10.5,
+      color: 'rgba(255, 255, 255, 0.45)',
+      fontWeight: '600',
   },
 
-  flashListContainer: {
-    flex: 1,
+      /* Sponsored Pass Banner */
+      sponsoredWrap: {
+        paddingHorizontal: 20,
+      marginBottom: 24,
   },
-  flashListContent: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 110,
+      sponsoredCard: {
+        borderRadius: 22,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: 'rgba(168, 85, 247, 0.3)',
+      overflow: 'hidden',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
   },
-
-  /* Reference Image 1 2-Column Product Card */
-  referenceProductCard: {
-    width: '100%',
-    backgroundColor: '#120E1C',
-    borderRadius: 20,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    marginBottom: 0,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 4,
+      sponsoredContent: {
+        flex: 1,
+      paddingRight: 12,
   },
-  cardImageArea: {
-    height: 165,
-    backgroundColor: '#1C152B',
-    position: 'relative',
+      sponsoredBadge: {
+        alignSelf: 'flex-start',
+      backgroundColor: 'rgba(255, 255, 255, 0.15)',
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+      marginBottom: 8,
   },
-  cardShareBtn: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(15, 12, 22, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 25,
+      sponsoredBadgeText: {
+        fontSize: 9,
+      fontWeight: '900',
+      color: '#FFFFFF',
+      letterSpacing: 1.2,
   },
-  cardBottomMeta: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 14,
-    backgroundColor: '#120E1C',
+      sponsoredTitle: {
+        fontSize: 20,
+      fontWeight: '900',
+      color: '#FFFFFF',
+      marginBottom: 4,
+      letterSpacing: -0.3,
   },
-  cardMetaTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 5,
+      sponsoredSub: {
+        fontSize: 12.5,
+      color: 'rgba(255, 255, 255, 0.75)',
+      lineHeight: 17,
   },
-  cardBrandText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-    flex: 1,
-  },
-  cardRatingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  cardRatingText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  cardTitleText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginBottom: 8,
-    lineHeight: 18,
-  },
-  cardPointsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  cardPointsText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#C084FC',
+      giftIconWrap: {
+        width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: 'rgba(255, 255, 255, 0.12)',
+      alignItems: 'center',
+      justifyContent: 'center',
   },
 
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#15131E',
-    borderRadius: 16,
-    borderWidth: 0,
-    borderColor: 'transparent',
-    paddingHorizontal: 16,
-    height: 44,
-    marginTop: 0,
-    ...(Platform.OS === 'web'
+      /* Hot Picks Grid */
+      productGrid: {
+        flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingHorizontal: 20,
+      gap: 12,
+  },
+      productCard: {
+        width: (width - 52) / 2,
+      backgroundColor: '#0f0c18',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.08)',
+      borderRadius: 20,
+      overflow: 'hidden',
+      marginBottom: 12,
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: 6 },
+      shadowOpacity: 0.35,
+      shadowRadius: 10,
+      elevation: 3,
+  },
+      productTopArea: {
+        height: 120,
+      backgroundColor: '#161224',
+      position: 'relative',
+  },
+      badge: {
+        position: 'absolute',
+      top: 10,
+      left: 10,
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderRadius: 5,
+  },
+      badgeText: {
+        fontSize: 8.5,
+      fontWeight: '900',
+      color: '#FFFFFF',
+      letterSpacing: 0.8,
+  },
+      productInfoArea: {
+        padding: 12,
+  },
+      productPtsRow: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 8,
+  },
+      productRowFooter: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+  },
+      /* Category Filter Pills Row (matching Image 1) */
+      categoriesBar: {
+        marginTop: 10,
+      marginHorizontal: -20,
+      paddingBottom: 10,
+  },
+      categoriesScroll: {
+        paddingHorizontal: 20,
+      gap: 8,
+  },
+      catPill: {
+        paddingHorizontal: 18,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: '#1E1730',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+      catPillActive: {
+        backgroundColor: '#D1D5DB',
+      borderColor: '#D1D5DB',
+  },
+      catPillText: {
+        fontSize: 12.5,
+      fontWeight: '700',
+      color: '#9CA3AF',
+  },
+      catPillTextActive: {
+        color: '#0F172A',
+      fontWeight: '800',
+  },
+
+      flashListContainer: {
+        flex: 1,
+  },
+      flashListContent: {
+        paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 110,
+  },
+      productListHeader: {
+        marginBottom: 8,
+  },
+      adCarouselContainer: {
+        width: '100%',
+      marginBottom: 16,
+      marginTop: 2,
+  },
+      trendingHeaderRow: {
+        marginBottom: 12,
+      marginTop: 4,
+  },
+      trendingTitle: {
+        fontSize: 18,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      letterSpacing: -0.3,
+  },
+      trendingSubtitle: {
+        fontSize: 12,
+      color: 'rgba(255, 255, 255, 0.55)',
+      marginTop: 2,
+      fontWeight: '500',
+  },
+
+      /* Reference Image 1 2-Column Product Card */
+      referenceProductCard: {
+        width: '100%',
+      backgroundColor: '#120E1C',
+      borderRadius: 20,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.08)',
+      marginBottom: 0,
+      shadowColor: '#000',
+      shadowOffset: {width: 0, height: 6 },
+      shadowOpacity: 0.35,
+      shadowRadius: 10,
+      elevation: 4,
+  },
+      cardImageArea: {
+        height: 165,
+      backgroundColor: '#1C152B',
+      position: 'relative',
+  },
+      cardShareBtn: {
+        position: 'absolute',
+      top: 10,
+      right: 10,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: 'rgba(15, 12, 22, 0.72)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.16)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 25,
+  },
+      cardBottomMeta: {
+        paddingHorizontal: 12,
+      paddingTop: 10,
+      paddingBottom: 14,
+      backgroundColor: '#120E1C',
+  },
+      cardMetaTopRow: {
+        flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 5,
+  },
+      cardBrandText: {
+        fontSize: 10,
+      fontWeight: '800',
+      color: '#FFFFFF',
+      letterSpacing: 0.5,
+      flex: 1,
+  },
+      cardRatingPill: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+  },
+      cardRatingText: {
+        fontSize: 10.5,
+      fontWeight: '800',
+      color: '#FFFFFF',
+  },
+      cardTitleText: {
+        fontSize: 13,
+      fontWeight: '700',
+      color: '#FFFFFF',
+      marginBottom: 8,
+      lineHeight: 18,
+  },
+      cardPointsRow: {
+        flexDirection: 'row',
+      alignItems: 'center',
+  },
+      cardPointsText: {
+        fontSize: 13,
+      fontWeight: '800',
+      color: '#C084FC',
+  },
+
+      searchWrap: {
+        flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#15131E',
+      borderRadius: 16,
+      borderWidth: 0,
+      borderColor: 'transparent',
+      paddingHorizontal: 16,
+      height: 44,
+      marginTop: 0,
+      ...(Platform.OS === 'web'
       ? ({
         outline: 'none',
-        outlineStyle: 'none',
-        boxShadow: 'none',
+      outlineStyle: 'none',
+      boxShadow: 'none',
       } as any)
-      : {}),
+      : { }),
   },
-  searchIconWrap: {
-    marginRight: 10,
-    justifyContent: 'center',
+      searchIconWrap: {
+        marginRight: 10,
+      justifyContent: 'center',
   },
-  searchInput: {
-    flex: 1,
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '500',
-    paddingVertical: 0,
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
-    ...(Platform.OS === 'web'
+      searchInput: {
+        flex: 1,
+      color: '#FFF',
+      fontSize: 14,
+      fontWeight: '500',
+      paddingVertical: 0,
+      borderWidth: 0,
+      borderColor: 'transparent',
+      backgroundColor: 'transparent',
+      ...(Platform.OS === 'web'
       ? ({
         outline: 'none',
-        outlineStyle: 'none',
-        outlineWidth: 0,
-        boxShadow: 'none',
+      outlineStyle: 'none',
+      outlineWidth: 0,
+      boxShadow: 'none',
       } as any)
-      : {}),
+      : { }),
   },
 });
 

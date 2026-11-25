@@ -43,6 +43,11 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [activeLegalModal, setActiveLegalModal] = useState<'terms' | 'privacy' | null>(null);
+  const [isClosingLegal, setIsClosingLegal] = useState(false);
+  const [segmentWidth, setSegmentWidth] = useState(0);
+  const [legalContentWidth, setLegalContentWidth] = useState(Math.max((SCREEN_WIDTH || 390) - 48, 260));
+  const termsScrollRef = useRef<ScrollView>(null);
+  const privacyScrollRef = useRef<ScrollView>(null);
 
   // Direct sequential system default permission asking popups on Welcome to Cikka screen
   useEffect(() => {
@@ -77,7 +82,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           // iOS Prompts: Location for BBPS / Financial Security
           try {
             await Location.requestForegroundPermissionsAsync();
-          } catch (e) {}
+          } catch (e) { }
         }
       } catch (err) {
         console.warn('[Permissions] Sequential error:', err);
@@ -96,40 +101,147 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const topSectionShift = useRef(new Animated.Value(0)).current;
   const topSectionOpacity = useRef(new Animated.Value(1)).current;
 
-  // Legal Popups (Terms of Service & Privacy Policy) sheet & backdrop animated values
+  // 3-part sequential entrance animation drivers (1: Cards -> 2: Welcome Sheet -> 3: Form Elements)
+  const cardsEntranceAnim = useRef(new Animated.Value(0)).current;
+  const sheetEntranceAnim = useRef(new Animated.Value(0)).current;
+  const elementsEntranceAnim = useRef(new Animated.Value(0)).current;
+
+  // Run 3-part sequential entrance animation on screen load
+  useEffect(() => {
+    Animated.parallel([
+      // Part 1: Cards section at the top comes in first
+      Animated.timing(cardsEntranceAnim, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+      // Part 2: Welcome to Cikka popup / bottom sheet container comes in next
+      Animated.timing(sheetEntranceAnim, {
+        toValue: 1,
+        duration: 400,
+        delay: 55,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+      // Part 3: Other elements (inputs, consent, CTA button) glide into position
+      Animated.timing(elementsEntranceAnim, {
+        toValue: 1,
+        duration: 360,
+        delay: 120,
+        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Stage 1 interpolations (Cards conveyor)
+  const cardsEntranceTranslateY = cardsEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-28, 0],
+  });
+  const cardsEntranceScale = cardsEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.93, 1],
+  });
+  const cardsEntranceOpacity = cardsEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  // Stage 2 interpolations (Welcome sheet container + heading)
+  const sheetEntranceTranslateY = sheetEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [90, 0],
+  });
+  const sheetEntranceScale = sheetEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1],
+  });
+  const sheetEntranceOpacity = sheetEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  // Stage 3 interpolations (Other elements: inputs, consent, continue button)
+  const elementsEntranceTranslateY = elementsEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [24, 0],
+  });
+  const elementsEntranceOpacity = elementsEntranceAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  // Composed values combining entrance transitions with keyboard responsiveness
+  const combinedCardsTranslateY = Animated.add(cardsEntranceTranslateY, topSectionShift);
+  const combinedCardsOpacity = Animated.multiply(cardsEntranceOpacity, topSectionOpacity);
+  const combinedSheetTranslateY = Animated.add(sheetEntranceTranslateY, sheetTranslateY);
+
+  // Legal Popups (Terms of Service & Privacy Policy) sheet, backdrop & tab animated values
   const legalBackdropAnim = useRef(new Animated.Value(0)).current;
   const legalSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 800)).current;
+  const legalTabAnim = useRef(new Animated.Value(0)).current;
+  const legalSheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const legalTabAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const isClosingLegalRef = useRef(false);
 
   const openLegalModal = (type: 'terms' | 'privacy') => {
     Keyboard.dismiss();
+    legalSheetAnimRef.current?.stop();
+    legalTabAnimRef.current?.stop();
     isClosingLegalRef.current = false;
-    setActiveLegalModal(type);
+    setIsClosingLegal(false);
+
     legalBackdropAnim.setValue(0);
     legalSheetAnim.setValue(SCREEN_HEIGHT || 800);
+    legalTabAnim.setValue(type === 'privacy' ? 1 : 0);
+    setActiveLegalModal(type);
 
-    Animated.parallel([
-      Animated.timing(legalBackdropAnim, {
-        toValue: 1,
-        duration: 240,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.spring(legalSheetAnim, {
-        toValue: 0,
-        damping: 24,
-        mass: 0.8,
-        stiffness: 260,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    requestAnimationFrame(() => {
+      termsScrollRef.current?.scrollTo({ y: 0, animated: false });
+      privacyScrollRef.current?.scrollTo({ y: 0, animated: false });
+
+      legalSheetAnimRef.current = Animated.parallel([
+        Animated.timing(legalBackdropAnim, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.spring(legalSheetAnim, {
+          toValue: 0,
+          damping: 26,
+          mass: 0.78,
+          stiffness: 270,
+          useNativeDriver: true,
+        }),
+      ]);
+      legalSheetAnimRef.current.start();
+    });
+  };
+
+  const switchLegalTab = (type: 'terms' | 'privacy') => {
+    if (type === activeLegalModal || isClosingLegalRef.current) return;
+    setActiveLegalModal(type);
+    legalTabAnimRef.current?.stop();
+    legalTabAnimRef.current = Animated.spring(legalTabAnim, {
+      toValue: type === 'privacy' ? 1 : 0,
+      damping: 24,
+      mass: 0.72,
+      stiffness: 260,
+      useNativeDriver: true,
+    });
+    legalTabAnimRef.current.start();
   };
 
   const closeLegalModal = () => {
     if (isClosingLegalRef.current) return;
     isClosingLegalRef.current = true;
+    setIsClosingLegal(true);
+    legalSheetAnimRef.current?.stop();
 
-    Animated.parallel([
+    legalSheetAnimRef.current = Animated.parallel([
       Animated.timing(legalBackdropAnim, {
         toValue: 0,
         duration: 180,
@@ -142,8 +254,10 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         easing: Easing.bezier(0.32, 0, 0.67, 0),
         useNativeDriver: true,
       }),
-    ]).start(() => {
+    ]);
+    legalSheetAnimRef.current.start(() => {
       setActiveLegalModal(null);
+      setIsClosingLegal(false);
       isClosingLegalRef.current = false;
     });
   };
@@ -272,8 +386,11 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             style={[
               styles.cardShowcaseWrap,
               {
-                transform: [{ translateY: topSectionShift }],
-                opacity: topSectionOpacity,
+                transform: [
+                  { translateY: combinedCardsTranslateY },
+                  { scale: cardsEntranceScale },
+                ],
+                opacity: combinedCardsOpacity,
               },
             ]}
           >
@@ -288,8 +405,12 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           styles.bottomSheet,
           {
             minHeight: Math.max(350, SCREEN_HEIGHT * 0.43),
-            paddingBottom: Math.max(insets.bottom + 18, 32),
-            transform: [{ translateY: sheetTranslateY }],
+            paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 30),
+            opacity: sheetEntranceOpacity,
+            transform: [
+              { translateY: combinedSheetTranslateY },
+              { scale: sheetEntranceScale },
+            ],
           },
         ]}
       >
@@ -302,110 +423,122 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
           {/* iOS Sheet Indicator Pill */}
           <View style={styles.sheetIndicatorPill} />
 
+          {/* Part 2: Welcome to Cikka Header */}
           <Text style={styles.sheetTitle}>Welcome to Cikka</Text>
           <Text style={styles.sheetSubtitle}>Enter your mobile number to begin</Text>
 
-          {/* Mobile Input Group */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.inputLabel}>MOBILE NUMBER</Text>
-            <View style={styles.inputBox}>
-              {/* 🇮🇳 +91 Prefix */}
-              <View style={styles.prefixPill}>
-                <Text style={styles.flagEmoji}>🇮🇳</Text>
-                <Text style={styles.prefixText}>+91</Text>
-              </View>
-
-              {/* Input Field */}
-              <TextInput
-                style={styles.textInput}
-                value={mobileNumber}
-                onChangeText={handlePhoneChange}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
-                keyboardType="phone-pad"
-                maxLength={11}
-                placeholder="98765 43210"
-                placeholderTextColor="#9ca3af"
-              />
-
-              {/* Clear Button */}
-              {mobileNumber.length > 0 && (
-                <TouchableOpacity onPress={clearInput} style={styles.clearBtn} activeOpacity={0.7}>
-                  <CikkaIcon name="XCircle" size={18} color="#9ca3af" />
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-
-          {/* RBI Credit Consent Checkbox */}
-          <TouchableOpacity
-            style={styles.consentRow}
-            onPress={() => setConsentChecked(!consentChecked)}
-            activeOpacity={0.8}
+          {/* ── PART 3: OTHER ELEMENTS (Input, Consent, CTA Button) ── */}
+          <Animated.View
+            style={[
+              styles.elementsContainer,
+              {
+                opacity: elementsEntranceOpacity,
+                transform: [{ translateY: elementsEntranceTranslateY }],
+              },
+            ]}
           >
-            <View
-              style={[
-                styles.checkbox,
-                consentChecked && styles.checkboxChecked,
-              ]}
-            >
-              {consentChecked && <CikkaIcon name="Check" size={11} color="#FFFFFF" />}
-            </View>
-            <Text style={styles.consentText}>
-              Please allow Cikka to access your credit details from RBI-approved institutions.
-            </Text>
-          </TouchableOpacity>
+            {/* Mobile Input Group */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>MOBILE NUMBER</Text>
+              <View style={styles.inputBox}>
+                {/* 🇮🇳 +91 Prefix */}
+                <View style={styles.prefixPill}>
+                  <Text style={styles.flagEmoji}>🇮🇳</Text>
+                  <Text style={styles.prefixText}>+91</Text>
+                </View>
 
-          {/* Bottom CTA & Disclaimers */}
-          <View style={styles.bottomActions}>
+                {/* Input Field */}
+                <TextInput
+                  style={styles.textInput}
+                  value={mobileNumber}
+                  onChangeText={handlePhoneChange}
+                  onFocus={() => setIsFocused(true)}
+                  onBlur={() => setIsFocused(false)}
+                  keyboardType="phone-pad"
+                  maxLength={11}
+                  placeholder="98765 43210"
+                  placeholderTextColor="#9ca3af"
+                />
+
+                {/* Clear Button */}
+                {mobileNumber.length > 0 && (
+                  <TouchableOpacity onPress={clearInput} style={styles.clearBtn} activeOpacity={0.7}>
+                    <CikkaIcon name="XCircle" size={18} color="#9ca3af" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+
+            {/* RBI Credit Consent Checkbox */}
             <TouchableOpacity
-              style={[
-                styles.continueBtn,
-                !isSubmitEnabled && styles.continueBtnDisabled,
-                loading && { opacity: 0.75 },
-              ]}
-              onPress={handleSubmit}
-              disabled={!isSubmitEnabled}
-              activeOpacity={0.85}
+              style={styles.consentRow}
+              onPress={() => setConsentChecked(!consentChecked)}
+              activeOpacity={0.8}
             >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <>
-                  <Text
-                    style={[
-                      styles.continueBtnText,
-                      !isSubmitEnabled && styles.continueBtnTextDisabled,
-                    ]}
-                  >
-                    Continue & Get OTP
-                  </Text>
-                  <CikkaIcon
-                    name="ArrowRight"
-                    size={18}
-                    color={isSubmitEnabled ? '#FFFFFF' : '#9ca3af'}
-                  />
-                </>
-              )}
+              <View
+                style={[
+                  styles.checkbox,
+                  consentChecked && styles.checkboxChecked,
+                ]}
+              >
+                {consentChecked && <CikkaIcon name="Check" size={11} color="#FFFFFF" />}
+              </View>
+              <Text style={styles.consentText}>
+                Please allow Cikka to access your credit details from RBI-approved institutions.
+              </Text>
             </TouchableOpacity>
 
-            <Text style={styles.disclaimerText}>
-              By continuing you agree to our{' '}
-              <Text
-                style={styles.disclaimerLink}
-                onPress={() => openLegalModal('terms')}
+            {/* Bottom CTA & Disclaimers */}
+            <View style={styles.bottomActions}>
+              <TouchableOpacity
+                style={[
+                  styles.continueBtn,
+                  !isSubmitEnabled && styles.continueBtnDisabled,
+                  loading && { opacity: 0.75 },
+                ]}
+                onPress={handleSubmit}
+                disabled={!isSubmitEnabled}
+                activeOpacity={0.85}
               >
-                Terms
-              </Text>{' '}
-              and{' '}
-              <Text
-                style={styles.disclaimerLink}
-                onPress={() => openLegalModal('privacy')}
-              >
-                Privacy Policy
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <>
+                    <Text
+                      style={[
+                        styles.continueBtnText,
+                        !isSubmitEnabled && styles.continueBtnTextDisabled,
+                      ]}
+                    >
+                      Continue & Get OTP
+                    </Text>
+                    <CikkaIcon
+                      name="ArrowRight"
+                      size={18}
+                      color={isSubmitEnabled ? '#FFFFFF' : '#9ca3af'}
+                    />
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <Text style={styles.disclaimerText}>
+                By continuing you agree to our{' '}
+                <Text
+                  style={styles.disclaimerLink}
+                  onPress={() => openLegalModal('terms')}
+                >
+                  Terms
+                </Text>{' '}
+                and{' '}
+                <Text
+                  style={styles.disclaimerLink}
+                  onPress={() => openLegalModal('privacy')}
+                >
+                  Privacy Policy
+                </Text>
               </Text>
-            </Text>
-          </View>
+            </View>
+          </Animated.View>
         </ScrollView>
       </Animated.View>
 
@@ -426,24 +559,20 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
         onRequestClose={closeLegalModal}
       >
         <View style={styles.modalOverlay}>
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              { opacity: legalBackdropAnim },
-            ]}
-          >
-            <CikkaBlurBackdrop
-              darkness="rgba(8, 6, 16, 0.45)"
-              blurIntensity={16}
-              onPress={closeLegalModal}
-            />
-          </Animated.View>
+          <CikkaBlurBackdrop
+            inModal
+            opacityAnim={legalBackdropAnim}
+            isClosing={isClosingLegal}
+            darkness="rgba(8, 6, 16, 0.56)"
+            blurIntensity={16}
+            onPress={closeLegalModal}
+          />
 
           <Animated.View
             style={[
               styles.modalSheet,
               {
-                paddingBottom: Math.max(insets.bottom + 18, 28),
+                paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 28),
                 transform: [{ translateY: legalSheetAnim }],
               },
             ]}
@@ -451,15 +580,37 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             {/* Top Sheet Drag Indicator Pill */}
             <View style={styles.modalDragHandle} />
 
-            {/* Segmented Switcher Pill */}
-            <View style={styles.legalSegmentWrap}>
+            {/* Segmented Switcher Pill with Smooth Sliding Indicator */}
+            <View
+              style={styles.legalSegmentWrap}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0) setSegmentWidth(w);
+              }}
+            >
+              {segmentWidth > 6 && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.legalSegmentActivePill,
+                    {
+                      width: (segmentWidth - 6) / 2,
+                      transform: [
+                        {
+                          translateX: legalTabAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0, (segmentWidth - 6) / 2],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              )}
               <TouchableOpacity
-                style={[
-                  styles.legalSegmentBtn,
-                  activeLegalModal === 'terms' && styles.legalSegmentBtnActive,
-                ]}
-                onPress={() => setActiveLegalModal('terms')}
-                activeOpacity={0.75}
+                style={styles.legalSegmentBtn}
+                onPress={() => switchLegalTab('terms')}
+                activeOpacity={0.85}
               >
                 <Text
                   style={[
@@ -471,12 +622,9 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[
-                  styles.legalSegmentBtn,
-                  activeLegalModal === 'privacy' && styles.legalSegmentBtnActive,
-                ]}
-                onPress={() => setActiveLegalModal('privacy')}
-                activeOpacity={0.75}
+                style={styles.legalSegmentBtn}
+                onPress={() => switchLegalTab('privacy')}
+                activeOpacity={0.85}
               >
                 <Text
                   style={[
@@ -489,17 +637,17 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
               </TouchableOpacity>
             </View>
 
-            {/* Modal Header */}
+            {/* Modal Header (Constant height across both tabs to prevent layout jumps) */}
             <View style={styles.modalHeader}>
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.modalTitle}>
                   {activeLegalModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
                 </Text>
-                {activeLegalModal === 'terms' && (
-                  <Text style={styles.modalSubtitle}>
-                    Cikka User Agreement &amp; Platform Rules
-                  </Text>
-                )}
+                <Text style={styles.modalSubtitle} numberOfLines={1}>
+                  {activeLegalModal === 'terms'
+                    ? 'Cikka User Agreement & Platform Rules'
+                    : 'How Cikka Collects & Protects Your Data'}
+                </Text>
               </View>
               <TouchableOpacity
                 onPress={closeLegalModal}
@@ -510,15 +658,41 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
               </TouchableOpacity>
             </View>
 
-            <ScrollView
-              style={styles.legalScroll}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              showsVerticalScrollIndicator={false}
-              bounces={false}
+            {/* Pre-mounted 2-Pane Sliding Pager for Glitch-Free Tab Switching */}
+            <View
+              style={styles.legalPagerViewport}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0 && Math.abs(w - legalContentWidth) > 1) {
+                  setLegalContentWidth(w);
+                }
+              }}
             >
-              {activeLegalModal === 'terms' ? (
-                /* ── TERMS OF SERVICE ── */
-                <View style={styles.legalContentBody}>
+              <Animated.View
+                style={[
+                  styles.legalPagerTrack,
+                  {
+                    width: legalContentWidth * 2,
+                    transform: [
+                      {
+                        translateX: legalTabAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, -legalContentWidth],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <ScrollView
+                  ref={termsScrollRef}
+                  style={[styles.legalScroll, { width: legalContentWidth }]}
+                  contentContainerStyle={{ paddingBottom: 24 }}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
+                  {/* ── TERMS OF SERVICE ── */}
+                  <View style={styles.legalContentBody}>
                   <Text style={styles.legalDateBadge}>Last Updated: 31st March 2026</Text>
 
                   <View style={styles.legalSection}>
@@ -749,10 +923,18 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                       <Text style={styles.legalContactEmail}>support@cikka.club</Text>
                     </View>
                   </View>
-                </View>
-              ) : (
-                /* ── PRIVACY POLICY ── */
-                <View style={styles.legalContentBody}>
+                  </View>
+                </ScrollView>
+
+                <ScrollView
+                  ref={privacyScrollRef}
+                  style={[styles.legalScroll, { width: legalContentWidth }]}
+                  contentContainerStyle={{ paddingBottom: 24 }}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
+                  {/* ── PRIVACY POLICY ── */}
+                  <View style={styles.legalContentBody}>
                   <Text style={styles.legalDateBadge}>Last Updated: 31st March 2026</Text>
 
                   <View style={styles.legalSection}>
@@ -958,9 +1140,10 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                       <Text style={styles.legalContactEmail}>support@cikka.club</Text>
                     </View>
                   </View>
-                </View>
-              )}
-            </ScrollView>
+                  </View>
+                </ScrollView>
+              </Animated.View>
+            </View>
           </Animated.View>
         </View>
       </Modal>
@@ -1022,6 +1205,9 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     color: '#6b7280',
     marginBottom: 16,
+  },
+  elementsContainer: {
+    width: '100%',
   },
   inputGroup: {
     marginBottom: 14,
@@ -1172,8 +1358,17 @@ const styles = StyleSheet.create({
     shadowRadius: 32,
     elevation: 24,
   },
-  legalScroll: {
+  legalPagerViewport: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  legalPagerTrack: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  legalScroll: {
+    flexGrow: 0,
+    height: '100%',
   },
   modalDragHandle: {
     width: 38,
@@ -1184,11 +1379,25 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   legalSegmentWrap: {
+    position: 'relative',
     flexDirection: 'row',
     backgroundColor: '#F3F4F6',
     borderRadius: 12,
     padding: 3,
     marginBottom: 16,
+  },
+  legalSegmentActivePill: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
   legalSegmentBtn: {
     flex: 1,
@@ -1196,14 +1405,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,
-  },
-  legalSegmentBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    zIndex: 1,
   },
   legalSegmentText: {
     fontFamily: 'Inter_600SemiBold',

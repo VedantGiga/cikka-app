@@ -185,7 +185,6 @@ export function CikkaAuroraGlow({ isSweepingUp = false }: CikkaAuroraGlowProps) 
         style={styles.webview}
         containerStyle={styles.webview}
         androidLayerType="hardware"
-        androidHardwareAccelerationDisabled={false}
         scrollEnabled={false}
         bounces={false}
         overScrollMode="never"

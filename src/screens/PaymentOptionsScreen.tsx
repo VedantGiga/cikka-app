@@ -14,6 +14,7 @@ import {
   Modal,
   StatusBar,
   Keyboard,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -29,6 +30,7 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
 import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useWallet } from '../context/WalletContext';
 
@@ -49,17 +51,6 @@ const POPULAR_UPI_METHODS = [
   { id: 'bhim', name: 'BHIM UPI', type: 'bhim' },
 ];
 
-const OTHER_BANKS = [
-  'Axis Bank Netbanking',
-  'Kotak Mahindra Bank Netbanking',
-  'Punjab National Bank Netbanking',
-  'Bank of Baroda Netbanking',
-  'IDFC FIRST Bank Netbanking',
-  'Canara Bank Netbanking',
-  'IndusInd Bank Netbanking',
-  'Union Bank of India Netbanking',
-];
-
 export default function PaymentOptionsScreen({
   onNavigate,
   onBack,
@@ -67,7 +58,7 @@ export default function PaymentOptionsScreen({
 }: PaymentOptionsScreenProps) {
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 8;
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 16) + 8;
+  const bottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // Extract initial amount and card details
   const rawBalance = data?.amount || '₹28,450.00';
@@ -80,14 +71,6 @@ export default function PaymentOptionsScreen({
   const [selectedChip, setSelectedChip] = useState<'total' | 'min' | 'custom'>('total');
   const [amountInput, setAmountInput] = useState(cleanBalance || '28,450.00');
   const [selectedMethod, setSelectedMethod] = useState<string>('gpay');
-  const [selectedBank, setSelectedBank] = useState<string>('');
-
-  const [isDebitCardExpanded, setIsDebitCardExpanded] = useState(false);
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-
-  const [bankPickerVisible, setBankPickerVisible] = useState(false);
   const textInputRef = useRef<TextInput>(null);
 
   // ── CINEMATIC FULL-SCREEN PAYMENT OVERLAY STATE ──
@@ -127,7 +110,7 @@ export default function PaymentOptionsScreen({
   const walletContext = useWallet();
   const [displayCashback, setDisplayCashback] = useState(0);
   const [displayCiPoints, setDisplayCiPoints] = useState(0);
-  const [awardedRewards, setAwardedRewards] = useState({ cashback: 10, ciPoints: 68 });
+  const [awardedRewards, setAwardedRewards] = useState({ cashback: 0, ciPoints: 0, hasCashback: false });
 
   const startAuroraDrift = () => {
     Animated.loop(
@@ -182,14 +165,19 @@ export default function PaymentOptionsScreen({
 
   // ── TRIGGER FULL CINEMATIC PROCESS FLOW ON PROCEED TO PAY CLICK ──
   const handleProceed = () => {
+    const parsedAmt = parseFloat((amountInput || '').replace(/,/g, '')) || 0;
+    if (parsedAmt < 1) {
+      Alert.alert(
+        'Invalid Payment Amount',
+        'NPCI and UPI network guidelines mandate a minimum transaction value of ₹1.00. Zero (₹0) payments cannot be settled via UPI.'
+      );
+      return;
+    }
+
     let methodName = 'Google Pay';
     const upiMatch = POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod);
     if (upiMatch) {
       methodName = upiMatch.name;
-    } else if (selectedBank) {
-      methodName = selectedBank;
-    } else if (isDebitCardExpanded) {
-      methodName = 'Debit / Credit Card';
     }
 
     const now = new Date();
@@ -198,6 +186,17 @@ export default function PaymentOptionsScreen({
     setTimestamp(`${dateStr}, ${timeStr}`);
     const fallbackTxn = 'CKK-BBPS-' + Date.now();
     setPartnerTxnId(fallbackTxn);
+
+    // Precalculate official rewards accurately
+    const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+    const initCalc = calculateClientCikkaPayRewards(parsedAmt, isUtilityPayment ? 'utility' : 'credit_card');
+    setAwardedRewards({
+      cashback: initCalc.cashback,
+      ciPoints: initCalc.ciPoints,
+      hasCashback: initCalc.hasCashback,
+    });
+    setDisplayCashback(initCalc.cashback);
+    setDisplayCiPoints(initCalc.ciPoints);
 
     setIsSweepingUp(false);
     setProcTitle(`Redirecting to ${methodName}...`);
@@ -279,12 +278,17 @@ export default function PaymentOptionsScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points (11-Slab Cikka Pay Rewards)
-    const currentNum = parseFloat(amountInput.replace(/,/g, '')) || 28450;
-    const clientCalc = calculateClientCikkaPayRewards(currentNum);
+    // Silky slow count-up animation for cashback & CI points (Official Cikka Pay Rewards Engine)
+    const currentNum = parseFloat((amountInput || '').replace(/,/g, '')) || 0;
+    const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+    const clientCalc = calculateClientCikkaPayRewards(currentNum, isUtilityPayment ? 'utility' : 'credit_card');
     const targetCashback = clientCalc.cashback;
     const targetCiPoints = clientCalc.ciPoints;
-    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints });
+    setAwardedRewards({
+      cashback: targetCashback,
+      ciPoints: targetCiPoints,
+      hasCashback: clientCalc.hasCashback,
+    });
 
     const countDuration = 1800; // ms
     const startTime = Date.now();
@@ -307,8 +311,8 @@ export default function PaymentOptionsScreen({
 
   const handleFinishRewards = (rewardData?: { cashback?: number; ciPoints?: number }) => {
     setIsOverlayVisible(false);
-    const finalCashback = rewardData?.cashback ?? (awardedRewards.cashback || displayCashback);
-    const finalPoints = rewardData?.ciPoints ?? (awardedRewards.ciPoints || displayCiPoints);
+    const finalCashback = rewardData?.cashback ?? awardedRewards.cashback;
+    const finalPoints = rewardData?.ciPoints ?? awardedRewards.ciPoints;
 
     // Synchronize local wallet
     try {
@@ -535,8 +539,6 @@ export default function PaymentOptionsScreen({
                   activeOpacity={0.75}
                   onPress={() => {
                     setSelectedMethod(methodItem.id);
-                    setSelectedBank('');
-                    setIsDebitCardExpanded(false);
                   }}
                 >
                   <View style={styles.upiIconSquircle}>
@@ -565,202 +567,33 @@ export default function PaymentOptionsScreen({
           </View>
         </View>
 
-        {/* ── SECTION 2: NETBANKING ── */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeader}>NETBANKING</Text>
-          <View style={styles.netbankingCardBox}>
-            {/* Quick 3 Banks Row */}
-            <View style={styles.quickBanksRow}>
-              {['HDFC Bank', 'ICICI Bank', 'State Bank'].map((bName) => {
-                const isSelected = selectedBank === bName;
-                return (
-                  <TouchableOpacity
-                    key={bName}
-                    style={[
-                      styles.quickBankBtn,
-                      isSelected && styles.quickBankBtnSelected,
-                    ]}
-                    activeOpacity={0.75}
-                    onPress={() => {
-                      setSelectedBank(bName);
-                      setSelectedMethod('');
-                      setIsDebitCardExpanded(false);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.quickBankBtnText,
-                        isSelected && styles.quickBankBtnTextSelected,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {bName}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Other Bank Portal Dropdown Button */}
-            <TouchableOpacity
-              style={styles.bankDropdownBtn}
-              activeOpacity={0.8}
-              onPress={() => setBankPickerVisible(true)}
-            >
-              <Text
-                style={[
-                  styles.bankDropdownText,
-                  selectedBank && !['HDFC Bank', 'ICICI Bank', 'State Bank'].includes(selectedBank) && styles.bankDropdownTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                {selectedBank && !['HDFC Bank', 'ICICI Bank', 'State Bank'].includes(selectedBank)
-                  ? selectedBank
-                  : 'Select Other Bank Portal...'}
-              </Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="6 9 12 15 18 9" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ── SECTION 3: DEBIT CARD ── */}
-        <View style={styles.sectionWrap}>
-          <Text style={styles.sectionHeader}>DEBIT CARD</Text>
-          <View style={styles.debitCardContainer}>
-            <TouchableOpacity
-              style={styles.debitCardHeaderRow}
-              activeOpacity={0.8}
-              onPress={() => {
-                setIsDebitCardExpanded(!isDebitCardExpanded);
-                if (!isDebitCardExpanded) {
-                  setSelectedMethod('');
-                  setSelectedBank('');
-                }
-              }}
-            >
-              <View style={styles.debitCardLeft}>
-                <View style={styles.debitIconSquircle}>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#334155" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="2" y="5" width="20" height="14" rx="2" />
-                    <Line x1="2" y1="10" x2="22" y2="10" />
-                  </Svg>
-                </View>
-                <Text style={styles.debitTitleText}>Debit / Credit Card</Text>
-              </View>
-
-              <Svg
-                width={16}
-                height={16}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#94a3b8"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  transform: [{ rotate: isDebitCardExpanded ? '180deg' : '0deg' }],
-                }}
-              >
-                <Polyline points="6 9 12 15 18 9" />
-              </Svg>
-            </TouchableOpacity>
-
-            {/* Collapsible Form */}
-            {isDebitCardExpanded && (
-              <View style={styles.debitFormWrap}>
-                <TextInput
-                  style={styles.cardInput}
-                  placeholder="Card Number (16 digits)"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="numeric"
-                  maxLength={19}
-                  value={cardNumber}
-                  onChangeText={setCardNumber}
-                />
-                <View style={styles.cardInputRow}>
-                  <TextInput
-                    style={[styles.cardInput, { flex: 1 }]}
-                    placeholder="MM / YY"
-                    placeholderTextColor="#94a3b8"
-                    maxLength={5}
-                    value={cardExpiry}
-                    onChangeText={setCardExpiry}
-                  />
-                  <TextInput
-                    style={[styles.cardInput, { flex: 1 }]}
-                    placeholder="CVV"
-                    placeholderTextColor="#94a3b8"
-                    secureTextEntry
-                    maxLength={4}
-                    value={cardCvv}
-                    onChangeText={setCardCvv}
-                  />
-                </View>
-              </View>
-            )}
-          </View>
-        </View>
-
         <View style={{ height: 20 }} />
       </ScrollView>
 
       {/* ── 3. STICKY BOTTOM CTA BAR ── */}
-      <View style={[styles.bottomStickyBar, { paddingBottom: bottomPadding }]}>
-        <TouchableOpacity
-          style={styles.proceedBtn}
-          activeOpacity={0.88}
-          onPress={handleProceed}
-        >
-          <Text style={styles.proceedBtnText}>
-            Proceed to Pay ₹{amountInput || '0.00'}
-          </Text>
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-            <Polyline points="9 18 15 12 9 6" />
-          </Svg>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── BANK SELECTION MODAL ── */}
-      <Modal
-        visible={bankPickerVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setBankPickerVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setBankPickerVisible(false)}
-        >
-          <View style={styles.modalContent}>
-            <Text style={styles.modalHeaderTitle}>Select Bank</Text>
-            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
-              {OTHER_BANKS.map((b, idx) => (
-                <TouchableOpacity
-                  key={idx}
-                  style={styles.bankOptionRow}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setSelectedBank(b);
-                    setSelectedMethod('');
-                    setIsDebitCardExpanded(false);
-                    setBankPickerVisible(false);
-                  }}
-                >
-                  <Text style={styles.bankOptionText}>{b}</Text>
-                  {selectedBank === b && (
-                    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="20 6 9 17 4 12" />
-                    </Svg>
-                  )}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+      {(() => {
+        const currentParsed = parseFloat((amountInput || '').replace(/,/g, '')) || 0;
+        const isPayable = currentParsed >= 1;
+        return (
+          <View style={[styles.bottomStickyBar, { paddingBottom: bottomPadding }]}>
+            <TouchableOpacity
+              style={[styles.proceedBtn, !isPayable && { opacity: 0.45, backgroundColor: '#27272a' }]}
+              activeOpacity={0.88}
+              disabled={!isPayable}
+              onPress={handleProceed}
+            >
+              <Text style={styles.proceedBtnText}>
+                {isPayable ? `Proceed to Pay ₹${amountInput}` : 'Enter Valid Amount (Min ₹1)'}
+              </Text>
+              {isPayable && (
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="9 18 15 12 9 6" />
+                </Svg>
+              )}
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-      </Modal>
+        );
+      })()}
 
       {/* ══════════════════════════════════════════════════════════════════════════ */}
       {/* ── CINEMATIC FULL-SCREEN MODAL OVERLAY (PERFECT GPU SVG RADIAL GRADIENTS) ── */}
@@ -779,8 +612,8 @@ export default function PaymentOptionsScreen({
           ]}
         >
           {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
-          {overlayStage !== 'rewards' && (
-            <View style={StyleSheet.absoluteFill}>
+          {overlayStage === 'processing' && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
               <LinearGradient
                 colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
                 locations={[0, 0.22, 0.45, 0.65, 0.85, 1]}
@@ -810,7 +643,7 @@ export default function PaymentOptionsScreen({
           )}
 
           {/* ── DYNAMIC VIBRANT LOWER AURORA GLOW (ALL V.1.0.0. HTML) ── */}
-          {overlayStage !== 'rewards' && (
+          {overlayStage === 'processing' && (
             <CikkaAuroraGlow isSweepingUp={isSweepingUp} />
           )}
 
@@ -838,79 +671,47 @@ export default function PaymentOptionsScreen({
                 <Text style={styles.procTitleText}>{procTitle}</Text>
                 <Text style={styles.procSubText}>{procSubtext}</Text>
               </View>
-
-              {/* iOS Home Indicator Bar */}
-              <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
             </View>
           )}
 
-          {/* ── OVERLAY STAGE 2: TELEMETRY COMPLETED STATE ── */}
+          {/* ── OVERLAY STAGE 2: TELEMETRY COMPLETED STATE (TRANX.HTML) ── */}
           {overlayStage === 'telemetry' && (
             <Animated.View
               style={[
-                styles.telemetryOverlayWrap,
+                StyleSheet.absoluteFill,
                 {
-                  paddingTop: topPadding + 20,
-                  paddingBottom: bottomPadding + 10,
+                  width: '100%',
+                  height: '100%',
                   opacity: telemetryFade,
-                  transform: [{ translateY: telemetryY }],
+                  zIndex: 99,
                 },
               ]}
+              pointerEvents="box-none"
             >
-              <View style={styles.telemetryContentBox}>
-                {/* Header */}
-                <View style={styles.telemetryHeader}>
-                  <Text style={styles.telemetryStatusTag}>TRANSACTION COMPLETE</Text>
-                  <Text style={styles.telemetryMainAmount}>₹{amountInput}</Text>
-                  <Text style={styles.telemetryMethodText}>
-                    Settled via {selectedBank || (POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'Google Pay')} UPI
-                  </Text>
-                </View>
-
-                {/* Frameless Telemetry Details */}
-                <View style={styles.telemetryTableBox}>
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Payment ID (Cikka)</Text>
-                    <Text style={styles.telemetryValueMono}>CKA029CP1000123</Text>
-                  </View>
-
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Transaction ID (Partner)</Text>
-                    <Text style={styles.telemetryValueMono}>{partnerTxnId}</Text>
-                  </View>
-
-                  <View style={styles.telemetryDivider} />
-
-                  <View style={styles.telemetryRow}>
-                    <Text style={styles.telemetryLabel}>Date &amp; Time</Text>
-                    <Text style={styles.telemetryValueText}>{timestamp}</Text>
-                  </View>
-                </View>
-
-                {/* Get Rewards Button */}
-                <TouchableOpacity
-                  style={styles.getRewardsBtn}
-                  activeOpacity={0.88}
-                  onPress={handleRevealRewards}
-                >
-                  <Text style={styles.getRewardsBtnText}>Get Rewards</Text>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                    <Polyline points="9 18 15 12 9 6" />
-                  </Svg>
-                </TouchableOpacity>
-              </View>
+              <TransactionCompleteCard
+                amount={amountInput || '2,845.00'}
+                paymentMethod={POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'Google Pay'}
+                bank={resolveBankName(bankName)}
+                category={data?.category || 'Credit Card Bill'}
+                paymentId={data?.paymentId || 'CKA029CP1000123'}
+                partnerTxnId={partnerTxnId}
+                timestamp={timestamp}
+                onRevealRewards={handleRevealRewards}
+                onNavigate={onNavigate}
+              />
             </Animated.View>
           )}
 
           {/* ── OVERLAY STAGE 3: 3D GOLD COIN & BANKNOTE REWARD EXPERIENCE (Point3d.html) ── */}
           {overlayStage === 'rewards' && (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408' }]}>
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408', zIndex: 100, elevation: 50 }]}>
               <Reward3DCanvas
-                cashbackAmount={awardedRewards.cashback || displayCashback || 10}
-                ciPointsAmount={awardedRewards.ciPoints || displayCiPoints || 68}
-                billTitle={selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}
-                subtitleCashback={`Instant Cash Credit for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}`}
-                subtitleCiPoints={`Rewards Credited for ${selectedBank ? `${selectedBank} Bill Payment` : (data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Regalia Bill Payment')}`}
+                cashbackAmount={awardedRewards.cashback}
+                ciPointsAmount={awardedRewards.ciPoints}
+                hasCashback={awardedRewards.hasCashback}
+                billTitle={data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}
+                subtitleCashback={`Instant Cash Credit for ${data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}`}
+                subtitleCiPoints={`Rewards Credited for ${data?.cardName ? `${data.cardName} Bill Payment` : 'HDFC Bank Bill Payment'}`}
                 onExploreStore={handleFinishRewards}
                 onClose={() => {
                   setIsOverlayVisible(false);
@@ -1454,7 +1255,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
-    zIndex: 10,
+    zIndex: 99,
+    elevation: 50,
   },
   telemetryContentBox: {
     flex: 1,
@@ -1533,7 +1335,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
-    elevation: 6,
+    elevation: 60,
+    zIndex: 100,
   },
   getRewardsBtnText: {
     fontSize: 14.5,

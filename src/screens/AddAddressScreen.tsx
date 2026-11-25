@@ -1,3 +1,4 @@
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -45,7 +46,7 @@ export interface AddAddressScreenData {
 export interface AddAddressScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
-  onSaveSuccess?: (message: string) => void;
+  onSaveSuccess?: (message?: string) => void;
   data?: AddAddressScreenData;
 }
 
@@ -115,6 +116,7 @@ const renderTagSvg = (tag: AddressTagType, color: string) => {
 };
 
 export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAddressScreenProps) {
+  useAdaptiveAndroidNavBar('light');
   const insets = useSafeAreaInsets();
   const { addresses, saveAddress } = useAddress();
 
@@ -471,16 +473,12 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
         isDefault,
       });
 
-      const successMessage = isEditMode
-        ? 'Delivery address updated.'
-        : `Delivery address saved as ${tag}.`;
-
       if (onSaveSuccess) {
-        onSaveSuccess(successMessage);
+        onSaveSuccess();
       } else {
         setPendingAddressReturn({
           reopenAddressesDrawer: shouldReopenAddresses,
-          toastMessage: successMessage,
+          toastMessage: undefined,
         });
 
         onBack?.();
@@ -808,7 +806,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
           styles.footer,
           {
             paddingTop: keyboardHeight > 0 ? 10 : 12,
-            paddingBottom: keyboardHeight > 0 ? 10 : Math.max(insets.bottom + 12, 20),
+            paddingBottom: keyboardHeight > 0 ? 10 : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24),
           },
         ]}
       >

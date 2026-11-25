@@ -11,6 +11,8 @@ export default function MainLayout() {
         animation: isWeb ? 'none' : (Platform.OS === 'ios' ? 'default' : 'fade_from_bottom'),
         animationDuration: isWeb ? 0 : 180,
         contentStyle: { backgroundColor: '#09070C', width: '100%', flex: 1 },
+        navigationBarColor: 'transparent',
+        navigationBarTranslucent: true,
       }}
     >
       <Stack.Screen 
@@ -18,14 +20,17 @@ export default function MainLayout() {
         options={{
           animation: 'none',
           animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen name="wallet" />
       <Stack.Screen 
         name="add-card" 
         options={{
-          animation: isWeb ? 'none' : 'fade',
-          animationDuration: isWeb ? 0 : 260,
+          animation: 'none',
+          animationDuration: 0,
+          presentation: 'transparentModal',
         }}
       />
       <Stack.Screen name="schedule-options" />
@@ -84,15 +89,19 @@ export default function MainLayout() {
       <Stack.Screen 
         name="payment-history" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          animation: 'none',
+          animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="history" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          animation: 'none',
+          animationDuration: 0,
+          freezeOnBlur: false,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen name="profile" />
@@ -107,20 +116,22 @@ export default function MainLayout() {
       <Stack.Screen name="reward-cart" />
       <Stack.Screen name="reward-checkout" />
       <Stack.Screen name="coupon-detail" />
-      <Stack.Screen name="mobile-recharge" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="electricity" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="dth" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="cable-tv" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="fastag" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="piped-gas" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="water" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="book-cylinder" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="insurance" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="loan-repayment" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="taxes" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="gst-payment" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="cikka-pay-service" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
-      <Stack.Screen name="bill-pay" options={{ animation: isWeb ? 'none' : 'slide_from_right', animationDuration: isWeb ? 0 : 250, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="mobile-recharge" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="mobile-postpaid" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="electricity" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="dth" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="cable-tv" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="fastag" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="piped-gas" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="water" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="book-cylinder" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="insurance" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="loan-repayment" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="taxes" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="gst-payment" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="cikka-pay-service" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="pay-see-all" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
+      <Stack.Screen name="bill-pay" options={{ animation: 'none', animationDuration: 0, contentStyle: { backgroundColor: '#FFFFFF', flex: 1 } }} />
       <Stack.Screen 
         name="coupon-success" 
         options={{ 

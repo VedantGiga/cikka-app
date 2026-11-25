@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Animated, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Animated, ScrollView, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
@@ -10,6 +11,7 @@ export interface PaymentSuccessScreenProps {
 }
 
 export default function PaymentSuccessScreen({ onNavigate, data }: PaymentSuccessScreenProps) {
+  const insets = useSafeAreaInsets();
   // Staggered Entrance Animation Values
   const bgOpacity = useRef(new Animated.Value(0)).current;
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -158,7 +160,16 @@ export default function PaymentSuccessScreen({ onNavigate, data }: PaymentSucces
         transform: [{ translateY: dotY2 }]
       }]} />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top > 0 ? insets.top + 24 : 60,
+            paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 36),
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={{ width: '100%', alignItems: 'center' }}>
           
           {/* Header Checkmark Squircle (Scale/Pop Entrance) */}

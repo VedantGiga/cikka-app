@@ -7,6 +7,7 @@ import {
   ScrollView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { useAuth } from '@/context/AuthContext';
 
@@ -17,6 +18,7 @@ export interface RewardOrderPlacedScreenProps {
 }
 
 export default function RewardOrderPlacedScreen({ onNavigate, onBack, data }: RewardOrderPlacedScreenProps) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
   const orderId = data?.orderId || data?.redemptionId || '#CK-696976';
@@ -36,7 +38,7 @@ export default function RewardOrderPlacedScreen({ onNavigate, onBack, data }: Re
   return (
     <View style={styles.container}>
       {/* ── HEADER: < Order Confirmed!   ✕ (Exact to Image 4) ── */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top + 8 : (Platform.OS === 'android' ? 44 : 52) }]}>
         <TouchableOpacity
           style={styles.circleIconBtn}
           onPress={handleFinish}
@@ -60,7 +62,10 @@ export default function RewardOrderPlacedScreen({ onNavigate, onBack, data }: Re
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 44 : 32) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* ── TOP HERO CONFIRMATION ── */}

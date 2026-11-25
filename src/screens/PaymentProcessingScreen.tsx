@@ -24,6 +24,8 @@ import Svg, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
 import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
@@ -42,12 +44,12 @@ export default function PaymentProcessingScreen({
 }: PaymentProcessingScreenProps) {
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 12;
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 16) + 12;
+  const bottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   // Extract payment details from route params
-  const rawAmount = data?.amount || '28,450.00';
-  const cleanAmount = rawAmount.replace('₹', '').trim() || '28,450.00';
-  const numAmount = parseFloat(cleanAmount.replace(/,/g, '')) || 28450;
+  const rawAmount = data?.amount || '2,845.00';
+  const cleanAmount = rawAmount.replace('₹', '').trim() || '2,845.00';
+  const numAmount = parseFloat(cleanAmount.replace(/,/g, '')) || 2845;
   const method = data?.method || 'Google Pay';
 
   // Stage state: 'processing' -> 'telemetry' -> 'rewards'
@@ -96,6 +98,8 @@ export default function PaymentProcessingScreen({
   const card2Rotate = useRef(new Animated.Value(10)).current;
 
   // Count-up display numbers
+  const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+  const [awardedRewards, setAwardedRewards] = useState(() => calculateClientCikkaPayRewards(numAmount, isUtilityPayment ? 'utility' : 'credit_card'));
   const [displayCashback, setDisplayCashback] = useState(0);
   const [displayCiPoints, setDisplayCiPoints] = useState(0);
 
@@ -218,11 +222,12 @@ export default function PaymentProcessingScreen({
       ]),
     ]).start();
 
-    // Silky slow count-up animation for cashback & CI points (Cikka Pay Bill Payment Engine)
-    // 0.25% instant cashback (min ₹15, max ₹100 per bill payment)
-    const targetCashback = Math.min(100, Math.max(15, Math.round(numAmount * 0.0025)));
-    // 1 CI Point per ₹10 of bill amount (e.g. ₹28,450 = 2,845 CI points)
-    const targetCiPoints = Math.round(numAmount * 0.1);
+    // Silky slow count-up animation for cashback & CI points (Official Cikka Pay Rewards Engine)
+    const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';
+    const rewardCalc = calculateClientCikkaPayRewards(numAmount, isUtilityPayment ? 'utility' : 'credit_card');
+    const targetCashback = rewardCalc.cashback;
+    const targetCiPoints = rewardCalc.ciPoints;
+    setAwardedRewards({ cashback: targetCashback, ciPoints: targetCiPoints, slabId: rewardCalc.slabId || '', hasCashback: rewardCalc.hasCashback });
     const countDuration = 1800; // ms
     const startTime = Date.now();
 
@@ -244,7 +249,11 @@ export default function PaymentProcessingScreen({
 
   const handleFinish = () => {
     if (onNavigate) {
-      onNavigate('rewards');
+      onNavigate('rewards', {
+        unlockedCashback: awardedRewards.cashback,
+        unlockedCiPoints: awardedRewards.ciPoints,
+        source: 'cikka-pay-reward',
+      });
     } else {
       onBack?.();
     }
@@ -299,8 +308,8 @@ export default function PaymentProcessingScreen({
       <StatusBar barStyle={stage === 'rewards' ? 'dark-content' : 'light-content'} />
 
       {/* ── MINIMAL LUXURY PURPLE GRADIENT BACKGROUND (EXACT SCREENSHOT 1) ── */}
-      {stage !== 'rewards' && (
-        <View style={StyleSheet.absoluteFill}>
+      {stage === 'processing' && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient
             colors={['#180718', '#220b22', '#2a143b', '#2d1844', '#230c2f', '#180718']}
             locations={[0, 0.22, 0.45, 0.65, 0.85, 1]}
@@ -330,7 +339,7 @@ export default function PaymentProcessingScreen({
       )}
 
       {/* ── DYNAMIC VIBRANT LOWER AURORA GLOW (ALL V.1.0.0. HTML) ── */}
-      {stage !== 'rewards' && (
+      {stage === 'processing' && (
         <CikkaAuroraGlow isSweepingUp={isSweepingUp} />
       )}
 
@@ -360,67 +369,36 @@ export default function PaymentProcessingScreen({
             <Text style={styles.procTitleText}>{procTitle}</Text>
             <Text style={styles.procSubText}>{procSubtext}</Text>
           </View>
-
-          {/* iOS Home Indicator Bar */}
-          <View style={[styles.homeIndicatorBar, { bottom: Math.max(insets.bottom, 12) }]} />
         </View>
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* ── SCREEN 2: PAYMENT SUCCESSFUL TELEMETRY STATE ── */}
+      {/* ── SCREEN 2: PAYMENT SUCCESSFUL TELEMETRY STATE (TRANX.HTML) ── */}
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'telemetry' && (
         <Animated.View
           style={[
-            styles.telemetryContainer,
+            StyleSheet.absoluteFill,
             {
-              paddingTop: topPadding + 20,
-              paddingBottom: bottomPadding + 10,
+              width: '100%',
+              height: '100%',
               opacity: telemetryFade,
-              transform: [{ translateY: telemetryY }],
+              zIndex: 99,
             },
           ]}
+          pointerEvents="box-none"
         >
-          <View style={styles.telemetryContent}>
-            {/* Success Status Header */}
-            <View style={styles.telemetryHeader}>
-              <Text style={styles.telemetryStatusTag}>TRANSACTION COMPLETE</Text>
-              <Text style={styles.telemetryMainAmount}>₹{cleanAmount}</Text>
-              <Text style={styles.telemetryMethodText}>Settled via {method} UPI</Text>
-            </View>
-
-            {/* Frameless Executive Telemetry Table */}
-            <View style={styles.telemetryTableBox}>
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Payment ID (Cikka)</Text>
-                <Text style={styles.telemetryValueMono}>CKA029CP1000123</Text>
-              </View>
-
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Transaction ID (Partner)</Text>
-                <Text style={styles.telemetryValueMono}>{partnerTxnId}</Text>
-              </View>
-
-              <View style={styles.telemetryDivider} />
-
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryLabel}>Date &amp; Time</Text>
-                <Text style={styles.telemetryValueText}>{timestamp}</Text>
-              </View>
-            </View>
-
-            {/* Action Button: Get Rewards */}
-            <TouchableOpacity
-              style={styles.getRewardsBtn}
-              activeOpacity={0.88}
-              onPress={handleRevealRewards}
-            >
-              <Text style={styles.getRewardsBtnText}>Get Rewards</Text>
-              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                <Polyline points="9 18 15 12 9 6" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
+          <TransactionCompleteCard
+            amount={cleanAmount}
+            paymentMethod={method}
+            bank={resolveBankName(data?.bank || data?.cardName || data?.billerName)}
+            category={data?.category || 'Credit Card Bill'}
+            paymentId={data?.paymentId || 'CKA029CP1000123'}
+            partnerTxnId={partnerTxnId}
+            timestamp={timestamp}
+            onRevealRewards={handleRevealRewards}
+            onNavigate={onNavigate}
+          />
         </Animated.View>
       )}
 
@@ -428,13 +406,14 @@ export default function PaymentProcessingScreen({
       {/* ── SCREEN 3: 3D GOLD COIN & BANKNOTE REWARD EXPERIENCE (Point3d.html) ── */}
       {/* ═════════════════════════════════════════════════════════════════ */}
       {stage === 'rewards' && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408' }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050408', zIndex: 100, elevation: 50 }]}>
           <Reward3DCanvas
-            cashbackAmount={2347}
-            ciPointsAmount={2347}
-            billTitle={data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}
-            subtitleCashback={`Instant Cash Credit for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
-            subtitleCiPoints={`Rewards Credited for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Regalia Bill Payment'}`}
+            cashbackAmount={awardedRewards.cashback}
+            ciPointsAmount={awardedRewards.ciPoints}
+            hasCashback={awardedRewards.hasCashback}
+            billTitle={data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}
+            subtitleCashback={`Instant Cash Credit for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}`}
+            subtitleCiPoints={`Rewards Credited for ${data?.bank ? `${data.bank} Bill Payment` : 'HDFC Bank Bill Payment'}`}
             onExploreStore={handleFinish}
             onClose={handleFinish}
           />
@@ -538,7 +517,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 24,
-    zIndex: 10,
+    zIndex: 99,
+    elevation: 50,
   },
   telemetryContent: {
     flex: 1,
@@ -617,7 +597,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
-    elevation: 6,
+    elevation: 60,
+    zIndex: 100,
   },
   getRewardsBtnText: {
     fontSize: 14.5,

@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from './AuthContext';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
   id: string;
@@ -23,7 +23,7 @@ export interface AppCardItem {
   network: 'visa' | 'mastercard' | 'rupay' | 'amex';
   limit?: string;
   used?: string;
-  bankType?: 'hdfc' | 'icici' | 'axis' | 'sbi' | 'kotak' | 'other';
+  bankType?: 'hdfc' | 'icici' | 'axis' | 'sbi' | 'kotak' | 'federal' | 'other';
 }
 
 const DEFAULT_INITIAL_CARDS: AppCardItem[] = [];
@@ -39,10 +39,46 @@ interface CardContextType {
 const CardContext = createContext<CardContextType>({
   cards: [],
   addCard: async () => ({} as AppCardItem),
-  removeCard: async () => {},
-  updateCard: async () => {},
-  resetCards: async () => {},
+  removeCard: async () => { },
+  updateCard: async () => { },
+  resetCards: async () => { },
 });
+
+export const isDuplicateCard = (
+  existingCards: AppCardItem[],
+  bankName: string,
+  last4: string,
+  bankType?: string
+): boolean => {
+  const cleanLast4 = (last4 || '').replace(/\D/g, '').slice(-4);
+  if (!cleanLast4) return false;
+
+  const cleanBank = (bankName || '').toLowerCase().trim();
+  const cleanType = (bankType || '').toLowerCase().trim();
+
+  return (existingCards || []).some((c) => {
+    const cLast4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+    if (cLast4 !== cleanLast4) return false;
+
+    const cBank = (c.bankName || c.name || '').toLowerCase().trim();
+    const cType = (c.bankType || '').toLowerCase().trim();
+
+    if (cleanType && cType && cleanType === cType && cleanType !== 'other') {
+      return true;
+    }
+
+    const bankTokens = ['hdfc', 'icici', 'axis', 'sbi', 'kotak', 'federal', 'indusind', 'bob', 'pnb', 'yes', 'rbl', 'canara', 'union', 'idfc', 'standard', 'citi', 'hsbc', 'amex'];
+    for (const t of bankTokens) {
+      const matchNew = cleanBank.includes(t) || cleanType.includes(t);
+      const matchOld = cBank.includes(t) || cType.includes(t);
+      if (matchNew && matchOld) {
+        return true;
+      }
+    }
+
+    return cleanBank.length > 0 && cleanBank === cBank;
+  });
+};
 
 export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
@@ -65,7 +101,44 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (Array.isArray(parsed)) {
             const isMockCard = (c: AppCardItem) =>
               c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
-            setCards(parsed.filter((c) => !isMockCard(c)));
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const cleaned = parsed
+              .filter((c) => !isMockCard(c))
+              .map((c: AppCardItem) => {
+                const isFederalCard =
+                  c.bankType === 'federal' ||
+                  /federal/i.test(c.bankName || '') ||
+                  /federal/i.test(c.name || '');
+                let updatedCard = isFederalCard
+                  ? {
+                    ...c,
+                    bankType: 'federal' as const,
+                    gradient: ['#0d9488', '#042f2e'] as [string, string],
+                    color: '#0d9488',
+                  }
+                  : c;
+
+                if (updatedCard.dueDate && updatedCard.dueDate.toLowerCase().includes('28 oct')) {
+                  let remaining = 7;
+                  if (updatedCard.dueText) {
+                    const m = updatedCard.dueText.match(/(\d+)/);
+                    if (m) remaining = parseInt(m[1], 10);
+                  }
+                  const target = new Date(today.getTime() + remaining * 24 * 60 * 60 * 1000);
+                  return {
+                    ...updatedCard,
+                    dueDate: `${target.getDate()} ${months[target.getMonth()]} ${target.getFullYear()}`,
+                    dueDay: target.getDate(),
+                    dueMonthIdx: target.getMonth(),
+                    dueYear: target.getFullYear(),
+                    dueText: updatedCard.dueText || `in ${remaining} days`,
+                  };
+                }
+                return updatedCard;
+              });
+            setCards(cleaned);
           }
         }
       } catch {
@@ -80,8 +153,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const saveCards = async (newCards: AppCardItem[]) => {
     setCards(newCards);
-    const targetKey = activeStorageKeyRef.current;
-    if (!targetKey) return;
+    const targetKey = activeStorageKeyRef.current || 'cikka_saved_cards';
     try {
       await AsyncStorage.setItem(targetKey, JSON.stringify(newCards));
     } catch (err) {
@@ -101,6 +173,19 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     else if (lowerBank.includes('axis')) bankType = 'axis';
     else if (lowerBank.includes('sbi')) bankType = 'sbi';
     else if (lowerBank.includes('kotak')) bankType = 'kotak';
+    else if (lowerBank.includes('federal')) bankType = 'federal';
+
+    const isFederal = bankType === 'federal' || lowerBank.includes('federal');
+    const defaultGradient: [string, string] = isFederal
+      ? ['#0d9488', '#042f2e']
+      : ['#1e1b4b', '#0f172a'];
+    const defaultColor = isFederal ? '#0d9488' : '#093a74';
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const defaultDueTarget = new Date(today.getTime() + 25 * 24 * 60 * 60 * 1000);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const defaultDueDateStr = `${defaultDueTarget.getDate()} ${months[defaultDueTarget.getMonth()]} ${defaultDueTarget.getFullYear()}`;
 
     const fullCard: AppCardItem = {
       id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -113,28 +198,44 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       balance: newCard.balance || '₹0.00',
       dueAmount: newCard.dueAmount || '₹0.00',
       minDue: newCard.minDue || '₹0.00',
-      dueDate: newCard.dueDate || '28 Oct 2026',
-      dueDay: newCard.dueDay || 28,
-      dueMonthIdx: newCard.dueMonthIdx ?? 9,
-      dueYear: newCard.dueYear || 2026,
-      gradient: newCard.gradient || ['#1e1b4b', '#0f172a'],
-      color: newCard.color || '#093a74',
+      dueDate: newCard.dueDate || defaultDueDateStr,
+      dueDay: newCard.dueDay || defaultDueTarget.getDate(),
+      dueMonthIdx: newCard.dueMonthIdx ?? defaultDueTarget.getMonth(),
+      dueYear: newCard.dueYear || defaultDueTarget.getFullYear(),
+      gradient: isFederal ? ['#0d9488', '#042f2e'] : (newCard.gradient || defaultGradient),
+      color: isFederal ? '#0d9488' : (newCard.color || defaultColor),
       network: cleanNetwork,
       limit: newCard.limit || '1,50,000',
       used: newCard.used || '0',
       bankType,
       ...newCard,
     };
+    if (isFederal) {
+      fullCard.gradient = ['#0d9488', '#042f2e'];
+      fullCard.color = '#0d9488';
+      fullCard.bankType = 'federal';
+    }
 
     const isMockCard = (c: AppCardItem) =>
       c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
     const realCards = cards.filter((c) => !isMockCard(c));
+
+    if (isDuplicateCard(realCards, bankName, cleanLast4, bankType)) {
+      const error = new Error('This card is already linked to your account. To update it, remove the existing card first.');
+      (error as any).code = 'CARD_ALREADY_EXISTS';
+      throw error;
+    }
+
     const updated = [...realCards, fullCard];
     await saveCards(updated);
     return fullCard;
   };
 
   const removeCard = async (id: string) => {
+    if (cards.length <= 1) {
+      console.warn('[CardContext] Cannot remove the only card in the app');
+      return;
+    }
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
   };

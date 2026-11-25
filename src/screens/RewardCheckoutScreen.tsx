@@ -15,6 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
 import { useAuth } from '@/context/AuthContext';
@@ -31,6 +32,11 @@ import {
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  calculatePointsPurchasingPower,
+  NORMAL_SELLER_COMMISSION_RATE,
+  SPECIAL_SELLER_COMMISSION_RATE,
+} from '@/constants/rewards';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
 
@@ -301,6 +307,43 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   const currentPincode = activeAddress?.pincode || '';
 
+  // Contact Information Form Fields (Matching Screenshot 1)
+  const [inputEmail, setInputEmail] = useState(userEmail);
+  const [inputFirstName, setInputFirstName] = useState('');
+  const [inputLastName, setInputLastName] = useState('');
+  const [inputPhone, setInputPhone] = useState(welcomePhone);
+  const [inputAddress, setInputAddress] = useState('');
+  const [inputCity, setInputCity] = useState('');
+  const [inputPincode, setInputPincode] = useState('');
+
+  useEffect(() => {
+    if (userEmail) {
+      setInputEmail((prev) => (!prev || prev === 'customer@cikka.club' ? userEmail : prev));
+    }
+  }, [userEmail]);
+
+  useEffect(() => {
+    if (activeAddress) {
+      const cleanName = (activeAddress.name || panName || 'Member').replace(/^(Home|Office|Other)\s*·\s*/i, '').trim();
+      const parts = cleanName.split(' ');
+      setInputFirstName(parts[0] || '');
+      setInputLastName(parts.slice(1).join(' ') || '');
+      setInputPhone(activeAddress.phone || welcomePhone || '');
+      setInputAddress(activeAddress.fullAddr || '');
+      setInputCity(activeAddress.city || '');
+      setInputPincode(activeAddress.pincode || '');
+    } else {
+      if (panName) {
+        const parts = panName.trim().split(' ');
+        setInputFirstName((prev) => (!prev ? parts[0] || '' : prev));
+        setInputLastName((prev) => (!prev ? parts.slice(1).join(' ') || '' : prev));
+      }
+      if (welcomePhone) {
+        setInputPhone((prev) => (!prev ? welcomePhone : prev));
+      }
+    }
+  }, [activeAddress, panName, welcomePhone]);
+
   const openAddressSheet = () => {
     if (addressesList.length === 0) {
       setShowNewAddressForm(true);
@@ -442,10 +485,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   );
   const rewardAvailable = !!rewardProductId && !productUnavailable;
 
-  // Display values; the server prices the reward (points = round(price), 1 CI Point = ₹1).
+  // Display values; canonical ratio: 6 CI Points = ₹1 with seller commission discount factor.
+  const commRate = (item as any)?.isSpecialSeller
+    ? SPECIAL_SELLER_COMMISSION_RATE
+    : (item as any)?.commissionRate || NORMAL_SELLER_COMMISSION_RATE;
   const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
   const ptsRequired = serverPoints ?? rawPtsNum;
-  const productValue = serverValue ?? (Number(data?.mrpValue) || Number(item.ptsNum) || 0);
+  const productValue =
+    serverValue ??
+    (Number(data?.mrpValue) ||
+      Number((item as any)?.mrpPrice) ||
+      Number((item as any)?.price) ||
+      (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
   const hasSufficientPoints = userCiPoints === null ? true : userCiPoints >= ptsRequired;
 
   // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);
@@ -510,20 +561,23 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   };
 
   /** Shipping + reward fields shared by pay-with-card and initiate-redemption. */
-  const buildRedemptionBody = () => ({
-    productId: rewardProductId,
-    ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
-    // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
-    pointsRequired: ptsRequired,
-    is_express: deliveryOption === 'express',
-    delivery_option: deliveryOption,
-    customer_name: activeAddress?.name || panName || 'Customer',
-    customer_phone: activeAddress?.phone || welcomePhone || '',
-    customer_email: userEmail,
-    delivery_address: activeAddress?.fullAddr || '',
-    pincode: currentPincode || '',
-    city: activeAddress?.city || '',
-  });
+  const buildRedemptionBody = () => {
+    const combinedName = `${inputFirstName} ${inputLastName}`.trim();
+    return {
+      productId: rewardProductId,
+      ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+      // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
+      pointsRequired: ptsRequired,
+      is_express: deliveryOption === 'express',
+      delivery_option: deliveryOption,
+      customer_name: combinedName || activeAddress?.name || panName || 'Customer',
+      customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
+      customer_email: inputEmail.trim() || userEmail,
+      delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
+      pincode: inputPincode.trim() || currentPincode || '',
+      city: inputCity.trim() || activeAddress?.city || '',
+    };
+  };
 
   /** Redemption errors (409 price moved, 400 INSUFFICIENT_POINTS, 404 product gone, 401). */
   const handleRedemptionError = (err: unknown) => {
@@ -606,8 +660,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       setErrorMsg(`You need ${(ptsRequired - userCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
       return;
     }
-    if (!activeAddress || !activeAddress.fullAddr) {
-      setErrorMsg('Please add or select a delivery address to receive your reward.');
+    const effectiveAddress = inputAddress.trim() || activeAddress?.fullAddr || '';
+    if (!effectiveAddress) {
+      setErrorMsg('Please enter or select a delivery address to receive your reward.');
       setShowNewAddressForm(true);
       openAddressSheet();
       return;
@@ -696,12 +751,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           product_name: item.title,
           product_value: productValue,
           points_burned: ptsRequired,
-          customer_name: activeAddress?.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress?.phone || welcomePhone || '',
-          delivery_address: activeAddress?.fullAddr || '',
-          pincode: currentPincode || '',
-          city: activeAddress?.city || '',
+          customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
+          customer_email: inputEmail.trim() || userEmail,
+          customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
+          delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
+          pincode: inputPincode.trim() || currentPincode || '',
+          city: inputCity.trim() || activeAddress?.city || '',
           pickup_pincode: '122008',
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
@@ -775,52 +830,32 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#170F2B', '#090510', '#060309']} style={StyleSheet.absoluteFill} />
+      {/* Background Clean Obsidian Gradient */}
+      <LinearGradient colors={['#0A0A0C', '#070709', '#050507']} style={StyleSheet.absoluteFill} />
 
-      {/* TOP HEADER */}
-      <View style={styles.header}>
+      {/* TOP HEADER: Circular back button on left, centered 'Payment' title */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 48) }]}>
         <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.7}>
-          <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
+          <CikkaIcon name="ChevronLeft" color="#FFFFFF" size={20} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Redeem Reward</Text>
+        <Text style={styles.headerTitle}>Payment</Text>
+        <View style={styles.headerRightSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ORDER SUMMARY */}
-        <Text style={styles.sectionLabel}>ORDER SUMMARY</Text>
-        <View style={styles.orderSummaryCard}>
-          <View style={styles.productThumbBox}>
-            <CikkaIcon name={item.icon || 'Package'} size={32} color="#A78BFA" />
-          </View>
-          <View style={styles.productInfoArea}>
-            <Text style={styles.brandText}>{item.cat || 'CIKKA REWARDS PARTNER'}</Text>
-            <Text style={styles.productTitleText} numberOfLines={1}>
-              {item.title}
-            </Text>
-            <View style={styles.ptsRow}>
-              <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
-              <Text style={styles.ptsText}>{item.pts || '1,000 pts'}</Text>
-              <Text style={styles.mrpText}>(₹{productValue.toLocaleString('en-IN')} Value)</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* CIKKA CORPORATE FUNDING BADGE */}
-        <View style={styles.fundingBadgeCard}>
-          <View style={styles.fundingDot} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.fundingTitle}>100% Cikka Corporate Funded</Text>
-            <Text style={styles.fundingSub}>
-              Cikka purchases this physical item directly from the verified merchant partner using corporate funds on your behalf.
-            </Text>
-          </View>
-        </View>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 140, Platform.OS === 'android' ? 160 : 140) },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
 
         {/* REWARD NOT AVAILABLE (demo item or product withdrawn) */}
         {!rewardAvailable && (
           <View style={styles.errorAlertBanner}>
-            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
-            <View style={{ flex: 1, marginLeft: 12 }}>
+            <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.errorAlertTitle}>Not available to redeem</Text>
               <Text style={styles.errorAlertSub}>
                 {productUnavailable
@@ -834,8 +869,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         {/* BALANCE COULD NOT BE LOADED (e.g. signed out) */}
         {balanceError && userCiPoints === null ? (
           <View style={styles.errorAlertBanner}>
-            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
-            <View style={{ flex: 1, marginLeft: 12 }}>
+            <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.errorAlertTitle}>CI Points balance unavailable</Text>
               <Text style={styles.errorAlertSub}>{balanceError}</Text>
             </View>
@@ -845,8 +880,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         {/* INSUFFICIENT POINTS ALERT BANNER */}
         {userCiPoints !== null && !hasSufficientPoints && (
           <View style={styles.errorAlertBanner}>
-            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
-            <View style={{ flex: 1, marginLeft: 12 }}>
+            <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.errorAlertTitle}>Not enough CI Points</Text>
               <Text style={styles.errorAlertSub}>
                 Your balance: {userCiPoints.toLocaleString('en-IN')} pts • Required: {ptsRequired.toLocaleString('en-IN')} pts (Shortfall: {(ptsRequired - userCiPoints).toLocaleString('en-IN')} pts)
@@ -855,196 +890,261 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           </View>
         )}
 
-        {/* POINTS & PAYMENT BREAKDOWN CARD */}
-        <LinearGradient
-          colors={['#1E1433', '#120B20']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.pointsCard}
-        >
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Product Value (Gross MRP)</Text>
-            <Text style={styles.breakdownVal}>₹{productValue.toLocaleString('en-IN')}</Text>
-          </View>
-
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>CI Points Redeemed</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
-              <Text style={styles.breakdownPtsVal}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
-            </View>
-          </View>
-
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Product Cash Price</Text>
-            <Text style={styles.freeGreenVal}>₹0 – 100% FREE</Text>
-          </View>
-
-          <View style={styles.dividerLine} />
-
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>Customer Platform Fee</Text>
-            <Text style={styles.breakdownVal}>₹9.99</Text>
-          </View>
-
-          <View style={styles.breakdownRow}>
-            <Text style={styles.breakdownLabel}>GST on Platform Fee (18%)</Text>
-            <Text style={styles.breakdownVal}>₹1.80</Text>
-          </View>
-
-          {deliveryOption === 'express' && (
-            <View style={styles.breakdownRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={styles.breakdownLabel}>Express 2-Day Delivery</Text>
-                <View style={styles.twoDayPill}>
-                  <Text style={styles.twoDayPillText}>AIR PRIORITY</Text>
-                </View>
+        {/* ORDER SUMMARY */}
+        <Text style={styles.sectionTitle}>Order summery</Text>
+        <View style={styles.orderSummaryContainer}>
+          {/* Product Item Row */}
+          <View style={styles.productRow}>
+            {((item as any)?.image || (item as any)?.images?.[0] || (item as any)?.thumbnail) ? (
+              <Image
+                source={{ uri: (item as any)?.image || (item as any)?.images?.[0] || (item as any)?.thumbnail }}
+                style={styles.productThumb}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={styles.productThumbFallback}>
+                <CikkaIcon name={(item as any)?.icon || 'Package'} size={22} color="#FF6E40" />
               </View>
-              <Text style={styles.breakdownVal}>+₹50.00</Text>
-            </View>
-          )}
-
-          <View style={styles.breakdownRowGrand}>
-            <View>
-              <Text style={styles.payableLabel}>Total Amount Payable</Text>
-              <Text style={styles.payableSub}>
-                {deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Direct Cikka S2S Payment'}
+            )}
+            <View style={styles.productMeta}>
+              <Text style={styles.productTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text style={styles.productSub} numberOfLines={1}>
+                {item.cat || 'Physical Reward'}
               </Text>
             </View>
-            <Text style={styles.payableVal}>₹{grandTotalPayable.toFixed(2)}</Text>
+            <Text style={styles.productPrice}>₹{productValue.toLocaleString('en-IN')}</Text>
           </View>
-        </LinearGradient>
+
+          {/* Hairline Divider */}
+          <View style={styles.hairlineDivider} />
+
+          {/* Subtotal */}
+          <View style={styles.summaryLine}>
+            <Text style={styles.summaryLabel}>Subtotal</Text>
+            <Text style={styles.summaryValue}>₹{productValue.toLocaleString('en-IN')}</Text>
+          </View>
+
+          {/* CI Points Redeemed */}
+          <View style={styles.summaryLine}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <CikkaIcon name="Sparkles" color="#FF6E40" size={13} />
+              <Text style={styles.summaryLabel}>CI Points Redeemed</Text>
+            </View>
+            <Text style={styles.summaryPtsValue}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
+          </View>
+
+          {/* Product Cash Price */}
+          <View style={styles.summaryLine}>
+            <Text style={styles.summaryLabel}>Product Cash Price</Text>
+            <Text style={styles.summaryGreenValue}>₹0.00 (100% FREE)</Text>
+          </View>
+
+          {/* Taxes & Other Fees */}
+          <View style={styles.summaryLine}>
+            <Text style={styles.summaryLabel}>Taxes & Other Fees</Text>
+            <Text style={styles.summaryValue}>₹{grandTotalPayable.toFixed(2)}</Text>
+          </View>
+
+          {/* Hairline Divider */}
+          <View style={styles.hairlineDivider} />
+
+          {/* Total amount */}
+          <View style={styles.totalLine}>
+            <Text style={styles.totalLabel}>Total amount</Text>
+            <Text style={styles.totalValue}>₹{grandTotalPayable.toFixed(2)}</Text>
+          </View>
+        </View>
+
+        {/* CONTACT INFORMATION */}
+        <View style={styles.contactHeaderRow}>
+          <Text style={styles.sectionTitle}>Contact information</Text>
+          {addressesList.length > 0 && (
+            <TouchableOpacity onPress={openAddressSheet} activeOpacity={0.7} style={styles.savedAddrBtn}>
+              <CikkaIcon name="Bookmark" color="#FF6E40" size={13} />
+              <Text style={styles.savedAddrBtnText}>Saved Addresses</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={styles.contactFormContainer}>
+          {/* Your email */}
+          <View style={styles.inputWrap}>
+            <Text style={styles.inputFloatingLabel}>Your email</Text>
+            <TextInput
+              style={styles.underlineInput}
+              value={inputEmail}
+              onChangeText={setInputEmail}
+              placeholder="Your email"
+              placeholderTextColor="rgba(255, 255, 255, 0.25)"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
+
+          {/* Contact number */}
+          <View style={styles.inputWrap}>
+            <Text style={styles.inputFloatingLabel}>Contact number</Text>
+            <TextInput
+              style={styles.underlineInput}
+              value={inputPhone}
+              onChangeText={setInputPhone}
+              placeholder="Contact number"
+              placeholderTextColor="rgba(255, 255, 255, 0.25)"
+              keyboardType="phone-pad"
+            />
+          </View>
+
+          {/* Country */}
+          <View style={styles.inputWrap}>
+            <Text style={styles.inputFloatingLabel}>Country</Text>
+            <View style={styles.countryRow}>
+              <Text style={styles.countryVal}>India</Text>
+              <CikkaIcon name="ChevronDown" color="rgba(255, 255, 255, 0.4)" size={16} />
+            </View>
+          </View>
+
+          {/* Fast name & Last name */}
+          <View style={styles.twoColRow}>
+            <View style={[styles.inputWrap, { flex: 1, marginRight: 14 }]}>
+              <Text style={styles.inputFloatingLabel}>Fast name</Text>
+              <TextInput
+                style={styles.underlineInput}
+                value={inputFirstName}
+                onChangeText={setInputFirstName}
+                placeholder="Fast name"
+                placeholderTextColor="rgba(255, 255, 255, 0.25)"
+              />
+            </View>
+            <View style={[styles.inputWrap, { flex: 1 }]}>
+              <Text style={styles.inputFloatingLabel}>Last name</Text>
+              <TextInput
+                style={styles.underlineInput}
+                value={inputLastName}
+                onChangeText={setInputLastName}
+                placeholder="Last name"
+                placeholderTextColor="rgba(255, 255, 255, 0.25)"
+              />
+            </View>
+          </View>
+
+          {/* Address */}
+          <View style={styles.inputWrap}>
+            <Text style={styles.inputFloatingLabel}>Address</Text>
+            <TextInput
+              style={styles.underlineInput}
+              value={inputAddress}
+              onChangeText={setInputAddress}
+              placeholder="Flat, house no., building, street"
+              placeholderTextColor="rgba(255, 255, 255, 0.25)"
+            />
+          </View>
+
+          {/* City & Zip/post code */}
+          <View style={styles.twoColRow}>
+            <View style={[styles.inputWrap, { flex: 1, marginRight: 14 }]}>
+              <Text style={styles.inputFloatingLabel}>City</Text>
+              <TextInput
+                style={styles.underlineInput}
+                value={inputCity}
+                onChangeText={setInputCity}
+                placeholder="City"
+                placeholderTextColor="rgba(255, 255, 255, 0.25)"
+              />
+            </View>
+            <View style={[styles.inputWrap, { flex: 1 }]}>
+              <Text style={styles.inputFloatingLabel}>Zip/post code</Text>
+              <TextInput
+                style={styles.underlineInput}
+                value={inputPincode}
+                onChangeText={setInputPincode}
+                placeholder="Zip/post code"
+                placeholderTextColor="rgba(255, 255, 255, 0.25)"
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+        </View>
 
         {/* DELIVERY SPEED */}
-        <Text style={styles.sectionLabel}>DELIVERY SPEED</Text>
-        <View style={styles.deliverySpeedRow}>
+        <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Delivery speed</Text>
+        <View style={styles.deliverySpeedCol}>
           {/* Standard Delivery */}
           <TouchableOpacity
             style={[
-              styles.deliveryOptionCard,
-              deliveryOption === 'standard' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+              styles.speedOptionCard,
+              deliveryOption === 'standard' && styles.speedOptionCardActive,
             ]}
             onPress={() => setDeliveryOption('standard')}
-            activeOpacity={0.85}
+            activeOpacity={0.8}
           >
-            <View style={styles.optionRadioOuter}>
-              {deliveryOption === 'standard' && <View style={styles.optionRadioInner} />}
+            <View style={[styles.speedRadioOuter, deliveryOption === 'standard' && styles.speedRadioOuterActive]}>
+              {deliveryOption === 'standard' && <View style={styles.speedRadioInner} />}
             </View>
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={styles.optionTitle}>Standard Delivery</Text>
-                <Text style={styles.optionFreeBadge}>FREE</Text>
+            <View style={{ flex: 1 }}>
+              <View style={styles.speedHeaderRow}>
+                <Text style={styles.speedTitle}>Standard Delivery</Text>
+                <View style={styles.freeBadgeWrap}>
+                  <Text style={styles.freeBadgeText}>FREE</Text>
+                </View>
               </View>
-              <Text style={styles.optionSubtitle}>Estimated delivery: 3–5 Business Days</Text>
+              <Text style={styles.speedSub}>Estimated delivery: 3–5 Business Days</Text>
             </View>
           </TouchableOpacity>
 
           {/* Express 2-Day Delivery */}
           <TouchableOpacity
             style={[
-              styles.deliveryOptionCard,
-              deliveryOption === 'express' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+              styles.speedOptionCard,
+              deliveryOption === 'express' && styles.speedOptionCardActive,
             ]}
             onPress={() => setDeliveryOption('express')}
-            activeOpacity={0.85}
+            activeOpacity={0.8}
           >
-            <View style={styles.optionRadioOuter}>
-              {deliveryOption === 'express' && <View style={styles.optionRadioInner} />}
+            <View style={[styles.speedRadioOuter, deliveryOption === 'express' && styles.speedRadioOuterActive]}>
+              {deliveryOption === 'express' && <View style={styles.speedRadioInner} />}
             </View>
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.speedHeaderRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.optionTitle}>Express 2-Day</Text>
+                  <Text style={styles.speedTitle}>Express 2-Day</Text>
                   <View style={styles.twoDayBadge}>
                     <Text style={styles.twoDayBadgeText}>2 DAYS</Text>
                   </View>
                 </View>
-                <Text style={styles.optionPriceBadge}>+₹50.00</Text>
+                <View style={styles.expressBadgeWrap}>
+                  <Text style={styles.expressBadgeText}>+₹50.00</Text>
+                </View>
               </View>
-              <Text style={styles.optionSubtitle}>Guaranteed delivery within 2 days</Text>
+              <Text style={styles.speedSub}>Guaranteed delivery within 2 days</Text>
             </View>
           </TouchableOpacity>
         </View>
 
-        {/* DELIVERY ADDRESS */}
-        <Text style={styles.sectionLabel}>DELIVERY ADDRESS</Text>
-        <View style={styles.deliveryAddressCard}>
-          <View style={styles.addressHeaderRow}>
-            <View style={styles.locationPinBox}>
-              <CikkaIcon name="MapPin" color="#A78BFA" size={16} />
-            </View>
-            <Text style={styles.addressTitle}>
-              {activeAddress ? (activeAddress.name || 'Home Delivery') : 'Delivery Location'}
-            </Text>
-            {activeAddress ? (
-              <TouchableOpacity activeOpacity={0.7} onPress={openAddressSheet}>
-                <Text style={styles.changeBtnText}>Change</Text>
-              </TouchableOpacity>
-            ) : null}
+        {/* PAYMENT METHOD */}
+        <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Payment method</Text>
+        <View style={styles.paymentMethodCard}>
+          <View style={styles.paymentMethodIconWrap}>
+            <CikkaIcon name="CreditCard" color="#FF6E40" size={18} />
           </View>
-
-          {activeAddress ? (
-            <View style={{ marginTop: 8 }}>
-              <Text style={styles.addressText}>{activeAddress.fullAddr}</Text>
-              {(activeAddress.phone || welcomePhone) ? (
-                <Text style={styles.addressPhoneText}>
-                  Contact: {(() => {
-                    const digits = String(activeAddress.phone || welcomePhone || '').replace(/\D/g, '').slice(-10);
-                    return digits ? `+91 ${digits}` : `+91 ${activeAddress.phone || welcomePhone}`;
-                  })()}
-                </Text>
-              ) : null}
-            </View>
-          ) : (
-            <TouchableOpacity
-              onPress={() => {
-                setShowNewAddressForm(true);
-                openAddressSheet();
-              }}
-              activeOpacity={0.8}
-              style={styles.addAddressPromptBtn}
-            >
-              <View style={styles.addPromptIconWrap}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" strokeWidth={2.5}>
-                  <Line x1="12" y1="5" x2="12" y2="19" />
-                  <Line x1="5" y1="12" x2="19" y2="12" />
-                </Svg>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.addAddressPromptTitle}>Add Delivery Address</Text>
-                <Text style={styles.addAddressPromptSub}>
-                  {panName ? `Deliver reward to ${panName}` : 'Add your home or office address to receive this reward'}
-                </Text>
-              </View>
+          <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <Text style={styles.paymentMethodTitle} numberOfLines={1}>
+              {cardsList[selectedCardIdx]
+                ? `${cardsList[selectedCardIdx].bankName} Credit Card`
+                : 'Tokenized Credit Card'}
+            </Text>
+            <Text style={styles.paymentMethodSub} numberOfLines={2}>
+              {cardsList[selectedCardIdx]
+                ? `•••• •••• •••• ${cardsList[selectedCardIdx].last} · RBI CoF Tokenized`
+                : 'Platform fee processed securely via Razorpay'}
+            </Text>
+          </View>
+          {cardsList.length > 1 && (
+            <TouchableOpacity onPress={openCardSheet} activeOpacity={0.7}>
+              <Text style={styles.changeMethodText}>Change</Text>
             </TouchableOpacity>
           )}
-        </View>
-
-        {/* PAYMENT METHOD: SAVED TOKENIZED CREDIT CARD */}
-        <Text style={styles.sectionLabel}>PAYMENT METHOD</Text>
-        <View style={styles.cardSelectCard}>
-          <View style={styles.cardSelectHeader}>
-            <View style={styles.cardIconBox}>
-              <CikkaIcon name="CreditCard" color="#A78BFA" size={18} />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.cardSelectTitle}>
-                {cardsList[selectedCardIdx]
-                  ? `${cardsList[selectedCardIdx].bankName} Credit Card`
-                  : 'Tokenized Credit Card'}
-              </Text>
-              <Text style={styles.cardSelectSub}>
-                {cardsList[selectedCardIdx]
-                  ? `•••• •••• •••• ${cardsList[selectedCardIdx].last} · RBI CoF Tokenized`
-                  : 'Pay Platform Fee directly via saved card'}
-              </Text>
-            </View>
-            {cardsList.length > 1 && (
-              <TouchableOpacity onPress={openCardSheet} activeOpacity={0.7}>
-                <Text style={styles.changeBtnText}>Change</Text>
-              </TouchableOpacity>
-            )}
-          </View>
         </View>
 
         {/* ERROR MESSAGE IF ANY */}
@@ -1055,36 +1155,32 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         ) : null}
       </ScrollView>
 
-      {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
-      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+      {/* FLOATING BOTTOM BAR WITH PILL 'PAYMENT' BUTTON */}
+      <View style={[styles.bottomFloatingBar, { paddingBottom: Math.max(insets.bottom + 14, Platform.OS === 'android' ? 28 : 20) }]}>
         <TouchableOpacity
-          style={[styles.confirmBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.confirmBtnDisabled]}
+          style={[styles.paymentBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.paymentBtnDisabled]}
           onPress={handleStartRedemption}
           disabled={redeeming || !hasSufficientPoints || !rewardAvailable}
-          activeOpacity={0.85}
+          activeOpacity={0.88}
         >
           <LinearGradient
-            colors={!hasSufficientPoints || !rewardAvailable ? ['#475569', '#334155'] : ['#7C3AED', '#4F46E5']}
+            colors={
+              !hasSufficientPoints || !rewardAvailable
+                ? ['#3F3F46', '#27272A']
+                : ['#FF6E40', '#FF3800']
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={styles.confirmBtnGradient}
+            style={styles.paymentBtnGradient}
           >
             {redeeming ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : !rewardAvailable || !hasSufficientPoints ? (
-              <>
-                <Text style={styles.confirmBtnTextDisabled}>
-                  {!rewardAvailable ? 'Not available to redeem' : 'Not enough CI Points'}
-                </Text>
-                <CikkaIcon name="AlertCircle" color="#94A3B8" size={18} />
-              </>
+              <Text style={styles.paymentBtnTextDisabled} numberOfLines={1}>
+                {!rewardAvailable ? 'NOT AVAILABLE TO REDEEM' : 'NOT ENOUGH CI POINTS'}
+              </Text>
             ) : (
-              <>
-                <Text style={styles.confirmBtnText}>
-                  Pay Platform Fee (₹{grandTotalPayable.toFixed(2)}) & Redeem
-                </Text>
-                <CikkaIcon name="CheckCircle2" color="#fff" size={18} />
-              </>
+              <Text style={styles.paymentBtnText}>PAYMENT</Text>
             )}
           </LinearGradient>
         </TouchableOpacity>
@@ -1096,6 +1192,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop
@@ -1287,6 +1384,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeCardSheet}
       >
         <CikkaBlurBackdrop
@@ -1349,6 +1447,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
         <CikkaBlurBackdrop
@@ -1503,12 +1602,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         userPhone={activeAddress?.phone || welcomePhone || ''}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
-          customer_name: activeAddress?.name || panName || 'Customer',
-          customer_email: userEmail,
-          customer_phone: activeAddress?.phone || welcomePhone || '',
-          delivery_address: activeAddress?.fullAddr || '',
-          pincode: currentPincode || '',
-          city: activeAddress?.city || '',
+          customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
+          customer_email: inputEmail.trim() || userEmail,
+          customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
+          delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
+          pincode: inputPincode.trim() || currentPincode || '',
+          city: inputCity.trim() || activeAddress?.city || '',
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
           delivery_option: deliveryOption,
@@ -1522,210 +1621,459 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#060309' },
+  container: { flex: 1, backgroundColor: '#070509' },
+
+  topAmbientGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 160,
+  },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 52,
-    paddingBottom: 16,
+    paddingBottom: 12,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  headerRightSpacer: {
+    width: 38,
+    height: 38,
+  },
 
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 120 },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
+  },
 
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1.2,
-    marginTop: 12,
+  /* ── Stepper Breadcrumbs ── */
+  stepperContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 12,
     marginBottom: 10,
   },
-
-  orderSummaryCard: {
+  stepItemActive: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#110D1B',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    marginBottom: 14,
+    gap: 6,
   },
-  productThumbBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+  stepBadgeActive: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#FF5722',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 16,
   },
-  productInfoArea: { flex: 1 },
-  brandText: {
-    fontSize: 11,
+  stepBadgeTextActive: {
+    fontSize: 10.5,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.4)',
-    letterSpacing: 1,
-    marginBottom: 4,
+    color: '#FFFFFF',
   },
-  productTitleText: { fontSize: 17, fontWeight: '800', color: '#fff', marginBottom: 6 },
-  ptsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ptsText: { fontSize: 15, fontWeight: '800', color: '#8B5CF6' },
-  mrpText: { fontSize: 12, color: 'rgba(255,255,255,0.4)', fontWeight: '600' },
-
-  fundingBadgeCard: {
+  stepLabelActive: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FF5722',
+  },
+  stepItem: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: 'rgba(124, 58, 237, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.25)',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-    gap: 10,
+    alignItems: 'center',
+    gap: 6,
   },
-  fundingDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#8B5CF6',
-    marginTop: 5,
+  stepBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  fundingTitle: { fontSize: 13, fontWeight: '800', color: '#C4B5FD', marginBottom: 2 },
-  fundingSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.6)', lineHeight: 16 },
+  stepBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.45)',
+  },
+  stepLabel: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.45)',
+  },
 
-  pointsCard: {
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
+  /* ── Section Titles ── */
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 12,
+    letterSpacing: 0.2,
+  },
+
+  /* ── Order Summary (Matching Screenshot 1) ── */
+  orderSummaryContainer: {
     marginBottom: 20,
-    gap: 12,
   },
-  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  breakdownLabel: { fontSize: 13.5, fontWeight: '600', color: 'rgba(255,255,255,0.8)' },
-  breakdownPtsVal: { fontSize: 14.5, fontWeight: '800', color: '#8B5CF6' },
-  breakdownVal: { fontSize: 14.5, fontWeight: '700', color: '#fff' },
-  freeGreenVal: { fontSize: 14.5, fontWeight: '800', color: '#10B981' },
-
-  dividerLine: {
+  productRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  productThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: '#181224',
+    marginRight: 12,
+  },
+  productThumbFallback: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 110, 64, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  productMeta: {
+    flex: 1,
+    marginRight: 12,
+  },
+  productTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 3,
+  },
+  productSub: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.45)',
+  },
+  productPrice: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  hairlineDivider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginVertical: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    marginVertical: 12,
   },
-
-  breakdownRowGrand: {
+  summaryLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    paddingVertical: 4.5,
   },
-  payableLabel: { fontSize: 15, fontWeight: '800', color: '#fff' },
-  payableSub: { fontSize: 10.5, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
-  payableVal: { fontSize: 18, fontWeight: '900', color: '#8B5CF6' },
-
-  deliveryAddressCard: {
-    backgroundColor: '#110D1B',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    marginBottom: 16,
+  summaryLabel: {
+    fontSize: 13.5,
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontWeight: '500',
   },
-  addressHeaderRow: { flexDirection: 'row', alignItems: 'center' },
-  locationPinBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+  summaryValue: {
+    fontSize: 14,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  summaryPtsValue: {
+    fontSize: 13.5,
+    color: '#FF6E40',
+    fontWeight: '700',
+  },
+  summaryGreenValue: {
+    fontSize: 13.5,
+    color: '#10B981',
+    fontWeight: '700',
+  },
+  totalLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
+    paddingTop: 2,
   },
-  addressTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: '#fff' },
-  changeBtnText: { fontSize: 13, fontWeight: '700', color: '#8B5CF6' },
-  addressText: { fontSize: 12.5, color: 'rgba(255,255,255,0.6)', marginTop: 4, lineHeight: 18 },
-  addressPhoneText: { fontSize: 11.5, color: '#A78BFA', marginTop: 4, fontWeight: '600' },
+  totalLabel: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  totalValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
 
-  addAddressPromptBtn: {
+  /* ── Contact Information (Underline style matching Screenshot 1) ── */
+  contactHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  savedAddrBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
-    borderWidth: 0,
-    borderColor: 'rgba(139, 92, 246, 0.25)',
-    borderStyle: 'dashed',
-    marginTop: 12,
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 110, 64, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 110, 64, 0.25)',
   },
-  addPromptIconWrap: {
-    width: 34,
-    height: 34,
+  savedAddrBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FF6E40',
+  },
+  contactFormContainer: {
+    gap: 12,
+    marginBottom: 6,
+  },
+  inputWrap: {
+    marginBottom: 2,
+  },
+  inputFloatingLabel: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.45)',
+    marginBottom: 2,
+    fontWeight: '500',
+  },
+  underlineInput: {
+    fontSize: 14.5,
+    color: '#FFFFFF',
+    paddingVertical: 6,
+    paddingHorizontal: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  countryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.15)',
+  },
+  countryVal: {
+    fontSize: 14.5,
+    color: '#FFFFFF',
+    fontWeight: '500',
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  /* ── Delivery Speed Selection ── */
+  deliverySpeedCol: {
+    gap: 10,
+    marginBottom: 10,
+  },
+  speedOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  speedOptionCardActive: {
+    borderColor: '#FF5722',
+    backgroundColor: 'rgba(255, 87, 34, 0.08)',
+  },
+  speedRadioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  speedRadioOuterActive: {
+    borderColor: '#FF5722',
+  },
+  speedRadioInner: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: '#FF5722',
+  },
+  speedHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  speedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  speedSub: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 2,
+  },
+  freeBadgeWrap: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  freeBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#10B981',
+  },
+  expressBadgeWrap: {
+    backgroundColor: 'rgba(255, 110, 64, 0.15)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  expressBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FF7A45',
+  },
+  twoDayBadge: {
+    backgroundColor: '#FF7A45',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  twoDayBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+
+  /* ── Payment Method Card ── */
+  paymentMethodCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 10,
+  },
+  paymentMethodIconWrap: {
+    width: 36,
+    height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: 'rgba(255, 110, 64, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addAddressPromptTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#A78BFA',
+  paymentMethodTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
-  addAddressPromptSub: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.5)',
+  paymentMethodSub: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.5)',
     marginTop: 2,
   },
+  changeMethodText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FF6E40',
+  },
 
+  /* ── Error & Alert Banners ── */
+  errorAlertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorAlertTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#EF4444',
+    marginBottom: 2,
+  },
+  errorAlertSub: {
+    fontSize: 11,
+    color: '#FCA5A5',
+    lineHeight: 15,
+  },
   errorBox: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.3)',
-    marginBottom: 16,
+    marginVertical: 10,
   },
   errorText: { color: '#F87171', fontSize: 13, textAlign: 'center', fontWeight: '600' },
 
-  bottomBar: {
+  /* ── Floating Bottom Bar (Pill Button 'PAYMENT') ── */
+  bottomFloatingBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#060309',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 34,
+    paddingTop: 10,
+    backgroundColor: 'transparent',
   },
-  confirmBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
-  confirmBtnGradient: {
-    height: 56,
+  paymentBtnWrap: {
     width: '100%',
-    flexDirection: 'row',
+    borderRadius: 28,
+    overflow: 'hidden',
+  },
+  paymentBtnGradient: {
+    height: 54,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    borderRadius: 16,
+    borderRadius: 28,
   },
-  confirmBtnText: { fontSize: 15, fontWeight: '800', color: '#fff', includeFontPadding: false },
+  paymentBtnText: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 1.2,
+  },
+  paymentBtnDisabled: {
+    opacity: 0.65,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  paymentBtnTextDisabled: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#CBD5E1',
+    letterSpacing: 0.8,
+  },
 
   // Bottom Sheet Modal Styles
   sheetOverlay: {
@@ -1832,17 +2180,14 @@ const styles = StyleSheet.create({
   addAddressToggleBtn: {
     paddingVertical: 14,
     borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(139, 92, 246, 0.4)',
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    backgroundColor: '#27272a',
     alignItems: 'center',
     justifyContent: 'center',
   },
   addAddressToggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#C4B5FD',
+    color: '#ffffff',
   },
   sheetForm: {
     gap: 10,
@@ -1914,162 +2259,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#fff',
-  },
-
-  /* ── Error Banner ── */
-  errorAlertBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-  },
-  errorAlertTitle: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#EF4444',
-    marginBottom: 2,
-  },
-  errorAlertSub: {
-    fontSize: 11,
-    color: '#FCA5A5',
-    lineHeight: 15,
-  },
-
-  /* ── Delivery Speed Selection ── */
-  deliverySpeedRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 16,
-  },
-  deliveryOptionCard: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    backgroundColor: '#110D1B',
-  },
-  deliveryOptionActive: {
-    borderColor: 'transparent',
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
-  },
-  deliveryOptionInactive: {
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  optionRadioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionRadioInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#8B5CF6',
-  },
-  optionTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  optionSubtitle: {
-    fontSize: 10.5,
-    color: 'rgba(255, 255, 255, 0.5)',
-    marginTop: 3,
-  },
-  optionFreeBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#10B981',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  optionPriceBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#A78BFA',
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  twoDayBadge: {
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-  },
-  twoDayBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#000',
-    letterSpacing: 0.5,
-  },
-  twoDayPill: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  twoDayPillText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#F59E0B',
-    letterSpacing: 0.5,
-  },
-
-  /* ── Payment Method Saved Card ── */
-  cardSelectCard: {
-    backgroundColor: '#110D1B',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    marginBottom: 16,
-  },
-  cardSelectHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  cardIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardSelectTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  cardSelectSub: {
-    fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.5)',
-    marginTop: 2,
-  },
-  confirmBtnDisabled: {
-    opacity: 0.7,
-  },
-  confirmBtnTextDisabled: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#CBD5E1',
-    marginRight: 6,
   },
 
   /* ── Card Picker Modal Items ── */

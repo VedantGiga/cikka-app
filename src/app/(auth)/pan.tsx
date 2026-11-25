@@ -17,6 +17,7 @@ export default function PanRoute() {
               registeredName: data?.registeredName || '',
               pan: data?.pan || '',
               category: data?.category || '',
+              phone: typeof params.phone === 'string' ? params.phone : '',
             },
           });
         }

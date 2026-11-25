@@ -30,8 +30,10 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { CikkaIcon } from './CikkaComponents';
 import CasinoSlotCounter from './common/CasinoSlotCounter';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import { SmartSearchTicker } from './common/SmartSearchTicker';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
+import { RewardStoreAdCarousel } from './rewards/RewardStoreAdCarousel';
 
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -646,7 +648,25 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const cancelAnim = useRef(new Animated.Value(0)).current;
   const tickerOpacityAnim = useRef(new Animated.Value(externalSearch ? 0 : 1)).current;
 
+  // Auto-dismiss keyboard, blur search input, and reset search overlay when tab becomes inactive
+  useEffect(() => {
+    if (!isActive) {
+      Keyboard.dismiss();
+      searchInputRef.current?.blur();
+      if (isSearchOpen) {
+        setIsSearchOpen(false);
+        onSearchOpenChange?.(false);
+        searchOverlayAnim.setValue(0);
+        cancelAnim.setValue(0);
+      }
+      if (!searchTerm) {
+        tickerOpacityAnim.setValue(1);
+      }
+    }
+  }, [isActive, isSearchOpen, searchTerm, onSearchOpenChange, searchOverlayAnim, cancelAnim, tickerOpacityAnim]);
+
   const openSearch = useCallback(() => {
+    tickerOpacityAnim.setValue(0);
     setIsSearchOpen(true);
     onSearchOpenChange?.(true);
     searchInputRef.current?.focus();
@@ -661,12 +681,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       Animated.timing(cancelAnim, {
         toValue: 1,
         duration: 200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(tickerOpacityAnim, {
-        toValue: 0,
-        duration: 160,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -892,30 +906,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return '';
   };
 
-  // Smart Search ticker animation (vertical slide transition)
-  const [smartWordIdx, setSmartWordIdx] = useState(0);
-  const smartSlideAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    if (!isActive || isSearchOpen) return;
-    const timer = setInterval(() => {
-      smartSlideAnim.setValue(0);
-      Animated.timing(smartSlideAnim, {
-        toValue: 1,
-        duration: 420,
-        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          setSmartWordIdx((prev) => (prev + 1) % SMART_SEARCH_CATEGORIES.length);
-          smartSlideAnim.setValue(0);
-        }
-      });
-    }, 2800);
-    return () => clearInterval(timer);
-  }, [isActive, smartSlideAnim]);
-
-  const nextSmartWordIdx = (smartWordIdx + 1) % SMART_SEARCH_CATEGORIES.length;
 
   // Detail & Redemption Flow State
   const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
@@ -2203,6 +2194,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 ref={searchInputRef}
                 style={styles.searchInput}
                 value={searchTerm}
+                onTouchStart={() => {
+                  if (!isActive) return;
+                  tickerOpacityAnim.setValue(0);
+                  if (!isSearchOpen) {
+                    openSearch();
+                  }
+                }}
                 onChangeText={(text) => {
                   setSearchTerm(text);
                   if (text.length > 0) {
@@ -2212,14 +2210,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   }
                 }}
                 onFocus={() => {
+                  if (!isActive) {
+                    searchInputRef.current?.blur();
+                    return;
+                  }
+                  tickerOpacityAnim.setValue(0);
                   if (!isSearchOpen) {
                     openSearch();
-                  } else {
-                    Animated.timing(tickerOpacityAnim, {
-                      toValue: 0,
-                      duration: 180,
-                      useNativeDriver: true,
-                    }).start();
                   }
                 }}
                 returnKeyType="search"
@@ -2240,58 +2237,17 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     styles.smartSearchRow,
                     {
                       opacity: tickerOpacityAnim,
+                      display: isSearchOpen || !!searchTerm ? 'none' : 'flex',
                     },
                   ]}
                 >
-                  <Text style={styles.smartSearchPrefixText}>Redeem for </Text>
-                  <View style={styles.smartSearchClipper}>
-                    <Animated.View
-                      style={[
-                        styles.smartSearchWordWrapper,
-                        {
-                          transform: [
-                            {
-                              translateY: smartSlideAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [0, -22],
-                              }),
-                            },
-                          ],
-                          opacity: smartSlideAnim.interpolate({
-                            inputRange: [0, 0.75, 1],
-                            outputRange: [1, 0.2, 0],
-                          }),
-                        },
-                      ]}
-                    >
-                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                        {SMART_SEARCH_CATEGORIES[smartWordIdx]}
-                      </Text>
-                    </Animated.View>
-                    <Animated.View
-                      style={[
-                        styles.smartSearchWordWrapper,
-                        {
-                          transform: [
-                            {
-                              translateY: smartSlideAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [22, 0],
-                              }),
-                            },
-                          ],
-                          opacity: smartSlideAnim.interpolate({
-                            inputRange: [0, 0.25, 1],
-                            outputRange: [0, 0.8, 1],
-                          }),
-                        },
-                      ]}
-                    >
-                      <Text style={styles.smartSearchWordText} numberOfLines={1}>
-                        {SMART_SEARCH_CATEGORIES[nextSmartWordIdx]}
-                      </Text>
-                    </Animated.View>
-                  </View>
+                  <SmartSearchTicker
+                    prefix="Redeem for "
+                    items={SMART_SEARCH_CATEGORIES}
+                    isActive={isActive && !isSearchOpen && !searchTerm}
+                    prefixStyle={styles.smartSearchPrefixText}
+                    wordStyle={styles.smartSearchWordText}
+                  />
                 </Animated.View>
               )}
             </View>
@@ -2661,10 +2617,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             ) : activeCategory === 'New Brands' ? (
               /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
               <View style={styles.gridContainer}>
-                {/* 1. COUPONS: Trending Brands */}
+                {/* 0. ADVERTISEMENT HERO CAROUSEL (Directly above Trending Offers) */}
+                <RewardStoreAdCarousel
+                  onNavigate={onNavigate}
+                  style={styles.adCarouselContainer}
+                />
+
+                {/* 1. COUPONS: Trending Offers */}
                 <View style={styles.feedSection}>
                   <View style={styles.feedHeaderRow}>
-                    <Text style={styles.feedTitle}>Trending Brands</Text>
+                    <Text style={styles.feedTitle}>Trending Offers</Text>
                     <Text style={styles.feedSubtitle}>Most redeemed vouchers today</Text>
                   </View>
                   {renderGridRows(mixedBatch1)}
@@ -2990,7 +2952,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       color="#FFFFFF"
                       fontWeight="900"
                       digitHeight={34}
-                      digitWidth={16}
+                      digitWidth={21}
                     />
                   )}
                 </View>
@@ -3939,6 +3901,11 @@ const styles = StyleSheet.create({
   },
 
   // Discovery Feed Styles
+  adCarouselContainer: {
+    width: '100%',
+    marginBottom: 16,
+    marginTop: 2,
+  },
   feedSection: {
     marginBottom: 20,
   },
@@ -4574,21 +4541,23 @@ const styles = StyleSheet.create({
   },
   pointsPriceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
   },
   pointsOldText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.35)',
     textDecorationLine: 'line-through',
+    includeFontPadding: false,
   },
   pointsNewText: {
     fontSize: 26,
     fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.3,
+    includeFontPadding: false,
   },
   pointsOfferBadge: {
     fontSize: 12,
