@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -194,6 +194,11 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCat);
   const [selectedSort, setSelectedSort] = useState<string>('popular');
   const [currentBrand, setCurrentBrand] = useState<string | undefined>(initialBrand);
+
+  useEffect(() => {
+    setSelectedCategory(rawCat || 'All');
+    setCurrentBrand(sanitizeParam(data?.brand));
+  }, [rawCat, data?.brand]);
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
   const { products: catalogProducts, loading, error, refreshing, refresh } = useMallProducts();
@@ -359,9 +364,35 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     if (!product) return false;
     const pCat = (product.category || '').toLowerCase();
     const pBrand = (product.brand || '').toLowerCase();
+    const pTitle = (product.title || '').toLowerCase();
 
     const catLower = String(cat || 'all').trim().toLowerCase();
     if (catLower === 'all') return true;
+    if (catLower === 'watch' || catLower === 'watches' || catLower === 'timepiece' || catLower === 'timepieces') {
+      return (
+        pCat.includes('watch') ||
+        pCat.includes('timepiece') ||
+        pCat.includes('horology') ||
+        pBrand.includes('watch') ||
+        pBrand.includes('timepiece') ||
+        pBrand.includes('rolex') ||
+        pBrand.includes('omega') ||
+        pBrand.includes('tissot') ||
+        pBrand.includes('tag heuer') ||
+        pBrand.includes('seiko') ||
+        pBrand.includes('cartier') ||
+        pBrand.includes('titan') ||
+        pBrand.includes('fossil') ||
+        pBrand.includes('casio') ||
+        pTitle.includes('watch') ||
+        pTitle.includes('chronograph') ||
+        pTitle.includes('datejust') ||
+        pTitle.includes('timepiece') ||
+        pTitle.includes('carrera') ||
+        pTitle.includes('speedmaster') ||
+        pTitle.includes('powermatic')
+      );
+    }
     if (catLower === 'fashion') {
       return pCat.includes('fashion') || pCat.includes('apparel') || pCat.includes('cloth') || pBrand.includes(catLower);
     }
@@ -385,6 +416,15 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
     }
     if (catLower === 'bags') {
       return pCat.includes('bag') || pBrand.includes(catLower);
+    }
+    if (catLower === 'electronics' || catLower === 'tech') {
+      return (
+        pCat.includes('electr') ||
+        pCat.includes('tech') ||
+        pCat.includes('gadget') ||
+        pCat.includes('audio') ||
+        pBrand.includes(catLower)
+      );
     }
     return pCat.includes(catLower) || pBrand.includes(catLower);
   }, []);
@@ -849,7 +889,6 @@ const styles = StyleSheet.create({
   },
   scrollContentEmpty: {
     flexGrow: 1,
-    justifyContent: 'center',
     paddingBottom: 70,
   },
   filterPillsRow: {
@@ -1238,7 +1277,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    marginVertical: 0,
+    marginTop: 24,
   },
   emptyIconCircle: {
     width: 60,
