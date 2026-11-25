@@ -56,12 +56,16 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
 
     /* Top Header */
     .header-area {
-      text-align: left;
+      text-align: center;
       width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
     .nsdl-badge {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
       font-size: 12px;
       font-weight: 500;
@@ -82,6 +86,7 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
       color: #ffffff;
       letter-spacing: -0.025em;
       line-height: 1.22;
+      text-align: center;
     }
 
     /* Centerpiece */
@@ -230,7 +235,7 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
+      box-shadow: none;
       animation: checkPop 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     }
     @keyframes checkPop {
@@ -268,18 +273,18 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
       align-items: center;
       justify-content: center;
       gap: 8px;
-      box-shadow: 0 4px 20px rgba(255, 255, 255, 0.15);
+      box-shadow: none;
       cursor: pointer;
       opacity: 0.45;
       transform: scale(0.98);
       pointer-events: none;
-      transition: transform 0.25s ease, background-color 0.15s ease, opacity 0.4s ease, box-shadow 0.4s ease;
+      transition: transform 0.25s ease, background-color 0.15s ease, opacity 0.4s ease;
     }
     .continue-btn.unlocked {
       opacity: 1;
       transform: scale(1);
       pointer-events: auto;
-      box-shadow: 0 4px 24px rgba(255, 255, 255, 0.25), 0 0 12px rgba(192, 132, 252, 0.35);
+      box-shadow: none;
     }
     .continue-btn:active {
       transform: scale(0.98);

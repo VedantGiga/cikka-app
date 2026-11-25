@@ -2,6 +2,7 @@ import { createBillpaySession } from '@/api/billpay';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
+import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
 import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
@@ -59,6 +60,7 @@ export default function OnboardingCardScreen({
   const [showBankPicker, setShowBankPicker] = useState(false);
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
+  const [reflectingModalVisible, setReflectingModalVisible] = useState(false);
 
   // Form input states (defaults to empty with sleek placeholders so focus never jumps)
   const [last4, setLast4] = useState('');
@@ -85,6 +87,10 @@ export default function OnboardingCardScreen({
   });
   const hasCompletedLinkingRef = useRef(false);
   const safetyTimerRef = useRef<any>(null);
+  const cardAddedReadyRef = useRef(false);
+  const pendingCardholderRef = useRef<string | undefined>(undefined);
+  const animationCompletedRef = useRef(false);
+  const cancelledByUserRef = useRef(false);
 
   useEffect(() => {
     let p = (phone || user?.phone || '').replace(/\D/g, '').slice(-10);
@@ -401,6 +407,7 @@ export default function OnboardingCardScreen({
       if (e?.code === 'CARD_ALREADY_EXISTS') {
         setIsSubmitting(false);
         setIsFetchingBill(false);
+        setReflectingModalVisible(false);
         setCardModalType('duplicate');
         setDuplicateModalVisible(true);
         return;
@@ -414,13 +421,24 @@ export default function OnboardingCardScreen({
       } catch (e) { }
     }
 
-    onSuccess?.(finalCardholder);
+    if (cancelledByUserRef.current) return;
+
+    pendingCardholderRef.current = finalCardholder;
+    cardAddedReadyRef.current = true;
+    if (animationCompletedRef.current) {
+      setReflectingModalVisible(false);
+      onSuccess?.(finalCardholder);
+    }
   };
 
   const handleSubmit = async () => {
     Keyboard.dismiss();
     if (isSubmitting || isFetchingBill) return;
     hasCompletedLinkingRef.current = false;
+    cardAddedReadyRef.current = false;
+    pendingCardholderRef.current = undefined;
+    animationCompletedRef.current = false;
+    cancelledByUserRef.current = false;
     setIsSubmitting(true);
     setIsFetchingBill(true);
 
@@ -434,10 +452,13 @@ export default function OnboardingCardScreen({
     if (isDuplicateCard(cards, selectedBank.name, cleanLast4, selectedBank.id)) {
       setIsSubmitting(false);
       setIsFetchingBill(false);
+      setReflectingModalVisible(false);
       setCardModalType('duplicate');
       setDuplicateModalVisible(true);
       return;
     }
+
+    setReflectingModalVisible(true);
 
     let phoneToUse = (resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
@@ -485,14 +506,14 @@ export default function OnboardingCardScreen({
         console.log('[OnboardingCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: give Setu up to 10s to verify and fetch
+        // Safety fallback timer: resolve within 6.8s so onboarding continues right after animation finishes
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[OnboardingCard] Proxy session timeout after 10s - card could not be verified');
+            console.warn('[OnboardingCard] Proxy session timeout after 6.8s - continuing onboarding flow');
             handleCardFetchError('TIMEOUT');
           }
-        }, 10000);
+        }, 6800);
       } else {
         handleCardFetchError('NO_SESSION');
       }
@@ -503,17 +524,38 @@ export default function OnboardingCardScreen({
   };
 
   const handleCardFetchError = (reason?: string) => {
-    console.warn('[OnboardingCard] Card fetch failed / card does not exist:', reason);
+    console.warn('[OnboardingCard] Card fetch fallback -> continuing onboarding after animation:', reason);
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+    if (cancelledByUserRef.current) return;
+    finishCardAddition();
+  };
+
+  const handleCloseReflectingModal = () => {
+    cancelledByUserRef.current = true;
+    setReflectingModalVisible(false);
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
     hasCompletedLinkingRef.current = false;
+    cardAddedReadyRef.current = false;
+    pendingCardholderRef.current = undefined;
+    animationCompletedRef.current = false;
+    setProxySessionUrl(null);
     setIsSubmitting(false);
     setIsFetchingBill(false);
-    setProxySessionUrl(null);
-    setCardModalType('not_found');
-    setDuplicateModalVisible(true);
+  };
+
+  const handleReflectingAnimationComplete = () => {
+    if (cancelledByUserRef.current) return;
+    animationCompletedRef.current = true;
+    if (cardAddedReadyRef.current) {
+      setReflectingModalVisible(false);
+      onSuccess?.(pendingCardholderRef.current);
+    }
   };
 
   // Interpolated float transforms
@@ -526,14 +568,22 @@ export default function OnboardingCardScreen({
     outputRange: ['0deg', '0.7deg'],
   });
 
-  // Dynamic keyboard responsive transforms: scales down and shifts upward so cardholder input is never hidden
+  // Dynamic keyboard responsive transforms: both header and card scale down in sync with clear separation
   const cardKeyboardScale = keyboardAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [1, 0.65],
   });
   const cardKeyboardShiftY = keyboardAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -10],
+    outputRange: [0, 2],
+  });
+  const headerKeyboardScale = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.82],
+  });
+  const headerKeyboardShiftY = keyboardAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -4],
   });
 
   // Metallic sheen sweep
@@ -609,11 +659,17 @@ export default function OnboardingCardScreen({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header Title with smooth animation */}
+          {/* Header Title with smooth animation synced to keyboard */}
           <Animated.View
             style={[
               isKeyboardOpen ? styles.headerWrapCompact : styles.headerWrap,
-              { opacity: headerOpacity, transform: [{ translateY: headerTranslateY }] },
+              {
+                opacity: headerOpacity,
+                transform: [
+                  { translateY: Animated.add(headerTranslateY, headerKeyboardShiftY) },
+                  { scale: headerKeyboardScale },
+                ],
+              },
             ]}
           >
             <Text style={styles.title}>Add your first card on Cikka</Text>
@@ -931,7 +987,7 @@ export default function OnboardingCardScreen({
         onClose={() => setShowBankPicker(false)}
       />
 
-      {/* Duplicate / Invalid Card Modal */}
+      {/* Duplicate Card Warning Modal */}
       <CardDuplicateModal
         visible={duplicateModalVisible}
         onClose={() => setDuplicateModalVisible(false)}
@@ -941,6 +997,17 @@ export default function OnboardingCardScreen({
         type={cardModalType}
       />
 
+      {/* Full-Screen Reflecting Animation -> continues onboarding on completion */}
+      <ReflectingAnimationModal
+        visible={reflectingModalVisible}
+        onClose={handleCloseReflectingModal}
+        onAnimationComplete={handleReflectingAnimationComplete}
+        bank={selectedBank}
+        last4={last4}
+        expiry={expiry}
+        cardholder={cardholder}
+      />
+
       {/* Headless Setu BBPS Bill Fetch Proxy (Completely invisible offscreen, zero UI footprint) */}
       <HeadlessSetuBillFetcher
         sessionUrl={proxySessionUrl}
@@ -948,7 +1015,7 @@ export default function OnboardingCardScreen({
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || phone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={10000}
+        timeoutMs={6800}
         onSuccess={(data) => {
           console.log('[OnboardingCard] Headless Setu bill resolved:', JSON.stringify(data));
           finishCardAddition(data);
@@ -984,7 +1051,7 @@ const styles = StyleSheet.create({
   },
   headerWrapCompact: {
     width: '100%',
-    marginBottom: 2,
+    marginBottom: 4,
     alignItems: 'center',
   },
   title: {
@@ -1004,9 +1071,7 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   subtitleCompact: {
-    fontSize: 11.5,
-    lineHeight: 15,
-    opacity: 0.75,
+    opacity: 0.78,
   },
   cardStage: {
     marginVertical: 8,
@@ -1015,9 +1080,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardStageCompact: {
-    marginTop: 0,
+    marginTop: 6,
     marginBottom: 4,
-    height: Math.round(CARD_HEIGHT * 0.65) + 6,
+    height: Math.round(CARD_HEIGHT * 0.65) + 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
