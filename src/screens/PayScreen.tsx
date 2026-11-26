@@ -6,7 +6,7 @@ import {
 import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
-import { getBankOrBillerLogo, getExactBillerLogo } from '@/constants/billerLogos';
+import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } from '@/constants/billerLogos';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
 import '@/utils/applyGlobalFont';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
@@ -326,8 +326,13 @@ export default function PayScreen({
 
   const handlePayBill = () => {
     if (!currentCard) return;
+    const rawGlobal = globalCards[currentCardIdx];
     onNavigate?.('payment-options', {
-      amount: currentCard.balance,
+      amount: currentCard.dueAmount || currentCard.balance,
+      minDue: currentCard.minDue,
+      cardId: currentCard.id,
+      bankId: rawGlobal?.bankType || currentCard.id,
+      last4: currentCard.last4,
       cardName: currentCard.name,
       dueText: currentCard.dueText,
       from: 'pay',
@@ -663,10 +668,17 @@ export default function PayScreen({
                         {selBiller && (() => {
                           // 1. Prefer local known-brand asset (never shows CI coin)
                           const localLogo = getExactBillerLogo(selBiller.name);
-                          // 2. Only use remote logoUrl as fallback when no local asset found
+                          // 2. Known biller domain logo as fallback if captured logoUrl is missing or fails
+                          const domainLogoUrl = !localLogo
+                            ? getBillerFallbackLogoUrl(selBiller.name)
+                            : null;
                           const resolvedLogo = localLogo
                             ? localLogo
-                            : (selBiller.logoUrl ? { uri: selBiller.logoUrl } : null);
+                            : selBiller.logoUrl
+                              ? { uri: selBiller.logoUrl }
+                              : domainLogoUrl
+                                ? { uri: domainLogoUrl }
+                                : null;
                           return (
                             <PayServiceTile
                               key={`biller-${id}-${selBiller.name}`}
@@ -679,7 +691,8 @@ export default function PayScreen({
                                 imageSource: resolvedLogo ?? undefined,
                                 route: item.route,
                               }}
-                              onPress={() => handleServicePress(selBiller.name, item.route, item.setuCategory)}
+                              fallbackImageSource={domainLogoUrl ? { uri: domainLogoUrl } : undefined}
+                              onPress={() => handleServicePress(selBiller.name, item.route, item.setuCategory, selBiller.billerId)}
                             />
                           );
                         })()}

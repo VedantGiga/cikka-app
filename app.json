@@ -22,7 +22,7 @@
         "NSCameraUsageDescription": "Cikka needs camera access to scan UPI QR codes and take profile photos.",
         "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture.",
         "NSFaceIDUsageDescription": "Unlock Cikka securely with Face ID.",
-        "LSApplicationQueriesSchemes": ["tez", "phonepe", "paytmmp"]
+        "LSApplicationQueriesSchemes": ["tez", "phonepe", "paytmmp", "upi", "gpay", "bhim"]
       }
     },
     "android": {

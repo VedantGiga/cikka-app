@@ -186,8 +186,12 @@ export const BANK_BILLER_MAP: Record<string, BankBillerMeta> = {
 
 export const getBillerForBank = (bankId: string): BankBillerMeta => {
   const normalized = (bankId || '').toLowerCase().trim();
+  const matchedKey =
+    BANK_BILLER_MAP[normalized]
+      ? normalized
+      : Object.keys(BANK_BILLER_MAP).find((key) => normalized.includes(key));
   return (
-    BANK_BILLER_MAP[normalized] || {
+    (matchedKey ? BANK_BILLER_MAP[matchedKey] : undefined) || {
       billerId: 'HDFC00000NATW1',
       name: 'Credit Card Bill',
       mobileParamName: 'Registered Mobile Number',

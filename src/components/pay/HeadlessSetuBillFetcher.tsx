@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { buildSetuProxyScript } from '@/utils/setuProxyScript';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -595,7 +596,13 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
     };
   }, [sessionUrl, timeoutMs, onError, targetBankName, billerId]);
 
-  const injectedCode = buildInjectedProxyScript(targetBankName, billerId, mobileNumber, last4);
+  const injectedCode = buildSetuProxyScript({
+    mode: 'fetch-only',
+    targetBankName,
+    billerId,
+    mobileNumber,
+    last4,
+  });
 
   // Heartbeat re-injection every 2 seconds to guarantee client-side SPA route changes never miss the script
   useEffect(() => {

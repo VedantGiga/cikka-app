@@ -16,6 +16,7 @@ interface PayServiceTileProps {
   item: PayServiceItem;
   onPress: () => void;
   size?: number;
+  fallbackImageSource?: any;
 }
 
 export function renderServiceIconSvg(iconType?: string, size = 24) {
@@ -279,18 +280,23 @@ function getBillerInitials(name: string): string {
   return (words[0]?.[0] || 'BP').toUpperCase();
 }
 
-export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58 }) => {
+export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58, fallbackImageSource }) => {
   const isTorrent = item.id === 'torrent-power';
   const isBiller = isTorrent || item.id.startsWith('biller-') || item.category === 'services';
   const squircleSize = isTorrent ? size - 3 : size;
   const squircleRadius = isTorrent ? 21 : 22;
   const [imgError, setImgError] = React.useState(false);
+  const [fallbackError, setFallbackError] = React.useState(false);
 
   React.useEffect(() => {
     setImgError(false);
-  }, [item.imageSource]);
+    setFallbackError(false);
+  }, [item.imageSource, fallbackImageSource]);
 
-  const showImage = Boolean(item.isImage && item.imageSource && !imgError);
+  const activeImageSource = !imgError && item.imageSource
+    ? item.imageSource
+    : (!fallbackError && fallbackImageSource ? fallbackImageSource : null);
+  const showImage = Boolean((item.isImage || fallbackImageSource) && activeImageSource);
   const showInitials = !showImage && item.id.startsWith('biller-');
 
   // Format label: split into two lines if long
@@ -321,7 +327,7 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
         >
           {showImage ? (
             <Image
-              source={item.imageSource}
+              source={activeImageSource}
               style={[
                 styles.imageIcon,
                 {
@@ -332,7 +338,13 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
               ]}
               contentFit={isBiller ? 'contain' : 'cover'}
               transition={150}
-              onError={() => setImgError(true)}
+              onError={() => {
+                if (!imgError && item.imageSource) {
+                  setImgError(true);
+                } else {
+                  setFallbackError(true);
+                }
+              }}
             />
           ) : showInitials ? (
             <Text style={[styles.initialsText, { fontSize: Math.round(size * 0.34) }]}>
@@ -375,9 +387,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   initialsText: {
-    fontWeight: '800',
+    fontWeight: '500',
     color: '#3b0764',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
     textAlign: 'center',
   },
   label: {
