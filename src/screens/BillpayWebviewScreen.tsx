@@ -4,11 +4,13 @@ import {
   BillpaySessionErrorCode,
   createBillpaySession,
 } from '@/api/billpay';
+import { getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { saveSelectedBiller } from '@/utils/selectedBillersStore';
+import { buildSetuProxyScript } from '@/utils/setuProxyScript';
 import { useRouter } from 'expo-router';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +45,12 @@ export interface BillpayWebviewScreenProps {
   redirectTo?: BillpayRedirectTo;
   /** Optional transaction / BBPS reference ID for Dispute Center */
   transactionRef?: string;
+  /** Checkout proxy automation props for direct-to-QR credit card payment */
+  mobileNumber?: string;
+  last4?: string;
+  targetBankName?: string;
+  autoPayAmount?: string;
+  autoFetchToQR?: boolean;
   /** Close the screen (back button, Setu "unload", or no more webview history) */
   onClose: () => void;
   onNavigate?: (screen: string, data?: any) => void;
@@ -90,9 +98,6 @@ div[class*="bottom_navigation" i],
 div[class*="bottom-navigation" i],
 div[class*="bottom_navigation_bar" i],
 div[class*="bottom-navigation-bar" i],
-div[class*="bottomBar" i],
-div[class*="bottom-bar" i],
-footer[class*="bottom" i],
 footer[class*="nav" i],
 [data-testid*="bottom-nav" i],
 [data-testid*="bottom_nav" i],
@@ -257,18 +262,18 @@ body[data-cikka-page="consumer-form"] div:has(> div > [role="combobox"]) {
 }
 
 /* ── TRANSACTIONS PAGE & FILTER POPUP: Lift dialogs/sheets/popups above Cikka bottom dock ── */
-[role="dialog"],
-[role="alertdialog"],
-div[class*="sheet" i],
-div[class*="drawer" i],
-div[class*="popup" i],
-div[class*="modal" i]:not(body),
-div[class*="bottom-sheet" i],
-div[class*="bottomsheet" i],
-div[class*="filter-modal" i],
-div[class*="filterModal" i],
-div[class*="filter-sheet" i],
-div[class*="filterSheet" i] {
+html[data-cikka-page="transactions"] [role="dialog"],
+html[data-cikka-page="transactions"] [role="alertdialog"],
+html[data-cikka-page="transactions"] div[class*="sheet" i],
+html[data-cikka-page="transactions"] div[class*="drawer" i],
+html[data-cikka-page="transactions"] div[class*="popup" i],
+html[data-cikka-page="transactions"] div[class*="modal" i]:not(body),
+html[data-cikka-page="transactions"] div[class*="bottom-sheet" i],
+html[data-cikka-page="transactions"] div[class*="bottomsheet" i],
+html[data-cikka-page="transactions"] div[class*="filter-modal" i],
+html[data-cikka-page="transactions"] div[class*="filterModal" i],
+html[data-cikka-page="transactions"] div[class*="filter-sheet" i],
+html[data-cikka-page="transactions"] div[class*="filterSheet" i] {
   bottom: 105px !important;
   margin-bottom: 105px !important;
   max-height: calc(100vh - 180px) !important;
@@ -276,11 +281,11 @@ div[class*="filterSheet" i] {
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18) !important;
 }
 
-/* If the dialog/sheet has an inner bottom panel/sheet */
-[role="dialog"] > div:not([class*="backdrop" i]):not([class*="overlay" i]),
-[role="alertdialog"] > div:not([class*="backdrop" i]):not([class*="overlay" i]),
-div[class*="sheet" i] > div,
-div[class*="drawer" i] > div {
+/* If the dialog/sheet on transactions has an inner bottom panel/sheet */
+html[data-cikka-page="transactions"] [role="dialog"] > div:not([class*="backdrop" i]):not([class*="overlay" i]),
+html[data-cikka-page="transactions"] [role="alertdialog"] > div:not([class*="backdrop" i]):not([class*="overlay" i]),
+html[data-cikka-page="transactions"] div[class*="sheet" i] > div,
+html[data-cikka-page="transactions"] div[class*="drawer" i] > div {
   margin-bottom: 105px !important;
   max-height: calc(100vh - 180px) !important;
   border-radius: 16px !important;
@@ -288,10 +293,8 @@ div[class*="drawer" i] > div {
 
 /* Any fixed or absolute bottom elements on the transactions screen */
 html[data-cikka-page="transactions"] div[class*="fixed" i][class*="bottom" i]:not(nav):not(footer):not(body),
-body[data-cikka-page="transactions"] div[class*="fixed" i][class*="bottom" i]:not(nav):not(footer):not(body),
-div[class*="fixed" i][class*="bottom-0" i]:not(nav):not(footer):not(body):not([data-cikka-hidden="true"]) {
-  bottom: 105px !important;
-  margin-bottom: 105px !important;
+body[data-cikka-page="transactions"] div[class*="fixed" i][class*="bottom" i]:not(nav):not(footer):not(body) {
+  bottom: 96px !important;
   border-radius: 16px !important;
 }
 
@@ -305,6 +308,45 @@ body {
 
 const BRIDGE_SHIM = `
 (function () {
+  // Intercept UPI / external app deep links from window.open or <a target="_blank">
+  try {
+    var isExternalScheme = function (url) {
+      if (!url || typeof url !== 'string') return false;
+      var trimmed = url.trim().toLowerCase();
+      return /^(upi|tez|gpay|phonepe|paytmmp|bhim|credpay|intent|tel|mailto):/.test(trimmed);
+    };
+    var notifyExternal = function (url) {
+      try {
+        if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cikka_open_external', url: String(url) }));
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    };
+    var origWindowOpen = window.open;
+    window.open = function (url) {
+      if (isExternalScheme(url) && notifyExternal(url)) {
+        return null;
+      }
+      if (typeof origWindowOpen === 'function') {
+        return origWindowOpen.apply(this, arguments);
+      }
+      return null;
+    };
+    document.addEventListener('click', function (ev) {
+      try {
+        var anchor = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        if (!anchor) return;
+        var href = anchor.getAttribute('href') || '';
+        if (isExternalScheme(href) && notifyExternal(href)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      } catch (e) {}
+    }, true);
+  } catch (e) {}
+
   try {
     var styleId = '__cikka_setu_clean_ui';
     var existingStyle = document.getElementById(styleId);
@@ -585,6 +627,17 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         (bodyRaw.indexOf('transactions') !== -1 && bodyRaw.indexOf('bbps') !== -1)
       ) {
         return 'transactions';
+      }
+
+      // Check for Payment / Choose Payment Mode / QR screen (must preserve Make payment button styling!)
+      var curHref = (window.location.href || '').toLowerCase();
+      if (
+        curHref.indexOf('/payment') !== -1 ||
+        bodyRaw.indexOf('make payment') !== -1 ||
+        bodyRaw.indexOf('choose payment') !== -1 ||
+        bodyRaw.indexOf('payment mode') !== -1
+      ) {
+        return 'payment';
       }
 
       // Check for Complaints screen
@@ -958,12 +1011,14 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
       }
 
       // Hide bottom navigation buttons (Pay bills, Transactions, Complaints, Saved bills)
+      // NEVER hide a container that holds a payment CTA ("Make payment", "Pay ₹", "Proceed")
       var targetBottomKeywords = ['pay bills', 'transactions', 'complaints', 'saved bills'];
       var navs = document.querySelectorAll('nav, footer, [role="navigation"], [class*="bottom" i], [class*="footer" i], [class*="tab" i]');
       for (var n = 0; n < navs.length; n++) {
         var nav = navs[n];
         if (nav.getAttribute('data-cikka-hidden') === 'true') continue;
         var nText = (nav.innerText || nav.textContent || '').toLowerCase();
+        if (nText.indexOf('make payment') !== -1 || nText.indexOf('proceed') !== -1) continue;
         var matches = 0;
         for (var k = 0; k < targetBottomKeywords.length; k++) {
           if (nText.indexOf(targetBottomKeywords[k]) !== -1) matches++;
@@ -972,6 +1027,29 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
           collapseAndHide(nav);
         }
       }
+
+      // Explicitly unhide "Make payment" button & its wrapper if any CSS rule hid it
+      try {
+        var allBtns = document.querySelectorAll('button, [role="button"], a');
+        for (var bi = 0; bi < allBtns.length; bi++) {
+          var bEl = allBtns[bi];
+          var bTxt = (bEl.innerText || bEl.textContent || '').trim().toLowerCase();
+          if (bTxt.indexOf('make payment') !== -1) {
+            var cur = bEl;
+            while (cur && cur !== document.body) {
+              if (cur.getAttribute && cur.getAttribute('data-cikka-hidden') === 'true') {
+                cur.removeAttribute('data-cikka-hidden');
+              }
+              if (cur.style) {
+                if (cur.style.display === 'none') cur.style.removeProperty('display');
+                if (cur.style.visibility === 'hidden') cur.style.removeProperty('visibility');
+                if (cur.style.opacity === '0') cur.style.removeProperty('opacity');
+              }
+              cur = cur.parentElement;
+            }
+          }
+        }
+      } catch (e) {}
 
       // D. Clean only biller discovery list items and strip outer box frame & active blue outline
       if (pageType === 'biller-list') {
@@ -1342,30 +1420,56 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         window.__cikka_biller_listener_attached = true;
         document.addEventListener('click', function (e) {
           try {
+            // Only capture biller selection when on the biller discovery list page
+            var pageKind = document.documentElement.getAttribute('data-cikka-page') || '';
+            if (pageKind !== 'biller-list') return;
+
             var target = e.target;
-            var card = target.closest('[data-biller-id], [class*="biller" i], [class*="item" i], [class*="card" i], li, button, a');
-            if (card) {
-              var txt = (card.innerText || card.textContent || '').trim();
-              var lines = txt.split('\\n').map(function (s) { return s.trim(); }).filter(Boolean);
-              if (lines.length > 0) {
-                var name = lines[0];
-                if (lines.length > 1 && (name.length < 4 || name.toLowerCase() === 'saved' || name.toLowerCase() === 'popular')) {
-                  name = lines[1];
-                }
-                var img = card.querySelector('img');
-                var logoUrl = img ? img.src : '';
-                if (name && name.length >= 3 && name.length <= 70 && !name.toLowerCase().includes('back') && !name.toLowerCase().includes('search')) {
-                  var payload = {
-                    type: 'cikka_biller_selected',
-                    billerName: name,
-                    logoUrl: logoUrl,
-                    category: '${category || ''}'
-                  };
-                  if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
-                    window.ReactNativeWebView.postMessage(JSON.stringify(payload));
-                  }
-                }
+            var card = target.closest('[data-biller-id], li, [role="listitem"], [role="option"], [class*="biller" i], [class*="item" i], [class*="card" i], button, a');
+            if (!card) return;
+
+            var txt = (card.innerText || card.textContent || '').trim();
+            var lines = txt.split('\\n').map(function (s) { return s.trim(); }).filter(Boolean);
+            if (lines.length === 0) return;
+
+            var name = lines[0];
+            if (lines.length > 1 && (name.length < 4 || /^(saved|popular|recommended|recent|all)$/i.test(name))) {
+              name = lines[1];
+            }
+            var lowerName = (name || '').toLowerCase();
+            if (
+              !name ||
+              name.length < 3 ||
+              name.length > 70 ||
+              /^(back|search|clear|cancel|close|proceed|continue|submit|fetch bill|pay now|pay|view all|see all|all billers|filter|sort|help)$/i.test(lowerName) ||
+              lowerName.indexOf('search') !== -1 ||
+              lowerName.indexOf('fetch bill') !== -1
+            ) {
+              return;
+            }
+
+            var rowScope = card.closest('[data-biller-id], li, [role="listitem"], [role="option"]') || card.parentElement || card;
+            var img = card.querySelector('img') || rowScope.querySelector('img');
+            var logoUrl = '';
+            if (img) {
+              logoUrl = img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('src') || '';
+            }
+            if (!logoUrl) {
+              var bgEl = card.querySelector('[style*="background-image" i]') || rowScope.querySelector('[style*="background-image" i]');
+              if (bgEl && bgEl.style && bgEl.style.backgroundImage) {
+                var bgMatch = bgEl.style.backgroundImage.match(/url\\(["']?([^"')]+)["']?\\)/i);
+                if (bgMatch && bgMatch[1]) logoUrl = bgMatch[1];
               }
+            }
+
+            var payload = {
+              type: 'cikka_biller_selected',
+              billerName: name,
+              logoUrl: logoUrl,
+              category: window.__cikkaCategory || ''
+            };
+            if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+              window.ReactNativeWebView.postMessage(JSON.stringify(payload));
             }
           } catch (err) {}
         }, true);
@@ -1521,6 +1625,11 @@ export function BillpayWebviewScreen({
   billerId,
   redirectTo,
   transactionRef,
+  mobileNumber,
+  last4,
+  targetBankName,
+  autoPayAmount,
+  autoFetchToQR,
   onClose,
   onNavigate,
 }: BillpayWebviewScreenProps) {
@@ -1531,19 +1640,153 @@ export function BillpayWebviewScreen({
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
+  const autoRecoveryCountRef = useRef(0);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>(
     redirectTo === 'transactions' ? 'transactions' : redirectTo === 'disputes' ? 'complaints' : 'bills'
   );
   const [isSwitchingTab, setIsSwitchingTab] = useState(false);
+  const [isPreparingQR, setIsPreparingQR] = useState(Boolean(autoFetchToQR));
+  const [qrProxyError, setQrProxyError] = useState<{ code?: string; message: string } | null>(null);
+  const [fallbackNoBillerId, setFallbackNoBillerId] = useState(false);
+  const [manualMode, setManualMode] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [sessionNonce, setSessionNonce] = useState(0);
   const tabSeqRef = useRef(0);
   const isWeb = Platform.OS === 'web';
-  const injectedScript = useMemo(
-    () => getInjectedSetuScript(setuCategory || title, activeNavTab, title),
-    [setuCategory, title, activeNavTab]
-  );
+  const beforeContentLoadedScript = useMemo(() => {
+    if (!autoFetchToQR || manualMode || !autoPayAmount) {
+      return BRIDGE_SHIM;
+    }
+    const safeAmt = autoPayAmount.replace(/["\\]/g, '\\$&');
+    const earlySync = `
+(function() {
+  var TARGET_AMT_STR = "${safeAmt}";
+  var TARGET_RUPEES = parseFloat(TARGET_AMT_STR);
+  if (isNaN(TARGET_RUPEES) || TARGET_RUPEES <= 0) return;
+  var TARGET_PAISE = Math.round(TARGET_RUPEES * 100);
+
+  function logEarly(msg) {
+    try {
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SETU_DEBUG', log: String(msg) }));
+      }
+    } catch (e) {}
+  }
+
+  function patchAmountBody(url, rawBody) {
+    if (typeof rawBody !== 'string') return rawBody;
+    var u = (url || '').toLowerCase();
+    // Skip bill fetch requests; only patch order / payment / checkout creation requests
+    if (u.indexOf('fetch') !== -1 || u.indexOf('biller') !== -1) return rawBody;
+    try {
+      var parsed = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== 'object') return rawBody;
+      var patched = false;
+      var keys = ['amount', 'billAmount', 'payableAmount', 'paymentAmount', 'orderAmount', 'customAmount', 'txnAmount', 'paidAmount', 'totalAmount'];
+      var walkPatch = function(obj, depth) {
+        if (!obj || typeof obj !== 'object' || depth > 5) return;
+        if (Array.isArray(obj)) {
+          for (var ai = 0; ai < obj.length; ai++) {
+            walkPatch(obj[ai], depth + 1);
+          }
+          return;
+        }
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') {
+            var cur = Number(obj[k]);
+            if (!isNaN(cur) && cur > 0) {
+              var isPaise = Number.isInteger(cur) && cur >= 100 && Math.abs(cur - TARGET_RUPEES) > 1 && Math.abs(cur - TARGET_PAISE) > 0;
+              var nextVal = isPaise ? TARGET_PAISE : TARGET_RUPEES;
+              obj[k] = typeof obj[k] === 'string' ? String(nextVal) : nextVal;
+              patched = true;
+            }
+          }
+        }
+        var objKeys = Object.keys(obj);
+        for (var ok = 0; ok < objKeys.length; ok++) {
+          var sub = obj[objKeys[ok]];
+          if (sub && typeof sub === 'object') {
+            walkPatch(sub, depth + 1);
+          }
+        }
+      };
+      walkPatch(parsed, 0);
+      if (patched) {
+        logEarly('Early-synced POST ' + url + ' amount -> ₹' + TARGET_RUPEES);
+        return JSON.stringify(parsed);
+      }
+    } catch (e) {}
+    return rawBody;
+  }
+
+  try {
+    if (!window.__cikkaEarlyFetchWrapped && typeof window.fetch === 'function') {
+      window.__cikkaEarlyFetchWrapped = true;
+      var origFetch = window.fetch;
+      window.fetch = function(input, init) {
+        try {
+          var u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          var m = (init && init.method) || (input && input.method) || 'GET';
+          if (String(m).toUpperCase() === 'POST') {
+            if (init && typeof init.body === 'string') {
+              logEarly('Early fetch POST ' + u + ' body: ' + init.body.slice(0, 300));
+              var nextBody = patchAmountBody(u, init.body);
+              if (nextBody !== init.body) {
+                init = Object.assign({}, init, { body: nextBody });
+              }
+            } else {
+              logEarly('Early fetch POST (non-string body) ' + u);
+            }
+          }
+        } catch (e) {}
+        return origFetch.call(this, input, init);
+      };
+    }
+  } catch (e) {}
+
+  try {
+    if (!window.__cikkaEarlyXhrWrapped) {
+      window.__cikkaEarlyXhrWrapped = true;
+      var origOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function(method, url) {
+        this.__cikkaEarlyMethod = method;
+        this.__cikkaEarlyUrl = url;
+        return origOpen.apply(this, arguments);
+      };
+      var origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function(body) {
+        var nextBody = body;
+        try {
+          if (this.__cikkaEarlyMethod && String(this.__cikkaEarlyMethod).toUpperCase() === 'POST' && typeof body === 'string') {
+            logEarly('Early XHR POST ' + this.__cikkaEarlyUrl + ' body: ' + body.slice(0, 260));
+            nextBody = patchAmountBody(String(this.__cikkaEarlyUrl || ''), body);
+          }
+        } catch (e) {}
+        return origSend.call(this, nextBody);
+      };
+    }
+  } catch (e) {}
+})();
+`;
+    return `${BRIDGE_SHIM}\n${earlySync}`;
+  }, [autoFetchToQR, manualMode, autoPayAmount]);
+  const injectedScript = useMemo(() => {
+    const baseScript = getInjectedSetuScript(setuCategory || title, activeNavTab, title);
+    if (!autoFetchToQR || manualMode || activeNavTab !== 'bills') {
+      return baseScript;
+    }
+    const checkoutProxy = buildSetuProxyScript({
+      mode: 'checkout-qr',
+      targetBankName: targetBankName || title,
+      billerId,
+      mobileNumber,
+      last4,
+      autoPayAmount,
+    });
+    return `${baseScript}\n${checkoutProxy}`;
+  }, [setuCategory, title, activeNavTab, autoFetchToQR, manualMode, targetBankName, billerId, mobileNumber, last4, autoPayAmount]);
 
   const handleSessionRecovery = useCallback(() => {
     setSessionNonce((n) => n + 1);
@@ -1574,12 +1817,21 @@ export function BillpayWebviewScreen({
     setState({ kind: 'loading' });
     canGoBackRef.current = false;
 
-    createBillpaySession({
-      categoryName: setuCategory,
-      billerId,
-      redirectTo,
-      transactionRef,
-    })
+    const billParams =
+      autoFetchToQR && billerId && (mobileNumber || last4)
+        ? getCardBillParams(billerId, mobileNumber || '', last4 || '')
+        : undefined;
+
+    const loadSession = async () => {
+      return await createBillpaySession({
+        categoryName: setuCategory,
+        billerId: fallbackNoBillerId ? undefined : billerId,
+        redirectTo,
+        transactionRef,
+      });
+    };
+
+    loadSession()
       .then(({ link }) => {
         if (cancelled) return;
         setState({ kind: 'ready', link });
@@ -1599,7 +1851,22 @@ export function BillpayWebviewScreen({
     return () => {
       cancelled = true;
     };
-  }, [setuCategory, billerId, redirectTo, transactionRef, attempt, isWeb]);
+  }, [setuCategory, billerId, fallbackNoBillerId, redirectTo, transactionRef, attempt, isWeb, autoFetchToQR, mobileNumber, last4]);
+
+  // Safety timeout + heartbeat re-injection for direct-to-QR checkout mode
+  useEffect(() => {
+    if (!isPreparingQR || state.kind !== 'ready') return;
+    const heartbeat = setInterval(() => {
+      webviewRef.current?.injectJavaScript(injectedScript);
+    }, 1500);
+    const timer = setTimeout(() => {
+      setIsPreparingQR(false);
+    }, 15000);
+    return () => {
+      clearInterval(heartbeat);
+      clearTimeout(timer);
+    };
+  }, [isPreparingQR, state.kind, injectedScript]);
 
   const retry = useCallback(() => {
     handleSessionRecovery();
@@ -1748,7 +2015,35 @@ export function BillpayWebviewScreen({
       try {
         const parsed = JSON.parse(data);
         if (parsed && (parsed.type === 'cikka_retry_session' || parsed.type === 'cikka_lambda_payload_error')) {
-          handleSessionRecovery();
+          if (autoRecoveryCountRef.current < 1) {
+            autoRecoveryCountRef.current += 1;
+            handleSessionRecovery();
+          }
+          return;
+        }
+        if (parsed && parsed.type === 'cikka_open_external' && parsed.url) {
+          openExternally(String(parsed.url));
+          return;
+        }
+        if (parsed && parsed.type === 'SETU_DEBUG') {
+          console.log('[SetuCheckoutProxy]', parsed.log);
+          return;
+        }
+        if (parsed && parsed.type === 'SETU_QR_READY') {
+          setIsPreparingQR(false);
+          setQrProxyError(null);
+          return;
+        }
+        if (parsed && parsed.type === 'SETU_AMOUNT_LOCKED') {
+          setIsPreparingQR(false);
+          return;
+        }
+        if (parsed && parsed.type === 'SETU_FETCH_FAILED') {
+          setIsPreparingQR(false);
+          setQrProxyError({
+            code: parsed.error || 'CARD_NOT_FOUND',
+            message: parsed.message || 'Could not fetch bill automatically.',
+          });
           return;
         }
         if (parsed && parsed.type === 'cikka_ui_cleaned') {
@@ -1757,15 +2052,17 @@ export function BillpayWebviewScreen({
         }
         if (parsed && parsed.type === 'cikka_biller_selected' && parsed.billerName) {
           const cat = (parsed.category || setuCategory || title || '').toLowerCase();
-          let serviceId = 'electricity';
+          let serviceId: string | null = null;
           if (cat.includes('loan')) serviceId = 'loan-repayment';
           else if (cat.includes('insurance')) serviceId = 'insurance';
           else if (cat.includes('electric')) serviceId = 'electricity';
-          saveSelectedBiller(serviceId, {
-            name: parsed.billerName,
-            logoUrl: parsed.logoUrl,
-            category: parsed.category || setuCategory || title || 'Electricity',
-          });
+          if (serviceId) {
+            saveSelectedBiller(serviceId, {
+              name: parsed.billerName,
+              logoUrl: parsed.logoUrl || undefined,
+              category: parsed.category || setuCategory || title || 'Electricity',
+            });
+          }
         }
       } catch { }
     },
@@ -1863,8 +2160,17 @@ export function BillpayWebviewScreen({
         cacheEnabled={false}
         javaScriptEnabled
         domStorageEnabled
+        thirdPartyCookiesEnabled={true}
+        sharedCookiesEnabled={true}
+        mixedContentMode="always"
         setSupportMultipleWindows={false}
-        javaScriptCanOpenWindowsAutomatically={false}
+        javaScriptCanOpenWindowsAutomatically={true}
+        onOpenWindow={(syntheticEvent) => {
+          const targetUrl = syntheticEvent?.nativeEvent?.targetUrl;
+          if (targetUrl && shouldOpenExternally(targetUrl)) {
+            openExternally(targetUrl);
+          }
+        }}
         setBuiltInZoomControls={false}
         setDisplayZoomControls={false}
         scalesPageToFit={false}
@@ -1873,11 +2179,20 @@ export function BillpayWebviewScreen({
         textZoom={100}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
-        injectedJavaScriptBeforeContentLoaded={BRIDGE_SHIM}
+        injectedJavaScriptBeforeContentLoaded={beforeContentLoadedScript}
         injectedJavaScript={injectedScript}
         onHttpError={(syntheticEvent) => {
           const { statusCode } = syntheticEvent.nativeEvent;
-          if (statusCode === 413 || statusCode >= 500) {
+          if (statusCode >= 500 && autoFetchToQR) {
+            setIsPreparingQR(false);
+            setQrProxyError({
+              code: 'SETU_PAGE_ERROR',
+              message: 'Bharat Connect could not fetch the bill for this card right now. Please try again or continue manually.',
+            });
+            return;
+          }
+          if ((statusCode === 413 || statusCode >= 500) && autoRecoveryCountRef.current < 1) {
+            autoRecoveryCountRef.current += 1;
             handleSessionRecovery();
           }
         }}
@@ -1934,8 +2249,84 @@ export function BillpayWebviewScreen({
         </View>
       )}
 
-      <View style={styles.body}>
+      <View style={[styles.body, autoFetchToQR && { paddingBottom: Math.max(insets.bottom, 16) }]}>
         {renderBody()}
+        {isPreparingQR && state.kind === 'ready' && !isWeb && (
+          <View style={[StyleSheet.absoluteFill, styles.centerState, { backgroundColor: '#FFFFFF', zIndex: 98 }]}>
+            <ActivityIndicator size="large" color="#0F172A" />
+            <Text style={[styles.stateTitle, { marginTop: 16 }]}>
+              {autoPayAmount ? `Preparing ₹${autoPayAmount} UPI QR…` : 'Preparing Setu UPI QR…'}
+            </Text>
+            <Text style={styles.stateBody}>
+              Fetching your {targetBankName || title} bill and loading payment options.
+            </Text>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { marginTop: 20 }]}
+              activeOpacity={0.85}
+              onPress={() => setIsPreparingQR(false)}
+            >
+              <Text style={styles.secondaryBtnText}>Show Setu screen</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {qrProxyError && !isPreparingQR && (
+          <View style={[StyleSheet.absoluteFill, styles.centerState, { backgroundColor: '#FFFFFF', zIndex: 98 }]}>
+            <View style={styles.stateIcon}>
+              <AlertCircle size={28} color="#DC2626" />
+            </View>
+            <Text style={styles.stateTitle}>
+              {qrProxyError.code === 'ORDER_IN_PROGRESS'
+                ? 'Payment already in progress'
+                : qrProxyError.code === 'SETU_PAGE_ERROR'
+                  ? 'Bharat Connect unavailable'
+                  : 'Unable to auto-fetch bill'}
+            </Text>
+            <Text style={styles.stateBody}>
+              {qrProxyError.code === 'ORDER_IN_PROGRESS'
+                ? 'Bharat Connect has an active pending order for this card. Open Transactions to resume or wait a few minutes for it to expire.'
+                : qrProxyError.message}
+            </Text>
+            {qrProxyError.code === 'ORDER_IN_PROGRESS' ? (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setQrProxyError(null);
+                  handleTabPress('transactions');
+                }}
+              >
+                <Text style={styles.primaryBtnText}>View Pending Order</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setQrProxyError(null);
+                  setIsPreparingQR(true);
+                  handleSessionRecovery();
+                }}
+              >
+                <RefreshCw size={16} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Retry</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              activeOpacity={0.85}
+              onPress={() => {
+                const isDeadPage = qrProxyError.code === 'SETU_PAGE_ERROR';
+                setQrProxyError(null);
+                if (isDeadPage) {
+                  setManualMode(true);
+                  handleSessionRecovery();
+                }
+              }}
+            >
+              <Text style={styles.secondaryBtnText}>Continue manually in Setu</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {isSwitchingTab && (
           <View style={[StyleSheet.absoluteFill, styles.centerState, { backgroundColor: '#FFFFFF', zIndex: 99 }]}>
             <ActivityIndicator size="large" color="#0F172A" />
@@ -1943,7 +2334,8 @@ export function BillpayWebviewScreen({
         )}
       </View>
 
-      {/* Floating navigation dock */}
+      {/* Floating navigation dock (hidden during direct Credit Card QR checkout so Make Payment button is unobstructed) */}
+      {!autoFetchToQR && (
       <View
         style={[
           styles.floatingNavWrapper,
@@ -2036,6 +2428,7 @@ export function BillpayWebviewScreen({
           </View>
         </View>
       </View>
+      )}
     </View>
   );
 }

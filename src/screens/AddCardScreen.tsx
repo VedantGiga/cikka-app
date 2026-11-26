@@ -480,14 +480,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     console.log(`[AddCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
     try {
-      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
 
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams,
         });
       } catch (firstErr: any) {
         console.warn('[AddCard] Specific biller session failed, retrying category session:', firstErr?.message);
@@ -803,25 +801,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* 2. Registered Mobile (For BBPS Due Fetch) */}
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
-              <View style={styles.phoneInputWrap}>
-                <Text style={styles.phonePrefixText}>+91</Text>
-                <TextInput
-                  style={styles.phoneTextInput}
-                  value={resolvedPhone}
-                  onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                  placeholder="10-digit mobile number"
-                  placeholderTextColor="#94a3b8"
-                  onFocus={() => handleInputFocus(100)}
-                />
-              </View>
-            </View>
-
-            {/* 3. Last 4 Digits of Card */}
+            {/* 2. Last 4 Digits of Card */}
             <View style={styles.formGroup}>
               <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
               <View style={styles.last4InputWrap}>
@@ -1289,33 +1269,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#94a3b8',
-  },
-  phoneInputWrap: {
-    width: '100%',
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: '#e8e9ee',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.09)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  phonePrefixText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 14.5,
-    color: '#64748b',
-    letterSpacing: 0.5,
-  },
-  phoneTextInput: {
-    flex: 1,
-    height: '100%',
-    fontFamily: 'Inter_700Bold',
-    fontSize: 15,
-    color: '#09090b',
-    letterSpacing: 1.5,
-    padding: 0,
   },
   last4InputWrap: {
     width: '100%',

@@ -912,14 +912,12 @@ export default function HomeScreen({
     }
 
     try {
-      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
 
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams,
         });
       } catch (firstErr: any) {
         try {

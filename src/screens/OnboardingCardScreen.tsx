@@ -479,14 +479,12 @@ export default function OnboardingCardScreen({
     console.log(`[OnboardingCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
     try {
-      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
 
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams,
         });
       } catch (firstErr: any) {
         console.warn('[OnboardingCard] Specific biller session failed, retrying category session:', firstErr?.message);
@@ -506,14 +504,14 @@ export default function OnboardingCardScreen({
         console.log('[OnboardingCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: resolve within 6.8s so onboarding continues right after animation finishes
+        // Safety fallback timer: resolve within 10s so onboarding continues right after animation finishes
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[OnboardingCard] Proxy session timeout after 6.8s - continuing onboarding flow');
+            console.warn('[OnboardingCard] Proxy session timeout after 10s - continuing onboarding flow');
             handleCardFetchError('TIMEOUT');
           }
-        }, 6800);
+        }, 10000);
       } else {
         handleCardFetchError('NO_SESSION');
       }
@@ -1015,7 +1013,7 @@ export default function OnboardingCardScreen({
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || phone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={6800}
+        timeoutMs={10000}
         onSuccess={(data) => {
           console.log('[OnboardingCard] Headless Setu bill resolved:', JSON.stringify(data));
           finishCardAddition(data);

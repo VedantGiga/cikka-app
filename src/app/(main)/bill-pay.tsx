@@ -16,6 +16,11 @@ export default function BillPayRoute() {
     redirectTo?: string;
     title?: string;
     transactionRef?: string;
+    mobileNumber?: string;
+    last4?: string;
+    targetBankName?: string;
+    autoPayAmount?: string;
+    autoFetchToQR?: string;
   }>();
   const redirect = one(params.redirectTo);
   const redirectTo: BillpayRedirectTo | undefined =
@@ -28,6 +33,11 @@ export default function BillPayRoute() {
       redirectTo={redirectTo}
       transactionRef={one(params.transactionRef)}
       title={one(params.title) || (redirectTo === 'disputes' ? 'Dispute Center' : redirectTo === 'transactions' ? 'Bill payments' : 'Pay bills')}
+      mobileNumber={one(params.mobileNumber)}
+      last4={one(params.last4)}
+      targetBankName={one(params.targetBankName)}
+      autoPayAmount={one(params.autoPayAmount)}
+      autoFetchToQR={one(params.autoFetchToQR) === 'true'}
     />
   );
 }
