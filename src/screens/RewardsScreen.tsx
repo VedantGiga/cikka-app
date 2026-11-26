@@ -126,7 +126,7 @@ const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }:
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
-  const { cartCount } = useRewardCart();
+  const { cartItem, cartCount } = useRewardCart();
   const [tab, setTab] = useState<RewardTab>(() => normalizeRewardTab(data?.tab));
   const [selectedCategory, setSelectedCategory] = useState<string>('Fashion');
   const [search, setSearch] = useState('');
@@ -339,7 +339,12 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             <TouchableOpacity
               style={styles.cartBtn}
               activeOpacity={0.85}
-              onPress={() => onNavigate?.('reward-cart')}
+              onPress={() =>
+                onNavigate?.(
+                  'reward-checkout',
+                  cartItem ? { item: JSON.stringify(cartItem) } : undefined
+                )
+              }
             >
               <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
               {cartCount > 0 && (
