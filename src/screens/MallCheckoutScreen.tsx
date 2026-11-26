@@ -466,7 +466,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
-  const { addCard: addCardToWallet } = useCards();
+  const { cards: walletCards, addCard: addCardToWallet } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -546,13 +546,48 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   }, [panName, welcomePhone]);
 
-  // ── SAVED CARDS (Razorpay customer tokens from GET /cards/saved) ──
-  // Cards are saved inside Razorpay Checkout ("save card" with our customer_id); the app never
-  // handles card numbers. -1 = pay with a new card, UPI or netbanking in Checkout.
-  const [cardsList, setCardsList] = useState<CardItem[]>([]);
+  // ── SAVED CARDS (Synced directly with Cikka Pay CardContext, enriched with Razorpay tokens) ──
+  const [backendCards, setBackendCards] = useState<CardItem[]>([]);
   const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cardsNotice, setCardsNotice] = useState('');
+
+  const cardsList: CardItem[] = React.useMemo(() => {
+    return (walletCards || []).map((wc) => {
+      const cleanLast4 = (wc.last4 || '').replace(/\D/g, '').slice(-4);
+      const cleanBank = (wc.bankName || wc.name || '').toLowerCase().trim();
+      const firstToken = cleanBank.split(/\s+/)[0] || '';
+      const matchedBackend = backendCards.find((bc) => {
+        const bcLast4 = (bc.last || '').replace(/\D/g, '').slice(-4);
+        const bcBank = (bc.bankName || bc.name || '').toLowerCase().trim();
+        return (
+          bcLast4 === cleanLast4 &&
+          (bcBank === cleanBank || (firstToken.length >= 3 && bcBank.includes(firstToken)))
+        );
+      });
+      const expiryParts = (wc.expiry || '').split('/');
+      return {
+        id: matchedBackend?.id || wc.id,
+        razorpayTokenId: matchedBackend?.razorpayTokenId,
+        name: wc.bankName || wc.name || 'Card',
+        bankName: wc.bankName || wc.name || 'Card',
+        last: cleanLast4,
+        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'VISA').toUpperCase(),
+        dueText: matchedBackend?.dueText || 'Credit card',
+        cardHolderName: wc.cardholder || matchedBackend?.cardHolderName,
+        expiryMonth: expiryParts[0] || matchedBackend?.expiryMonth,
+        expiryYear: expiryParts[1] || matchedBackend?.expiryYear,
+      };
+    });
+  }, [walletCards, backendCards]);
+
+  useEffect(() => {
+    setSelectedCardIdx((prev) => {
+      if (cardsList.length === 0) return -1;
+      if (prev >= 0 && prev < cardsList.length) return prev;
+      return 0;
+    });
+  }, [cardsList.length]);
 
   // Add Card bottom sheet state & input refs
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
@@ -810,10 +845,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // ── 1. Dynamic User Addresses are driven directly by AddressContext (connected with Profile Saved Addresses) ──
 
-  // ── 2. Saved cards = the signed-in buyer's Razorpay customer tokens (GET /cards/saved) ──
+  // ── 2. Fetch Razorpay customer tokens (only to enrich Cikka Pay wallet cards) ──
   const fetchSavedCards = React.useCallback(async () => {
     try {
-      setLoadingCards(true);
       const res = await apiRequest<{
         success: boolean;
         customer_id?: string | null;
@@ -836,14 +870,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           expiryMonth: c.expiryMonth,
           expiryYear: c.expiryYear,
         }));
-      setCardsList(mapped);
-      setSelectedCardIdx((prev) => (prev >= 0 && prev < mapped.length ? prev : mapped.length > 0 ? 0 : -1));
+      setBackendCards(mapped);
       setCardsNotice('');
     } catch (err: any) {
-      // 401 when signed out: /cards/* requires sign-in. Paying with a new card still works.
-      setCardsList([]);
-      setSelectedCardIdx(-1);
-      setCardsNotice(isApiError(err) && err.status === 401 ? 'Sign in to see your saved cards.' : '');
+      // 401 when signed out or network unavailable: keep using Cikka Pay wallet cards.
+      setBackendCards([]);
       console.warn(`[Cards Fetch Notice] ${describeCardError(err, err?.message || 'Could not load cards')}`);
     } finally {
       setLoadingCards(false);
@@ -935,11 +966,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         expiryYear: expiryMatch[2],
       };
 
-      setCardsList((prev) => [createdCard, ...prev.filter((c) => c.id !== createdCard.id)]);
-      setSelectedCardIdx(0);
+      setBackendCards((prev) => [createdCard, ...prev.filter((c) => c.id !== createdCard.id)]);
       setCardsNotice('');
 
-      addCardToWallet({
+      await addCardToWallet({
         name: `${createdCard.bankName} Credit Card`,
         bankName: createdCard.bankName,
         last4: createdCard.last,
@@ -949,6 +979,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         gradient: [addCardBank.bgGradient[0], addCardBank.bgGradient[2]],
         color: addCardBank.bgGradient[1],
       }).catch(() => { });
+      setSelectedCardIdx(walletCards.length);
 
       setAddCardLast4('');
       setAddCardExpiry('');
@@ -1550,7 +1581,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     setPaying(true);
-    const selectedSavedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : undefined;
+    const selectedSavedCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
 
     try {
       if (!selectedSavedCard) {
@@ -1612,6 +1643,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           ...buildCheckoutBody(quote),
           card_id: selectedSavedCard.id,
           token_id: selectedSavedCard.razorpayTokenId,
+          bank_name: selectedSavedCard.bankName,
+          card_network: selectedSavedCard.cardNetwork,
+          last4: selectedSavedCard.last,
         }),
       });
 

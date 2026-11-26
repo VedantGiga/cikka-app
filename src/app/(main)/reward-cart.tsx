@@ -1,12 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import RewardCartScreen from '../../screens/RewardCartScreen';
+import RewardCheckoutScreen from '../../screens/RewardCheckoutScreen';
 import { goBackOrToTab, handleMainNavigate } from '../../utils/mainNavigation';
 
 export default function RewardCartScreenRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const ScreenComponent = RewardCartScreen as any;
+  const ScreenComponent = RewardCheckoutScreen as any;
   return (
     <ScreenComponent
       onNavigate={(screen: string, data: any) => {

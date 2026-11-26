@@ -339,12 +339,27 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     setDetailsInput(text);
   };
 
+  const isFormComplete = Boolean(
+    selectedTopic.trim() &&
+      emailInput.trim() &&
+      detailsInput.trim() &&
+      attachedImages.length > 0
+  );
+
   const handleSubmitTicket = () => {
-    if (!selectedTopic) {
+    if (!selectedTopic.trim()) {
       setCustomAlertModal({
         visible: true,
         title: 'Select Topic',
         message: 'Please choose an issue topic from the list to submit your query.',
+      });
+      return;
+    }
+    if (!emailInput.trim()) {
+      setCustomAlertModal({
+        visible: true,
+        title: 'Email Required',
+        message: 'Please enter an email address for ticket updates.',
       });
       return;
     }
@@ -353,6 +368,14 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         visible: true,
         title: 'Ticket Details',
         message: 'Please provide in-depth details about your support ticket.',
+      });
+      return;
+    }
+    if (attachedImages.length === 0) {
+      setCustomAlertModal({
+        visible: true,
+        title: 'Attachment Required',
+        message: 'Please attach at least one image to submit your ticket.',
       });
       return;
     }
@@ -368,19 +391,20 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       ticketType: 'Ticket for Customer',
       description: detailsInput,
       category: selectedTopic,
-      email: emailInput || 'support@cikka.club',
+      email: emailInput.trim(),
       transactionId: `01KWVGNR${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
       status: 'submitted',
     };
 
     setTickets([newTicket, ...tickets]);
     setSelectedTicket(newTicket);
+    setEmailInput('');
     setDetailsInput('');
     setSelectedTopic('');
     setAttachedImages([]);
     setSuccessTicketData({
       id: generatedId,
-      email: emailInput || 'support@cikka.club',
+      email: newTicket.email,
       topic: selectedTopic || 'Support Request',
     });
     setTicketSuccessModal(true);
@@ -465,8 +489,8 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             </View>
           </View>
 
-          {/* 1. SELECT ISSUE TOPIC */}
-          <Text style={styles.deskFieldLabel}>1. SELECT ISSUE TOPIC</Text>
+          {/* 1. Select issue topic */}
+          <Text style={styles.deskFieldLabel}>1. Select issue topic</Text>
           <TouchableOpacity
             style={styles.dropdownBtn}
             activeOpacity={0.8}
@@ -478,8 +502,8 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             <ChevronDown size={18} color="#94A3B8" />
           </TouchableOpacity>
 
-          {/* 2. EMAIL ADDRESS FOR TICKET UPDATES */}
-          <Text style={styles.deskFieldLabel}>2. EMAIL ADDRESS FOR TICKET UPDATES</Text>
+          {/* 2. Email address for ticket updates */}
+          <Text style={styles.deskFieldLabel}>2. Email address for ticket updates</Text>
           <TouchableOpacity
             style={[styles.inputBox, isEmailFocused && styles.inputBoxFocused]}
             activeOpacity={1}
@@ -499,9 +523,9 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             />
           </TouchableOpacity>
 
-          {/* 3. IN-DEPTH TICKET DETAILS */}
+          {/* 3. In-depth ticket details */}
           <View style={styles.fieldHeaderRow}>
-            <Text style={styles.deskFieldLabel}>3. IN-DEPTH TICKET DETAILS</Text>
+            <Text style={[styles.deskFieldLabel, { marginBottom: 0 }]}>3. In-depth ticket details</Text>
             <Text style={styles.characterCountText}>{wordCount} / 500 words</Text>
           </View>
           <TouchableOpacity
@@ -524,9 +548,9 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             />
           </TouchableOpacity>
 
-          {/* 4. IMAGE ATTACHMENTS */}
+          {/* 4. Image attachments */}
           <View style={styles.fieldHeaderRow}>
-            <Text style={styles.deskFieldLabel}>4. IMAGE ATTACHMENTS</Text>
+            <Text style={[styles.deskFieldLabel, { marginBottom: 0 }]}>4. Image attachments</Text>
             <Text style={styles.characterCountText}>{attachedImages.length} / 4 attached</Text>
           </View>
           <View style={styles.attachmentDashedBox}>
@@ -562,12 +586,15 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           {/* Action Button: Submit Ticket */}
           <View style={styles.deskActionBar}>
             <TouchableOpacity
-              style={styles.submitTicketBtn}
+              style={[styles.submitTicketBtn, !isFormComplete && styles.submitTicketBtnDisabled]}
               activeOpacity={0.85}
+              disabled={!isFormComplete}
               onPress={handleSubmitTicket}
             >
-              <FileText size={18} color="#FFFFFF" />
-              <Text style={styles.submitTicketBtnText}>Submit Ticket</Text>
+              <FileText size={18} color={isFormComplete ? '#FFFFFF' : '#94A3B8'} />
+              <Text style={[styles.submitTicketBtnText, !isFormComplete && styles.submitTicketBtnTextDisabled]}>
+                Submit Ticket
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -1250,11 +1277,10 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   deskFieldLabel: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#475569',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#0F172A',
+    letterSpacing: -0.1,
     marginBottom: 8,
   },
   dropdownBtn: {
@@ -1414,10 +1440,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  submitTicketBtnDisabled: {
+    backgroundColor: '#E2E8F0',
+  },
   submitTicketBtnText: {
     fontSize: 14.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  submitTicketBtnTextDisabled: {
+    color: '#94A3B8',
   },
   callbackBtn: {
     flex: 1,
