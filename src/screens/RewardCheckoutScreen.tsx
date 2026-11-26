@@ -157,7 +157,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
-  const { refreshWallet } = useWallet();
+  const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
   const { cartItem, clearCart } = useRewardCart();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
@@ -491,7 +491,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   useEffect(() => {
     fetchBalance();
-  }, [fetchBalance, user?.id]);
+    refreshWallet().catch(() => {});
+  }, [fetchBalance, refreshWallet, user?.id]);
 
   // ── Fetch Tokenized Saved Cards ──
   useEffect(() => {
@@ -736,7 +737,16 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       Number((item as any)?.mrpPrice) ||
       Number((item as any)?.price) ||
       (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
-  const hasSufficientPoints = userCiPoints === null ? true : userCiPoints >= ptsRequired;
+  const effectiveCiPoints =
+    userCiPoints !== null
+      ? Math.min(userCiPoints, wallet.ciPoints)
+      : balanceError
+        ? null
+        : !loadingPoints && !isWalletLoading
+          ? wallet.ciPoints
+          : null;
+  const hasSufficientPoints =
+    effectiveCiPoints !== null && effectiveCiPoints >= ptsRequired;
 
   // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);
   // the amount charged is the Razorpay order the backend creates.
@@ -892,14 +902,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       resetSlider();
       return;
     }
-    if (userCiPoints === null) {
+    if (effectiveCiPoints === null) {
       setErrorMsg(balanceError || 'Checking your CI Points balance…');
       if (!loadingPoints) fetchBalance();
       resetSlider();
       return;
     }
     if (!hasSufficientPoints) {
-      setErrorMsg(`You need ${(ptsRequired - userCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
+      setErrorMsg(`You need ${(ptsRequired - effectiveCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
       resetSlider();
       return;
     }
@@ -1276,7 +1286,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             </View>
           )}
 
-          {balanceError && userCiPoints === null ? (
+          {balanceError && effectiveCiPoints === null ? (
             <View style={styles.errorAlertBanner}>
               <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
               <View style={{ flex: 1, marginLeft: 10 }}>
@@ -1285,18 +1295,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               </View>
             </View>
           ) : null}
-
-          {userCiPoints !== null && !hasSufficientPoints && (
-            <View style={styles.errorAlertBanner}>
-              <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.errorAlertTitle}>Not enough CI Points</Text>
-                <Text style={styles.errorAlertSub}>
-                  Balance: {userCiPoints.toLocaleString('en-IN')} pts • Required: {ptsRequired.toLocaleString('en-IN')} pts
-                </Text>
-              </View>
-            </View>
-          )}
 
           {/* ─── EMERGING NOTCHED METALLIC RECEIPT TICKET ─── */}
           <View style={styles.ticketWrapper}>
@@ -1643,11 +1641,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           }}
         >
           <LinearGradient
-            colors={
-              !hasSufficientPoints || !rewardAvailable
-                ? ['#3F3F46', '#27272A']
-                : ['#B67EF8', '#9855EC', '#7C3AED']
-            }
+            colors={['#B67EF8', '#9855EC', '#7C3AED']}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.sliderTrackGradient}
@@ -1666,22 +1660,23 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 },
               ]}
             >
-              {!rewardAvailable || !hasSufficientPoints ? (
-                <Text style={styles.paymentBtnTextDisabled} numberOfLines={1}>
-                  {!rewardAvailable ? 'Not available to redeem' : 'Not enough CI Points'}
-                </Text>
-              ) : (
-                <Text style={styles.sliderLabelText} numberOfLines={1}>
-                  Slide to Pay ₹{grandTotalPayable.toFixed(2)}
-                </Text>
-              )}
+              <Text style={styles.sliderLabelText} numberOfLines={1}>
+                {!rewardAvailable
+                  ? 'Not available to redeem'
+                  : !hasSufficientPoints
+                    ? balanceError && effectiveCiPoints === null
+                      ? 'CI Points unavailable'
+                      : effectiveCiPoints === null
+                        ? 'Checking CI Points…'
+                        : 'Not enough CI Points'
+                    : `Slide to Pay ₹${grandTotalPayable.toFixed(2)}`}
+              </Text>
             </Animated.View>
 
-            {/* Draggable Sliding Knob */}
+            {/* Draggable Sliding Knob (Locked visually & non-draggable until enough CI Points) */}
             <Animated.View
               style={[
                 styles.sliderThumb,
-                (!hasSufficientPoints || !rewardAvailable) && styles.sliderThumbDisabled,
                 {
                   transform: [{ translateX: slideX }],
                 },
@@ -1696,7 +1691,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   height={19}
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke={!hasSufficientPoints || !rewardAvailable ? '#71717A' : '#7C3AED'}
+                  stroke="#7C3AED"
                   strokeWidth={2.7}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -2707,12 +2702,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sliderThumbDisabled: {
-    backgroundColor: '#27272A',
-  },
   paymentBtnDisabled: {
-    opacity: 0.65,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    opacity: 0.45,
   },
   paymentBtnTextDisabled: {
     fontSize: 13,
