@@ -684,17 +684,17 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
 const styles = StyleSheet.create({
   offscreenContainer: {
     position: 'absolute',
-    top: 0,
-    left: 0,
+    top: -10000,
+    left: -10000,
     width: SCREEN_WIDTH || 390,
     height: SCREEN_HEIGHT || 844,
-    opacity: 0.02,
-    zIndex: -1,
+    opacity: 0,
+    zIndex: -999,
   },
   webview: {
     width: SCREEN_WIDTH || 390,
     height: SCREEN_HEIGHT || 844,
-    backgroundColor: '#09090b',
+    backgroundColor: 'transparent',
   },
 });
 

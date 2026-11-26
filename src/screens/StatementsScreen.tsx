@@ -444,7 +444,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
         statusBarTranslucent
         onRequestClose={() => setSelectedEntry(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -515,7 +515,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
         statusBarTranslucent
         onRequestClose={() => setEmailModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -844,17 +844,23 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    justifyContent: 'center',
-    padding: 20,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 14,
   },
   receiptSheet: {
-    borderRadius: 24,
+    width: '100%',
+    borderRadius: 34,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    padding: 18,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    padding: 20,
     gap: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
+    elevation: 20,
   },
   receiptPass: {
     borderRadius: 18,

@@ -4,13 +4,16 @@ import { getCIPointsForPrice } from '@/data/mallCatalog';
 import type { MallProduct } from '@/screens/MallScreen';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   Image as RNImage,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -53,6 +56,7 @@ export interface ProductHoldPreviewModalProps {
   isRewardStore?: boolean;
   onToggleWishlist?: () => void;
   onPressProduct?: (product: MallProduct) => void;
+  onAddToCart?: (product: MallProduct) => void;
 }
 
 export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = ({
@@ -68,8 +72,10 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
   const [modalMode, setModalMode] = useState<'preview' | 'share'>('preview');
   const [activeProduct, setActiveProduct] = useState<MallProduct | null>(product);
   const [imageRatio, setImageRatio] = useState<number>(() => getDefaultRatio(product));
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
   const isClosingRef = useRef(false);
   const pendingCallbackRef = useRef<(() => void) | null>(null);
+  const imageScrollRef = useRef<ScrollView | null>(null);
 
   // Responsive card width (fits inside screen comfortably, max 348)
   const cardWidth = Math.min(SCREEN_W - 44, 348);
@@ -93,6 +99,10 @@ export const ProductHoldPreviewModal: React.FC<ProductHoldPreviewModalProps> = (
       isClosingRef.current = false;
       setActiveProduct(product);
       setModalMode('preview');
+      setActiveImageIdx(0);
+      requestAnimationFrame(() => {
+        imageScrollRef.current?.scrollTo({ x: 0, animated: false });
+      });
       const defRatio = getDefaultRatio(product);
       setImageRatio(defRatio);
 
@@ -136,11 +146,25 @@ previewScale.value = withSpring(1, { damping: 20, stiffness: 340, mass: 0.7 });
   }, [visible, product]);
 
 const p = activeProduct || product;
-const imageUrl =
-  p?.image ||
-  (p as any)?.imageUrl ||
-  (p as any)?.img ||
-  'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80';
+const productImages = useMemo(() => {
+  if (!p) return [];
+  const list: string[] = [];
+  const primary = p.image || (p as any)?.imageUrl || (p as any)?.img;
+  if (primary && typeof primary === 'string' && primary.trim()) {
+    list.push(primary);
+  }
+  if (Array.isArray(p.images)) {
+    for (const uri of p.images) {
+      if (typeof uri === 'string' && uri.trim() && !list.includes(uri)) {
+        list.push(uri);
+      }
+    }
+  }
+  if (list.length === 0) {
+    list.push('https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80');
+  }
+  return list;
+}, [p]);
 
 const handleFinishClose = () => {
   isClosingRef.current = false;
@@ -182,6 +206,22 @@ shareMorphProgress.value = withSpring(1, {
   mass: 0.75,
 });
   };
+
+const handleOpenProduct = () => {
+  closeWithAnimation(() => {
+    if (onPressProduct && p) {
+      onPressProduct(p);
+    }
+  });
+};
+
+const handleImageScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const offsetX = event.nativeEvent.contentOffset.x;
+  const idx = Math.round(offsetX / Math.max(1, cardWidth));
+  if (idx !== activeImageIdx && idx >= 0 && idx < productImages.length) {
+    setActiveImageIdx(idx);
+  }
+};
 
 const backdropAnimatedStyle = useAnimatedStyle(() => ({
   opacity: backdropOpacity.value,
@@ -269,18 +309,8 @@ const requiredCIPoints = (p as any).ptsNum
                       pointerEvents="box-none"
                     >
             <View style={styles.previewCardBox}>
-              <TouchableOpacity
-                style={[styles.previewCard, isReward && styles.previewCardReward]}
-                activeOpacity={0.96}
-                onPress={() => {
-                  closeWithAnimation(() => {
-                    if (onPressProduct && p) {
-                      onPressProduct(p);
-                    }
-                  });
-                }}
-              >
-                {/* Hero Product Image: fills 100% width edge-to-edge without side borders */}
+              <View style={[styles.previewCard, isReward && styles.previewCardReward]}>
+                {/* Hero Product Image Carousel: swipable right-to-left */}
                 <View
                   style={[
                     styles.previewImageWrap,
@@ -288,27 +318,71 @@ const requiredCIPoints = (p as any).ptsNum
                     isReward && styles.previewImageWrapReward,
                   ]}
                 >
-                  <Image
-                    source={{ uri: imageUrl }}
-                    style={styles.previewImage}
-                    contentFit="cover"
-                    contentPosition="center"
-                    transition={120}
-                    onLoad={(e) => {
-                      const w = e.source?.width;
-                      const h = e.source?.height;
-                      if (w && h && h > 0) {
-                        const r = w / h;
-                        if (r > 0.45 && r < 2.5) {
-                          setImageRatio(r);
-                        }
-                      }
-                    }}
-                  />
-                </View >
+                  <ScrollView
+                    ref={imageScrollRef}
+                    horizontal
+                    pagingEnabled
+                    showsHorizontalScrollIndicator={false}
+                    bounces={false}
+                    overScrollMode="never"
+                    nestedScrollEnabled={true}
+                    scrollEventThrottle={16}
+                    onScroll={handleImageScroll}
+                    onMomentumScrollEnd={handleImageScroll}
+                    style={{ width: cardWidth, height: dynamicImageHeight }}
+                  >
+                    {productImages.map((uri, idx) => (
+                      <Pressable
+                        key={`${uri}-${idx}`}
+                        onPress={handleOpenProduct}
+                        style={{ width: cardWidth, height: dynamicImageHeight }}
+                      >
+                        <Image
+                          source={{ uri }}
+                          style={styles.previewImage}
+                          contentFit="cover"
+                          contentPosition="center"
+                          transition={120}
+                          onLoad={
+                            idx === 0
+                              ? (e) => {
+                                  const w = e.source?.width;
+                                  const h = e.source?.height;
+                                  if (w && h && h > 0) {
+                                    const r = w / h;
+                                    if (r > 0.45 && r < 2.5) {
+                                      setImageRatio(r);
+                                    }
+                                  }
+                                }
+                              : undefined
+                          }
+                        />
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+
+                  {productImages.length > 1 && (
+                    <View style={styles.previewDotsWrap} pointerEvents="none">
+                      {productImages.map((_, idx) => (
+                        <View
+                          key={`dot-${idx}`}
+                          style={[
+                            styles.previewDot,
+                            idx === activeImageIdx && styles.previewDotActive,
+                          ]}
+                        />
+                      ))}
+                    </View>
+                  )}
+                </View>
 
           {/* Card Meta & Info */}
-          <View style={[styles.previewBody, isReward && styles.previewBodyReward]}>
+          <TouchableOpacity
+            activeOpacity={0.96}
+            onPress={handleOpenProduct}
+            style={[styles.previewBody, isReward && styles.previewBodyReward]}
+          >
             <View style={styles.previewBrandRow}>
               <Text style={[styles.previewBrandText, isReward && styles.previewBrandTextReward]}>
                 {brandName}
@@ -358,8 +432,8 @@ const requiredCIPoints = (p as any).ptsNum
                     </View>
                   </View>
           )}
-      </View>
-    </TouchableOpacity>
+          </TouchableOpacity>
+    </View>
 
   {/* Solid white circular wishlist button over top right of image */ }
 {
@@ -378,7 +452,7 @@ const requiredCIPoints = (p as any).ptsNum
 }
             </View >
 
-        {/* Circular Direct Share Button Below Card */}
+        {/* Direct Share Action Row Below Card */}
             <View style={styles.previewShareCenterWrap}>
         <TouchableOpacity
           style={styles.previewShareCircleBtn}
@@ -481,6 +555,28 @@ const styles = StyleSheet.create({
   previewImage: {
     width: '100%',
     height: '100%',
+  },
+  previewDotsWrap: {
+    position: 'absolute',
+    bottom: 12,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  previewDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  previewDotActive: {
+    width: 14,
+    backgroundColor: '#FFFFFF',
   },
   previewHeartBtn: {
     position: 'absolute',
@@ -615,6 +711,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   previewShareCenterWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 18,

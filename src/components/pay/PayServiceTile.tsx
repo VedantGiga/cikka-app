@@ -265,11 +265,33 @@ export function renderServiceIconSvg(iconType?: string, size = 24) {
   }
 }
 
+function getBillerInitials(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  if (words.length === 1 && words[0].length >= 2) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return (words[0]?.[0] || 'BP').toUpperCase();
+}
+
 export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58 }) => {
   const isTorrent = item.id === 'torrent-power';
   const isBiller = isTorrent || item.id.startsWith('biller-') || item.category === 'services';
   const squircleSize = isTorrent ? size - 3 : size;
   const squircleRadius = isTorrent ? 21 : 22;
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [item.imageSource]);
+
+  const showImage = Boolean(item.isImage && item.imageSource && !imgError);
+  const showInitials = !showImage && item.id.startsWith('biller-');
 
   // Format label: split into two lines if long
   const nameParts = item.name.split(' ');
@@ -291,13 +313,13 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
               width: squircleSize,
               height: squircleSize,
               borderRadius: squircleRadius,
-              backgroundColor: item.isImage ? '#ffffff' : '#EEF2F6',
-              borderWidth: item.isImage ? 0 : 0.5,
+              backgroundColor: showImage ? '#ffffff' : '#EEF2F6',
+              borderWidth: showImage ? 0 : 0.5,
               borderColor: '#e2e8f0',
             },
           ]}
         >
-          {item.isImage ? (
+          {showImage ? (
             <Image
               source={item.imageSource}
               style={[
@@ -310,7 +332,12 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
               ]}
               contentFit={isBiller ? 'contain' : 'cover'}
               transition={150}
+              onError={() => setImgError(true)}
             />
+          ) : showInitials ? (
+            <Text style={[styles.initialsText, { fontSize: Math.round(size * 0.34) }]}>
+              {getBillerInitials(item.name)}
+            </Text>
           ) : (
             renderServiceIconSvg(item.iconType, Math.round(size * 0.42))
           )}
@@ -346,6 +373,12 @@ const styles = StyleSheet.create({
   },
   imageIcon: {
     overflow: 'hidden',
+  },
+  initialsText: {
+    fontWeight: '800',
+    color: '#3b0764',
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   label: {
     fontSize: 11.5,

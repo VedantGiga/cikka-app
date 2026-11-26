@@ -53,6 +53,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import AddAddressScreen, { AddAddressScreenData } from './AddAddressScreen';
+import PaymentHistoryScreen from './PaymentHistoryScreen';
 import SavedAddressesScreen, { SavedAddressItem } from './SavedAddressesScreen';
 import SupportConciergeScreen from './SupportConciergeScreen';
 
@@ -146,6 +147,7 @@ function SmoothDrawerModal({
   containerStyle,
   toastMsg: propToastMsg,
   instantHide = false,
+  floating = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -153,6 +155,7 @@ function SmoothDrawerModal({
   containerStyle?: StyleProp<ViewStyle>;
   toastMsg?: string | null;
   instantHide?: boolean;
+  floating?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const context = useContext(ProfileToastContext);
@@ -244,29 +247,53 @@ function SmoothDrawerModal({
     }
   }, [visible, instantHide]);
 
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
   if (!visible && !rendered) return null;
 
   const combinedTranslateY = Animated.subtract(sheetAnim, keyboardShiftAnim);
 
   return (
-    <Modal
-      visible={true}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-      statusBarTranslucent={true}
+    <View
+      style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]}
+      pointerEvents="auto"
     >
-      <View style={styles.modalOverlay}>
-        {/* Stationary Ambient Blur Backdrop (Smooth progressive blur transition) */}
-        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
+      <View
+        style={[
+          styles.modalOverlay,
+          floating && {
+            paddingHorizontal: 14,
+            paddingBottom: Math.max(insets.bottom + 8, 16),
+          },
+        ]}
+      >
+        {/* Stationary Ambient Blur Backdrop (In-tree so Android dimezisBlurView blurs ProfileScreen cleanly with zero white flash) */}
+        <CikkaBlurBackdrop
+          opacityAnim={backdropAnim}
+          blurIntensity={12}
+          darkness="rgba(0, 0, 0, 0.14)"
+          onPress={onClose}
+        />
 
         {/* Bottom Sheet Popup Container (Slides smoothly from bottom and shifts above keyboard) */}
         <Animated.View
           style={[
             styles.bottomSheetContainer,
+            floating && styles.floatingSheetContainer,
             { width: '100%' },
             containerStyle,
-            { paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) },
+            {
+              paddingBottom: floating
+                ? 20
+                : Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
+            },
             { transform: [{ translateY: combinedTranslateY }] },
           ]}
         >
@@ -286,7 +313,7 @@ function SmoothDrawerModal({
           </View>
         )}
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -800,6 +827,32 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     });
   };
 
+  // Dedicated slide animation for full-screen Payment History Page (matching Statements)
+  const historySlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const [isHistoryPageOpen, setIsHistoryPageOpen] = useState(false);
+
+  const openHistoryPage = () => {
+    setIsHistoryPageOpen(true);
+    historySlideAnim.setValue(SCREEN_WIDTH);
+    Animated.timing(historySlideAnim, {
+      toValue: 0,
+      duration: 320,
+      easing: CUBIC_BEZIER,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeHistoryPage = useCallback(() => {
+    Animated.timing(historySlideAnim, {
+      toValue: SCREEN_WIDTH,
+      duration: 260,
+      easing: Easing.bezier(0.25, 1, 0.5, 1),
+      useNativeDriver: true,
+    }).start(() => {
+      setIsHistoryPageOpen(false);
+    });
+  }, [historySlideAnim]);
+
   // Dedicated slide animation for full-screen 24/7 Support & Concierge Page
   const supportSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
   const [isSupportPageOpen, setIsSupportPageOpen] = useState(false);
@@ -904,6 +957,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }, [isAddressesPageOpen, isActive, addAddressFormData, closeAddressesPage])
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!isHistoryPageOpen || !isActive) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        closeHistoryPage();
+        return true;
+      });
+      return () => sub.remove();
+    }, [isHistoryPageOpen, isActive, closeHistoryPage])
+  );
+
   useEffect(() => {
     slideAnim.setValue(0);
   }, [isActive]);
@@ -935,7 +999,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     } else if (itemKey === 'Cards') {
       setActiveDrawer('cards');
     } else if (itemKey === 'History') {
-      onNavigate?.('payment-history', { from: 'profile' });
+      openHistoryPage();
     } else if (itemKey === 'BankAccounts') {
       setActiveDrawer('bankAccounts');
     } else if (itemKey === 'Statements') {
@@ -1027,24 +1091,19 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     onConfirm: () => void;
     confirmDisabled?: boolean;
     confirmVariant?: 'primary' | 'destructive';
-  }) => (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={styles.blurModalOverlay}>
-        <TouchableWithoutFeedback onPress={onClose}>
-          <View style={StyleSheet.absoluteFill}>
-            <BlurView
-              intensity={8}
-              tint="light"
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-        </TouchableWithoutFeedback>
+  }) => {
+    if (!visible) return null;
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, { zIndex: 10000, elevation: 10000 }]}
+        pointerEvents="auto"
+      >
+        <View style={styles.blurModalOverlay}>
+          <CikkaBlurBackdrop
+            blurIntensity={12}
+            darkness="rgba(0, 0, 0, 0.16)"
+            onPress={onClose}
+          />
 
         <View style={styles.warningCardSheet}>
           <View style={styles.warningIconCircle}>
@@ -1090,9 +1149,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
         )}
+        </View>
       </View>
-    </Modal>
-  );
+    );
+  };
 
   const handleRemoveSavedCard = (id: string) => {
     removeCard(id);
@@ -1902,6 +1962,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'cards'}
           onClose={() => setActiveDrawer('none')}
+          floating
         >
           {/* Header: Saved Cards (count) on left, +Add pill button on right */}
           <View style={styles.cardsDrawerHeader}>
@@ -1928,6 +1989,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              overScrollMode="never"
               decelerationRate="fast"
               snapToInterval={CARD_SNAP_INTERVAL}
               snapToAlignment="start"
@@ -1935,7 +1998,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               style={styles.cardsScrollView}
               contentContainerStyle={[
                 styles.cardsCarouselContent,
-                { paddingHorizontal: CARD_SIDE_INSET },
+                { paddingHorizontal: Math.max(16, (SCREEN_WIDTH - 28 - CARD_WIDTH) / 2) },
               ]}
             >
               {displayCards.map((c, i) => (
@@ -3497,7 +3560,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'referrals'}
           onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.90, 720) }}
+          floating
+          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.88, 720) }}
         >
           {/* Header */}
           <View style={styles.referralDrawerHeader}>
@@ -3809,6 +3873,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         <SmoothDrawerModal
           visible={activeDrawer === 'rateCikka'}
           onClose={() => setActiveDrawer('none')}
+          floating
         >
           <View style={styles.drawerHeader}>
             <View style={{ flex: 1, paddingRight: 12 }}>
@@ -3905,6 +3970,30 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </Text>
           </TouchableOpacity>
         </SmoothDrawerModal>
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* ── FULL-SCREEN PAYMENT HISTORY PAGE (Slides exactly like Statements) ── */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {isHistoryPageOpen && (
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: '#ffffff',
+                zIndex: 60,
+                transform: [{ translateX: historySlideAnim }],
+              },
+            ]}
+          >
+            <PaymentHistoryScreen
+              onBack={closeHistoryPage}
+              onNavigate={(screen, navData) => {
+                onNavigate?.(screen, navData);
+              }}
+              data={{ from: 'profile' }}
+            />
+          </Animated.View>
+        )}
+
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -4301,7 +4390,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 const styles = StyleSheet.create({
   blurModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.12)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -4804,14 +4893,27 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 10,
   },
+  floatingSheetContainer: {
+    borderRadius: 34,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    borderBottomLeftRadius: 34,
+    borderBottomRightRadius: 34,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 0,
+  },
   cardsDrawerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingBottom: 10,
     marginBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   savedCardsHeaderTitle: {
     fontSize: 16,
@@ -4837,8 +4939,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
-    marginBottom: Platform.OS === 'android' ? 36 : 16,
+    marginTop: 14,
+    marginBottom: 2,
   },
   cardsDoneBtnText: {
     fontSize: 15.5,
@@ -4975,7 +5077,7 @@ const styles = StyleSheet.create({
   /* ── Metal Cards Carousel (Exact match to Reference Screenshot & Profile Menu.html) ── */
   cardsScrollView: {
     marginHorizontal: -20,
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   cardsCarouselContent: {
     gap: CARD_GAP,
@@ -4992,9 +5094,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 0,
   },
   cardTopRow: {
     flexDirection: 'row',

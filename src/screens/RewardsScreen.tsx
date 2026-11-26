@@ -15,7 +15,7 @@ import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import {
   Animated,
   Dimensions,
@@ -134,6 +134,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const searchInputRef = useRef<TextInput>(null);
   const rewardsTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
+  const [, startTransition] = useTransition();
 
   // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
   React.useEffect(() => {
@@ -304,8 +305,10 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
                 activeOpacity={0.85}
                 onPress={() => {
-                  setTab('coupons');
-                  setIsCouponsSearchOpen(false);
+                  startTransition(() => {
+                    setTab('coupons');
+                    setIsCouponsSearchOpen(false);
+                  });
                 }}
               >
                 <CikkaIcon
@@ -321,8 +324,10 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 style={[styles.tabBtn, tab === 'real' && styles.tabBtnActive]}
                 activeOpacity={0.85}
                 onPress={() => {
-                  setTab('real');
-                  setIsCouponsSearchOpen(false);
+                  startTransition(() => {
+                    setTab('real');
+                    setIsCouponsSearchOpen(false);
+                  });
                 }}
               >
                 <CikkaIcon
@@ -456,8 +461,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
 
         {/* 5. Tab Content Body */}
-        {tab === 'real' ? (
-          <View style={styles.flashListContainer}>
+        <View style={tab !== 'real' ? styles.tabHidden : styles.flashListContainer}>
             <FlashList
               data={filteredProducts}
               renderItem={renderProductItem}
@@ -491,10 +495,9 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 </View>
               }
             />
-          </View>
-        ) : (
-          /* Inline Hubble Money Coupons Section */
-          <View style={styles.couponsTabWrap}>
+        </View>
+        {/* Inline Hubble Money Coupons Section */}
+        <View style={tab !== 'coupons' ? styles.tabHidden : styles.couponsTabWrap}>
             <HubbleCouponsSection
               userPhone={user?.phone || ''}
               userName={user?.name || ''}
@@ -507,8 +510,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 refreshWallet().catch(() => { });
               }}
             />
-          </View>
-        )}
+        </View>
 
         <MallShareModal
           visible={!!shareItem}
@@ -671,6 +673,10 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         flex: 1,
       paddingHorizontal: 0,
       paddingBottom: 75,
+  },
+
+      tabHidden: {
+        display: 'none',
   },
 
       sectionLabel: {

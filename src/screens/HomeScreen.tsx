@@ -1338,9 +1338,18 @@ export default function HomeScreen({
             >
               {/* Dues Info (Header & Amount) matching Screens.html */}
               <View style={styles.duesInfoBlock}>
-                {/* Line 1: Header (Left) & Due countdown (Right) */}
+                {/* Line 1: Header */}
                 <View style={styles.duesLine1}>
                   <Text style={styles.duesLabel}>TOTAL DUES</Text>
+                </View>
+
+                {/* Line 2: Amount (Left) & Due countdown (Right) */}
+                <View style={styles.duesLine2}>
+                  <View style={styles.amountWrap}>
+                    <Text style={styles.duesAmount}>
+                      ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
+                    </Text>
+                  </View>
                   {duesInfo.hasDues && (
                     <View style={styles.dueCountdownRow}>
                       <View style={styles.purplePulseDot} />
@@ -1348,56 +1357,24 @@ export default function HomeScreen({
                     </View>
                   )}
                 </View>
-
-                {/* Line 2: Amount (Left) & Linked Cards link (Right) */}
-                <View style={styles.duesLine2}>
-                  <View style={styles.amountWrap}>
-                    <Text style={styles.duesAmount}>
-                      ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => (cards && cards.length > 0 ? onNavigate?.('pay') : openAddCard())}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Text style={styles.linkedCardsLinkText}>Linked Cards</Text>
-                  </TouchableOpacity>
-                </View>
               </View>
 
-              {/* Line 3: Pay Now, Schedule, Cards */}
-              < View style={styles.actionPillsRow} >
+              {/* Line 3: Pay Now, Cards */}
+              <View style={styles.actionPillsRow}>
                 {/* 1. Pay Now (Solid White Pill CTA) */}
-                < TouchableOpacity
+                <TouchableOpacity
                   style={styles.payNowBtn}
                   activeOpacity={0.88}
-                  onPress={() => onNavigate?.('pay')
-                  }
+                  onPress={() => onNavigate?.('pay')}
                 >
                   <Text style={styles.payNowBtnText}>Pay Now</Text>
                   <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
-                </TouchableOpacity >
+                </TouchableOpacity>
 
-                {/* 2. Schedule */}
-                < TouchableOpacity
-                  style={styles.scheduleBtn}
-                  activeOpacity={0.85}
-                  onPress={() => setAutoPayModalVisible(true)}
-                >
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="3" y="4" width="18" height="18" rx="2" />
-                    <Line x1="16" y1="2" x2="16" y2="6" />
-                    <Line x1="8" y1="2" x2="8" y2="6" />
-                    <Line x1="3" y1="10" x2="21" y2="10" />
-                  </Svg>
-                  <Text style={styles.scheduleBtnText}>Schedule</Text>
-                </TouchableOpacity >
-
-                {/* 3. Cards */}
+                {/* 2. Cards */}
                 <TouchableOpacity
                   style={styles.cardsBtn}
                   activeOpacity={0.85}

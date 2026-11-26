@@ -463,7 +463,7 @@ function TabsLayoutInner() {
   }, [isTabsFocused, activeTab]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isLightTab && { backgroundColor: '#FFFFFF' }]}>
       {isTabsFocused && (
         <StatusBar
           barStyle={tabStatusBarStyle}
@@ -472,7 +472,7 @@ function TabsLayoutInner() {
         />
       )}
       {/* Active Screen Container — Zero Flicker Coordinated Stages */}
-      <View style={styles.screenContainer}>
+      <View style={[styles.screenContainer, isLightTab && { backgroundColor: '#FFFFFF' }]}>
         {/* Layer 0: Home Screen */}
         {mountedTabs.home && (
           <View

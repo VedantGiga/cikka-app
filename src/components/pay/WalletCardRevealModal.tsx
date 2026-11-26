@@ -25,21 +25,25 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   onAnimationComplete,
 }) => {
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
-  const sheetHeight = Math.round(screenHeight * 0.35);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const sheetHeight = Math.min(Math.round(screenHeight * 0.48), Math.max(360, screenWidth - 28));
+  const bottomMargin = Math.max(insets.bottom + 8, 16);
+  const slideOutOffset = sheetHeight + bottomMargin + 32;
 
   const [rendered, setRendered] = useState(visible);
   const [runKey, setRunKey] = useState(0);
+  const [webViewReady, setWebViewReady] = useState(false);
 
   const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetSlideAnim = useRef(new Animated.Value(sheetHeight)).current;
+  const sheetSlideAnim = useRef(new Animated.Value(slideOutOffset)).current;
 
   useEffect(() => {
     if (visible) {
+      setWebViewReady(false);
       setRunKey((k) => k + 1);
       setRendered(true);
       backdropAnim.setValue(0);
-      sheetSlideAnim.setValue(sheetHeight);
+      sheetSlideAnim.setValue(slideOutOffset);
 
       Animated.parallel([
         Animated.timing(backdropAnim, {
@@ -64,7 +68,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
           useNativeDriver: true,
         }),
         Animated.timing(sheetSlideAnim, {
-          toValue: sheetHeight,
+          toValue: slideOutOffset,
           duration: 260,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
@@ -75,7 +79,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
         }
       });
     }
-}, [visible, rendered, sheetHeight, backdropAnim, sheetSlideAnim]);
+}, [visible, rendered, slideOutOffset, backdropAnim, sheetSlideAnim]);
 
 const handleMessageData = useCallback(
   (rawData: unknown) => {
@@ -112,7 +116,7 @@ return (
     animationType="none"
     onRequestClose={onGotIt}
   >
-    <View style={styles.overlayRoot}>
+    <View style={[styles.overlayRoot, { paddingBottom: bottomMargin }]}>
       <Animated.View style={[styles.backdrop, { opacity: backdropAnim }]} />
 
       <Animated.View
@@ -120,7 +124,6 @@ return (
           styles.sheetContainer,
           {
             height: sheetHeight,
-            paddingBottom: Math.max(insets.bottom, 6),
             transform: [{ translateY: sheetSlideAnim }],
           },
         ]}
@@ -151,7 +154,8 @@ return (
               key={`wallet-reveal-native-${runKey}`}
               originWhitelist={['*']}
               source={{ html: WALLET_CARD_REVEAL_HTML }}
-              style={styles.webView}
+              style={[styles.webView, { opacity: webViewReady ? 1 : 0 }]}
+              androidLayerType="hardware"
               scrollEnabled={false}
               bounces={false}
               overScrollMode="never"
@@ -159,6 +163,7 @@ return (
               showsHorizontalScrollIndicator={false}
               javaScriptEnabled
               domStorageEnabled
+              onLoadEnd={() => setWebViewReady(true)}
               onMessage={(e) => handleMessageData(e.nativeEvent.data)}
             />
           )}
@@ -173,6 +178,7 @@ const styles = StyleSheet.create({
   overlayRoot: {
     flex: 1,
     justifyContent: 'flex-end',
+    paddingHorizontal: 14,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -181,16 +187,16 @@ const styles = StyleSheet.create({
   sheetContainer: {
     width: '100%',
     backgroundColor: '#EAECEF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
+    borderRadius: 34,
+    borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.85)',
     paddingTop: 8,
+    paddingBottom: 6,
     overflow: 'hidden',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
     elevation: 20,
   },
   handleBar: {

@@ -905,7 +905,6 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
             onPress={handleWithdrawButtonPress}
             activeOpacity={0.88}
           >
-            <UpArrowIcon size={20} color="#09090b" />
             <Text style={styles.withdrawMainBtnText}>Withdraw!</Text>
           </TouchableOpacity>
         </View>
@@ -1466,21 +1465,16 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.98)',
     letterSpacing: -0.2,
   },
-  /* Enlarged Wrong / Close (✕) Button */
+  /* Enlarged Wrong / Close (✕) Button — solid dark pill unaffected by background gradients */
   closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#1C1C22',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
   },
 
   /* Switcher Pill */
