@@ -1,3 +1,4 @@
+import { createBillpaySession } from '@/api/billpay';
 import {
   AutoPayScheduleModal,
   AutoPaySuccessDetails,
@@ -5,21 +6,27 @@ import {
 } from '@/components/home/AutoPayScheduleModal';
 import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
+import { FetchedBillData, HeadlessSetuBillFetcher } from '@/components/pay/HeadlessSetuBillFetcher';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } from '@/constants/billerLogos';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
+import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import {
   SelectedBillerItem,
   subscribeSelectedBillers,
 } from '@/utils/selectedBillersStore';
+import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Dimensions,
   Easing,
@@ -109,6 +116,7 @@ export default function PayScreen({
   action,
   onClearAction,
 }: PayScreenProps) {
+  const { user } = useAuth();
   // Card Art Modal State
   const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
   const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
@@ -147,7 +155,16 @@ export default function PayScreen({
   const insets = useSafeAreaInsets();
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
-  const { cards: globalCards, removeCard: removeGlobalCard } = useCards();
+  const { cards: globalCards, removeCard: removeGlobalCard, updateCard: updateGlobalCard } = useCards();
+  const [isRefetchingCard, setIsRefetchingCard] = useState(false);
+  const [refetchSessionUrl, setRefetchSessionUrl] = useState<string | null>(null);
+  const refetchTargetCardRef = useRef<{
+    id: string;
+    name: string;
+    billerId: string;
+    last4: string;
+    phone: string;
+  } | null>(null);
 
   const cards: CardItem[] = globalCards.map((c) => ({
     id: c.id,
@@ -324,19 +341,187 @@ export default function PayScreen({
 
   const currentCard = cards[currentCardIdx];
 
-  const handlePayBill = () => {
+  const handlePayBill = async () => {
     if (!currentCard) return;
     const rawGlobal = globalCards[currentCardIdx];
-    onNavigate?.('payment-options', {
-      amount: currentCard.dueAmount || currentCard.balance,
-      minDue: currentCard.minDue,
+
+    let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch { }
+    }
+
+    const cleanLast4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+    const bankMeta = getBillerForBank(String(rawGlobal?.bankType || currentCard.id || currentCard.name));
+
+    onNavigate?.('bill-pay', {
+      category: 'Credit Card',
+      title: currentCard.name,
       cardId: currentCard.id,
-      bankId: rawGlobal?.bankType || currentCard.id,
-      last4: currentCard.last4,
-      cardName: currentCard.name,
-      dueText: currentCard.dueText,
-      from: 'pay',
+      billerId: bankMeta.billerId,
+      mobileNumber: phoneToUse,
+      last4: cleanLast4,
+      targetBankName: currentCard.name,
+      autoFetchToQR: 'true',
     });
+  };
+
+  // DEV-ONLY: Refetch current card details via headless Setu proxy
+  const handleDevRefetchCard = async () => {
+    if (!currentCard || isRefetchingCard) return;
+    const rawGlobal = globalCards[currentCardIdx];
+
+    let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch { }
+    }
+
+    const cleanLast4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+    const bankMeta = getBillerForBank(String(rawGlobal?.bankType || currentCard.id || currentCard.name));
+
+    refetchTargetCardRef.current = {
+      id: currentCard.id,
+      name: currentCard.name,
+      billerId: bankMeta.billerId,
+      last4: cleanLast4,
+      phone: phoneToUse,
+    };
+    setIsRefetchingCard(true);
+
+    try {
+      let session: { link: string; sessionId: string } | null = null;
+      try {
+        session = await createBillpaySession({
+          categoryName: 'Credit Card',
+          billerId: bankMeta.billerId,
+        });
+      } catch {
+        try {
+          session = await createBillpaySession({ categoryName: 'Credit Card' });
+        } catch {
+          session = await createBillpaySession({});
+        }
+      }
+
+      if (session?.link) {
+        setRefetchSessionUrl(session.link);
+      } else {
+        setIsRefetchingCard(false);
+        Alert.alert('Refetch Failed', 'Could not create Setu session.');
+      }
+    } catch (err: any) {
+      setIsRefetchingCard(false);
+      Alert.alert('Refetch Failed', err?.message || 'Could not start card refetch.');
+    }
+  };
+
+  const handleDevRefetchSuccess = async (billData: FetchedBillData) => {
+    const target = refetchTargetCardRef.current;
+    setRefetchSessionUrl(null);
+    setIsRefetchingCard(false);
+    if (!target) return;
+
+    let formattedDue = '₹0.00';
+    let formattedMinDue = '₹0.00';
+    let parsedDueDate = new Date();
+    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+    let dueText = 'in 25 days';
+
+    if (billData?.billAmount) {
+      let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
+      let numAmt = parseFloat(cleanAmt);
+      if (/^[0-9]+$/.test(cleanAmt) && !cleanAmt.includes('.') && numAmt > 10000) {
+        numAmt = numAmt / 100;
+        cleanAmt = numAmt.toFixed(2);
+      }
+      if (!isNaN(numAmt) && numAmt >= 0) {
+        formattedDue = `₹${numAmt.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+      } else if (cleanAmt) {
+        formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
+      }
+
+      if (billData.minDue) {
+        let cleanMin = String(billData.minDue).replace(/₹/g, '').replace(/,/g, '').trim();
+        let numMin = parseFloat(cleanMin);
+        if (!isNaN(numMin) && !isNaN(numAmt) && numMin > numAmt && /^[0-9]+$/.test(cleanMin)) {
+          numMin = numMin / 100;
+          cleanMin = numMin.toFixed(2);
+        }
+        if (!isNaN(numMin) && numMin > 0) {
+          formattedMinDue = `₹${numMin.toLocaleString('en-IN', {
+            minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
+            maximumFractionDigits: 2,
+          })}`;
+        } else if (cleanMin) {
+          formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
+        }
+      }
+
+      if (billData.dueDate) {
+        const trimmed = billData.dueDate.trim();
+        let d: Date | null = new Date(trimmed);
+        if (isNaN(d.getTime())) {
+          const dmy = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+          if (dmy) {
+            d = new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+          } else {
+            d = null;
+          }
+        }
+        if (d && !isNaN(d.getTime())) {
+          parsedDueDate = d;
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const dTarget = new Date(d);
+          dTarget.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((dTarget.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          if (diffDays > 1) dueText = `in ${diffDays} days`;
+          else if (diffDays === 1) dueText = 'Due tomorrow';
+          else if (diffDays === 0) dueText = 'Due today';
+          else dueText = `${Math.abs(diffDays)} days overdue`;
+        } else {
+          dueText = billData.dueDate;
+        }
+      }
+    }
+
+    await updateGlobalCard(target.id, {
+      ...(billData?.customerName ? { cardholder: billData.customerName.toUpperCase() } : {}),
+      dueAmount: formattedDue,
+      balance: formattedDue,
+      minDue: formattedMinDue,
+      dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+      dueText,
+      dueDay: parsedDueDate.getDate(),
+      dueMonthIdx: parsedDueDate.getMonth(),
+      dueYear: parsedDueDate.getFullYear(),
+    });
+
+    Alert.alert('Card Refetched', `${target.name} (•••• ${target.last4}) updated: ${formattedDue} (${dueText})`);
+  };
+
+  const handleDevRefetchError = (errorMsg: string) => {
+    setRefetchSessionUrl(null);
+    setIsRefetchingCard(false);
+    Alert.alert('Refetch Failed', errorMsg || 'Could not fetch updated card details.');
   };
 
   const serviceMap = React.useMemo(() => {
@@ -596,6 +781,27 @@ export default function PayScreen({
                 <Text style={styles.instructionText}>
                   Tap on a card for detail &amp; action
                 </Text>
+                {currentCard && (
+                  <TouchableOpacity
+                    style={styles.devRefetchBtn}
+                    activeOpacity={0.8}
+                    disabled={isRefetchingCard}
+                    onPress={handleDevRefetchCard}
+                  >
+                    {isRefetchingCard ? (
+                      <ActivityIndicator size="small" color="#7c3aed" />
+                    ) : (
+                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="23 4 23 10 17 10" />
+                        <Polyline points="1 20 1 14 7 14" />
+                        <Path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                      </Svg>
+                    )}
+                    <Text style={styles.devRefetchBtnText}>
+                      {isRefetchingCard ? 'Refetching...' : 'DEV: Refetch Card'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
               {/* High-Contrast Executive Quick-Pay Card Widget */}
@@ -1289,6 +1495,18 @@ export default function PayScreen({
         </View>
       )}
 
+      {/* DEV-ONLY Headless Setu Bill Fetcher for single-tap card refetch */}
+      <HeadlessSetuBillFetcher
+        sessionUrl={refetchSessionUrl}
+        targetBankName={refetchTargetCardRef.current?.name}
+        billerId={refetchTargetCardRef.current?.billerId}
+        mobileNumber={refetchTargetCardRef.current?.phone}
+        last4={refetchTargetCardRef.current?.last4}
+        timeoutMs={12000}
+        onSuccess={handleDevRefetchSuccess}
+        onError={handleDevRefetchError}
+      />
+
       {/* BBPS Pop-up modal removed in favor of dedicated white-theme pages */}
     </View>
   );
@@ -1429,6 +1647,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 4,
     marginBottom: 4,
+    gap: 8,
+  },
+  devRefetchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+  },
+  devRefetchBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#6d28d9',
   },
   instructionText: {
     fontSize: 13,

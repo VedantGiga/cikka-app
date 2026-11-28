@@ -14,6 +14,7 @@ export interface BillpayWebviewRouteProps {
   billerId?: string;
   redirectTo?: BillpayRedirectTo;
   transactionRef?: string;
+  cardId?: string;
   mobileNumber?: string;
   last4?: string;
   targetBankName?: string;
@@ -31,6 +32,7 @@ export default function BillpayWebviewRoute({
   billerId,
   redirectTo,
   transactionRef,
+  cardId,
   mobileNumber,
   last4,
   targetBankName,
@@ -64,6 +66,7 @@ export default function BillpayWebviewRoute({
       billerId={billerId}
       redirectTo={redirectTo}
       transactionRef={transactionRef}
+      cardId={cardId}
       mobileNumber={mobileNumber}
       last4={last4}
       targetBankName={targetBankName}

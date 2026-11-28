@@ -1,3 +1,4 @@
+import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
@@ -9,6 +10,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
 import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import '@/utils/applyGlobalFont';
+import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
   APP_STORE_IOS_URL,
@@ -804,8 +806,21 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
   const statementsSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
   const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(false);
+  const [billpayReceipts, setBillpayReceipts] = useState<BillpayHistoryItem[]>([]);
+
+  const refreshBillpayReceipts = useCallback(() => {
+    getBillpayHistory()
+      .then((list) => setBillpayReceipts(list))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshBillpayReceipts();
+    return subscribeBillpayClosed(refreshBillpayReceipts);
+  }, [refreshBillpayReceipts]);
 
   const openStatementsPage = () => {
+    refreshBillpayReceipts();
     setIsStatementsPageOpen(true);
     statementsSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(statementsSlideAnim, {
@@ -4036,232 +4051,100 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </TouchableOpacity>
             </View>
 
-            {/* Scrollable Receipt Cards */}
+            {/* Scrollable Receipt Cards (Real Setu BillPay Receipts) */}
             <ScrollView contentContainerStyle={styles.statementsScrollContent} showsVerticalScrollIndicator={false}>
-              {/* Card 1: September 2026 */}
-              <View style={styles.receiptCard}>
-                <View style={styles.receiptTopRow}>
-                  <View style={styles.receiptIconCol}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <Polyline points="14 2 14 8 20 8" />
-                      <Line x1="16" y1="13" x2="8" y2="13" />
-                      <Line x1="16" y1="17" x2="8" y2="17" />
-                      <Polyline points="10 9 9 9 8 9" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1, paddingRight: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.receiptCardTitle}>September 2026 Payment Receipt</Text>
-                      <Text style={styles.receiptPaidTag}>● PAID</Text>
+              {billpayReceipts.length === 0 ? (
+                <View style={styles.receiptCard}>
+                  <Text style={styles.receiptCardTitle}>No payment receipts yet</Text>
+                  <Text style={[styles.receiptCardSub, { marginTop: 6 }]}>
+                    Receipts from your Credit Card, Electricity, Loan Repayment, Insurance, and other Cikka Pay bills will appear here automatically.
+                  </Text>
+                </View>
+              ) : (
+                billpayReceipts.map((item) => {
+                  const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
+                  const amtFormatted = Number.isFinite(amtNum)
+                    ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: amtNum % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`
+                    : '₹—';
+                  const when = item.paidOn || item.createdAt;
+                  const dateLabel = when
+                    ? new Date(when).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '';
+                  const docTitle = `${item.billerName || item.category || 'Bill'} Payment Receipt`;
+                  const statusLabel = item.status === 'SUCCESS' ? '● PAID' : `● ${item.status}`;
+                  return (
+                    <View key={item.id} style={styles.receiptCard}>
+                      <View style={styles.receiptTopRow}>
+                        <View style={styles.receiptIconCol}>
+                          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <Polyline points="14 2 14 8 20 8" />
+                            <Line x1="16" y1="13" x2="8" y2="13" />
+                            <Line x1="16" y1="17" x2="8" y2="17" />
+                            <Polyline points="10 9 9 9 8 9" />
+                          </Svg>
+                        </View>
+                        <View style={{ flex: 1, paddingRight: 4 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={styles.receiptCardTitle} numberOfLines={1}>{docTitle}</Text>
+                            <Text style={styles.receiptPaidTag}>{statusLabel}</Text>
+                          </View>
+                          <Text style={styles.receiptCardSub}>
+                            {[item.category || 'Bill Payment', `Paid: ${amtFormatted}`, dateLabel, item.bbpsTxnId ? `Txn: ${item.bbpsTxnId}` : '']
+                              .filter(Boolean)
+                              .join(' • ')}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.receiptBtnRow}>
+                        <TouchableOpacity
+                          style={styles.receiptEmailBtn}
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            setCurrentStmtDocTitle(docTitle);
+                            setActiveDrawer('emailStatement');
+                          }}
+                        >
+                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                            <Polyline points="22,6 12,13 2,6" />
+                          </Svg>
+                          <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.receiptDownloadBtn}
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            Share.share({
+                              title: docTitle,
+                              message: [
+                                `Cikka Pay · Bharat Connect Receipt`,
+                                `Biller: ${item.billerName || item.category || 'Bill Payment'}`,
+                                `Category: ${item.category || 'Bill Payment'}`,
+                                `Amount Paid: ${amtFormatted}`,
+                                item.bbpsTxnId ? `B-Connect Transaction ID: ${item.bbpsTxnId}` : '',
+                                dateLabel ? `Date: ${dateLabel}` : '',
+                                `Paid via: UPI`,
+                              ]
+                                .filter(Boolean)
+                                .join('\n'),
+                            }).catch(() => {});
+                          }}
+                        >
+                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <Polyline points="7 10 12 15 17 10" />
+                            <Line x1="12" y1="15" x2="12" y2="3" />
+                          </Svg>
+                          <Text style={styles.receiptDownloadBtnText}>Download Receipt</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <Text style={styles.receiptCardSub}>
-                      HDFC Regalia • Bill Paid: ₹1,42,850.00 • Charges: ₹0
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.receiptBtnRow}>
-                  <TouchableOpacity
-                    style={styles.receiptEmailBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setCurrentStmtDocTitle('September 2026 Payment Receipt');
-                      setActiveDrawer('emailStatement');
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                      <Polyline points="22,6 12,13 2,6" />
-                    </Svg>
-                    <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.receiptDownloadBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Share.share({
-                        title: 'September 2026 Payment Receipt',
-                        message: 'September 2026 Payment Receipt\nHDFC Regalia • Bill Paid: ₹1,42,850.00 • Charges: ₹0\nStatus: PAID',
-                      }).catch(() => { });
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
-                    <Text style={styles.receiptDownloadBtnText}>Share Receipt</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+                  );
+                })
+              )}
 
-              {/* Card 2: August 2026 */}
-              <View style={styles.receiptCard}>
-                <View style={styles.receiptTopRow}>
-                  <View style={styles.receiptIconCol}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <Polyline points="14 2 14 8 20 8" />
-                      <Line x1="16" y1="13" x2="8" y2="13" />
-                      <Line x1="16" y1="17" x2="8" y2="17" />
-                      <Polyline points="10 9 9 9 8 9" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1, paddingRight: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.receiptCardTitle}>August 2026 Payment Receipt</Text>
-                      <Text style={styles.receiptPaidTag}>● PAID</Text>
-                    </View>
-                    <Text style={styles.receiptCardSub}>
-                      ICICI Sapphiro • Bill Paid: ₹1,88,400.00 • Charges: ₹0
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.receiptBtnRow}>
-                  <TouchableOpacity
-                    style={styles.receiptEmailBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setCurrentStmtDocTitle('August 2026 Payment Receipt');
-                      setActiveDrawer('emailStatement');
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                      <Polyline points="22,6 12,13 2,6" />
-                    </Svg>
-                    <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.receiptDownloadBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Share.share({
-                        title: 'August 2026 Payment Receipt',
-                        message: 'August 2026 Payment Receipt\nICICI Sapphiro • Bill Paid: ₹1,88,400.00 • Charges: ₹0\nStatus: PAID',
-                      }).catch(() => { });
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
-                    <Text style={styles.receiptDownloadBtnText}>Share Receipt</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Card 3: Q2 FY26 Summary */}
-              <View style={styles.receiptCard}>
-                <View style={styles.receiptTopRow}>
-                  <View style={styles.receiptIconCol}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1, paddingRight: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.receiptCardTitle}>Q2 FY26 Credit Card Payment Summary</Text>
-                      <Text style={styles.receiptVerifiedTag}>● VERIFIED</Text>
-                    </View>
-                    <Text style={styles.receiptCardSub}>
-                      Consolidated Bill Clearances • Total Paid: ₹3,31,250.00
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.receiptBtnRow}>
-                  <TouchableOpacity
-                    style={styles.receiptEmailBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setCurrentStmtDocTitle('Q2 FY26 Payment Summary');
-                      setActiveDrawer('emailStatement');
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                      <Polyline points="22,6 12,13 2,6" />
-                    </Svg>
-                    <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.receiptDownloadBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Share.share({
-                        title: 'Q2 FY26 Credit Card Payment Summary',
-                        message: 'Q2 FY26 Credit Card Payment Summary\nConsolidated Bill Clearances • Total Paid: ₹3,31,250.00\nStatus: VERIFIED',
-                      }).catch(() => { });
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
-                    <Text style={styles.receiptDownloadBtnText}>Share Receipt</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Card 4: Annual Report */}
-              <View style={styles.receiptCard}>
-                <View style={styles.receiptTopRow}>
-                  <View style={styles.receiptIconCol}>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Rect x="3" y="4" width="18" height="18" rx="2" />
-                      <Line x1="16" y1="2" x2="16" y2="6" />
-                      <Line x1="8" y1="2" x2="8" y2="6" />
-                      <Line x1="3" y1="10" x2="21" y2="10" />
-                    </Svg>
-                  </View>
-                  <View style={{ flex: 1, paddingRight: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.receiptCardTitle}>FY 2025-26 Annual Card Payment Report</Text>
-                      <Text style={styles.receiptAnnualTag}>● ANNUAL</Text>
-                    </View>
-                    <Text style={styles.receiptCardSub}>
-                      Full Year Credit Card Bill Clearances • Total: ₹8,45,200.00
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.receiptBtnRow}>
-                  <TouchableOpacity
-                    style={styles.receiptEmailBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setCurrentStmtDocTitle('FY 2025-26 Annual Card Report');
-                      setActiveDrawer('emailStatement');
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                      <Polyline points="22,6 12,13 2,6" />
-                    </Svg>
-                    <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.receiptDownloadBtn}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      Share.share({
-                        title: 'FY 2025-26 Annual Card Payment Report',
-                        message: 'FY 2025-26 Annual Card Payment Report\nFull Year Credit Card Bill Clearances • Total: ₹8,45,200.00',
-                      }).catch(() => { });
-                    }}
-                  >
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                      <Polyline points="16 6 12 2 8 6" />
-                      <Line x1="12" y1="2" x2="12" y2="15" />
-                    </Svg>
-                    <Text style={styles.receiptDownloadBtnText}>Share Receipt</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Card 5: Auto-Email Toggle */}
+              {/* Auto-Email Toggle */}
               <View style={styles.receiptToggleCard}>
                 <View style={{ flex: 1, paddingRight: 16 }}>
                   <Text style={styles.receiptToggleTitle}>Auto-Email Payment Receipts</Text>

@@ -3,14 +3,21 @@ import {
   BillpaySessionError,
   BillpaySessionErrorCode,
   createBillpaySession,
+  saveBillpayReceipt,
 } from '@/api/billpay';
+import {
+  SetuPaymentSuccessView,
+  type SetuPaymentSuccessData,
+} from '@/components/pay/SetuPaymentSuccessView';
 import { getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
 import '@/utils/applyGlobalFont';
+import { notifyBillpayClosed } from '@/utils/billpayEvents';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { saveSelectedBiller } from '@/utils/selectedBillersStore';
-import { buildSetuProxyScript } from '@/utils/setuProxyScript';
+import { buildSetuProxyScript, buildSetuSuccessObserverScript } from '@/utils/setuProxyScript';
 import { useRouter } from 'expo-router';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,6 +53,7 @@ export interface BillpayWebviewScreenProps {
   /** Optional transaction / BBPS reference ID for Dispute Center */
   transactionRef?: string;
   /** Checkout proxy automation props for direct-to-QR credit card payment */
+  cardId?: string;
   mobileNumber?: string;
   last4?: string;
   targetBankName?: string;
@@ -1625,6 +1633,7 @@ export function BillpayWebviewScreen({
   billerId,
   redirectTo,
   transactionRef,
+  cardId,
   mobileNumber,
   last4,
   targetBankName,
@@ -1636,11 +1645,13 @@ export function BillpayWebviewScreen({
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const { deductCardBalance } = useCards();
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
   const autoRecoveryCountRef = useRef(0);
+  const handledSuccessTxnRef = useRef<string | null>(null);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>(
     redirectTo === 'transactions' ? 'transactions' : redirectTo === 'disputes' ? 'complaints' : 'bills'
@@ -1650,6 +1661,7 @@ export function BillpayWebviewScreen({
   const [qrProxyError, setQrProxyError] = useState<{ code?: string; message: string } | null>(null);
   const [fallbackNoBillerId, setFallbackNoBillerId] = useState(false);
   const [manualMode, setManualMode] = useState(false);
+  const [paymentSuccessData, setPaymentSuccessData] = useState<SetuPaymentSuccessData | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [sessionNonce, setSessionNonce] = useState(0);
   const tabSeqRef = useRef(0);
@@ -1774,8 +1786,12 @@ export function BillpayWebviewScreen({
   }, [autoFetchToQR, manualMode, autoPayAmount]);
   const injectedScript = useMemo(() => {
     const baseScript = getInjectedSetuScript(setuCategory || title, activeNavTab, title);
+    const successObserver =
+      activeNavTab === 'bills'
+        ? buildSetuSuccessObserverScript(setuCategory || title || 'Bill Payment')
+        : '';
     if (!autoFetchToQR || manualMode || activeNavTab !== 'bills') {
-      return baseScript;
+      return successObserver ? `${baseScript}\n${successObserver}` : baseScript;
     }
     const checkoutProxy = buildSetuProxyScript({
       mode: 'checkout-qr',
@@ -1785,7 +1801,7 @@ export function BillpayWebviewScreen({
       last4,
       autoPayAmount,
     });
-    return `${baseScript}\n${checkoutProxy}`;
+    return `${baseScript}\n${checkoutProxy}\n${successObserver}`;
   }, [setuCategory, title, activeNavTab, autoFetchToQR, manualMode, targetBankName, billerId, mobileNumber, last4, autoPayAmount]);
 
   const handleSessionRecovery = useCallback(() => {
@@ -2038,6 +2054,49 @@ export function BillpayWebviewScreen({
           setIsPreparingQR(false);
           return;
         }
+        if (parsed && parsed.type === 'SETU_PAYMENT_SUCCESS' && parsed.payload) {
+          const p = parsed.payload as SetuPaymentSuccessData;
+          const dedupeKey = p.bConnectTxnId || `${p.amount}_${p.billerName}_${p.completedAt}`;
+          if (handledSuccessTxnRef.current === dedupeKey) return;
+          handledSuccessTxnRef.current = dedupeKey;
+
+          setIsPreparingQR(false);
+          setQrProxyError(null);
+          setPaymentSuccessData(p);
+
+          const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
+          const catLower = String(p.category || setuCategory || '').toLowerCase();
+          if (paidNum > 0 && (catLower.includes('credit card') || Boolean(cardId || last4))) {
+            deductCardBalance(
+              {
+                cardId,
+                last4,
+                bankName: targetBankName || p.billerName || title,
+              },
+              paidNum
+            ).catch(() => {});
+          }
+
+          if (paidNum > 0) {
+            saveBillpayReceipt({
+              bbpsTxnId: p.bConnectTxnId || undefined,
+              billerId: billerId || undefined,
+              billerName: p.billerName || targetBankName || title,
+              category: p.category || setuCategory || 'Bill Payment',
+              amountPaid: paidNum,
+              billAmount: paidNum,
+              paidOn: p.completedAt || new Date().toISOString(),
+              customerName: p.customerName || undefined,
+              paidVia: p.paidVia || 'UPI',
+              mobileNumber: mobileNumber || user?.phone || undefined,
+            })
+              .then(() => {
+                notifyBillpayClosed();
+              })
+              .catch(() => {});
+          }
+          return;
+        }
         if (parsed && parsed.type === 'SETU_FETCH_FAILED') {
           setIsPreparingQR(false);
           setQrProxyError({
@@ -2255,18 +2314,13 @@ export function BillpayWebviewScreen({
           <View style={[StyleSheet.absoluteFill, styles.centerState, { backgroundColor: '#FFFFFF', zIndex: 98 }]}>
             <ActivityIndicator size="large" color="#0F172A" />
             <Text style={[styles.stateTitle, { marginTop: 16 }]}>
-              {autoPayAmount ? `Preparing ₹${autoPayAmount} UPI QR…` : 'Preparing Setu UPI QR…'}
+              {autoPayAmount ? `Preparing ₹${autoPayAmount} UPI QR…` : 'Fetching your bill…'}
             </Text>
             <Text style={styles.stateBody}>
-              Fetching your {targetBankName || title} bill and loading payment options.
+              {autoPayAmount
+                ? `Fetching your ${targetBankName || title} bill and loading payment options.`
+                : `Loading your ${targetBankName || title} card details on Bharat Connect.`}
             </Text>
-            <TouchableOpacity
-              style={[styles.secondaryBtn, { marginTop: 20 }]}
-              activeOpacity={0.85}
-              onPress={() => setIsPreparingQR(false)}
-            >
-              <Text style={styles.secondaryBtnText}>Show Setu screen</Text>
-            </TouchableOpacity>
           </View>
         )}
         {qrProxyError && !isPreparingQR && (
@@ -2428,6 +2482,12 @@ export function BillpayWebviewScreen({
           </View>
         </View>
       </View>
+      )}
+      {paymentSuccessData && (
+        <SetuPaymentSuccessView
+          data={paymentSuccessData}
+          onDone={close}
+        />
       )}
     </View>
   );
