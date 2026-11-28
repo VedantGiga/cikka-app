@@ -112,7 +112,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [isContactExpanded, setIsContactExpanded] = useState<boolean>(false);
 
   // ── SAVED TOKENIZED CREDIT CARDS & 3DS FLOW (Synced with Cikka Pay CardContext) ──
-  const { cards: walletCards } = useCards();
+  const { cards: walletCards, recordCardPurchase } = useCards();
   const [backendCards, setBackendCards] = useState<CardItem[]>([]);
   const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
 
@@ -1034,6 +1034,17 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         closeOtpModal();
         refreshWallet();
         refreshNotifications?.().catch(() => { });
+        const usedCard = cardsList[selectedCardIdx];
+        if (usedCard) {
+          void recordCardPurchase(
+            {
+              id: usedCard.id,
+              bankName: transactionSession.bank_name || usedCard.bankName,
+              last4: transactionSession.card_last4 || usedCard.last,
+            },
+            grandTotalPayable
+          );
+        }
         const rewardOrderNum = res.order_id || transactionSession.order_id;
         const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
         addNotification({
@@ -1090,6 +1101,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
+    const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
+    const usedCard = cardsList[selectedCardIdx];
+    if (usedCard) {
+      void recordCardPurchase(
+        { id: usedCard.id, bankName: usedCard.bankName, last4: usedCard.last },
+        feePaid
+      );
+    }
     const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
     addNotification({
       category: 'orders',
@@ -1106,7 +1125,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     });
     // While the backend is still placing it (202 processing), there is no redemption id yet.
     const finalRedemptionId = rwData.redemption_id;
-    const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
 
     onNavigate?.('reward-order-placed', {
       step: 'order-placed',

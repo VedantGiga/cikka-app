@@ -361,7 +361,9 @@ export default function HomeScreen({
       };
     }
 
-    const mapped = cards.map((card) => {
+    const cardsWithDues = cards.filter((c) => parseDueAmount(c.dueAmount || c.balance || 0) > 0);
+    const candidateCards = cardsWithDues.length > 0 ? cardsWithDues : cards;
+    const mapped = candidateCards.map((card) => {
       const res = resolveCardDue(card, now, today);
       return {
         card,

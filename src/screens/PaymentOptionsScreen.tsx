@@ -5,6 +5,8 @@ import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { useNotifications } from '@/context/NotificationContext';
 import '@/utils/applyGlobalFont';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -80,6 +82,9 @@ export default function PaymentOptionsScreen({
   const dueText = data?.dueText || 'Due in 4 days • 19 Sep 2026';
 
   const { user } = useAuth();
+  const { recordCardBillPayment } = useCards();
+  const { addNotification } = useNotifications();
+  const billRecordedRef = useRef(false);
   const [selectedChip, setSelectedChip] = useState<'total' | 'min' | 'custom'>('total');
   const [amountInput, setAmountInput] = useState(cleanBalance || '28,450.00');
   const [maxLimitNotice, setMaxLimitNotice] = useState<string | null>(null);
@@ -308,6 +313,55 @@ export default function PaymentOptionsScreen({
     // ── SCREEN 2 (STEP C): SHOW TELEMETRY (AT 2200ms) ──
     const t3 = setTimeout(() => {
       setOverlayStage('telemetry');
+      if (!billRecordedRef.current) {
+        billRecordedRef.current = true;
+        const paidAmt = parseFloat(String(amountInput || '0').replace(/,/g, '')) || 0;
+        const cardLast4 = String(data?.last4 || '').replace(/\D/g, '').slice(-4);
+        const methodLabel =
+          POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'UPI';
+
+        void recordCardBillPayment(
+          {
+            id: data?.cardId,
+            bankName,
+            last4: cardLast4,
+          },
+          paidAmt
+        ).then((res) => {
+          const nextDue = res ? res.nextDue : Math.max(0, numBalance - paidAmt);
+          const isPartial = nextDue > 0;
+          const paidStr = paidAmt.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          const remStr = nextDue.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          const cardSuffix = cardLast4 ? `•••• ${cardLast4}` : bankName;
+
+          addNotification({
+            category: 'bills',
+            type: 'BILL_PAID',
+            title: isPartial
+              ? `Partial Bill Paid · ${bankName}`
+              : `Bill Paid in Full · ${bankName}`,
+            desc: isPartial
+              ? `₹${paidStr} paid for ${cardSuffix} via ${methodLabel}. Remaining due: ₹${remStr}.`
+              : `₹${paidStr} paid in full for ${cardSuffix} via ${methodLabel}. Total due is now ₹0.00.`,
+            actionText: 'View Receipt',
+            actionScreen: 'payment-history',
+            metadata: {
+              cardId: data?.cardId,
+              last4: cardLast4,
+              bankName,
+              paidAmount: paidAmt,
+              remainingDue: nextDue,
+              isPartial,
+            },
+          });
+        });
+      }
       Animated.parallel([
         Animated.timing(telemetryFade, {
           toValue: 1,

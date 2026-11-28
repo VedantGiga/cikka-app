@@ -487,7 +487,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
-  const { cards: walletCards, addCard: addCardToWallet } = useCards();
+  const { cards: walletCards, addCard: addCardToWallet, recordCardPurchase } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -1540,6 +1540,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       });
     }
     refreshNotifications?.().catch(() => { });
+
+    if (safeCardIdx >= 0 && cardsList[safeCardIdx]) {
+      const usedCard = cardsList[safeCardIdx];
+      void recordCardPurchase(
+        { id: usedCard.id, bankName: usedCard.bankName, last4: usedCard.last },
+        paidTotal
+      );
+    }
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
     const firstItem: any = itemsList[0] || {};
