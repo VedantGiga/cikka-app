@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { useAuth } from './AuthContext';
 
@@ -33,6 +34,14 @@ interface CardContextType {
   addCard: (card: Partial<AppCardItem>) => Promise<AppCardItem>;
   removeCard: (id: string) => Promise<void>;
   updateCard: (id: string, updates: Partial<AppCardItem>) => Promise<void>;
+  recordCardPurchase: (
+    cardMatch: { id?: string; bankName?: string; last4?: string },
+    amountRupees: number
+  ) => Promise<void>;
+  recordCardBillPayment: (
+    cardMatch: { id?: string; bankName?: string; last4?: string },
+    paidRupees: number
+  ) => Promise<{ previousDue: number; nextDue: number; isPartial: boolean } | null>;
   resetCards: () => Promise<void>;
 }
 
@@ -41,8 +50,43 @@ const CardContext = createContext<CardContextType>({
   addCard: async () => ({} as AppCardItem),
   removeCard: async () => { },
   updateCard: async () => { },
+  recordCardPurchase: async () => { },
+  recordCardBillPayment: async () => null,
   resetCards: async () => { },
 });
+
+export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthIdx' | 'dueYear' | 'dueDate' | 'dueText'>): {
+  daysRemaining: number;
+  dueText: string;
+} {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  let target: Date | null = null;
+  if (
+    typeof card.dueYear === 'number' &&
+    typeof card.dueMonthIdx === 'number' &&
+    typeof card.dueDay === 'number' &&
+    card.dueYear > 2000
+  ) {
+    target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+  } else if (card.dueDate) {
+    const parsed = new Date(card.dueDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      target = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    }
+  }
+
+  if (!target) {
+    return { daysRemaining: 25, dueText: card.dueText || 'in 25 days' };
+  }
+
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+  if (diffDays === 0) return { daysRemaining: 0, dueText: 'due today' };
+  if (diffDays === 1) return { daysRemaining: 1, dueText: 'in 1 day' };
+  if (diffDays > 1) return { daysRemaining: diffDays, dueText: `in ${diffDays} days` };
+  return { daysRemaining: diffDays, dueText: `overdue by ${Math.abs(diffDays)}d` };
+}
 
 export const isDuplicateCard = (
   existingCards: AppCardItem[],
@@ -127,16 +171,19 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (m) remaining = parseInt(m[1], 10);
                   }
                   const target = new Date(today.getTime() + remaining * 24 * 60 * 60 * 1000);
-                  return {
+                  updatedCard = {
                     ...updatedCard,
                     dueDate: `${target.getDate()} ${months[target.getMonth()]} ${target.getFullYear()}`,
                     dueDay: target.getDate(),
                     dueMonthIdx: target.getMonth(),
                     dueYear: target.getFullYear(),
-                    dueText: updatedCard.dueText || `in ${remaining} days`,
                   };
                 }
-                return updatedCard;
+                const liveDue = computeCardDueInfo(updatedCard);
+                return {
+                  ...updatedCard,
+                  dueText: liveDue.dueText,
+                };
               });
             setCards(cleaned);
           }
@@ -150,6 +197,27 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
     };
   }, [storageKey]);
+
+  // Smoothly refresh live dueText whenever the user returns to the app
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      setCards((prev) => {
+        if (!prev || prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((c) => {
+          const liveDue = computeCardDueInfo(c);
+          if (liveDue.dueText !== c.dueText) {
+            changed = true;
+            return { ...c, dueText: liveDue.dueText };
+          }
+          return c;
+        });
+        return changed ? next : prev;
+      });
+    });
+    return () => sub.remove();
+  }, []);
 
   const saveCards = async (newCards: AppCardItem[]) => {
     setCards(newCards);
@@ -245,12 +313,130 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await saveCards(updated);
   };
 
+  const recordCardPurchase = async (
+    cardMatch: { id?: string; bankName?: string; last4?: string },
+    amountRupees: number
+  ) => {
+    const addAmt = Number(amountRupees);
+    if (!Number.isFinite(addAmt) || addAmt <= 0) return;
+
+    const cleanTargetLast4 = (cardMatch.last4 || '').replace(/\D/g, '').slice(-4);
+    const cleanTargetBank = (cardMatch.bankName || '').toLowerCase().trim();
+    const targetToken = cleanTargetBank.split(/\s+/)[0] || '';
+
+    let matched = false;
+    const updated = cards.map((c) => {
+      if (matched) return c;
+      const cLast4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+      const cBank = (c.bankName || c.name || '').toLowerCase().trim();
+      const isExactId = Boolean(cardMatch.id && c.id === cardMatch.id);
+      const isSameLast4AndBank =
+        Boolean(cleanTargetLast4) &&
+        cLast4 === cleanTargetLast4 &&
+        (!cleanTargetBank ||
+          cBank === cleanTargetBank ||
+          (targetToken.length >= 3 && cBank.includes(targetToken)));
+
+      if (!isExactId && !isSameLast4AndBank) return c;
+      matched = true;
+
+      const parseRupees = (val?: string) => {
+        const num = parseFloat(String(val || '0').replace(/[^0-9.]/g, ''));
+        return Number.isFinite(num) ? num : 0;
+      };
+
+      const currentDue = parseRupees(c.dueAmount || c.balance);
+      const nextDue = Math.round((currentDue + addAmt) * 100) / 100;
+      const formattedDue = `₹${nextDue.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+      const currentUsed = parseRupees(c.used);
+      const nextUsed = Math.round((currentUsed + addAmt) * 100) / 100;
+
+      return {
+        ...c,
+        dueAmount: formattedDue,
+        balance: formattedDue,
+        used: nextUsed.toLocaleString('en-IN', { maximumFractionDigits: 2 }),
+      };
+    });
+
+    if (matched) {
+      await saveCards(updated);
+    }
+  };
+
+  const recordCardBillPayment = async (
+    cardMatch: { id?: string; bankName?: string; last4?: string },
+    paidRupees: number
+  ): Promise<{ previousDue: number; nextDue: number; isPartial: boolean } | null> => {
+    const paidAmt = Number(paidRupees);
+    if (!Number.isFinite(paidAmt) || paidAmt <= 0) return null;
+
+    const cleanTargetLast4 = (cardMatch.last4 || '').replace(/\D/g, '').slice(-4);
+    const cleanTargetBank = (cardMatch.bankName || '').toLowerCase().trim();
+    const targetToken = cleanTargetBank.split(/\s+/)[0] || '';
+
+    let result: { previousDue: number; nextDue: number; isPartial: boolean } | null = null;
+    const updated = cards.map((c) => {
+      if (result) return c;
+      const cLast4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+      const cBank = (c.bankName || c.name || '').toLowerCase().trim();
+      const isExactId = Boolean(cardMatch.id && c.id === cardMatch.id);
+      const isSameLast4AndBank =
+        Boolean(cleanTargetLast4) &&
+        cLast4 === cleanTargetLast4 &&
+        (!cleanTargetBank ||
+          cBank === cleanTargetBank ||
+          (targetToken.length >= 3 && cBank.includes(targetToken)));
+
+      if (!isExactId && !isSameLast4AndBank) return c;
+
+      const parseRupees = (val?: string) => {
+        const num = parseFloat(String(val || '0').replace(/[^0-9.]/g, ''));
+        return Number.isFinite(num) ? num : 0;
+      };
+
+      const previousDue = parseRupees(c.dueAmount || c.balance);
+      const nextDue = Math.max(0, Math.round((previousDue - paidAmt) * 100) / 100);
+      const formattedDue = `₹${nextDue.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+      const currentMinDue = parseRupees(c.minDue);
+      const nextMinDue = nextDue === 0 ? 0 : Math.min(currentMinDue, nextDue);
+      const formattedMinDue = `₹${nextMinDue.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+
+      result = {
+        previousDue,
+        nextDue,
+        isPartial: nextDue > 0,
+      };
+
+      return {
+        ...c,
+        dueAmount: formattedDue,
+        balance: formattedDue,
+        minDue: formattedMinDue,
+      };
+    });
+
+    if (result) {
+      await saveCards(updated);
+    }
+    return result;
+  };
+
   const resetCards = async () => {
     await saveCards(DEFAULT_INITIAL_CARDS);
   };
 
   return (
-    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, resetCards }}>
+    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, recordCardPurchase, recordCardBillPayment, resetCards }}>
       {children}
     </CardContext.Provider>
   );
