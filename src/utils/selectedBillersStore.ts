@@ -16,7 +16,6 @@ const STORAGE_KEY = '@cikka_selected_service_billers';
 const DEFAULT_BILLERS: Record<string, SelectedBillerItem> = {
   electricity: {
     serviceId: 'electricity',
-    billerId: 'aeml_seepz',
     name: 'AEML SEEPZ Limited',
     shortName: 'AEML SEEPZ',
     category: 'Electricity',
@@ -29,13 +28,26 @@ const listeners = new Set<Listener>();
 
 let memoryCache: Record<string, SelectedBillerItem> | null = null;
 
+const BLOCKED_LOGO_RE = /bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i;
+
+function sanitizeLogoUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  return BLOCKED_LOGO_RE.test(url) ? undefined : url;
+}
+
 export async function getSelectedBillers(): Promise<Record<string, SelectedBillerItem>> {
   if (memoryCache) return memoryCache;
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      memoryCache = { ...DEFAULT_BILLERS, ...parsed };
+      const merged = { ...DEFAULT_BILLERS, ...parsed };
+      for (const k of Object.keys(merged)) {
+        if (merged[k]?.logoUrl) {
+          merged[k] = { ...merged[k], logoUrl: sanitizeLogoUrl(merged[k].logoUrl) };
+        }
+      }
+      memoryCache = merged;
     } else {
       memoryCache = { ...DEFAULT_BILLERS };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_BILLERS)).catch(() => {});
@@ -61,6 +73,7 @@ export async function saveSelectedBiller(
     ...current,
     [serviceId]: {
       ...biller,
+      logoUrl: sanitizeLogoUrl(biller.logoUrl),
       serviceId,
       shortName,
     },

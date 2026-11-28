@@ -11,16 +11,19 @@ export default function CikkaPayServiceRoute() {
     title?: string;
     billerId?: string;
     serviceId?: string;
+    targetBankName?: string;
   }>();
   const category = one(params.category);
   const title = one(params.title);
   const billerId = one(params.billerId);
+  const targetBankName = one(params.targetBankName);
 
   return (
     <BillpayWebviewRoute
       category={category}
       title={title || category}
       billerId={billerId}
+      targetBankName={targetBankName}
     />
   );
 }

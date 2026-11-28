@@ -29,6 +29,7 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
+import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1529,6 +1530,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     // A paid exchange is filed by the backend during fulfilment (no /returns/exchange call).
 
     refreshWallet().catch(() => { });
+
+    const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
+    if (usedCard?.last) {
+      requestCardRefetch({
+        last4: usedCard.last,
+        bankName: usedCard.bankName || usedCard.name,
+        reason: 'MALL_PURCHASE',
+      });
+    }
     refreshNotifications?.().catch(() => { });
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;

@@ -1096,3 +1096,761 @@ true;
 `;
 }
 
+/**
+ * Auto-selects a specific biller (e.g. "AEML SEEPZ Limited", "Tata Power", "Bajaj Finance")
+ * when Setu opens on the category's all-billers list page without a direct billerId.
+ */
+export function buildSetuBillerAutoSelectScript(targetBillerName: string): string {
+  const safeName = (targetBillerName || '').replace(/["\\]/g, '\\$&').trim();
+  if (!safeName) return 'true;';
+
+  return String.raw`
+(function() {
+  var TARGET_NAME = "${safeName}";
+  if (!TARGET_NAME || window.__cikkaBillerAutoSelected) return;
+
+  function norm(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/\b(limited|ltd|private|pvt|india)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  var targetNorm = norm(TARGET_NAME);
+  if (!targetNorm) return;
+  var targetWords = targetNorm.split(' ').filter(function(w) { return w.length >= 2; });
+  var searchQuery = TARGET_NAME.split(/\s+/).slice(0, 2).join(' ');
+
+  function isMatch(text) {
+    var n = norm(text);
+    if (!n || n.length > 90) return false;
+    if (n === targetNorm || n.indexOf(targetNorm) !== -1 || targetNorm.indexOf(n) !== -1) {
+      return n.length >= 3;
+    }
+    if (targetWords.length >= 2) {
+      var hits = 0;
+      for (var i = 0; i < targetWords.length; i++) {
+        if (n.indexOf(targetWords[i]) !== -1) hits++;
+      }
+      return hits >= Math.min(2, targetWords.length);
+    }
+    return false;
+  }
+
+  function setInputVal(el, val) {
+    try {
+      el.focus && el.focus();
+      var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) {}
+  }
+
+  function triggerClick(el) {
+    if (!el) return;
+    try {
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      var cx = rect ? rect.left + rect.width / 2 : 0;
+      var cy = rect ? rect.top + rect.height / 2 : 0;
+      var opts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy };
+      if (typeof PointerEvent !== 'undefined') {
+        el.dispatchEvent(new PointerEvent('pointerdown', opts));
+        el.dispatchEvent(new PointerEvent('pointerup', opts));
+      }
+      el.dispatchEvent(new MouseEvent('mousedown', opts));
+      el.dispatchEvent(new MouseEvent('mouseup', opts));
+      el.dispatchEvent(new MouseEvent('click', opts));
+      if (typeof el.click === 'function') el.click();
+    } catch (e) {}
+  }
+
+  var attempts = 0;
+  var lastClickAt = 0;
+  var searchedAt = 0;
+  if (window.__cikkaBillerSelectTimer) clearInterval(window.__cikkaBillerSelectTimer);
+  window.__cikkaBillerSelectTimer = setInterval(function() {
+    if (window.__cikkaBillerAutoSelected || ++attempts > 60) {
+      clearInterval(window.__cikkaBillerSelectTimer);
+      return;
+    }
+    try {
+      // 0. Check if we already know the exact Setu billerId from __NEXT_DATA__ or fetch/XHR catalog
+      if (window.__cikkaBillerMap) {
+        var mapKeys = Object.keys(window.__cikkaBillerMap);
+        for (var mk = 0; mk < mapKeys.length; mk++) {
+          var entry = window.__cikkaBillerMap[mapKeys[mk]];
+          if (entry && entry.billerId && isMatch(entry.rawName || mapKeys[mk])) {
+            window.__cikkaBillerAutoSelected = true;
+            clearInterval(window.__cikkaBillerSelectTimer);
+            if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'cikka_biller_id_resolved',
+                billerName: entry.rawName || TARGET_NAME,
+                billerId: entry.billerId,
+                logoUrl: entry.logoUrl || ''
+              }));
+            }
+            return;
+          }
+        }
+      }
+
+      var pageKind = document.documentElement.getAttribute('data-cikka-page') || '';
+      if (pageKind && pageKind !== 'biller-list') {
+        window.__cikkaBillerAutoSelected = true;
+        clearInterval(window.__cikkaBillerSelectTimer);
+        return;
+      }
+
+      // If search input exists and hasn't been filled yet, fill it first and wait 350ms for results
+      var searchInput = document.querySelector('input[type="search"], input[placeholder*="search" i], input[aria-label*="search" i]');
+      if (searchInput && !window.__cikkaBillerSearched) {
+        window.__cikkaBillerSearched = true;
+        searchedAt = Date.now();
+        setInputVal(searchInput, searchQuery);
+        return;
+      }
+      if (searchedAt && Date.now() - searchedAt < 350) {
+        return;
+      }
+      if (Date.now() - lastClickAt < 700) {
+        return;
+      }
+
+      // Find the smallest/most specific matching element below the header & search box, then resolve its clickable row/button
+      var minTop = searchInput && searchInput.getBoundingClientRect ? Math.max(120, searchInput.getBoundingClientRect().bottom - 2) : 120;
+      var allEls = document.querySelectorAll('li, [role="listitem"], [role="option"], [role="button"], [data-biller-id], button, a, div, span, p');
+      var bestEl = null;
+      var bestLen = 9999;
+      for (var i = 0; i < allEls.length; i++) {
+        var el = allEls[i];
+        var tag = (el.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'HEADER' || tag === 'NAV') continue;
+        if (el.closest && el.closest('header, nav')) continue;
+        var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (!rect || rect.width < 20 || rect.height < 14 || rect.top < minTop) continue;
+        var txt = (el.innerText || el.textContent || '').trim();
+        if (!txt || txt.length > 90) continue;
+        var firstLine = txt.split('\n').map(function(s) { return s.trim(); }).filter(Boolean)[0] || '';
+        if ((isMatch(firstLine) || isMatch(txt)) && txt.length < bestLen) {
+          bestLen = txt.length;
+          bestEl = el;
+        }
+      }
+
+      if (bestEl) {
+        if (searchInput && searchInput.blur) searchInput.blur();
+        var clickable = bestEl.closest ? bestEl.closest('[data-biller-id], [role="button"], [role="listitem"], [role="option"], li, button, a') : null;
+        if (!clickable) {
+          var cur = bestEl;
+          for (var depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+            try {
+              if (window.getComputedStyle(cur).cursor === 'pointer') {
+                clickable = cur;
+                break;
+              }
+            } catch (e) {}
+            cur = cur.parentElement;
+          }
+        }
+        clickable = clickable || bestEl;
+        lastClickAt = Date.now();
+        triggerClick(clickable);
+        if (clickable !== bestEl) triggerClick(bestEl);
+        if (clickable.parentElement && clickable.parentElement !== document.body) triggerClick(clickable.parentElement);
+      }
+    } catch (e) {}
+  }, 250);
+})();
+true;
+`;
+}
+
+/**
+ * Scrapes transactions (SUCCESS, FAILED, PENDING, REFUNDED) from Setu's Transactions page
+ * (`redirectTo: 'transactions'`) via __NEXT_DATA__, fetch/XHR interception, and DOM parsing,
+ * posting SETU_TRANSACTIONS_SYNC.
+ */
+export function buildSetuTransactionsScraperScript(): string {
+  return String.raw`
+(function() {
+  if (!window.__cikkaTxEmitted) window.__cikkaTxEmitted = {};
+  var emitted = window.__cikkaTxEmitted;
+
+  function logTx(msg) {
+    try {
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SETU_DEBUG', log: String(msg) }));
+      }
+    } catch (e) {}
+  }
+
+  function normalizeStatus(raw) {
+    var s = String(raw || '').toUpperCase().trim();
+    if (!s) return null;
+    if (
+      s.indexOf('FAIL') !== -1 ||
+      s.indexOf('CANCEL') !== -1 ||
+      s.indexOf('ABORT') !== -1 ||
+      s.indexOf('EXPIRE') !== -1 ||
+      s.indexOf('DECLIN') !== -1 ||
+      s.indexOf('ERR') !== -1
+    ) {
+      return 'FAILED';
+    }
+    if (
+      s.indexOf('PEND') !== -1 ||
+      s.indexOf('PROCESS') !== -1 ||
+      s.indexOf('INIT') !== -1 ||
+      s === 'CREATED'
+    ) {
+      return 'PENDING';
+    }
+    if (s.indexOf('REFUND') !== -1 || s.indexOf('REVERS') !== -1) {
+      return 'REFUNDED';
+    }
+    if (s.indexOf('SUCC') !== -1 || s === 'PAID' || s === 'BILL_PAID' || s === 'COMPLETED') {
+      return 'SUCCESS';
+    }
+    return null;
+  }
+
+  function extractNumericAmount(raw, node) {
+    if (raw === null || raw === undefined) return NaN;
+    if (typeof raw === 'object') {
+      raw = raw.value ?? raw.amount ?? raw.paise ?? raw.rupees ?? raw.displayValue;
+    }
+    var rawStr = String(raw || '').replace(/[^0-9.]/g, '');
+    var num = parseFloat(rawStr);
+    if (isNaN(num) || num <= 0) return NaN;
+    if (node && (node.amountInPaise || node.isPaise) && /^[0-9]+$/.test(rawStr) && num >= 100) {
+      num = num / 100;
+    }
+    return num;
+  }
+
+  function postTxList(list, sourceTag) {
+    if (!Array.isArray(list) || list.length === 0) return;
+    var fresh = [];
+    var batchCounts = {};
+    for (var i = 0; i < list.length; i++) {
+      var tx = list[i];
+      if (!tx || !tx.amountPaid || Number(tx.amountPaid) <= 0) continue;
+      var st = tx.status || 'SUCCESS';
+      var baseKey = (tx.bbpsTxnId || (tx.billerName + '_' + tx.amountPaid + '_' + (tx.paidOn || ''))) + '_' + st;
+      batchCounts[baseKey] = (batchCounts[baseKey] || 0) + 1;
+      var key = tx.bbpsTxnId ? baseKey : (baseKey + '#' + batchCounts[baseKey]);
+      if (emitted[key]) continue;
+      emitted[key] = true;
+      fresh.push(tx);
+    }
+    if (fresh.length > 0 && window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+      logTx('Synced ' + fresh.length + ' tx from ' + (sourceTag || 'setu'));
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'SETU_TRANSACTIONS_SYNC',
+        transactions: fresh
+      }));
+    }
+  }
+
+  function extractFromJson(obj, sourceTag) {
+    var found = [];
+    function walk(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 14) return;
+      if (Array.isArray(node)) {
+        for (var i = 0; i < node.length; i++) walk(node[i], depth + 1);
+        return;
+      }
+      var amt =
+        node.amountPaid ??
+        node.amount_paid ??
+        node.amount ??
+        node.billAmount ??
+        node.bill_amount ??
+        node.txnAmount ??
+        node.transactionAmount ??
+        node.paymentAmount ??
+        node.totalAmount ??
+        node.displayAmount;
+      var rawStatus = node.status || node.txnStatus || node.paymentStatus || node.state || node.transactionStatus || '';
+      var mappedStatus = normalizeStatus(rawStatus);
+      var biller =
+        node.billerName ||
+        (node.biller && (node.biller.name || node.biller.billerName)) ||
+        (node.billerDetails && (node.billerDetails.name || node.billerDetails.billerName)) ||
+        node.biller_name ||
+        node.merchantName ||
+        node.billerId ||
+        '';
+      var txnId =
+        node.bbpsTxnId ||
+        node.bbpsTransactionId ||
+        node.bConnectTxnId ||
+        node.bConnectId ||
+        node.bConnectTransactionId ||
+        node.billerReferenceNumber ||
+        node.transactionId ||
+        node.txnId ||
+        node.refId ||
+        node.referenceId ||
+        node.orderId ||
+        '';
+      var paidAt =
+        node.paidOn ||
+        node.paymentDate ||
+        node.transactionDate ||
+        node.completedAt ||
+        node.createdAt ||
+        node.created_at ||
+        node.txnDate ||
+        node.updatedAt ||
+        node.updated_at ||
+        undefined;
+      if (amt !== undefined && (biller || txnId) && mappedStatus) {
+        var num = extractNumericAmount(amt, node);
+        if (!isNaN(num) && num > 0) {
+          found.push({
+            bbpsTxnId: txnId ? String(txnId) : undefined,
+            billerName: String(biller || node.category || 'Bill Payment'),
+            category: String(node.category || node.categoryName || (node.biller && node.biller.category) || 'Bill Payment'),
+            amountPaid: num,
+            status: mappedStatus,
+            errorCode: node.errorCode ? String(node.errorCode) : undefined,
+            errorMessage: (node.errorMessage || node.failureReason || node.reason || undefined) ? String(node.errorMessage || node.failureReason || node.reason) : undefined,
+            paidOn: paidAt,
+            customerName: node.customerName || undefined,
+            paidVia: node.paidVia || node.paymentMode || 'UPI',
+            receiptUrl: node.receiptUrl || node.receiptPdfUrl || node.downloadUrl || undefined
+          });
+        }
+      }
+      var keys = Object.keys(node);
+      for (var k = 0; k < keys.length; k++) {
+        if (typeof node[keys[k]] === 'object') walk(node[keys[k]], depth + 1);
+      }
+    }
+    walk(obj, 0);
+    postTxList(found, sourceTag || 'json');
+  }
+
+  function scanNextData() {
+    try {
+      if (window.__NEXT_DATA__) extractFromJson(window.__NEXT_DATA__, 'NEXT_DATA');
+      var nd = document.getElementById('__NEXT_DATA__');
+      if (nd && nd.textContent) extractFromJson(JSON.parse(nd.textContent), 'NEXT_DATA_DOM');
+    } catch (e) {}
+  }
+  scanNextData();
+
+  try {
+    if (!window.__cikkaTxFetchWrapped && typeof window.fetch === 'function') {
+      window.__cikkaTxFetchWrapped = true;
+      var origFetch = window.fetch;
+      window.fetch = async function() {
+        var reqUrl = '';
+        try { reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || ''; } catch (e) {}
+        var res = await origFetch.apply(this, arguments);
+        try {
+          var clone = res.clone();
+          var ct = (clone.headers && clone.headers.get && clone.headers.get('content-type')) || '';
+          if (ct.indexOf('json') !== -1) {
+            clone.json().then(function(j) { extractFromJson(j, 'fetch:' + reqUrl); }).catch(function() {});
+          }
+        } catch (e) {}
+        return res;
+      };
+    }
+  } catch (e) {}
+
+  try {
+    if (!window.__cikkaTxXhrWrapped && typeof XMLHttpRequest !== 'undefined') {
+      window.__cikkaTxXhrWrapped = true;
+      var origOpen = XMLHttpRequest.prototype.open;
+      var origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function(m, u) {
+        this.__cikkaTxUrl = u ? String(u) : '';
+        return origOpen.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.send = function() {
+        var self = this;
+        this.addEventListener('load', function() {
+          try {
+            if ((this.responseType === '' || this.responseType === 'text') && this.responseText && (this.responseText[0] === '{' || this.responseText[0] === '[')) {
+              extractFromJson(JSON.parse(this.responseText), 'xhr:' + (self.__cikkaTxUrl || ''));
+            } else if (this.responseType === 'json' && this.response) {
+              extractFromJson(this.response, 'xhr:' + (self.__cikkaTxUrl || ''));
+            }
+          } catch (e) {}
+        });
+        return origSend.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+
+  function scrapeDomTransactions() {
+    try {
+      scanNextData();
+      if (!document.body) return;
+      if (!window.__cikkaTxLoggedUrl) {
+        var bodySample = (document.body.innerText || '').replace(/\s+/g, ' ').trim();
+        if (bodySample.length > 20) {
+          window.__cikkaTxLoggedUrl = true;
+          logTx('URL=' + (window.location.href || '') + ' BODY=' + bodySample.slice(0, 260));
+        }
+      }
+      var candidates = document.querySelectorAll('li, [role="listitem"], [class*="card" i], [class*="item" i], [class*="row" i], [class*="transaction" i], div, a, button');
+      var results = [];
+      var seenRowEls = [];
+      var dateRe = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+\d{4}\b|\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}\b/i;
+      for (var i = 0; i < candidates.length; i++) {
+        var el = candidates[i];
+        var rawTxt = (el.innerText || '').trim();
+        if (!rawTxt || rawTxt.length < 8 || rawTxt.length > 320) continue;
+        if (/recent transactions|reset filters/i.test(rawTxt)) continue;
+        if (!/(₹|rs\.?|inr)\s*[0-9]/i.test(rawTxt)) continue;
+        var rawRupees = rawTxt.match(/₹/g);
+        if (rawRupees && rawRupees.length > 1) continue;
+
+        // Walk up to the outermost single-transaction row container so sibling status badges (e.g. CANCELLED) are never missed!
+        var rowEl = el;
+        var cur = el.parentElement;
+        for (var up = 0; up < 5 && cur && cur !== document.body; up++) {
+          var pTxt = (cur.innerText || '').trim();
+          if (!pTxt || pTxt.length > 360 || /recent transactions|reset filters/i.test(pTxt)) break;
+          var pRupees = pTxt.match(/₹/g);
+          if (pRupees && pRupees.length === 1) {
+            rowEl = cur;
+            cur = cur.parentElement;
+          } else {
+            break;
+          }
+        }
+        if (seenRowEls.indexOf(rowEl) !== -1) continue;
+        seenRowEls.push(rowEl);
+
+        var txt = (rowEl.innerText || '').trim();
+        if (!dateRe.test(txt) && !/\b(success|successful|completed|paid|failed|failure|cancelled|canceled|declined|pending|processing|initiated|refunded)\b/i.test(txt)) continue;
+
+        var lines = txt.split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
+        if (lines.length < 2 || lines.length > 14) continue;
+        var rupeeMatches = txt.match(/₹/g);
+        if (rupeeMatches && rupeeMatches.length > 1) continue;
+
+        var mAmt = txt.match(/(?:₹|rs\.?|inr)\s*([0-9,]+(?:\.[0-9]+)?)/i);
+        if (!mAmt || !mAmt[1]) continue;
+        var numAmt = parseFloat(mAmt[1].replace(/,/g, ''));
+        if (isNaN(numAmt) || numAmt <= 0) continue;
+
+        var domStatus = 'SUCCESS';
+        if (/\b(cancelled|canceled|aborted|expired|failed|failure|declined|error)\b/i.test(txt)) domStatus = 'FAILED';
+        else if (/\b(pending|processing|initiated|created)\b/i.test(txt)) domStatus = 'PENDING';
+        else if (/\b(refunded|reversed)\b/i.test(txt)) domStatus = 'REFUNDED';
+
+        var billerName = '';
+        var accountSuffix = '';
+        var paidOn = '';
+        var txnId = '';
+        var errMsg = '';
+        for (var j = 0; j < lines.length; j++) {
+          var line = lines[j];
+          if (/^(₹|rs\.?|inr)/i.test(line) || /^(success|successful|completed|paid|failed|failure|cancelled|canceled|declined|pending|processing|initiated|refunded)$/i.test(line)) continue;
+          if (!txnId && /^[A-Z0-9]{10,32}$/.test(line)) {
+            txnId = line;
+            continue;
+          }
+          if (!paidOn && (dateRe.test(line) || /\d{1,2}:\d{2}\s*(AM|PM)/i.test(line))) {
+            paidOn = line;
+            continue;
+          }
+          if (!accountSuffix && /^\d{4}$/.test(line)) {
+            accountSuffix = line;
+            continue;
+          }
+          if (domStatus === 'FAILED' && !errMsg && /(fail|declin|insufficient|timeout|reject|bank|unable|cancel)/i.test(line)) {
+            errMsg = line;
+            continue;
+          }
+          if (!billerName && line.length >= 3 && !/^(b-connect|transaction|paid via|upi|status|amount)/i.test(line)) {
+            billerName = line;
+          }
+        }
+        if (billerName) {
+          var displayBiller = accountSuffix ? (billerName + ' ••' + accountSuffix) : billerName;
+          var cat = 'Bill Payment';
+          if (/card|sbi|hdfc|icici|axis|kotak|amex/i.test(displayBiller + ' ' + txt)) cat = 'Credit Card';
+          else if (/electric|power|aeml|tata power|torrent|bescom|adani/i.test(displayBiller + ' ' + txt)) cat = 'Electricity';
+          else if (/loan|finance|bajaj|emi|nidhi/i.test(displayBiller + ' ' + txt)) cat = 'Loan Repayment';
+          else if (/insurance|lic|policy/i.test(displayBiller + ' ' + txt)) cat = 'Insurance';
+          else if (/fastag|toll/i.test(displayBiller + ' ' + txt)) cat = 'FASTag';
+          results.push({
+            bbpsTxnId: txnId || undefined,
+            billerName: displayBiller,
+            category: cat,
+            amountPaid: numAmt,
+            status: domStatus,
+            errorMessage: errMsg || undefined,
+            paidOn: paidOn || undefined,
+            paidVia: 'UPI'
+          });
+        }
+      }
+      postTxList(results, 'dom');
+    } catch (e) {}
+  }
+
+  if (!window.__cikkaTxDomTimer) {
+    var ticks = 0;
+    window.__cikkaTxDomTimer = setInterval(function() {
+      if (++ticks > 45) {
+        clearInterval(window.__cikkaTxDomTimer);
+        window.__cikkaTxDomTimer = null;
+        return;
+      }
+      scrapeDomTransactions();
+    }, 450);
+  } else {
+    scrapeDomTransactions();
+  }
+})();
+true;
+`;
+}
+
+/**
+ * Automates Setu's Transactions page to open a specific paid transaction,
+ * click Setu's "Download receipt" button, and capture the actual PDF URL.
+ */
+export function buildSetuPdfReceiptDownloadScript(opts: {
+  billerName?: string | null;
+  amountPaid: number;
+  bbpsTxnId?: string | null;
+}): string {
+  const safeBiller = String(opts.billerName || '')
+    .replace(/••\d{4}/g, '')
+    .replace(/["\\]/g, '\\$&')
+    .trim();
+  const safeTxnId = String(opts.bbpsTxnId || '').replace(/["\\]/g, '\\$&').trim();
+  const targetAmt = Number(opts.amountPaid || 0);
+
+  return String.raw`
+(function() {
+  var TARGET_BILLER = "${safeBiller}".toLowerCase();
+  var TARGET_TXN_ID = "${safeTxnId}";
+  var TARGET_AMT = ${Number.isFinite(targetAmt) ? targetAmt : 0};
+
+  function postMsg(type, extra) {
+    try {
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({ type: type }, extra || {})));
+      }
+    } catch (e) {}
+  }
+
+  function logPdf(msg) {
+    postMsg('SETU_DEBUG', { log: String(msg) });
+  }
+
+  function emitBlobAsBase64(blob, filename) {
+    try {
+      if (!blob || typeof FileReader === 'undefined') return;
+      var reader = new FileReader();
+      reader.onloadend = function() {
+        var res = typeof reader.result === 'string' ? reader.result : '';
+        if (res && res.indexOf('base64,') !== -1) {
+          var b64 = res.split('base64,')[1] || '';
+          if (b64.indexOf('JVBERi0') === 0 || (blob.type && blob.type.toLowerCase().indexOf('pdf') !== -1)) {
+            logPdf('Captured PDF blob (' + b64.length + ' chars)');
+            postMsg('SETU_RECEIPT_PDF_BASE64', { base64: b64, filename: filename || 'CikkaPay-Receipt.pdf' });
+          }
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch (e) {}
+  }
+
+  function clickEl(el) {
+    if (!el) return;
+    try {
+      var opts = { bubbles: true, cancelable: true, view: window };
+      el.dispatchEvent(new MouseEvent('mousedown', opts));
+      el.dispatchEvent(new MouseEvent('mouseup', opts));
+      el.dispatchEvent(new MouseEvent('click', opts));
+      if (typeof el.click === 'function') el.click();
+    } catch (e) {}
+  }
+
+  function isPdfLikeUrl(u) {
+    if (!u || typeof u !== 'string') return false;
+    var l = u.toLowerCase();
+    if (l.indexOf('blob:') === 0) return false;
+    return (
+      l.indexOf('.pdf') !== -1 ||
+      l.indexOf('application/pdf') !== -1 ||
+      (l.indexOf('receipt') !== -1 && (l.indexOf('download') !== -1 || l.indexOf('s3') !== -1 || l.indexOf('storage.googleapis') !== -1 || l.indexOf('cloudfront') !== -1))
+    );
+  }
+
+  if (!window.__cikkaPdfHooksInstalled) {
+    window.__cikkaPdfHooksInstalled = true;
+    window.__cikkaBlobRegistry = {};
+
+    try {
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        var origCreateObjUrl = URL.createObjectURL;
+        URL.createObjectURL = function(obj) {
+          var u = origCreateObjUrl.apply(this, arguments);
+          try {
+            if (u && obj && typeof obj.size === 'number' && obj.size > 100) {
+              window.__cikkaBlobRegistry[u] = obj;
+              if (obj.type && obj.type.toLowerCase().indexOf('pdf') !== -1) {
+                emitBlobAsBase64(obj, 'CikkaPay-Receipt.pdf');
+              }
+            }
+          } catch (e) {}
+          return u;
+        };
+      }
+    } catch (e) {}
+
+    try {
+      var origOpen = window.open;
+      window.open = function(u) {
+        if (u && typeof u === 'string') {
+          if (/^blob:/i.test(u) && window.__cikkaBlobRegistry[u]) {
+            emitBlobAsBase64(window.__cikkaBlobRegistry[u], 'CikkaPay-Receipt.pdf');
+          } else if (!/^blob:/i.test(u)) {
+            postMsg('SETU_RECEIPT_PDF_URL', { url: u });
+          }
+        }
+        return origOpen ? origOpen.apply(this, arguments) : null;
+      };
+    } catch (e) {}
+
+    try {
+      var origAClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function() {
+        try {
+          var href = this.getAttribute('href') || this.href || '';
+          var dlName = this.getAttribute('download') || 'CikkaPay-Receipt.pdf';
+          if (href && /^blob:/i.test(href)) {
+            if (window.__cikkaBlobRegistry[href]) {
+              emitBlobAsBase64(window.__cikkaBlobRegistry[href], dlName);
+            } else if (typeof window.fetch === 'function') {
+              window.fetch(href).then(function(r) { return r.blob(); }).then(function(b) {
+                emitBlobAsBase64(b, dlName);
+              }).catch(function() {});
+            }
+          } else if (href && (this.hasAttribute('download') || isPdfLikeUrl(href))) {
+            postMsg('SETU_RECEIPT_PDF_URL', { url: href });
+          }
+        } catch (e) {}
+        return origAClick.apply(this, arguments);
+      };
+    } catch (e) {}
+
+    try {
+      if (typeof window.fetch === 'function') {
+        var origFetch = window.fetch;
+        window.fetch = async function() {
+          var res = await origFetch.apply(this, arguments);
+          try {
+            var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+            var rUrl = res.url || '';
+            if (ct.toLowerCase().indexOf('pdf') !== -1) {
+              if (rUrl && !/^blob:/i.test(rUrl)) {
+                postMsg('SETU_RECEIPT_PDF_URL', { url: rUrl });
+              } else {
+                res.clone().blob().then(function(b) { emitBlobAsBase64(b, 'CikkaPay-Receipt.pdf'); }).catch(function() {});
+              }
+            } else if (ct.indexOf('json') !== -1) {
+              res.clone().json().then(function(j) {
+                var s = JSON.stringify(j || {});
+                var m = s.match(/https?:\/\/[^"'\s\\]+\.pdf(?:\?[^"'\s\\]*)?/i);
+                if (m && m[0]) postMsg('SETU_RECEIPT_PDF_URL', { url: m[0] });
+              }).catch(function() {});
+            }
+          } catch (e) {}
+          return res;
+        };
+      }
+    } catch (e) {}
+  }
+
+  if (window.__cikkaPdfTimer) clearInterval(window.__cikkaPdfTimer);
+  var ticks = 0;
+  window.__cikkaPdfTimer = setInterval(function() {
+    if (++ticks > 55) {
+      clearInterval(window.__cikkaPdfTimer);
+      return;
+    }
+    try {
+      if (!document.body) return;
+      var bodyTxt = document.body.innerText || '';
+
+      // 1. If we are on the transaction receipt/detail page, click "Download receipt"
+      if (/download receipt/i.test(bodyTxt)) {
+        var btns = document.querySelectorAll('a, button, [role="button"], div, span');
+        for (var i = 0; i < btns.length; i++) {
+          var b = btns[i];
+          var bt = (b.innerText || b.textContent || '').trim();
+          if (/^download receipt$/i.test(bt)) {
+            var clickableBtn = (b.closest && b.closest('a, button, [role="button"]')) || b;
+            var href = clickableBtn.getAttribute('href') || clickableBtn.href || '';
+            if (href && !/^blob:/i.test(href)) {
+              postMsg('SETU_RECEIPT_PDF_URL', { url: href });
+              clearInterval(window.__cikkaPdfTimer);
+              return;
+            }
+            if (!window.__cikkaClickedDownloadReceipt) {
+              window.__cikkaClickedDownloadReceipt = true;
+              logPdf('Clicking Download receipt');
+              clickEl(clickableBtn);
+              if (clickableBtn !== b) clickEl(b);
+            }
+            return;
+          }
+        }
+      }
+
+      // 2. On the Transactions list page, click the matching SUCCESS row (never CANCELLED/FAILED)
+      if (!window.__cikkaClickedTxRow) {
+        var rows = document.querySelectorAll('li, [role="listitem"], [class*="card" i], [class*="item" i], [class*="row" i], div, a, button');
+        var bestRow = null;
+        var bestLen = 9999;
+        for (var r = 0; r < rows.length; r++) {
+          var el = rows[r];
+          var txt = (el.innerText || '').trim();
+          if (!txt || txt.length < 8 || txt.length > 340) continue;
+          if (/recent transactions|reset filters/i.test(txt)) continue;
+          if (/\b(cancelled|canceled|failed|failure|declined|pending|initiated)\b/i.test(txt)) continue;
+          var rupeeCount = (txt.match(/₹/g) || []).length;
+          if (rupeeCount !== 1) continue;
+
+          var mAmt = txt.match(/₹\s*([0-9,]+(?:\.[0-9]+)?)/);
+          if (!mAmt || !mAmt[1]) continue;
+          var amtVal = parseFloat(mAmt[1].replace(/,/g, ''));
+          if (TARGET_AMT > 0 && Math.abs(amtVal - TARGET_AMT) > 0.01) continue;
+          if (TARGET_BILLER && txt.toLowerCase().indexOf(TARGET_BILLER.split(' ')[0]) === -1) continue;
+          if (TARGET_TXN_ID && txt.indexOf(TARGET_TXN_ID) === -1 && txt.length > 260) continue;
+
+          if (txt.length < bestLen) {
+            bestLen = txt.length;
+            bestRow = el;
+          }
+        }
+        if (bestRow) {
+          window.__cikkaClickedTxRow = true;
+          logPdf('Clicking matching tx row for amt ' + TARGET_AMT);
+          clickEl(bestRow);
+        }
+      }
+    } catch (e) {}
+  }, 300);
+})();
+true;
+`;
+}
+

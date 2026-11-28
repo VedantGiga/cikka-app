@@ -274,11 +274,25 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;
+
+      const rawMin = String(c.minDue || '0').replace(/[^0-9.]/g, '');
+      const currentMin = parseFloat(rawMin) || 0;
+      const nextMin =
+        nextDue === 0
+          ? 0
+          : Math.max(0, Math.min(Number((currentMin - paidAmount).toFixed(2)), nextDue));
+      const formattedMin = `₹${nextMin.toLocaleString('en-IN', {
+        minimumFractionDigits: nextMin % 1 !== 0 ? 2 : 0,
+        maximumFractionDigits: 2,
+      })}`;
+
       changed = true;
       return {
         ...c,
         balance: formatted,
         dueAmount: formatted,
+        minDue: formattedMin,
+        ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
       };
     });
 

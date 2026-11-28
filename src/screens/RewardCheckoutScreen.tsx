@@ -43,6 +43,7 @@ import {
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
 import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
+import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -1077,6 +1078,15 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     refreshWallet();
     refreshNotifications?.().catch(() => { });
     clearCart().catch(() => { });
+
+    const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
+    if (usedCard?.last) {
+      requestCardRefetch({
+        last4: usedCard.last,
+        bankName: usedCard.bankName || usedCard.name,
+        reason: 'REWARD_REDEMPTION',
+      });
+    }
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;

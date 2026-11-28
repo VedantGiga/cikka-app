@@ -22,7 +22,9 @@ import * as Sharing from 'expo-sharing';
 import { BANK_IMAGE_MAP, BILLER_IMAGE_MAP, getBankOrBillerLogo } from '@/constants/billerLogos';
 export { getBankOrBillerLogo, BILLER_IMAGE_MAP };
 import { BillpayHistoryItem, BillpayStatus, getBillpayHistory, getBillpayPayment } from '@/api/billpay';
+import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTransactionsSync';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
+import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -87,15 +89,12 @@ const BILLPAY_STATUS_LABEL: Record<BillpayStatus, PaymentTransaction['status']> 
 const STATUS_STYLE: Record<PaymentTransaction['status'], { color: string; receiptText: string }> = {
   Successful: { color: '#16a34a', receiptText: 'Payment Completed & Settled' },
   Pending: { color: '#52525b', receiptText: 'Payment Pending' },
-  Failed: { color: '#dc2626', receiptText: 'Payment Failed' },
+  Failed: { color: '#e11d48', receiptText: 'Payment Failed' },
   Refunded: { color: '#334155', receiptText: 'Payment Refunded' },
 };
 
-const formatDateTime = (iso?: string | null): string => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}`;
+const formatDateTime = (iso?: string | null, fallback?: string | null): string => {
+  return formatReceiptDateTime(iso, fallback);
 };
 
 const billpayIcon = (category: string): Pick<PaymentTransaction, 'iconType' | 'iconBg' | 'iconColor'> => {
@@ -108,8 +107,7 @@ const billpayIcon = (category: string): Pick<PaymentTransaction, 'iconType' | 'i
 };
 
 const getDayBucketKey = (when?: string | null): string => {
-  const d = when ? new Date(when) : new Date();
-  const validDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  const validDate = parseFlexibleDate(when) || new Date();
   return `${String(validDate.getDate()).padStart(2, '0')}${String(validDate.getMonth() + 1).padStart(2, '0')}${String(validDate.getFullYear() % 1000).padStart(3, '0')}`;
 };
 
@@ -117,8 +115,8 @@ const assignBillpayCikkaIds = (items: BillpayHistoryItem[]): Map<string, string>
   const idMap = new Map<string, string>();
   const dayCounts = new Map<string, number>();
   const chronological = [...items].sort((a, b) => {
-    const tA = new Date(a.paidOn || a.createdAt || 0).getTime() || 0;
-    const tB = new Date(b.paidOn || b.createdAt || 0).getTime() || 0;
+    const tA = parseFlexibleDate(a.paidOn, a.createdAt)?.getTime() || 0;
+    const tB = parseFlexibleDate(b.paidOn, b.createdAt)?.getTime() || 0;
     return tA - tB;
   });
 
@@ -134,19 +132,19 @@ const assignBillpayCikkaIds = (items: BillpayHistoryItem[]): Map<string, string>
 
 const toPaymentTransaction = (item: BillpayHistoryItem, cikkaTxId?: string): PaymentTransaction => {
   const when = item.paidOn || item.createdAt;
-  const d = new Date(when);
+  const d = parseFlexibleDate(item.paidOn, item.createdAt);
   const category = item.category || 'Bill Payment';
   return {
     id: item.id,
     name: item.billerName || category,
-    dateStr: formatDateTime(when),
+    dateStr: formatDateTime(item.paidOn, item.createdAt),
     category,
     amount: formatInr(item.amountPaid ?? item.billAmount),
     status: BILLPAY_STATUS_LABEL[item.status] || 'Pending',
     ...billpayIcon(category),
-    paymentMethod: 'UPI · Bharat BillPay',
-    referenceId: cikkaTxId || formatCikkaTxId(when, 0),
-    monthGroup: Number.isNaN(d.getTime())
+    paymentMethod: 'UPI',
+    referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
+    monthGroup: !d
       ? 'RECENT'
       : d.toLocaleString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
     billpay: item,
@@ -286,9 +284,21 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       ? data.initialFilter
       : 'all';
   const [activeFilter, setActiveFilter] = useState<'all' | 'cards' | 'utilities' | 'failed'>(initialFilterParam);
-  const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>(PAYMENT_HISTORY_DATA);
-  const [isLoading, setIsLoading] = useState(false);
+  const [historyData, setHistoryData] = useState<{ month: string; transactions: PaymentTransaction[] }[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSyncingSetu, setIsSyncingSetu] = useState(true);
+  const [isInitialGateOpen, setIsInitialGateOpen] = useState(false);
+  const [setuSyncTrigger, setSetuSyncTrigger] = useState(1);
   const highlightedOnceRef = useRef<string | null>(null);
+  const minDelayElapsedRef = useRef(false);
+  const initialHistoryLoadedRef = useRef(false);
+  const setuSyncDoneRef = useRef(false);
+
+  const tryOpenInitialGate = () => {
+    if (minDelayElapsedRef.current && initialHistoryLoadedRef.current && setuSyncDoneRef.current) {
+      setIsInitialGateOpen(true);
+    }
+  };
 
   const allTransactions = useMemo(
     () => historyData.flatMap((g) => g.transactions),
@@ -363,12 +373,33 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
     ]).start();
 
     loadTransactions();
+
+    const minGateTimer = setTimeout(() => {
+      minDelayElapsedRef.current = true;
+      tryOpenInitialGate();
+    }, 2000);
+
+    // Hard cap at 3.5s so slow network never blocks the screen indefinitely
+    const maxGateTimer = setTimeout(() => {
+      minDelayElapsedRef.current = true;
+      initialHistoryLoadedRef.current = true;
+      setuSyncDoneRef.current = true;
+      setIsInitialGateOpen(true);
+    }, 3500);
+
+    return () => {
+      clearTimeout(minGateTimer);
+      clearTimeout(maxGateTimer);
+    };
   }, []);
 
   const loadTransactions = async () => {
     try {
       setIsLoading(true);
-      const history = await getBillpayHistory();
+      const rawHistory = await getBillpayHistory();
+      const history = rawHistory.filter(
+        (item) => item.status === 'SUCCESS' || item.status === 'FAILED'
+      );
       if (history.length > 0) {
         const cikkaIdMap = assignBillpayCikkaIds(history);
         const groupsMap = new Map<string, PaymentTransaction[]>();
@@ -380,11 +411,15 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
           groupsMap.get(tx.monthGroup)!.push(tx);
         }
         setHistoryData(Array.from(groupsMap.entries()).map(([month, transactions]) => ({ month, transactions })));
+      } else {
+        setHistoryData([]);
       }
     } catch (_err) {
-      // Graceful fallback to cached data
+      // Keep current state on transient network failure
     } finally {
       setIsLoading(false);
+      initialHistoryLoadedRef.current = true;
+      tryOpenInitialGate();
     }
   };
 
@@ -540,6 +575,14 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         <View style={styles.headerRightSpacer} />
       </View>
 
+      {!isInitialGateOpen ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingBottom: 60 }}>
+          <ActivityIndicator size="large" color="#09090b" />
+          <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#64748b' }}>
+            Loading payment history…
+          </Text>
+        </View>
+      ) : (
       <Animated.ScrollView
         style={[styles.scrollBody, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
         showsVerticalScrollIndicator={false}
@@ -609,6 +652,21 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         </View>
 
         {/* ── TRANSACTION MONTH SECTIONS ── */}
+        {isSyncingSetu && filteredGroups.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 40, gap: 10 }}>
+            <ActivityIndicator size="small" color="#09090b" />
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748b' }}>
+              Syncing transactions…
+            </Text>
+          </View>
+        ) : filteredGroups.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 6 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a' }}>No transactions yet</Text>
+            <Text style={{ fontSize: 13, color: '#64748b', textAlign: 'center' }}>
+              Your bill payments will appear here automatically.
+            </Text>
+          </View>
+        ) : null}
         {filteredGroups.map((group) => (
           <View key={group.month} style={styles.monthSection}>
             <Text style={styles.monthSectionTitle}>{group.month}</Text>
@@ -619,7 +677,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               return (
                 <TouchableOpacity
                   key={tx.id}
-                  style={[styles.txRowCard, isFailed && styles.txRowCardFailed]}
+                  style={styles.txRowCard}
                   activeOpacity={0.82}
                   onPress={() => handleOpenReceipt(tx)}
                 >
@@ -638,31 +696,29 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                       <Text style={styles.txMetaText} numberOfLines={1}>
                         {tx.dateStr} · {tx.category}
                       </Text>
-                      {isFailed && tx.billpay?.errorMessage ? (
-                        <Text style={styles.txFailedReasonText} numberOfLines={1}>
-                          {tx.billpay.errorMessage}
-                        </Text>
-                      ) : null}
                     </View>
                   </View>
 
                   <View style={styles.txRowRight}>
-                    <Text style={[styles.txAmountText, isFailed && styles.txAmountFailedText]}>
+                    <Text style={styles.txAmountText}>
                       {tx.amount}
                     </Text>
                     {showStatusIndicator && (
-                      <View
-                        style={[
-                          styles.successBadgeRow,
-                          isFailed && styles.failedBadgePill,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.greenDot,
-                            { backgroundColor: STATUS_STYLE[tx.status].color },
-                          ]}
-                        />
+                      <View style={styles.successBadgeRow}>
+                        {isFailed ? (
+                          <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                            <Circle cx={12} cy={12} r={10} />
+                            <Line x1="15" y1="9" x2="9" y2="15" />
+                            <Line x1="9" y1="9" x2="15" y2="15" />
+                          </Svg>
+                        ) : (
+                          <View
+                            style={[
+                              styles.greenDot,
+                              { backgroundColor: STATUS_STYLE[tx.status].color },
+                            ]}
+                          />
+                        )}
                         <Text
                           style={[
                             styles.txSuccessBadge,
@@ -682,6 +738,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
 
         <View style={{ height: 48 }} />
       </Animated.ScrollView>
+      )}
 
       {/* ── DETAILED RECEIPT MODAL SHEET ── */}
       <Modal
@@ -712,13 +769,16 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
 
               {selectedTx.status !== 'Successful' && (
-                <View
-                  style={[
-                    styles.receiptBadgeSuccess,
-                    selectedTx.status === 'Failed' && styles.receiptBadgeFailed,
-                  ]}
-                >
-                  <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
+                <View style={styles.failedReceiptStatusRow}>
+                  {selectedTx.status === 'Failed' ? (
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                      <Circle cx={12} cy={12} r={10} />
+                      <Line x1="15" y1="9" x2="9" y2="15" />
+                      <Line x1="9" y1="9" x2="15" y2="15" />
+                    </Svg>
+                  ) : (
+                    <View style={[styles.greenDot, { backgroundColor: STATUS_STYLE[selectedTx.status].color }]} />
+                  )}
                   <Text style={[styles.receiptBadgeSuccessText, { color: STATUS_STYLE[selectedTx.status].color }]}>
                     {STATUS_STYLE[selectedTx.status].receiptText}
                   </Text>
@@ -728,13 +788,10 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
               {selectedTx.billpay ? (
                 <View style={styles.receiptDetailsBox}>
                   {[
-                    ['Transaction ID', selectedTx.referenceId],
-                    ['BBPS Txn ID', selectedTx.billpay.bbpsTxnId],
-                    ['Ref ID', selectedTx.billpay.refId],
-                    ['Paid on', selectedTx.billpay.paidOn ? formatDateTime(selectedTx.billpay.paidOn) : null],
+                    ['Transaction ID', selectedTx.billpay.bbpsTxnId || selectedTx.billpay.refId || selectedTx.billpay.setuOrderId || '—'],
+                    ['Date & Time', selectedTx.dateStr],
                     ['Category', selectedTx.category],
                     ['Bill amount', selectedTx.billpay.billAmount ? formatInr(selectedTx.billpay.billAmount) : null],
-                    ['Error', selectedTx.billpay.errorMessage],
                     [
                       'Complaint',
                       selectedTx.billpay.disputeStatus
@@ -778,18 +835,6 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
                     <Text style={styles.detailLabel}>Payment Method</Text>
                     <Text style={styles.detailValue}>{selectedTx.paymentMethod}</Text>
                   </View>
-                </View>
-              )}
-
-              {selectedTx.billpay && (
-                <View style={[styles.modalActionsRow, styles.billpayActionsRow]}>
-                  <TouchableOpacity
-                    style={styles.shareReceiptBtn}
-                    activeOpacity={0.8}
-                    onPress={() => openSetu('transactions')}
-                  >
-                    <Text style={styles.shareReceiptBtnText}>View on Setu</Text>
-                  </TouchableOpacity>
                 </View>
               )}
 
@@ -937,6 +982,19 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
           </ViewShot>
         </View>
       )}
+
+      <HeadlessSetuTransactionsSync
+        triggerKey={setuSyncTrigger}
+        onSyncStart={() => setIsSyncingSetu(true)}
+        onSyncComplete={async (count) => {
+          setIsSyncingSetu(false);
+          if (count > 0) {
+            await loadTransactions();
+          }
+          setuSyncDoneRef.current = true;
+          tryOpenInitialGate();
+        }}
+      />
     </View>
   );
 }
@@ -1113,55 +1171,63 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   txRowCardFailed: {
-    borderColor: 'rgba(220, 38, 38, 0.24)',
-    backgroundColor: '#FFFBFB',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   txAmountFailedText: {
-    color: '#b91c1c',
+    color: '#0f172a',
   },
   txFailedReasonText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#dc2626',
+    color: '#64748b',
     marginTop: 2,
   },
   failedBadgePill: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: '#f1f5f9',
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderWidth: 1,
-    borderColor: 'rgba(220,38,38,0.18)',
+    borderColor: '#e2e8f0',
   },
   filterPillFailed: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderColor: 'rgba(220, 38, 38, 0.24)',
-    backgroundColor: '#fff5f5',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
   },
   filterPillFailedActive: {
-    backgroundColor: '#dc2626',
-    borderColor: '#dc2626',
+    backgroundColor: '#09090b',
+    borderColor: '#09090b',
   },
   failedFilterDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#dc2626',
+    backgroundColor: '#64748b',
   },
   filterPillFailedText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#b91c1c',
+    color: '#475569',
   },
   filterPillFailedTextActive: {
     color: '#ffffff',
   },
   receiptBadgeFailed: {
-    backgroundColor: '#fef2f2',
-    borderColor: 'rgba(220,38,38,0.2)',
+    backgroundColor: '#f1f5f9',
+    borderColor: '#e2e8f0',
     borderWidth: 1,
+  },
+  failedReceiptStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 4,
   },
   txAmountText: {
     fontSize: 14.5,

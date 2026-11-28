@@ -3,26 +3,29 @@ import { apiRequest } from '@/api/client';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
+import { HeadlessSetuReceiptDownloader } from '@/components/pay/HeadlessSetuReceiptDownloader';
+import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTransactionsSync';
+import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
+import { DEV_MOCK_ORDERS } from '@/data/devMockData';
 import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import '@/utils/applyGlobalFont';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
+import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 import { copyToClipboard } from '@/utils/clipboard';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import {
   APP_STORE_IOS_URL,
-  PLAY_STORE_ANDROID_URI,
-  PLAY_STORE_WEB_URL,
   buildReferralInviteUrl,
   buildReferralShareMessage,
+  PLAY_STORE_ANDROID_URI,
+  PLAY_STORE_WEB_URL,
 } from '@/utils/shareLinks';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEV_MOCK_ORDERS } from '@/data/devMockData';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
-import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,7 +33,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   Animated,
   BackHandler,
   Dimensions,
@@ -47,7 +50,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
   ViewStyle
 } from 'react-native';
@@ -807,11 +809,213 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const statementsSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
   const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(false);
   const [billpayReceipts, setBillpayReceipts] = useState<BillpayHistoryItem[]>([]);
+  const [statementsSyncKey, setStatementsSyncKey] = useState(0);
+  const [isSyncingStatements, setIsSyncingStatements] = useState(false);
+  const receiptShotRef = useRef<any>(null);
+  const mallReceiptShotRef = useRef<any>(null);
+  const [activeDownloadReceipt, setActiveDownloadReceipt] = useState<BillpayHistoryItem | null>(null);
+  const [activeDownloadMallOrder, setActiveDownloadMallOrder] = useState<UserOrderItem | null>(null);
+  const [pdfDownloadTarget, setPdfDownloadTarget] = useState<BillpayHistoryItem | null>(null);
+  const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
+  const [downloadingMallOrderId, setDownloadingMallOrderId] = useState<string | null>(null);
+  const [selectedStatementMonthKey, setSelectedStatementMonthKey] = useState<string | null>(null);
+  const [statementMonthFilter, setStatementMonthFilter] = useState<'all' | 'pay' | 'mall'>('all');
+
+  const handleDownloadMallReceipt = (order: UserOrderItem) => {
+    if (downloadingMallOrderId) return;
+    setDownloadingMallOrderId(order.id);
+    setActiveDownloadMallOrder(order);
+    setTimeout(async () => {
+      try {
+        if (Platform.OS !== 'web' && mallReceiptShotRef.current) {
+          const uri = await captureRef(mallReceiptShotRef, {
+            format: 'png',
+            quality: 1,
+          });
+          if (await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(uri, {
+              mimeType: 'image/png',
+              dialogTitle: 'Download Cikka Mall Receipt',
+            });
+            return;
+          }
+        }
+        await Share.share({
+          title: `${order.title} Receipt`,
+          message: [
+            `Cikka Mall · Order Receipt`,
+            `Order ID: #${order.id}`,
+            `Item: ${order.title}`,
+            `Brand: ${order.brand}`,
+            `Amount Paid: ${order.cashPaid || order.price}`,
+            `Date: ${order.date}`,
+          ].join('\n'),
+        });
+      } catch {
+      } finally {
+        setDownloadingMallOrderId(null);
+      }
+    }, 120);
+  };
+
+  const runVisualReceiptFallback = (item: BillpayHistoryItem) => {
+    setActiveDownloadReceipt(item);
+    setTimeout(async () => {
+      try {
+        if (Platform.OS !== 'web' && receiptShotRef.current) {
+          const uri = await captureRef(receiptShotRef, {
+            format: 'png',
+            quality: 1,
+          });
+          if (await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(uri, {
+              mimeType: 'image/png',
+              dialogTitle: 'Download Receipt',
+            });
+            return;
+          }
+        }
+        const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
+        const amtFormatted = Number.isFinite(amtNum)
+          ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: amtNum % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`
+          : '₹—';
+        await Share.share({
+          title: `${item.billerName || 'Credit Card'} Payment Receipt`,
+          message: [
+            `Cikka Pay · Payment Receipt`,
+            `Biller: ${item.billerName || item.category || 'Credit Card'}`,
+            `Amount Paid: ${amtFormatted}`,
+            item.bbpsTxnId ? `B-Connect Transaction ID: ${item.bbpsTxnId}` : '',
+            item.customerName ? `Customer name: ${item.customerName}` : '',
+            `Paid via: ${item.paidVia || 'UPI'}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        });
+      } catch {
+      } finally {
+        setDownloadingReceiptId(null);
+      }
+    }, 120);
+  };
+
+  const handleDownloadStatementReceipt = async (item: BillpayHistoryItem) => {
+    if (downloadingReceiptId) return;
+    setDownloadingReceiptId(item.id);
+    setPdfDownloadTarget(item);
+  };
+
+  const monthlyStatements = useMemo(() => {
+    const MONTHS = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    const parseDateSafe = (raw?: string | null): Date => {
+      if (!raw) return new Date();
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) return d;
+      const dmy = String(raw).trim().match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
+      if (dmy) {
+        const idx = MONTHS.findIndex((m) => m.toLowerCase().startsWith(dmy[2].slice(0, 3).toLowerCase()));
+        if (idx !== -1) return new Date(parseInt(dmy[3], 10), idx, parseInt(dmy[1], 10));
+      }
+      return new Date();
+    };
+    const parseRupees = (raw?: string | number | null): number => {
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+      const n = parseFloat(String(raw ?? '').replace(/[^0-9.]/g, ''));
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    type StatementEntry =
+      | { kind: 'pay'; id: string; timestamp: number; dateLabel: string; amountNum: number; payItem: BillpayHistoryItem }
+      | { kind: 'mall'; id: string; timestamp: number; dateLabel: string; amountNum: number; orderItem: UserOrderItem };
+
+    const buckets = new Map<
+      string,
+      {
+        monthKey: string;
+        monthTitle: string;
+        shortMonthName: string;
+        payCount: number;
+        mallCount: number;
+        payTotal: number;
+        mallTotal: number;
+        entries: StatementEntry[];
+      }
+    >();
+
+    const ensureBucket = (d: Date) => {
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const monthKey = `${y}-${String(m + 1).padStart(2, '0')}`;
+      if (!buckets.has(monthKey)) {
+        const monthName = MONTHS[m] || 'Monthly';
+        buckets.set(monthKey, {
+          monthKey,
+          monthTitle: `${monthName} ${y} Payment Statement`,
+          shortMonthName: `${monthName} Payment Statement`,
+          payCount: 0,
+          mallCount: 0,
+          payTotal: 0,
+          mallTotal: 0,
+          entries: [],
+        });
+      }
+      return buckets.get(monthKey)!;
+    };
+
+    for (const item of billpayReceipts) {
+      if (item.status !== 'SUCCESS') continue;
+      const d = parseFlexibleDate(item.paidOn, item.createdAt) || new Date();
+      const bucket = ensureBucket(d);
+      const amt = parseRupees(item.amountPaid ?? item.billAmount);
+      bucket.payCount += 1;
+      bucket.payTotal += amt;
+      bucket.entries.push({
+        kind: 'pay',
+        id: `pay_${item.id}`,
+        timestamp: d.getTime(),
+        dateLabel: formatReceiptDateTime(item.paidOn, item.createdAt),
+        amountNum: amt,
+        payItem: item,
+      });
+    }
+
+    for (const order of userOrders) {
+      if (order.type === 'PAYMENT' || order.type === 'REWARD' || order.status === 'CANCELLED') continue;
+      const d = parseDateSafe(order.date);
+      const bucket = ensureBucket(d);
+      const amt = order.totalAmount ?? parseRupees(order.cashPaid || order.price);
+      bucket.mallCount += 1;
+      bucket.mallTotal += amt;
+      bucket.entries.push({
+        kind: 'mall',
+        id: `mall_${order.id}`,
+        timestamp: d.getTime(),
+        dateLabel: formatReceiptDateTime(order.date),
+        amountNum: amt,
+        orderItem: order,
+      });
+    }
+
+    return Array.from(buckets.values())
+      .map((b) => ({
+        ...b,
+        entries: b.entries.sort((a, z) => z.timestamp - a.timestamp),
+      }))
+      .sort((a, z) => z.monthKey.localeCompare(a.monthKey));
+  }, [billpayReceipts, userOrders]);
+
+  const selectedMonthStatement = useMemo(
+    () => monthlyStatements.find((m) => m.monthKey === selectedStatementMonthKey) || null,
+    [monthlyStatements, selectedStatementMonthKey]
+  );
 
   const refreshBillpayReceipts = useCallback(() => {
     getBillpayHistory()
       .then((list) => setBillpayReceipts(list))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -821,6 +1025,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   const openStatementsPage = () => {
     refreshBillpayReceipts();
+    setSelectedStatementMonthKey(null);
+    setStatementMonthFilter('all');
+    setStatementsSyncKey((k) => k + 1);
     setIsStatementsPageOpen(true);
     statementsSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(statementsSlideAnim, {
@@ -1120,50 +1327,50 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             onPress={onClose}
           />
 
-        <View style={styles.warningCardSheet}>
-          <View style={styles.warningIconCircle}>
-            {icon}
+          <View style={styles.warningCardSheet}>
+            <View style={styles.warningIconCircle}>
+              {icon}
+            </View>
+
+            <Text style={styles.warningSheetTitle}>{title}</Text>
+            <Text style={styles.warningSheetDesc}>{description}</Text>
+
+            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+              <TouchableOpacity
+                style={[
+                  styles.warningConfirmBtn,
+                  confirmVariant === 'destructive' && styles.warningConfirmBtnDestructive,
+                  confirmDisabled && { opacity: 0.6 },
+                ]}
+                activeOpacity={0.88}
+                disabled={confirmDisabled}
+                onPress={onConfirm}
+              >
+                <Text style={styles.warningConfirmBtnText}>{confirmLabel}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.warningCancelBtn}
+                activeOpacity={0.7}
+                disabled={confirmDisabled}
+                onPress={onClose}
+              >
+                <Text style={styles.warningCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <Text style={styles.warningSheetTitle}>{title}</Text>
-          <Text style={styles.warningSheetDesc}>{description}</Text>
-
-          <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
-            <TouchableOpacity
+          {toastMsg && (
+            <View
               style={[
-                styles.warningConfirmBtn,
-                confirmVariant === 'destructive' && styles.warningConfirmBtnDestructive,
-                confirmDisabled && { opacity: 0.6 },
+                styles.modalToastBanner,
+                { top: insets.top > 0 ? insets.top + 18 : (Platform.OS === 'android' ? 44 : 50) },
               ]}
-              activeOpacity={0.88}
-              disabled={confirmDisabled}
-              onPress={onConfirm}
+              pointerEvents="none"
             >
-              <Text style={styles.warningConfirmBtnText}>{confirmLabel}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.warningCancelBtn}
-              activeOpacity={0.7}
-              disabled={confirmDisabled}
-              onPress={onClose}
-            >
-              <Text style={styles.warningCancelBtnText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {toastMsg && (
-          <View
-            style={[
-              styles.modalToastBanner,
-              { top: insets.top > 0 ? insets.top + 18 : (Platform.OS === 'android' ? 44 : 50) },
-            ]}
-            pointerEvents="none"
-          >
-            <Text style={styles.toastText}>{toastMsg}</Text>
-          </View>
-        )}
+              <Text style={styles.toastText}>{toastMsg}</Text>
+            </View>
+          )}
         </View>
       </View>
     );
@@ -2462,7 +2669,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <View style={styles.dispatchedPillBadge}>
               <View style={styles.dispatchedPillDot} />
               <Text style={styles.dispatchedPillText}>
-                {currentStmtDocTitle || 'September 2026 Payment Receipt'}
+                {currentStmtDocTitle || 'Payment Receipt'}
               </Text>
             </View>
 
@@ -4027,16 +4234,24 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <View style={[styles.statementsTopBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
               <TouchableOpacity
                 style={styles.circleNavBtn}
-                onPress={() => closeStatementsPage()}
+                onPress={() => {
+                  if (selectedMonthStatement) {
+                    setSelectedStatementMonthKey(null);
+                  } else {
+                    closeStatementsPage();
+                  }
+                }}
                 activeOpacity={0.7}
-                accessibilityLabel="Back to Profile"
+                accessibilityLabel={selectedMonthStatement ? 'Back to Monthly Statements' : 'Back to Profile'}
               >
                 <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="15 18 9 12 15 6" />
                 </Svg>
               </TouchableOpacity>
 
-              <Text style={styles.statementsPageTitle}>Statements &amp; Payment Receipts</Text>
+              <Text style={styles.statementsPageTitle} numberOfLines={1}>
+                {selectedMonthStatement ? selectedMonthStatement.shortMonthName : 'Statements & Payment Receipts'}
+              </Text>
 
               <TouchableOpacity
                 style={styles.circleNavBtn}
@@ -4051,119 +4266,340 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </TouchableOpacity>
             </View>
 
-            {/* Scrollable Receipt Cards (Real Setu BillPay Receipts) */}
+            {/* Scrollable Monthly Statements & Month Detail Receipts */}
+            <HeadlessSetuTransactionsSync
+              triggerKey={statementsSyncKey}
+              onSyncStart={() => setIsSyncingStatements(true)}
+              onSyncComplete={(count) => {
+                setIsSyncingStatements(false);
+                if (count > 0) refreshBillpayReceipts();
+              }}
+            />
+            <HeadlessSetuReceiptDownloader
+              targetItem={pdfDownloadTarget}
+              onSuccess={() => {
+                setPdfDownloadTarget(null);
+                setDownloadingReceiptId(null);
+                refreshBillpayReceipts();
+              }}
+              onFallback={(fallbackItem) => {
+                setPdfDownloadTarget(null);
+                runVisualReceiptFallback(fallbackItem);
+              }}
+            />
             <ScrollView contentContainerStyle={styles.statementsScrollContent} showsVerticalScrollIndicator={false}>
-              {billpayReceipts.length === 0 ? (
-                <View style={styles.receiptCard}>
-                  <Text style={styles.receiptCardTitle}>No payment receipts yet</Text>
-                  <Text style={[styles.receiptCardSub, { marginTop: 6 }]}>
-                    Receipts from your Credit Card, Electricity, Loan Repayment, Insurance, and other Cikka Pay bills will appear here automatically.
-                  </Text>
-                </View>
-              ) : (
-                billpayReceipts.map((item) => {
-                  const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
-                  const amtFormatted = Number.isFinite(amtNum)
-                    ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: amtNum % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`
-                    : '₹—';
-                  const when = item.paidOn || item.createdAt;
-                  const dateLabel = when
-                    ? new Date(when).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-                    : '';
-                  const docTitle = `${item.billerName || item.category || 'Bill'} Payment Receipt`;
-                  const statusLabel = item.status === 'SUCCESS' ? '● PAID' : `● ${item.status}`;
-                  return (
-                    <View key={item.id} style={styles.receiptCard}>
-                      <View style={styles.receiptTopRow}>
-                        <View style={styles.receiptIconCol}>
-                          <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <Polyline points="14 2 14 8 20 8" />
-                            <Line x1="16" y1="13" x2="8" y2="13" />
-                            <Line x1="16" y1="17" x2="8" y2="17" />
-                            <Polyline points="10 9 9 9 8 9" />
-                          </Svg>
-                        </View>
-                        <View style={{ flex: 1, paddingRight: 4 }}>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Text style={styles.receiptCardTitle} numberOfLines={1}>{docTitle}</Text>
-                            <Text style={styles.receiptPaidTag}>{statusLabel}</Text>
-                          </View>
-                          <Text style={styles.receiptCardSub}>
-                            {[item.category || 'Bill Payment', `Paid: ${amtFormatted}`, dateLabel, item.bbpsTxnId ? `Txn: ${item.bbpsTxnId}` : '']
-                              .filter(Boolean)
-                              .join(' • ')}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.receiptBtnRow}>
-                        <TouchableOpacity
-                          style={styles.receiptEmailBtn}
-                          activeOpacity={0.8}
-                          onPress={() => {
-                            setCurrentStmtDocTitle(docTitle);
-                            setActiveDrawer('emailStatement');
-                          }}
-                        >
-                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                            <Polyline points="22,6 12,13 2,6" />
-                          </Svg>
-                          <Text style={styles.receiptEmailBtnText}>Email PDF</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.receiptDownloadBtn}
-                          activeOpacity={0.8}
-                          onPress={() => {
-                            Share.share({
-                              title: docTitle,
-                              message: [
-                                `Cikka Pay · Bharat Connect Receipt`,
-                                `Biller: ${item.billerName || item.category || 'Bill Payment'}`,
-                                `Category: ${item.category || 'Bill Payment'}`,
-                                `Amount Paid: ${amtFormatted}`,
-                                item.bbpsTxnId ? `B-Connect Transaction ID: ${item.bbpsTxnId}` : '',
-                                dateLabel ? `Date: ${dateLabel}` : '',
-                                `Paid via: UPI`,
-                              ]
-                                .filter(Boolean)
-                                .join('\n'),
-                            }).catch(() => {});
-                          }}
-                        >
-                          <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                            <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <Polyline points="7 10 12 15 17 10" />
-                            <Line x1="12" y1="15" x2="12" y2="3" />
-                          </Svg>
-                          <Text style={styles.receiptDownloadBtnText}>Download Receipt</Text>
-                        </TouchableOpacity>
-                      </View>
+              {!selectedMonthStatement ? (
+                <>
+                  {isSyncingStatements && monthlyStatements.length === 0 ? (
+                    <View style={[styles.receiptCard, { alignItems: 'center', paddingVertical: 28, gap: 8 }]}>
+                      <ActivityIndicator size="small" color="#0f172a" />
+                      <Text style={styles.receiptCardSub}>Syncing statements…</Text>
                     </View>
-                  );
-                })
+                  ) : monthlyStatements.length === 0 ? (
+                    <View style={styles.receiptCard}>
+                      <Text style={styles.receiptCardTitle}>No payment statements yet</Text>
+                      <Text style={[styles.receiptCardSub, { marginTop: 6 }]}>
+                        Your monthly Cikka Pay and Cikka Mall payment statements will appear here automatically.
+                      </Text>
+                    </View>
+                  ) : (
+                    monthlyStatements.map((month) => {
+                      const totalCount = month.payCount + month.mallCount;
+                      const fmtInr = (n: number) =>
+                        `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+                      const subParts = [
+                        `${totalCount} ${totalCount === 1 ? 'Transaction' : 'Transactions'}`,
+                        month.payCount > 0 ? `Cikka Pay: ${fmtInr(month.payTotal)}` : '',
+                        month.mallCount > 0 ? `Cikka Mall: ${fmtInr(month.mallTotal)}` : '',
+                      ].filter(Boolean);
+                      return (
+                        <View key={month.monthKey} style={styles.receiptCard}>
+                          <View style={styles.receiptTopRow}>
+                            <View style={styles.receiptIconCol}>
+                              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                                <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <Polyline points="14 2 14 8 20 8" />
+                                <Line x1="16" y1="13" x2="8" y2="13" />
+                                <Line x1="16" y1="17" x2="8" y2="17" />
+                                <Polyline points="10 9 9 9 8 9" />
+                              </Svg>
+                            </View>
+                            <View style={{ flex: 1, paddingRight: 4 }}>
+                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <Text style={styles.receiptCardTitle} numberOfLines={1}>{month.monthTitle}</Text>
+                                <Text style={[styles.receiptPaidTag, { color: '#16a34a' }]}>● SETTLED</Text>
+                              </View>
+                              <Text style={styles.receiptCardSub}>{subParts.join(' • ')}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.receiptBtnRow}>
+                            <TouchableOpacity
+                              style={[styles.receiptDownloadBtn, { flex: 1 }]}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                setStatementMonthFilter('all');
+                                setSelectedStatementMonthKey(month.monthKey);
+                              }}
+                            >
+                              <Text style={styles.receiptDownloadBtnText}>View All</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Month Filter Tabs */}
+                  <View style={styles.viewAllFilterRow}>
+                    {(
+                      [
+                        { key: 'all', label: `All (${selectedMonthStatement.entries.length})` },
+                        { key: 'pay', label: `Cikka Pay (${selectedMonthStatement.payCount})` },
+                        { key: 'mall', label: `Cikka Mall (${selectedMonthStatement.mallCount})` },
+                      ] as const
+                    ).map((tab) => {
+                      const active = statementMonthFilter === tab.key;
+                      return (
+                        <TouchableOpacity
+                          key={tab.key}
+                          activeOpacity={0.8}
+                          onPress={() => setStatementMonthFilter(tab.key)}
+                          style={[styles.viewAllFilterTab, active && styles.viewAllFilterTabActive]}
+                        >
+                          <Text style={[styles.viewAllFilterTabText, active && styles.viewAllFilterTabTextActive]}>
+                            {tab.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.viewAllGrid}>
+                    {selectedMonthStatement.entries
+                      .filter((e) => statementMonthFilter === 'all' || e.kind === statementMonthFilter)
+                      .map((entry) => {
+                        if (entry.kind === 'pay') {
+                          const item = entry.payItem;
+                          const amtFormatted = `₹${entry.amountNum.toLocaleString('en-IN', {
+                            minimumFractionDigits: entry.amountNum % 1 === 0 ? 0 : 2,
+                            maximumFractionDigits: 2,
+                          })}`;
+                          const billerLabel = item.billerName || item.category || 'Bill Payment';
+                          return (
+                            <View key={entry.id} style={styles.viewAllCard}>
+                              <View style={styles.viewAllFullPayBg}>
+                                <Image
+                                  source={getBankOrBillerLogo(billerLabel, item.category || undefined)}
+                                  style={styles.viewAllFullPayLogo}
+                                  contentFit="contain"
+                                />
+                              </View>
+                              <View style={styles.viewAllScrim}>
+                                <Text style={styles.viewAllAmountText} numberOfLines={1}>
+                                  {amtFormatted}
+                                </Text>
+                                <Text style={styles.viewAllNameText} numberOfLines={1}>
+                                  {billerLabel}
+                                </Text>
+                                <Text style={styles.viewAllDateText} numberOfLines={1}>
+                                  {entry.dateLabel}
+                                </Text>
+                                <TouchableOpacity
+                                  style={styles.viewAllActionBtn}
+                                  activeOpacity={0.82}
+                                  disabled={downloadingReceiptId === item.id}
+                                  onPress={() => handleDownloadStatementReceipt(item)}
+                                >
+                                  {downloadingReceiptId === item.id ? (
+                                    <ActivityIndicator size="small" color="#0f172a" />
+                                  ) : (
+                                    <Text style={styles.viewAllActionBtnText}>
+                                      Download Receipt
+                                    </Text>
+                                  )}
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        }
+
+                        const order = entry.orderItem;
+                        const amtDisplay = order.cashPaid || order.price || `₹${entry.amountNum.toLocaleString('en-IN')}`;
+                        return (
+                          <View key={entry.id} style={styles.viewAllCard}>
+                            <View style={styles.viewAllTopImageWrap}>
+                              {order.image ? (
+                                <Image
+                                  source={{ uri: order.image }}
+                                  style={StyleSheet.absoluteFillObject}
+                                  contentFit="cover"
+                                />
+                              ) : (
+                                <Svg width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                  <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                                  <Line x1="3" y1="6" x2="21" y2="6" />
+                                  <Path d="M16 10a4 4 0 0 1-8 0" />
+                                </Svg>
+                              )}
+                            </View>
+                            <View style={styles.viewAllScrim}>
+                              <Text style={styles.viewAllAmountText} numberOfLines={1}>
+                                {amtDisplay}
+                              </Text>
+                              <Text style={styles.viewAllNameText} numberOfLines={1}>
+                                {order.title}
+                              </Text>
+                              <Text style={styles.viewAllDateText} numberOfLines={1}>
+                                {entry.dateLabel}
+                              </Text>
+                              <TouchableOpacity
+                                style={styles.viewAllActionBtn}
+                                activeOpacity={0.82}
+                                onPress={() => {
+                                  closeStatementsPage();
+                                  setTimeout(() => setSelectedOrder(order), 150);
+                                }}
+                              >
+                                <Text style={styles.viewAllActionBtnText}>
+                                  View Details
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        );
+                      })}
+                  </View>
+                </>
               )}
 
-              {/* Auto-Email Toggle */}
-              <View style={styles.receiptToggleCard}>
-                <View style={{ flex: 1, paddingRight: 16 }}>
-                  <Text style={styles.receiptToggleTitle}>Auto-Email Payment Receipts</Text>
-                  <Text style={styles.receiptToggleSub}>
-                    Automatically dispatch PDF payment receipts to your registered email after every bill clearance.
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[styles.receiptToggleSwitch, autoEmailStmt && styles.receiptToggleSwitchOn]}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setAutoEmailStmt(!autoEmailStmt);
-                    showToast(autoEmailStmt ? 'Auto-Email Disabled' : 'Auto-Email Enabled');
-                  }}
-                >
-                  <View style={[styles.receiptToggleThumb, autoEmailStmt && styles.receiptToggleThumbOn]} />
-                </TouchableOpacity>
-              </View>
             </ScrollView>
+
+            {/* Hidden off-screen Bharat Connect Receipt Canvas for real image download */}
+            {activeDownloadReceipt && (
+              <View style={{ position: 'absolute', left: -9999, top: 0, width: 360 }} pointerEvents="none">
+                <ViewShot
+                  ref={receiptShotRef}
+                  options={{ format: 'png', quality: 1 }}
+                  style={{ backgroundColor: '#ffffff', padding: 24, borderRadius: 16 }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>Cikka Pay</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#1d4ed8' }}>Bharat Connect</Text>
+                  </View>
+                  <View style={{ alignItems: 'center', marginBottom: 18 }}>
+                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    </View>
+                    <Text style={{ fontSize: 28, fontWeight: '800', color: '#0f172a' }}>
+                      {(() => {
+                        const n = parseFloat(String(activeDownloadReceipt.amountPaid ?? activeDownloadReceipt.billAmount ?? '0'));
+                        return Number.isFinite(n) ? `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}` : '₹—';
+                      })()}
+                    </Text>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a', marginTop: 4 }}>
+                      Credit Card bill payment successful!
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+                      Completed on {formatReceiptDateTime(activeDownloadReceipt.paidOn, activeDownloadReceipt.createdAt)}
+                    </Text>
+                  </View>
+                  <View style={{ borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, padding: 14, gap: 10 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>Payment details</Text>
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>B-Connect Transaction ID</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        {activeDownloadReceipt.bbpsTxnId || activeDownloadReceipt.refId || activeDownloadReceipt.id}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>Biller</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        {activeDownloadReceipt.billerName || activeDownloadReceipt.category || 'Credit Card'}
+                      </Text>
+                    </View>
+                    {activeDownloadReceipt.customerName ? (
+                      <View>
+                        <Text style={{ fontSize: 11, color: '#64748b' }}>Customer name</Text>
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                          {activeDownloadReceipt.customerName}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>Paid via</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        {activeDownloadReceipt.paidVia || 'UPI'}
+                      </Text>
+                    </View>
+                  </View>
+                </ViewShot>
+              </View>
+            )}
+
+            {/* Hidden off-screen Cikka Mall Order Receipt Canvas for PNG download */}
+            {activeDownloadMallOrder && (
+              <View style={{ position: 'absolute', left: -9999, top: 0, width: 360 }} pointerEvents="none">
+                <ViewShot
+                  ref={mallReceiptShotRef}
+                  options={{ format: 'png', quality: 1 }}
+                  style={{ backgroundColor: '#ffffff', padding: 24, borderRadius: 16 }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>Cikka Mall</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748b' }}>Order Receipt</Text>
+                  </View>
+                  <View style={{ alignItems: 'center', marginBottom: 18 }}>
+                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                        <Polyline points="20 6 9 17 4 12" />
+                      </Svg>
+                    </View>
+                    <Text style={{ fontSize: 28, fontWeight: '800', color: '#0f172a' }}>
+                      {activeDownloadMallOrder.cashPaid || activeDownloadMallOrder.price}
+                    </Text>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a', marginTop: 4, textAlign: 'center' }}>
+                      Order confirmed
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+                      {activeDownloadMallOrder.date}
+                    </Text>
+                  </View>
+                  <View style={{ borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, padding: 14, gap: 10 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>Order details</Text>
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>Order ID</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        #{activeDownloadMallOrder.id}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>Item</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        {activeDownloadMallOrder.title}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>Brand</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                        {activeDownloadMallOrder.brand}
+                      </Text>
+                    </View>
+                    {activeDownloadMallOrder.variant ? (
+                      <View>
+                        <Text style={{ fontSize: 11, color: '#64748b' }}>Variant</Text>
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a', marginTop: 2 }}>
+                          {activeDownloadMallOrder.variant}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </ViewShot>
+              </View>
+            )}
           </Animated.View>
         )}
 
@@ -5326,6 +5762,7 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   statementsPageTitle: {
+    fontFamily: 'Inter_800ExtraBold',
     fontSize: 16.5,
     fontWeight: '800',
     color: '#0f172a',
@@ -5335,6 +5772,104 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 50,
+  },
+  viewAllFilterRow: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 14,
+  },
+  viewAllFilterTab: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewAllFilterTabActive: {
+    backgroundColor: '#ffffff',
+  },
+  viewAllFilterTabText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#64748b',
+    letterSpacing: -0.1,
+  },
+  viewAllFilterTabTextActive: {
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  viewAllGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+    marginBottom: 14,
+  },
+  viewAllCard: {
+    width: '48.2%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  viewAllTopImageWrap: {
+    width: '100%',
+    height: 118,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  viewAllFullPayBg: {
+    width: '100%',
+    height: 118,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewAllFullPayLogo: {
+    width: 82,
+    height: 82,
+  },
+  viewAllScrim: {
+    padding: 12,
+    backgroundColor: '#f8fafc',
+  },
+  viewAllAmountText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
+  },
+  viewAllNameText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#334155',
+    marginTop: 2,
+  },
+  viewAllDateText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  viewAllActionBtn: {
+    marginTop: 10,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 5,
+  },
+  viewAllActionBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0f172a',
   },
   receiptCard: {
     backgroundColor: '#ffffff',
@@ -5358,6 +5893,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   receiptCardTitle: {
+    fontFamily: 'Inter_700Bold',
     fontSize: 14.5,
     fontWeight: '700',
     color: '#0f172a',
@@ -5366,12 +5902,14 @@ const styles = StyleSheet.create({
     paddingRight: 6,
   },
   receiptCardSub: {
+    fontFamily: 'Inter_400Regular',
     fontSize: 12,
     color: '#64748b',
     marginTop: 4,
     lineHeight: 17,
   },
   receiptPaidTag: {
+    fontFamily: 'Inter_800ExtraBold',
     fontSize: 10.5,
     fontWeight: '800',
     color: '#10b981',
