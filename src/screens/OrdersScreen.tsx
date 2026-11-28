@@ -121,6 +121,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<OrderItem | null>(null);
+  const [shipwayLoading, setShipwayLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   const fetchOrders = useCallback(async (isPull = false) => {
@@ -158,22 +159,73 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  /** Open one order and refresh it from GET /user/orders/:id. */
+  /** Fetch real-time Shipway tracking scans for an order (gracefully keeps fallback timeline in dev). */
+  const fetchShipwayTracking = useCallback(async (order: OrderItem) => {
+    setShipwayLoading(true);
+    try {
+      const swRes = await apiRequest<{
+        success?: boolean;
+        tracking?: {
+          awbno?: string;
+          awb?: string;
+          courier?: string;
+          courier_name?: string;
+          current_status?: string;
+          scans?: Array<{ status?: string; location?: string; time?: string; date?: string }>;
+          shipment_track_activities?: Array<{ activity?: string; location?: string; date?: string }>;
+        };
+        data?: any;
+      }>(`/shipway/tracking/${encodeURIComponent(order.id)}`).catch(() => null);
+
+      const t = swRes?.tracking || swRes?.data;
+      if (t) {
+        const rawScans = Array.isArray(t.scans)
+          ? t.scans
+          : Array.isArray(t.shipment_track_activities)
+          ? t.shipment_track_activities
+          : [];
+        const liveSteps: TrackingStep[] = rawScans.map((s: any, idx: number) => ({
+          step: String(s.status || s.activity || 'In Transit'),
+          date: [s.location, s.time || s.date].filter(Boolean).join(' • ') || 'Updated via Shipway',
+          done: true,
+          current: idx === 0,
+        }));
+
+        setSelectedOrderForTracking((current) => {
+          if (!current || current.id !== order.id) return current;
+          return {
+            ...current,
+            courier: t.courier_name || t.courier || current.courier,
+            trackingNumber: t.awbno || t.awb || current.trackingNumber,
+            statusSubtext: t.current_status || current.statusSubtext,
+            ...(liveSteps.length > 0 ? { trackingHistory: liveSteps } : {}),
+          };
+        });
+      }
+    } catch {
+      // Development fallback: buildTrackingHistory(order) renders clean status milestones
+    } finally {
+      setShipwayLoading(false);
+    }
+  }, []);
+
+  /** Open one order and refresh it from GET /user/orders/:id + live Shipway tracking. */
   const openOrder = useCallback(async (order: OrderItem) => {
     setSelectedOrderForTracking(order);
+    void fetchShipwayTracking(order);
     try {
       const res = await apiRequest<{ success: boolean; order?: OrderItem }>(
         `/user/orders/${encodeURIComponent(order.internalId || order.id)}`
       );
       if (res?.success && res.order) {
         const fresh = res.order;
-        setSelectedOrderForTracking((current) => (current && current.id === order.id ? fresh : current));
+        setSelectedOrderForTracking((current) => (current && current.id === order.id ? { ...current, ...fresh } : current));
         setOrders((prev) => prev.map((o) => (o.id === fresh.id ? fresh : o)));
       }
     } catch (err: any) {
       console.warn('[OrdersScreen] Order detail notice:', err?.message);
     }
-  }, []);
+  }, [fetchShipwayTracking]);
 
   useEffect(() => {
     fetchOrders(false);
@@ -181,19 +233,22 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
 
   const handledHighlightRef = useRef<string | null>(null);
   useEffect(() => {
-    const highlightId = typeof data?.highlightOrderId === 'string' ? data.highlightOrderId.trim() : '';
+    const rawTarget = data?.highlightOrderId || data?.orderNumber || '';
+    const highlightId = typeof rawTarget === 'string' ? rawTarget.trim() : String(rawTarget || '').trim();
     if (!highlightId || loading || handledHighlightRef.current === highlightId) return;
+    const lowerTarget = highlightId.toLowerCase();
     const match = orders.find(
       (o) =>
         o.id === highlightId ||
         o.internalId === highlightId ||
-        o.id.toLowerCase() === highlightId.toLowerCase()
+        o.id.toLowerCase() === lowerTarget ||
+        (o.internalId && o.internalId.toLowerCase() === lowerTarget)
     );
     if (match) {
       handledHighlightRef.current = highlightId;
       openOrder(match);
     }
-  }, [data?.highlightOrderId, loading, orders, openOrder]);
+  }, [data?.highlightOrderId, data?.orderNumber, loading, orders, openOrder]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -483,8 +538,21 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
                 )}
               </View>
               <Text style={styles.courierSubtext}>
-                Real-time automated status syncing via Cikka Logistics Hub.
+                {shipwayLoading
+                  ? 'Syncing live courier status via Shipway…'
+                  : 'Real-time automated status syncing via Shipway.'}
               </Text>
+              {selectedOrderForTracking ? (
+                <TouchableOpacity
+                  onPress={() => fetchShipwayTracking(selectedOrderForTracking)}
+                  activeOpacity={0.75}
+                  style={{ alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#f5f3ff' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontFamily: 'Inter_700Bold', color: '#7c3aed' }}>
+                    {shipwayLoading ? 'Refreshing…' : '↻ Refresh Live Tracking'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* Stepper Timeline */}

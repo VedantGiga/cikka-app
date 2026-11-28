@@ -296,14 +296,14 @@ export default function HomeScreen({
   const activeProfilePic = user?.profilePic || profilePic;
 
   const { cards, addCard } = useCards();
-  const { hasUnread, hasUnreadNotifsBadge, markNotificationsViewed, notifications } = useNotifications();
+  const { hasUnread, notifications } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
   const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
-  // Sync notification dot with active unread status
+  // Sync notification dot with active unread status (stays until all notifications are marked read)
   useEffect(() => {
-    setHasUnreadNotifs(Boolean(hasUnreadNotifsBadge));
-  }, [hasUnreadNotifsBadge]);
+    setHasUnreadNotifs(Boolean(hasUnread));
+  }, [hasUnread]);
 
   // Check if wallet updates have been viewed or if there are unread rewards/wallet notifs
   useEffect(() => {
@@ -1017,7 +1017,7 @@ export default function HomeScreen({
   });
   const cardExpandTranslateY = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -10],
+    outputRange: [0, -92],
   });
   const cardExpandOpacity = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
@@ -1247,17 +1247,10 @@ export default function HomeScreen({
                   },
                 ]}
               >
-                {/* 1. Notification Bell Button (Dot only on update) */}
+                {/* 1. Notification Bell Button (Dot stays until all notifications are marked read) */}
                 <TouchableOpacity
                   style={styles.notifBtn}
-                  onPress={async () => {
-                    setHasUnreadNotifs(false);
-                    markNotificationsViewed();
-                    try {
-                      if (notifsViewedKey) {
-                        await AsyncStorage.setItem(notifsViewedKey, 'true');
-                      }
-                    } catch (_) { }
+                  onPress={() => {
                     onNavigate?.('notifications');
                   }}
                   activeOpacity={0.75}
@@ -1801,57 +1794,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 4. Expiry Date & CVV */}
-                <View style={styles.formRowGrid}>
-                  <View style={[styles.formGroup, { flex: 1 }]}>
-                    <Text style={styles.formLabel}>EXPIRY DATE</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      value={expiry}
-                      onChangeText={(val) => {
-                        let cleaned = val.replace(/\D/g, '').slice(0, 4);
-                        if (cleaned.length >= 3) cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
-                        setExpiry(cleaned);
-                      }}
-                      keyboardType="number-pad"
-                      maxLength={5}
-                      placeholder="MM/YY"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(180)}
-                    />
-                  </View>
-                  <View style={[styles.formGroup, { flex: 1 }]}>
-                    <Text style={styles.formLabel}>CVV</Text>
-                    <TextInput
-                      style={[styles.formInput, { letterSpacing: 4 }]}
-                      value={cvv}
-                      onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
-                      keyboardType="number-pad"
-                      maxLength={4}
-                      secureTextEntry
-                      placeholder="•••"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(180)}
-                    />
-                  </View>
-                </View>
-
-                {/* 5. Cardholder Name */}
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    value={cardholder}
-                    onChangeText={(v) => setCardholder(v.toUpperCase())}
-                    placeholder="NAME ON CARD"
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="characters"
-                    onFocus={() => handleInputFocus(250)}
-                  />
-                </View>
-
-
-                {/* 6. CTA Button: Link Card & Fetch Bills */}
+                {/* 4. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
                   style={styles.submitCardBtn}
                   onPress={handleLinkCardSubmit}

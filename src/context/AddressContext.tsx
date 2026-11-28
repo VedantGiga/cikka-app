@@ -115,7 +115,11 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Fetch addresses from authoritative server API
   const refreshAddresses = useCallback(async () => {
     const requestUserId = activeUserId;
-    const reqStorageKey = storageKey || STORAGE_BASE_KEYS.CHECKOUT_ADDRESS;
+    const reqStorageKey = storageKey;
+    if (!requestUserId || !reqStorageKey) {
+      setAddresses([]);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -135,19 +139,18 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      if (res && res.success && Array.isArray(res.addresses) && res.addresses.length > 0) {
+      if (res && res.success && Array.isArray(res.addresses)) {
         const mapped = res.addresses.map(mapBackendToAddressItem);
         setAddresses(mapped);
         persistAddresses(mapped, reqStorageKey);
       } else {
-        // Fallback: don't clear existing addresses if server returned empty!
-        // Instead hydrate from local storage if state is currently empty
+        // Network/API failed: hydrate from this user's local cache only
         const cached = await AsyncStorage.getItem(reqStorageKey);
-        if (cached) {
+        if (cached && activeUserIdRef.current === requestUserId) {
           try {
             const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              setAddresses((prev) => (prev.length > 0 ? prev : parsed));
+            if (Array.isArray(parsed)) {
+              setAddresses(parsed);
             }
           } catch (_e) {}
         }
@@ -163,8 +166,13 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Reset on sign-out / account switch, hydrate user-scoped cache, and sync with server
   useEffect(() => {
+    setAddresses([]);
+    if (!activeUserId || !storageKey) {
+      return;
+    }
+
     let isMounted = true;
-    const targetKey = storageKey || STORAGE_BASE_KEYS.CHECKOUT_ADDRESS;
+    const targetKey = storageKey;
 
     (async () => {
       try {
@@ -185,7 +193,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => {
       isMounted = false;
     };
-  }, [user?.id, token, storageKey, refreshAddresses]);
+  }, [user?.id, token, activeUserId, storageKey, refreshAddresses]);
 
   // Save (create or update) address
   const saveAddress = useCallback(

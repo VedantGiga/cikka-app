@@ -149,8 +149,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   useEffect(() => {
     markNotificationsViewed();
-    contextMarkAllRead();
-  }, [markNotificationsViewed, contextMarkAllRead]);
+    refreshNotifications?.();
+  }, [markNotificationsViewed, refreshNotifications]);
 
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {

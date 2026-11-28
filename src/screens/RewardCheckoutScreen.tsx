@@ -32,6 +32,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useAddress } from '@/context/AddressContext';
 import { useCards } from '@/context/CardContext';
+import { useNotifications } from '@/context/NotificationContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, isApiError } from '@/api/client';
@@ -158,6 +159,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
+  const { refreshNotifications, addNotification } = useNotifications();
   const { cartItem, clearCart } = useRewardCart();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
@@ -169,7 +171,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // Refresh saved addresses on screen mount
   useEffect(() => {
-    refreshAddresses().catch(() => {});
+    refreshAddresses().catch(() => { });
   }, [refreshAddresses]);
 
   useEffect(() => {
@@ -287,7 +289,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   }, [slideX]);
 
   const canSlideRef = useRef(false);
-  const startRedemptionRef = useRef<() => void>(() => {});
+  const startRedemptionRef = useRef<() => void>(() => { });
 
   const slidePanResponder = useMemo(
     () =>
@@ -491,7 +493,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   useEffect(() => {
     fetchBalance();
-    refreshWallet().catch(() => {});
+    refreshWallet().catch(() => { });
   }, [fetchBalance, refreshWallet, user?.id]);
 
   // ── Fetch Tokenized Saved Cards ──
@@ -1030,7 +1032,23 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         setInfoMsg('');
         closeOtpModal();
         refreshWallet();
-        clearCart().catch(() => {});
+        refreshNotifications?.().catch(() => { });
+        const rewardOrderNum = res.order_id || transactionSession.order_id;
+        const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
+        addNotification({
+          category: 'orders',
+          type: 'ORDER_PLACED',
+          title: `Order #${rewardOrderNum}`,
+          desc: `${ptsRequired.toLocaleString('en-IN')} CI Pts, 1 item • ${item?.title || 'Rewards Store item'}`,
+          actionText: 'Track Order',
+          actionScreen: 'orders',
+          actionParams: { highlightOrderId: rewardOrderNum, orderNumber: rewardOrderNum },
+          metadata: {
+            orderNumber: rewardOrderNum,
+            ...(rewardImg ? { imageUrl: rewardImg } : {}),
+          },
+        });
+        clearCart().catch(() => { });
         onNavigate?.('reward-order-placed', {
           step: 'order-placed',
           orderId: res.order_id || transactionSession.order_id,
@@ -1057,10 +1075,25 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setCheckoutOrder(null);
     setRedeeming(false);
     refreshWallet();
-    clearCart().catch(() => {});
+    refreshNotifications?.().catch(() => { });
+    clearCart().catch(() => { });
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
+    const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
+    addNotification({
+      category: 'orders',
+      type: 'ORDER_PLACED',
+      title: `Order #${finalOrderId}`,
+      desc: `${ptsRequired.toLocaleString('en-IN')} CI Pts, 1 item • ${item?.title || 'Rewards Store item'}`,
+      actionText: 'Track Order',
+      actionScreen: 'orders',
+      actionParams: { highlightOrderId: finalOrderId, orderNumber: finalOrderId },
+      metadata: {
+        orderNumber: finalOrderId,
+        ...(rewardImg ? { imageUrl: rewardImg } : {}),
+      },
+    });
     // While the backend is still placing it (202 processing), there is no redemption id yet.
     const finalRedemptionId = rwData.redemption_id;
     const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
@@ -1731,170 +1764,170 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             },
           ]}
         >
-            {/* Header */}
-            <View style={styles.sheetHeader}>
-              <View>
-                <Text style={styles.sheetTitle}>Select Delivery Address</Text>
-                <Text style={styles.sheetSubtitle}>
-                  {panName ? `Delivery for ${panName}` : 'Choose or add address for physical delivery'}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={closeAddressSheet} style={styles.sheetCloseBtn} activeOpacity={0.7}>
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <Line x1="18" y1="6" x2="6" y2="18" />
-                  <Line x1="6" y1="6" x2="18" y2="18" />
-                </Svg>
-              </TouchableOpacity>
+          {/* Header */}
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Select Delivery Address</Text>
+              <Text style={styles.sheetSubtitle}>
+                {panName ? `Delivery for ${panName}` : 'Choose or add address for physical delivery'}
+              </Text>
             </View>
+            <TouchableOpacity onPress={closeAddressSheet} style={styles.sheetCloseBtn} activeOpacity={0.7}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Line x1="18" y1="6" x2="6" y2="18" />
+                <Line x1="6" y1="6" x2="18" y2="18" />
+              </Svg>
+            </TouchableOpacity>
+          </View>
 
-            <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {/* Saved Addresses List */}
-              <View style={styles.addressListGap}>
-                {addressesList.length === 0 && !showNewAddressForm ? (
-                  <View style={{ paddingVertical: 14, alignItems: 'center' }}>
-                    <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>No saved addresses found</Text>
-                  </View>
-                ) : null}
-                {addressesList.map((addr, idx) => {
-                  const isSelected = idx === selectedAddressIdx;
-                  return (
-                    <TouchableOpacity
-                      key={addr.id || `addr_${idx}`}
-                      style={[styles.addrItem, isSelected ? styles.addrItemActive : styles.addrItemInactive]}
-                      onPress={() => {
-                        setSelectedAddressIdx(idx);
-                        closeAddressSheet();
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <View style={{ flex: 1, paddingRight: 10 }}>
-                        <Text style={styles.addrItemName}>{addr.name}</Text>
-                        <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
-                        {addr.phone ? (
-                          <Text style={styles.addrItemPhone}>
-                            Contact: {(() => {
-                              const digits = String(addr.phone).replace(/\D/g, '').slice(-10);
-                              return digits ? `+91 ${digits}` : `+91 ${addr.phone}`;
-                            })()}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                        {isSelected && <View style={styles.radioDot} />}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Toggle Add Address Form */}
-              {!showNewAddressForm ? (
-                <TouchableOpacity
-                  style={styles.addAddressToggleBtn}
-                  onPress={() => setShowNewAddressForm(true)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.addAddressToggleText}>+ Add New Delivery Address</Text>
-                </TouchableOpacity>
-              ) : (
-                <View style={styles.sheetForm}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <Text style={styles.newAddrHeading}>New Address Details</Text>
-                    {addressesList.length > 0 && (
-                      <TouchableOpacity
-                        onPress={() => setShowNewAddressForm(false)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={{ fontSize: 13, color: '#C4B5FD', fontWeight: '600' }}>Back to list</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                  <TextInput
-                    style={styles.sheetInput}
-                    placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={addrFormName}
-                    onChangeText={setAddrFormName}
-                  />
-                  <TextInput
-                    style={styles.sheetInput}
-                    placeholder={welcomePhone ? `Mobile (+91 ${welcomePhone})` : "Mobile Phone Number"}
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    keyboardType="phone-pad"
-                    value={addrFormPhone}
-                    onChangeText={setAddrFormPhone}
-                  />
-                  <TextInput
-                    style={styles.sheetInput}
-                    placeholder="House/Flat No., Building Name"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={flatNo}
-                    onChangeText={setFlatNo}
-                  />
-                  <TextInput
-                    style={styles.sheetInput}
-                    placeholder="Street / Locality / Sector"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={street}
-                    onChangeText={setStreet}
-                  />
-                  <TextInput
-                    style={styles.sheetInput}
-                    placeholder="Landmark (Optional)"
-                    placeholderTextColor="rgba(255,255,255,0.35)"
-                    value={landmark}
-                    onChangeText={setLandmark}
-                  />
-                  <View style={styles.inputRow}>
-                    <TextInput
-                      style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
-                      placeholder="PIN Code"
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      keyboardType="numeric"
-                      value={pincode}
-                      onChangeText={setPincode}
-                    />
-                    <TextInput
-                      style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
-                      placeholder="City"
-                      placeholderTextColor="rgba(255,255,255,0.35)"
-                      value={city}
-                      onChangeText={setCity}
-                    />
-                  </View>
-
-                  {/* Save to Profile Toggle */}
+          <ScrollView
+            style={{ maxHeight: maxModalContentHeight }}
+            contentContainerStyle={{ paddingBottom: 24 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Saved Addresses List */}
+            <View style={styles.addressListGap}>
+              {addressesList.length === 0 && !showNewAddressForm ? (
+                <View style={{ paddingVertical: 14, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>No saved addresses found</Text>
+                </View>
+              ) : null}
+              {addressesList.map((addr, idx) => {
+                const isSelected = idx === selectedAddressIdx;
+                return (
                   <TouchableOpacity
-                    style={styles.consentRow}
-                    onPress={() => setSaveToProfile(!saveToProfile)}
+                    key={addr.id || `addr_${idx}`}
+                    style={[styles.addrItem, isSelected ? styles.addrItemActive : styles.addrItemInactive]}
+                    onPress={() => {
+                      setSelectedAddressIdx(idx);
+                      closeAddressSheet();
+                    }}
                     activeOpacity={0.8}
                   >
-                    <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
-                      {saveToProfile && <Text style={styles.checkmark}>✓</Text>}
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={styles.addrItemName}>{addr.name}</Text>
+                      <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
+                      {addr.phone ? (
+                        <Text style={styles.addrItemPhone}>
+                          Contact: {(() => {
+                            const digits = String(addr.phone).replace(/\D/g, '').slice(-10);
+                            return digits ? `+91 ${digits}` : `+91 ${addr.phone}`;
+                          })()}
+                        </Text>
+                      ) : null}
                     </View>
-                    <Text style={styles.consentText}>Save address to profile for future orders</Text>
+                    <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
+                      {isSelected && <View style={styles.radioDot} />}
+                    </View>
                   </TouchableOpacity>
+                );
+              })}
+            </View>
 
-                  <TouchableOpacity style={styles.sheetSaveBtn} onPress={handleSaveAddress} activeOpacity={0.88}>
-                    <LinearGradient
-                      colors={['#B67EF8', '#9855EC', '#7C3AED']}
-                      start={{ x: 0.5, y: 0 }}
-                      end={{ x: 0.5, y: 1 }}
-                      style={styles.sheetSaveBtnGradient}
+            {/* Toggle Add Address Form */}
+            {!showNewAddressForm ? (
+              <TouchableOpacity
+                style={styles.addAddressToggleBtn}
+                onPress={() => setShowNewAddressForm(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.addAddressToggleText}>+ Add New Delivery Address</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.sheetForm}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <Text style={styles.newAddrHeading}>New Address Details</Text>
+                  {addressesList.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => setShowNewAddressForm(false)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      activeOpacity={0.7}
                     >
-                      <Text style={styles.sheetSaveBtnText}>Save and Deliver Here</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
+                      <Text style={{ fontSize: 13, color: '#C4B5FD', fontWeight: '600' }}>Back to list</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-              )}
-            </ScrollView>
-          </Animated.View>
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  value={addrFormName}
+                  onChangeText={setAddrFormName}
+                />
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder={welcomePhone ? `Mobile (+91 ${welcomePhone})` : "Mobile Phone Number"}
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  keyboardType="phone-pad"
+                  value={addrFormPhone}
+                  onChangeText={setAddrFormPhone}
+                />
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder="House/Flat No., Building Name"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  value={flatNo}
+                  onChangeText={setFlatNo}
+                />
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder="Street / Locality / Sector"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  value={street}
+                  onChangeText={setStreet}
+                />
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder="Landmark (Optional)"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  value={landmark}
+                  onChangeText={setLandmark}
+                />
+                <View style={styles.inputRow}>
+                  <TextInput
+                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    placeholder="PIN Code"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    keyboardType="numeric"
+                    value={pincode}
+                    onChangeText={setPincode}
+                  />
+                  <TextInput
+                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    placeholder="City"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    value={city}
+                    onChangeText={setCity}
+                  />
+                </View>
+
+                {/* Save to Profile Toggle */}
+                <TouchableOpacity
+                  style={styles.consentRow}
+                  onPress={() => setSaveToProfile(!saveToProfile)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
+                    {saveToProfile && <Text style={styles.checkmark}>✓</Text>}
+                  </View>
+                  <Text style={styles.consentText}>Save address to profile for future orders</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.sheetSaveBtn} onPress={handleSaveAddress} activeOpacity={0.88}>
+                  <LinearGradient
+                    colors={['#B67EF8', '#9855EC', '#7C3AED']}
+                    start={{ x: 0.5, y: 0 }}
+                    end={{ x: 0.5, y: 1 }}
+                    style={styles.sheetSaveBtnGradient}
+                  >
+                    <Text style={styles.sheetSaveBtnText}>Save and Deliver Here</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            )}
+          </ScrollView>
+        </Animated.View>
       </Modal>
 
       {/* ── SAVED TOKENIZED CREDIT CARDS SHEET MODAL ── */}

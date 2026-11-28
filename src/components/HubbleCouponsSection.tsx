@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useWallet } from '../context/WalletContext';
 import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
@@ -630,6 +631,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
+  const { refreshNotifications, addNotification } = useNotifications();
   const recentSearchesKey = getUserScopedKey(STORAGE_BASE_KEYS.RECENT_SEARCHES, user?.id);
   const recentSearchesKeyRef = useRef<string | null>(recentSearchesKey);
   recentSearchesKeyRef.current = recentSearchesKey;
@@ -1396,6 +1398,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         closeConfirmModal();
         closeDetailModal();
         refreshWallet().catch(() => { });
+        refreshNotifications?.().catch(() => { });
+        addNotification({
+          category: 'rewards',
+          type: 'COUPON_REDEEMED',
+          title: `Voucher Unlocked · ${selectedBrand?.title || 'Brand'}`,
+          desc: `Your ₹${denomination} ${selectedBrand?.title || ''} gift voucher is ready in My Coupons.`,
+          actionText: 'View Coupon',
+          actionScreen: 'my-coupons',
+          metadata: { brand: selectedBrand?.title || '' },
+        });
         onOrderSuccess?.(result.data);
       } else {
         throw new Error(result.error || 'Failed to generate voucher. Please try again.');
