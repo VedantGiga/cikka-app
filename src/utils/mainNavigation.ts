@@ -62,12 +62,6 @@ export const navigateToMainTab = (
   setGlobalLastActiveTab(normalizedTab, data);
 
   try {
-    if (typeof router.canDismiss === 'function' && router.canDismiss()) {
-      router.dismissAll();
-    }
-  } catch { }
-
-  try {
     router.replace(buildTabUrl(normalizedTab, data));
   } catch {
     try {

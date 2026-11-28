@@ -1980,7 +1980,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
       const brands = Array.from(brandMap.values());
 
-      const essentials: CuratedEssentialItem[] = g.products.slice(0, 8).map((p) => ({
+      const essentials: CuratedEssentialItem[] = g.products.map((p) => ({
         id: p.id,
         rewardBadge: p.multiplier ? `${p.multiplier}X Points` : 'TOP DEAL',
         brand: p.brand,
@@ -2006,6 +2006,120 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
     return groups;
   }, [catalogList]);
+
+  // Smart brand-interleaving + strict global deduplication across the entire Cikka Mall scroll
+  const curatedMallFeed = useMemo(() => {
+    const interleaveByBrand = <T,>(items: T[], getBrand: (item: T) => string | undefined): T[] => {
+      if (!items || items.length <= 1) return items || [];
+      const buckets = new Map<string, T[]>();
+      items.forEach((item) => {
+        const key = (getBrand(item) || 'other').trim().toLowerCase() || 'other';
+        const arr = buckets.get(key);
+        if (arr) arr.push(item);
+        else buckets.set(key, [item]);
+      });
+      const queues = Array.from(buckets.values());
+      const result: T[] = [];
+      let hasMore = true;
+      while (hasMore) {
+        hasMore = false;
+        for (const q of queues) {
+          if (q.length > 0) {
+            result.push(q.shift()!);
+            hasMore = true;
+          }
+        }
+      }
+      return result;
+    };
+
+    const seenIds = new Set<string>();
+    const seenSignatures = new Set<string>();
+
+    const isSeen = (item: { id: string; brand?: string; title?: string }) => {
+      const idKey = String(item.id || '').trim().toLowerCase();
+      const sigKey = `${(item.brand || '').trim().toLowerCase()}::${(item.title || '').trim().toLowerCase()}`;
+      return (idKey && seenIds.has(idKey)) || (sigKey !== '::' && seenSignatures.has(sigKey));
+    };
+
+    const markSeen = (item: { id: string; brand?: string; title?: string }) => {
+      const idKey = String(item.id || '').trim().toLowerCase();
+      const sigKey = `${(item.brand || '').trim().toLowerCase()}::${(item.title || '').trim().toLowerCase()}`;
+      if (idKey) seenIds.add(idKey);
+      if (sigKey !== '::') seenSignatures.add(sigKey);
+    };
+
+    const takeUnique = <T extends { id: string; brand?: string; title?: string }>(
+      candidates: T[],
+      limit: number,
+    ): T[] => {
+      const mixed = interleaveByBrand(candidates, (p) => p.brand);
+      const picked: T[] = [];
+      for (const item of mixed) {
+        if (picked.length >= limit) break;
+        if (isSeen(item)) continue;
+        markSeen(item);
+        picked.push(item);
+      }
+      return picked;
+    };
+
+    const trendingSource =
+      liveTrendingProducts && liveTrendingProducts.length >= 2
+        ? liveTrendingProducts
+        : catalogList;
+    const trendingItems = takeUnique(trendingSource, 4);
+
+    const trendyPickItems = takeUnique(catalogList, 8);
+
+    const pickEssentials = (
+      catId: string,
+      fallback: CuratedEssentialItem[],
+      brandNames: string[],
+    ): CuratedEssentialItem[] => {
+      const candidates = getLiveCategoryEssentials(catId, fallback, brandNames);
+      const picked = takeUnique(candidates, 8);
+      if (picked.length < 8) {
+        const extra = takeUnique(fallback, 8 - picked.length);
+        picked.push(...extra);
+      }
+      return picked;
+    };
+
+    const beautyEssentials = pickEssentials('Cosmetic', BEAUTY_ESSENTIALS, dynamicBeautyBrands.map((b) => b.name));
+    const fashionEssentials = pickEssentials('Fashion', FASHION_ESSENTIALS, dynamicFashionBrands.map((b) => b.name));
+    const bagEssentials = pickEssentials('Bags', BAG_ESSENTIALS, dynamicBagBrands.map((b) => b.name));
+    const shoesEssentials = pickEssentials('Shoeswear', SHOES_ESSENTIALS, dynamicShoesBrands.map((b) => b.name));
+    const perfumeEssentials = pickEssentials('Perfumes', PERFUME_ESSENTIALS, dynamicPerfumeBrands.map((b) => b.name));
+
+    const dedupedDynamicGroups = dynamicCategoryGroups
+      .map((group) => ({
+        ...group,
+        essentials: takeUnique(group.essentials, 8),
+      }))
+      .filter((group) => group.essentials.length > 0);
+
+    return {
+      trendingItems,
+      trendyPickItems,
+      beautyEssentials,
+      fashionEssentials,
+      bagEssentials,
+      shoesEssentials,
+      perfumeEssentials,
+      dedupedDynamicGroups,
+    };
+  }, [
+    liveTrendingProducts,
+    catalogList,
+    getLiveCategoryEssentials,
+    dynamicBeautyBrands,
+    dynamicFashionBrands,
+    dynamicBagBrands,
+    dynamicShoesBrands,
+    dynamicPerfumeBrands,
+    dynamicCategoryGroups,
+  ]);
 
   return (
     <View style={styles.screenContainer}>
@@ -2446,11 +2560,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     </TouchableOpacity>
                   </View>
 
-                  {renderProductGrid(
-                    liveTrendingProducts && liveTrendingProducts.length >= 2
-                      ? liveTrendingProducts.slice(0, 4)
-                      : catalogList.slice(0, 4)
-                  )}
+                  {renderProductGrid(curatedMallFeed.trendingItems)}
                 </View>
               </Reanimated.View>
 
@@ -2468,7 +2578,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.trendyPicksScrollContent}
                   >
-                    {(catalogList.length > 4 ? catalogList.slice(4, 12) : catalogList).map((item) => (
+                    {curatedMallFeed.trendyPickItems.map((item) => (
                       <MemoizedTrendyPickCard
                         key={item.id}
                         item={item}
@@ -2491,7 +2601,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     sectionTitle="Earn More on Beauty"
                     brands={dynamicBeautyBrands}
                     essentialsTitle="Beauty Essentials"
-                    essentials={getLiveCategoryEssentials('Cosmetic', BEAUTY_ESSENTIALS, dynamicBeautyBrands.map((b) => b.name))}
+                    essentials={curatedMallFeed.beautyEssentials}
                     categoryId="Cosmetic"
                     isFavorite={isFavorite}
                     onProductPress={handleProductPress}
@@ -2508,7 +2618,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     sectionTitle="Earn More on Fashion"
                     brands={dynamicFashionBrands}
                     essentialsTitle="Fashion Essentials"
-                    essentials={getLiveCategoryEssentials('Fashion', FASHION_ESSENTIALS, dynamicFashionBrands.map((b) => b.name))}
+                    essentials={curatedMallFeed.fashionEssentials}
                     categoryId="Fashion"
                     previousSectionBg={CATEGORY_STRIPE_THEMES.beauty.productsBg}
                     isFavorite={isFavorite}
@@ -2526,7 +2636,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     sectionTitle="Earn More on Bags"
                     brands={dynamicBagBrands}
                     essentialsTitle="Bag Essentials"
-                    essentials={getLiveCategoryEssentials('Bags', BAG_ESSENTIALS, dynamicBagBrands.map((b) => b.name))}
+                    essentials={curatedMallFeed.bagEssentials}
                     categoryId="Bags"
                     previousSectionBg={CATEGORY_STRIPE_THEMES.fashion.productsBg}
                     isFavorite={isFavorite}
@@ -2544,7 +2654,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     sectionTitle="Earn More on Shoeswear"
                     brands={dynamicShoesBrands}
                     essentialsTitle="Shoeswear Essentials"
-                    essentials={getLiveCategoryEssentials('Shoeswear', SHOES_ESSENTIALS, dynamicShoesBrands.map((b) => b.name))}
+                    essentials={curatedMallFeed.shoesEssentials}
                     categoryId="Shoeswear"
                     previousSectionBg={CATEGORY_STRIPE_THEMES.bags.productsBg}
                     isFavorite={isFavorite}
@@ -2562,7 +2672,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     sectionTitle="Earn More on Perfumes"
                     brands={dynamicPerfumeBrands}
                     essentialsTitle="Perfume Essentials"
-                    essentials={getLiveCategoryEssentials('Perfumes', PERFUME_ESSENTIALS, dynamicPerfumeBrands.map((b) => b.name))}
+                    essentials={curatedMallFeed.perfumeEssentials}
                     categoryId="Cosmetic"
                     previousSectionBg={CATEGORY_STRIPE_THEMES.shoeswear.productsBg}
                     isFavorite={isFavorite}
@@ -2576,10 +2686,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   />
 
                   {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
-                  {dynamicCategoryGroups.map((group, gIdx) => {
+                  {curatedMallFeed.dedupedDynamicGroups.map((group, gIdx) => {
                     const prevBg = gIdx === 0
                       ? CATEGORY_STRIPE_THEMES.perfumes.productsBg
-                      : dynamicCategoryGroups[gIdx - 1].theme.productsBg;
+                      : curatedMallFeed.dedupedDynamicGroups[gIdx - 1].theme.productsBg;
 
                     return (
                       <CuratedCategoryGroupSection

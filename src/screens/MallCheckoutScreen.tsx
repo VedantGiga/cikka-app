@@ -6,8 +6,9 @@ import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useCart } from '@/context/CartContext';
+import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
-import { getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
+import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -430,6 +431,24 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Set after 409 PRICE_CHANGED: the buyer must confirm the new total before paying again
   const [priceChangedTotal, setPriceChangedTotal] = useState<number | null>(null);
 
+  const fullCardNumbersRef = useRef<Record<string, string>>({});
+
+  // Pre-OTP Card Details Confirmation Modal State
+  const [cardVerifyModalVisible, setCardVerifyModalVisible] = useState(false);
+  const cardVerifySheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const [verifyCardNumber, setVerifyCardNumber] = useState('');
+  const [verifyCardExpiry, setVerifyCardExpiry] = useState('');
+  const [verifyCardCvv, setVerifyCardCvv] = useState('');
+  const [verifyCardConsent, setVerifyCardConsent] = useState(true);
+  const [verifyCardError, setVerifyCardError] = useState('');
+
+  // Pre-order-placed Rewards Earned Screen State (Mall Checkout only)
+  const [rewardRevealData, setRewardRevealData] = useState<{
+    payload: any;
+    cashbackAmount: number;
+    ciPoints: number;
+  } | null>(null);
+
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
   const otpSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
@@ -466,6 +485,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Dynamic authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
+  const { refreshNotifications, addNotification } = useNotifications();
   const { cards: walletCards, addCard: addCardToWallet } = useCards();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
@@ -548,7 +568,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // ── SAVED CARDS (Synced directly with Cikka Pay CardContext, enriched with Razorpay tokens) ──
   const [backendCards, setBackendCards] = useState<CardItem[]>([]);
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
+  const [selectedCardIdx, setSelectedCardIdx] = useState<number>(-1);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cardsNotice, setCardsNotice] = useState('');
 
@@ -585,7 +605,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     setSelectedCardIdx((prev) => {
       if (cardsList.length === 0) return -1;
       if (prev >= 0 && prev < cardsList.length) return prev;
-      return 0;
+      return -1;
     });
   }, [cardsList.length]);
 
@@ -888,11 +908,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   /** Tokenize & save a new card from Checkout via POST /cards/save and select it. */
   const handleSaveNewCard = async () => {
     if (addCardSaving) return;
-    const cleanLast4 = addCardLast4.replace(/\D/g, '');
-    if (cleanLast4.length !== 4) {
-      setAddCardError('Please enter the last 4 digits of your card.');
+    const cleanDigits = addCardLast4.replace(/\D/g, '');
+    if (cleanDigits.length !== 16) {
+      setAddCardError('Please enter all 16 digits of your card number.');
       return;
     }
+    const cleanLast4 = cleanDigits.slice(-4);
 
     const expiryMatch = addCardExpiry.match(/^(\d{2})\/(\d{2})$/);
     if (!expiryMatch) {
@@ -980,6 +1001,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         color: addCardBank.bgGradient[1],
       }).catch(() => { });
       setSelectedCardIdx(walletCards.length);
+      fullCardNumbersRef.current[createdCard.id] = formatCardNumberInput(cleanDigits);
 
       setAddCardLast4('');
       setAddCardExpiry('');
@@ -1068,6 +1090,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         closeAddressSheet();
         return true;
       }
+      if (cardVerifyModalVisible) {
+        closeCardVerifyModal();
+        return true;
+      }
       if (otpModalVisible) {
         closeOtpModal();
         return true;
@@ -1077,7 +1103,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     const backSub = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
     return () => backSub.remove();
-  }, [cardSheetVisible, addressSheetVisible, otpModalVisible]);
+  }, [cardSheetVisible, addressSheetVisible, cardVerifyModalVisible, otpModalVisible]);
 
   // Header back navigation handler
   const handleHeaderBack = () => {
@@ -1088,6 +1114,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
     if (addressSheetVisible) {
       closeAddressSheet();
+      return;
+    }
+    if (cardVerifyModalVisible) {
+      closeCardVerifyModal();
       return;
     }
     if (otpModalVisible) {
@@ -1267,6 +1297,83 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
   };
 
+  // Pre-OTP Card Details Confirmation Modal Animation Controls
+  const formatCardNumberInput = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 16);
+    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+  };
+
+  const formatCardFirst12Input = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 12);
+    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+  };
+
+  const formatExpiryInput = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    if (digits.length >= 3) {
+      return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    }
+    return digits;
+  };
+
+  const openCardVerifyModal = () => {
+    Keyboard.dismiss();
+    const card = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
+    const prefilledExpiry =
+      card?.expiryMonth && card?.expiryYear
+        ? `${String(card.expiryMonth).padStart(2, '0')}/${String(card.expiryYear).slice(-2)}`
+        : '';
+    const savedFull = card?.id ? (fullCardNumbersRef.current[card.id] || '') : '';
+    const savedDigits = savedFull.replace(/\D/g, '');
+    setVerifyCardNumber(
+      card?.last
+        ? (savedDigits.length === 16 ? formatCardFirst12Input(savedDigits.slice(0, 12)) : '')
+        : savedFull
+    );
+    setVerifyCardExpiry(prefilledExpiry);
+    setVerifyCardCvv('');
+    setVerifyCardConsent(true);
+    setVerifyCardError('');
+    keyboardShiftAnim.stopAnimation();
+    keyboardShiftAnim.setValue(0);
+    cardVerifySheetAnim.setValue(SCREEN_HEIGHT);
+    setCardVerifyModalVisible(true);
+    Animated.spring(cardVerifySheetAnim, {
+      toValue: 0,
+      damping: 24,
+      mass: 0.85,
+      stiffness: 200,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeCardVerifyModal = (keepSliderPosition = false) => {
+    Keyboard.dismiss();
+    cardVerifySheetAnim.stopAnimation();
+    keyboardShiftAnim.stopAnimation();
+    Animated.parallel([
+      Animated.timing(cardVerifySheetAnim, {
+        toValue: SCREEN_HEIGHT,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+      Animated.timing(keyboardShiftAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+        easing: Easing.bezier(0.4, 0, 1, 1),
+      }),
+    ]).start(() => {
+      setCardVerifyModalVisible(false);
+      if (!keepSliderPosition) {
+        resetSlider();
+      }
+      cardVerifySheetAnim.setValue(SCREEN_HEIGHT);
+      keyboardShiftAnim.setValue(0);
+    });
+  };
+
   // OTP Popup Modal Animation Controls
   const openOtpModal = () => {
     Keyboard.dismiss();
@@ -1422,9 +1529,28 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     // A paid exchange is filed by the backend during fulfilment (no /returns/exchange call).
 
     refreshWallet().catch(() => { });
+    refreshNotifications?.().catch(() => { });
 
     const firstOrder = Array.isArray(res?.processed_orders) ? res.processed_orders[0] : null;
     const firstItem: any = itemsList[0] || {};
+    const orderNum = firstOrder?.order_number || res?.order_id || fallback.order_id;
+    const productImg = firstItem.image || (Array.isArray(firstItem.images) ? firstItem.images[0] : '') || '';
+    const itemCount = Math.max(1, itemsList.length);
+    const productLabel = firstItem.title || firstItem.name || 'Cikka Mall Order';
+    addNotification({
+      category: 'orders',
+      type: 'ORDER_PLACED',
+      title: `Order #${orderNum}`,
+      desc: `${formatRupees(paidTotal)}, ${itemCount} ${itemCount > 1 ? 'items' : 'item'} • ${productLabel}`,
+      actionText: 'Track Order',
+      actionScreen: 'orders',
+      actionParams: { highlightOrderId: orderNum, orderNumber: orderNum },
+      metadata: {
+        orderNumber: orderNum,
+        courier: carrierLabel,
+        ...(productImg ? { imageUrl: productImg } : {}),
+      },
+    });
     const fullShippingAddress = activeAddress?.fullAddr || (
       [activeAddress?.flatNo, activeAddress?.street, activeAddress?.city, activeAddress?.pincode].filter(Boolean).join(', ')
     ) || '';
@@ -1432,6 +1558,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const variantLabel = itemsList.length > 1
       ? `${itemsList.length} items`
       : (firstItem.variant || (firstItem.size ? `Size ${firstItem.size}` : 'Standard'));
+
+    const fallbackCiPoints = Number(String(getCIPointsForPrice(paidTotal, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
+    const earnedCiPoints =
+      res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
+        ? Number(res.ci_points_earned) || 0
+        : fallbackCiPoints;
+    const earnedCashback =
+      res?.cashback_earned !== undefined && res?.cashback_earned !== null
+        ? Number(res.cashback_earned) || 0
+        : getCashbackForPrice(paidTotal, 1);
 
     const placedPayload = {
       step: 'order-placed',
@@ -1441,8 +1577,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
       carrier: carrierLabel,
       paymentMethod,
-      ciPointsEarned: res?.ci_points_earned,
-      cashbackEarned: res?.cashback_earned,
+      ciPointsEarned: earnedCiPoints,
+      cashbackEarned: earnedCashback,
       orderProcessing: Boolean(res?.processing),
       productTitle: firstItem.title || firstItem.name || 'Neverfull MM Monogram',
       productBrand: firstItem.brand || 'LOUIS VUITTON',
@@ -1455,7 +1591,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     };
 
     setGlobalLastPlacedOrder(placedPayload);
-    onNavigate?.('mall-order-placed', placedPayload);
+    setRewardRevealData({
+      payload: placedPayload,
+      cashbackAmount: earnedCashback,
+      ciPoints: earnedCiPoints,
+    });
   };
 
   /** Pricing errors from create-order / pay-with-card. Returns true when handled. */
@@ -1486,6 +1626,114 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   };
 
   // ── 3. Slide to pay: price on the server, then pay exactly that in Razorpay Checkout ──
+  const handleSlideToPay = async () => {
+    setErrorMsg('');
+    setInfoMsg('');
+
+    if (!activeAddress || !activeAddress.fullAddr) {
+      setErrorMsg('Please add or select a delivery address to proceed.');
+      setPaying(false);
+      resetSlider();
+      setShowNewAddressForm(true);
+      openAddressSheet();
+      return;
+    }
+
+    if (blockedItems.length > 0) {
+      setErrorMsg(NOT_PURCHASABLE_MESSAGE);
+      resetSlider();
+      return;
+    }
+
+    if (exchangeContext) {
+      if (exchangeBlocked) {
+        setErrorMsg(
+          eligibilityError ||
+          (eligibility && eligibility.reasons.length > 0
+            ? eligibility.reasons.map((r) => r.message).join(' ')
+            : 'This order cannot be exchanged.')
+        );
+        resetSlider();
+        return;
+      }
+      if (!eligibility) {
+        setErrorMsg('Checking whether this order can be exchanged…');
+        checkExchangeEligibility();
+        resetSlider();
+        return;
+      }
+    }
+
+    if (!quote || !quoteReady) {
+      setErrorMsg(quoteError || 'Updating the price… please wait a moment and slide again.');
+      if (!quoteLoading) refreshQuote();
+      resetSlider();
+      return;
+    }
+
+    if (exchangeContext && !quote.requires_payment) {
+      await handleInitiateCardPayment();
+      return;
+    }
+
+    if (!quote.requires_payment) {
+      setErrorMsg('There is nothing to pay for this order. Turn off the cashback discount in your bag to place it.');
+      resetSlider();
+      return;
+    }
+
+    openCardVerifyModal();
+  };
+
+  const handleConfirmCardDetails = () => {
+    const hasFixedLast4 = Boolean(selectedCard.last && selectedCard.last.length === 4);
+    const enteredDigits = verifyCardNumber.replace(/\D/g, '');
+    const full16Digits = hasFixedLast4 ? `${enteredDigits}${selectedCard.last}` : enteredDigits;
+
+    if (hasFixedLast4 && enteredDigits.length !== 12) {
+      setVerifyCardError(`Please enter the first 12 digits of your card ending in ${selectedCard.last}.`);
+      return;
+    }
+    if (!hasFixedLast4 && full16Digits.length !== 16) {
+      setVerifyCardError('Please enter your full 16-digit card number.');
+      return;
+    }
+    const expiryMatch = verifyCardExpiry.match(/^(\d{2})\/(\d{2})$/);
+    if (!expiryMatch) {
+      setVerifyCardError('Please enter a valid expiry date (MM/YY).');
+      return;
+    }
+    const expMonth = Number(expiryMatch[1]);
+    const expYear = 2000 + Number(expiryMatch[2]);
+    const now = new Date();
+    if (
+      expMonth < 1 ||
+      expMonth > 12 ||
+      expYear < now.getFullYear() ||
+      (expYear === now.getFullYear() && expMonth < now.getMonth() + 1)
+    ) {
+      setVerifyCardError('Please enter an unexpired MM/YY date.');
+      return;
+    }
+    const cleanCvv = verifyCardCvv.replace(/\D/g, '');
+    const requiredCvvLen = selectedCard.cardNetwork === 'AMEX' ? 4 : 3;
+    if (cleanCvv.length < requiredCvvLen) {
+      setVerifyCardError(`Please enter a valid ${requiredCvvLen}-digit CVV.`);
+      return;
+    }
+    if (!verifyCardConsent) {
+      setVerifyCardError('Please confirm consent to use and save this card for Cikka Mall purchases.');
+      return;
+    }
+    const activeCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
+    if (activeCard?.id) {
+      fullCardNumbersRef.current[activeCard.id] = formatCardNumberInput(full16Digits);
+    }
+    setVerifyCardError('');
+    closeCardVerifyModal(true);
+    handleInitiateCardPayment();
+  };
+
   const handleInitiateCardPayment = async () => {
     setErrorMsg('');
     setInfoMsg('');
@@ -1813,9 +2061,10 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
   };
 
-  const safeCardIdx = cardsList.length > 0
-    ? (selectedCardIdx >= 0 && selectedCardIdx < cardsList.length ? selectedCardIdx : 0)
-    : -1;
+  const safeCardIdx =
+    cardsList.length > 0 && selectedCardIdx >= 0 && selectedCardIdx < cardsList.length
+      ? selectedCardIdx
+      : -1;
   const selectedCard: Pick<CardItem, 'name' | 'bankName' | 'last' | 'cardNetwork'> = cardsList[safeCardIdx] || {
     name: 'Card',
     bankName: 'Card',
@@ -1828,21 +2077,23 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const maxDragRef = useRef(maxDrag);
   maxDragRef.current = maxDrag;
 
-  const initiatePaymentRef = useRef(handleInitiateCardPayment);
-  initiatePaymentRef.current = handleInitiateCardPayment;
+  const initiatePaymentRef = useRef(handleSlideToPay);
+  initiatePaymentRef.current = handleSlideToPay;
 
   const payingRef = useRef(paying);
   payingRef.current = paying;
+  const canSlideRef = useRef(false);
+  canSlideRef.current = !paying && safeCardIdx >= 0;
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !payingRef.current,
-        onStartShouldSetPanResponderCapture: () => !payingRef.current,
+        onStartShouldSetPanResponder: () => canSlideRef.current,
+        onStartShouldSetPanResponderCapture: () => canSlideRef.current,
         onMoveShouldSetPanResponder: (_, gesture) =>
-          !payingRef.current && (Math.abs(gesture.dx) > 1 || Math.abs(gesture.vx) > 0.05),
+          canSlideRef.current && (Math.abs(gesture.dx) > 1 || Math.abs(gesture.vx) > 0.05),
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          !payingRef.current && Math.abs(gesture.dx) > 1,
+          canSlideRef.current && Math.abs(gesture.dx) > 1,
         onPanResponderGrant: () => {
           slideX.stopAnimation();
         },
@@ -1887,6 +2138,77 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       }),
     []
   );
+
+  // ─────────────────────────────────────────────────────────────
+  // ── STEP 1.5: REWARDS EARNED SCREEN (Before Order Placed)
+  // ─────────────────────────────────────────────────────────────
+  if (rewardRevealData) {
+    const { payload, cashbackAmount, ciPoints } = rewardRevealData;
+    return (
+      <View style={[styles.container, styles.rewardRevealContainer, { paddingTop: insets.top + 20, paddingBottom: Math.max(insets.bottom + 20, 28) }]}>
+        <View style={styles.rewardRevealBody}>
+          <View style={styles.rewardRevealCheckCircle}>
+            <Svg width={36} height={36} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M20 6L9 17L4 12"
+                stroke="#ffffff"
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
+
+          <Text style={styles.rewardRevealEyebrow}>PAYMENT SUCCESSFUL</Text>
+          <Text style={styles.rewardRevealTitle}>You Earned Rewards!</Text>
+          <Text style={styles.rewardRevealSubtitle}>
+            Credited for your {payload.total} Cikka Mall order
+          </Text>
+
+          <View style={styles.rewardRevealCardsWrap}>
+            {/* Cashback Earned Card */}
+            <View style={styles.rewardRevealCard}>
+              <View style={[styles.rewardRevealIconBox, { backgroundColor: '#ecfdf5' }]}>
+                <Text style={{ fontSize: 22, fontFamily: 'Inter_900Black', color: '#059669' }}>₹</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rewardRevealCardLabel}>CASHBACK EARNED</Text>
+                <Text style={[styles.rewardRevealCardValue, { color: '#059669' }]}>
+                  +{formatRupees(cashbackAmount)}
+                </Text>
+                <Text style={styles.rewardRevealCardHint}>Added to your Cikka Wallet</Text>
+              </View>
+            </View>
+
+            {/* CI Points Earned Card */}
+            <View style={styles.rewardRevealCard}>
+              <View style={[styles.rewardRevealIconBox, { backgroundColor: '#f5f3ff' }]}>
+                <Image source={CI_COIN_IMAGE} style={{ width: 28, height: 28 }} resizeMode="contain" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rewardRevealCardLabel}>CI POINTS EARNED</Text>
+                <Text style={[styles.rewardRevealCardValue, { color: '#7c3aed' }]}>
+                  +{ciPoints.toLocaleString('en-IN')} pts
+                </Text>
+                <Text style={styles.rewardRevealCardHint}>Added to your Rewards Wallet</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.88}
+          onPress={() => {
+            setRewardRevealData(null);
+            onNavigate?.('mall-order-placed', payload);
+          }}
+          style={styles.rewardRevealContinueBtn}
+        >
+          <Text style={styles.rewardRevealContinueBtnText}>Continue to Order →</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   // ─────────────────────────────────────────────────────────────
   // ── STEP 1: MAIN CHECKOUT SCREEN (mall-checkout)
@@ -1973,7 +2295,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         {/* 2. Payment method: saved cards or a new card / UPI / netbanking */}
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardSectionLabel}>PAYMENT METHOD</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.cardSectionLabel}>PAYMENT METHOD</Text>
+              {safeCardIdx < 0 ? (
+                <Text style={styles.selectCardHint}>(Select card)</Text>
+              ) : null}
+            </View>
           </View>
 
           {loadingCards ? (
@@ -2209,19 +2536,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               {quote ? formatRupees(finalTotal) : '—'}
             </Text>
           </View>
-          <View style={styles.sliderCardPill}>
-            {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
-            <Text style={styles.sliderCardPillText} numberOfLines={1}>
-              {selectedCard.bankName
-                ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
-                : selectedCard.name}
-            </Text>
-          </View>
+          {safeCardIdx >= 0 ? (
+            <View style={styles.sliderCardPill}>
+              {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
+              <Text style={styles.sliderCardPillText} numberOfLines={1}>
+                {selectedCard.bankName
+                  ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
+                  : selectedCard.name}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Sliding Track (Brex-Style "Slide to pay with card") */}
         <View
-          style={styles.sliderTrack}
+          style={[styles.sliderTrack, safeCardIdx < 0 && styles.sliderTrackLocked]}
           onLayout={(e) => {
             const w = e.nativeEvent.layout.width;
             if (w > 0) setSliderTrackWidth(w);
@@ -2576,28 +2905,27 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   })}
                 </ScrollView>
 
-                <Text style={styles.addCardFieldLabel}>LAST 4 DIGITS OF CARD</Text>
+                <Text style={styles.addCardFieldLabel}>16-DIGIT CARD NUMBER</Text>
                 <View style={styles.addCardLast4Row}>
-                  <Text style={styles.addCardMaskDots}>••••  ••••  ••••</Text>
                   <TextInput
                     style={styles.addCardLast4Input}
-                    placeholder="4820"
+                    placeholder="4532 8910 2345 4820"
                     placeholderTextColor="#94a3b8"
                     keyboardType="number-pad"
-                    maxLength={4}
+                    maxLength={19}
                     value={addCardLast4}
                     onChangeText={(val) => {
-                      const digits = val.replace(/\D/g, '').slice(0, 4);
-                      setAddCardLast4(digits);
+                      const digits = val.replace(/\D/g, '').slice(0, 16);
+                      const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                      setAddCardLast4(formatted);
                       if (addCardError) setAddCardError('');
-                      if (digits.length === 4) {
+                      if (digits.length === 16) {
                         cardExpiryRef.current?.focus();
                       }
                     }}
                     returnKeyType="next"
                     onSubmitEditing={() => cardExpiryRef.current?.focus()}
                   />
-                  <NetworkBadge network={addCardBank.network} />
                 </View>
 
                 <View style={styles.inputRow}>
@@ -2666,6 +2994,154 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                   )}
                 </TouchableOpacity>
               </View>
+            </ScrollView>
+          </Animated.View>
+        </View>
+      </Modal>
+
+      {/* ── PRE-OTP CARD DETAILS CONFIRMATION POPUP MODAL ── */}
+      <Modal
+        visible={cardVerifyModalVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent={true}
+        navigationBarTranslucent={true}
+        onRequestClose={() => closeCardVerifyModal()}
+      >
+        <CikkaBlurBackdrop onPress={() => closeCardVerifyModal()} />
+        <View style={styles.sheetModalContainer} pointerEvents="box-none">
+          <Animated.View
+            style={[
+              styles.otpModalSheet,
+              {
+                transform: [
+                  { translateY: Animated.add(cardVerifySheetAnim, keyboardShiftAnim) },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
+            <View style={styles.sheetHandle} />
+
+            <ScrollView
+              style={{ maxHeight: maxModalContentHeight }}
+              contentContainerStyle={{ paddingBottom: 24 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              overScrollMode="never"
+            >
+              <View style={styles.otpModalHeader}>
+                <View style={styles.otpAuthBadge}>
+                  <BankLogo name={selectedCard.bankName || ''} size={32} />
+                  <View>
+                    <Text style={styles.otpAuthBadgeText}>
+                      {selectedCard.bankName || 'Card'}{selectedCard.last ? ` •••• ${selectedCard.last}` : ''}
+                    </Text>
+                    <Text style={styles.otpSubBadgeText}>
+                      {selectedCard.cardNetwork || 'CARD'} • Verify Card Details
+                    </Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity onPress={() => closeCardVerifyModal()} activeOpacity={0.7} style={styles.otpCloseBtn}>
+                  <Text style={styles.otpCloseBtnText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.cardVerifyTitle}>Confirm Card Details</Text>
+              <Text style={styles.cardVerifySubtitle}>
+                Enter your full 16-digit card number, expiry, and CVV to pay {formatRupees(finalTotal)}.
+              </Text>
+
+              <View style={styles.cardVerifyFieldGroup}>
+                <Text style={styles.cardVerifyLabel}>16-Digit Card Number</Text>
+                <View style={styles.cardVerifyNumberBox}>
+                  <TextInput
+                    style={styles.cardVerifyNumberInput}
+                    value={verifyCardNumber}
+                    onChangeText={(txt) => {
+                      const hasFixedLast4 = Boolean(selectedCard.last && selectedCard.last.length === 4);
+                      setVerifyCardNumber(hasFixedLast4 ? formatCardFirst12Input(txt) : formatCardNumberInput(txt));
+                      if (verifyCardError) setVerifyCardError('');
+                    }}
+                    placeholder={selectedCard.last ? 'XXXX XXXX XXXX' : 'XXXX XXXX XXXX XXXX'}
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                    maxLength={selectedCard.last ? 14 : 19}
+                    returnKeyType="next"
+                  />
+                  {selectedCard.last ? (
+                    <Text style={styles.cardVerifyFixedLast4}>{selectedCard.last}</Text>
+                  ) : null}
+                </View>
+              </View>
+
+              <View style={styles.cardVerifyRow}>
+                <View style={[styles.cardVerifyFieldGroup, { flex: 1 }]}>
+                  <Text style={styles.cardVerifyLabel}>Expiry</Text>
+                  <TextInput
+                    style={styles.cardVerifyInput}
+                    value={verifyCardExpiry}
+                    onChangeText={(txt) => {
+                      setVerifyCardExpiry(formatExpiryInput(txt));
+                      if (verifyCardError) setVerifyCardError('');
+                    }}
+                    placeholder="MM/YY"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    returnKeyType="next"
+                  />
+                </View>
+
+                <View style={[styles.cardVerifyFieldGroup, { flex: 1 }]}>
+                  <Text style={styles.cardVerifyLabel}>CVV</Text>
+                  <TextInput
+                    style={styles.cardVerifyInput}
+                    value={verifyCardCvv}
+                    onChangeText={(txt) => {
+                      setVerifyCardCvv(txt.replace(/\D/g, '').slice(0, selectedCard.cardNetwork === 'AMEX' ? 4 : 3));
+                      if (verifyCardError) setVerifyCardError('');
+                    }}
+                    placeholder={selectedCard.cardNetwork === 'AMEX' ? '••••' : '•••'}
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                    maxLength={selectedCard.cardNetwork === 'AMEX' ? 4 : 3}
+                    secureTextEntry
+                    returnKeyType="done"
+                    onSubmitEditing={handleConfirmCardDetails}
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.consentRow, { marginTop: 2, marginBottom: 10 }]}
+                onPress={() => {
+                  setVerifyCardConsent((prev) => !prev);
+                  if (verifyCardError) setVerifyCardError('');
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.checkbox, verifyCardConsent && styles.checkboxActive]}>
+                  {verifyCardConsent && <Text style={styles.checkmark}>✓</Text>}
+                </View>
+                <Text style={styles.consentText}>
+                  Securely save this card for Cikka Mall purchases as per RBI guidelines
+                </Text>
+              </TouchableOpacity>
+
+              {verifyCardError ? (
+                <Text style={styles.cardVerifyErrorText}>{verifyCardError}</Text>
+              ) : null}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleConfirmCardDetails}
+                style={styles.cardVerifyContinueBtn}
+              >
+                <Text style={styles.cardVerifyContinueBtnText}>Continue</Text>
+              </TouchableOpacity>
             </ScrollView>
           </Animated.View>
         </View>
@@ -2952,6 +3428,11 @@ const styles = StyleSheet.create({
     color: '#64748b',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
+  },
+  selectCardHint: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#7c3aed',
   },
   editBtn: {
     paddingHorizontal: 8,
@@ -3615,9 +4096,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 46,
     fontSize: 15,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Inter_600SemiBold',
     color: '#09090b',
-    letterSpacing: 2,
+    letterSpacing: 1.2,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   inputRow: {
     flexDirection: 'row',
@@ -3769,6 +4253,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 6,
   },
+  sliderTrackLocked: {
+    opacity: 0.45,
+  },
   sliderLabelWrap: {
     position: 'absolute',
     left: 0,
@@ -3830,5 +4317,198 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     fontWeight: '700',
+  },
+  cardVerifyTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_900Black',
+    color: '#09090b',
+    letterSpacing: -0.3,
+    marginBottom: 4,
+  },
+  cardVerifySubtitle: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748b',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  cardVerifyFieldGroup: {
+    marginBottom: 12,
+  },
+  cardVerifyLabel: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#334155',
+    marginBottom: 6,
+  },
+  cardVerifyInput: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 14,
+    fontSize: 15,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#09090b',
+    letterSpacing: 0.8,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
+  cardVerifyNumberBox: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardVerifyNumberInput: {
+    flex: 1,
+    height: 46,
+    fontSize: 15,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#09090b',
+    letterSpacing: 0.8,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
+  cardVerifyFixedLast4: {
+    fontSize: 15,
+    fontFamily: 'Inter_700Bold',
+    color: '#09090b',
+    letterSpacing: 1,
+    paddingLeft: 8,
+    borderLeftWidth: 1,
+    borderLeftColor: '#e2e8f0',
+  },
+  cardVerifyRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cardVerifyErrorText: {
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#dc2626',
+    marginBottom: 10,
+  },
+  cardVerifyContinueBtn: {
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  cardVerifyContinueBtnText: {
+    fontSize: 15,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#ffffff',
+  },
+  rewardRevealContainer: {
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    backgroundColor: '#f8fafc',
+  },
+  rewardRevealBody: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rewardRevealCheckCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+    shadowColor: '#10b981',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  rewardRevealEyebrow: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#7c3aed',
+    letterSpacing: 1.2,
+    marginBottom: 6,
+  },
+  rewardRevealTitle: {
+    fontSize: 26,
+    fontFamily: 'Inter_900Black',
+    color: '#09090b',
+    letterSpacing: -0.5,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  rewardRevealSubtitle: {
+    fontSize: 13.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748b',
+    textAlign: 'center',
+    marginBottom: 28,
+  },
+  rewardRevealCardsWrap: {
+    width: '100%',
+    gap: 14,
+  },
+  rewardRevealCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  rewardRevealIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rewardRevealCardLabel: {
+    fontSize: 11,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#64748b',
+    letterSpacing: 0.7,
+    marginBottom: 3,
+  },
+  rewardRevealCardValue: {
+    fontSize: 24,
+    fontFamily: 'Inter_900Black',
+    letterSpacing: -0.4,
+  },
+  rewardRevealCardHint: {
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
+    color: '#64748b',
+    marginTop: 2,
+  },
+  rewardRevealContinueBtn: {
+    width: '100%',
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rewardRevealContinueBtnText: {
+    fontSize: 15.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#ffffff',
   },
 });

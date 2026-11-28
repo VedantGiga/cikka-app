@@ -1,8 +1,22 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiRequest } from '@/api/client';
+import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import {
+  presentLocalOSNotification,
+  registerForPushNotificationsAsync,
+  subscribeToForegroundPushReceipts,
+  unregisterPushTokenAsync,
+} from '@/services/pushNotifications.service';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
+
+/**
+ * Toggle to include mock preview notifications alongside real server notifications.
+ * Flip to `false` before production launch to show only real user notifications.
+ */
+export const INCLUDE_MOCK_NOTIFICATIONS = true;
 
 export interface NotificationItem {
   id: string;
@@ -337,6 +351,41 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
+const MOCK_NOTIFICATION_IDS = new Set(INITIAL_NOTIFICATIONS.map((item) => item.id));
+
+function isMockNotificationId(id: string): boolean {
+  return MOCK_NOTIFICATION_IDS.has(id);
+}
+
+function mergeRealAndMockNotifications(
+  serverItems: NotificationItem[],
+  cachedItems: NotificationItem[],
+): NotificationItem[] {
+  const realMap = new Map<string, NotificationItem>();
+  for (const item of serverItems) {
+    if (!isMockNotificationId(item.id) && !isExcludedWalletNotification(item) && !isNotificationExpired(item)) {
+      realMap.set(item.id, item);
+    }
+  }
+
+  const combined: NotificationItem[] = Array.from(realMap.values()).sort((a, b) => {
+    const tsA = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const tsB = b.createdAt ? Date.parse(b.createdAt) : 0;
+    return tsB - tsA;
+  });
+
+  if (INCLUDE_MOCK_NOTIFICATIONS) {
+    const cachedById = new Map(cachedItems.map((i) => [i.id, i]));
+    for (const mock of INITIAL_NOTIFICATIONS) {
+      if (isNotificationExpired(mock)) continue;
+      const existing = cachedById.get(mock.id);
+      combined.push(existing ? { ...mock, read: existing.read } : mock);
+    }
+  }
+
+  return combined;
+}
+
 const INITIAL_PREFERENCES: NotificationPreferences = {
   billReminders: true,
   mallUpdates: true,
@@ -404,6 +453,7 @@ function normalizeServerNotification(raw: any): NotificationItem {
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user } = useAuth();
+  const { cards } = useCards();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>(INITIAL_PREFERENCES);
   const [isNotifsViewed, setIsNotifsViewed] = useState(false);
@@ -412,6 +462,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const activeUserId = token && user?.id ? user.id : null;
   const activeUserIdRef = useRef<string | null>(activeUserId);
   activeUserIdRef.current = activeUserId;
+
+  const notificationsRef = useRef<NotificationItem[]>(notifications);
+  notificationsRef.current = notifications;
 
   const notifsKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIFICATIONS, activeUserId);
   const prefsKey = getUserScopedKey(STORAGE_BASE_KEYS.NOTIF_PREFS, activeUserId);
@@ -443,7 +496,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, []);
 
-  // Sync notifications from authoritative server API
+  // Sync notifications from authoritative server API and merge with optional mock preview items
   const fetchServerNotifications = useCallback(async () => {
     const requestUserId = activeUserId;
     if (!token || !requestUserId) return;
@@ -458,15 +511,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         const normalized = res.data
           .map(normalizeServerNotification)
           .filter((item) => !isExcludedWalletNotification(item) && !isNotificationExpired(item));
-        if (normalized.length > 0) {
-          setNotifications(normalized);
-          saveNotifications(normalized, reqNotifsKey);
-        } else if (res.data.length > 0) {
-          // Server only had wallet points/cashback rows; keep non-wallet defaults instead
-          const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
-          setNotifications(validInitial);
-          saveNotifications(validInitial, reqNotifsKey);
-        }
+        const merged = mergeRealAndMockNotifications(normalized, notificationsRef.current);
+        setNotifications(merged);
+        saveNotifications(merged, reqNotifsKey);
       }
     } catch (err) {
       if (!String(err).includes('token') && !String(err).includes('seller') && !String(err).includes('401')) {
@@ -474,6 +521,56 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
     }
   }, [token, activeUserId, saveNotifications]);
+
+  // Fetch authoritative preferences from server
+  const fetchServerPreferences = useCallback(async () => {
+    const requestUserId = activeUserId;
+    if (!token || !requestUserId) return;
+    try {
+      const res = await apiRequest<{ success: boolean; data?: Partial<NotificationPreferences> }>(
+        '/user-notifications/preferences',
+      );
+      if (activeUserIdRef.current !== requestUserId) return;
+      if (res?.success && res.data) {
+        const merged = { ...INITIAL_PREFERENCES, ...res.data };
+        setPreferences(merged);
+        savePreferences(merged, getUserScopedKey(STORAGE_BASE_KEYS.NOTIF_PREFS, requestUserId));
+      }
+    } catch {
+      // Keep local cached preferences
+    }
+  }, [token, activeUserId, savePreferences]);
+
+  // Upsert live incoming SSE notification into state + storage
+  const handleIncomingLiveNotification = useCallback(
+    (rawPayload: any) => {
+      const normalized = normalizeServerNotification(rawPayload);
+      if (isExcludedWalletNotification(normalized) || isNotificationExpired(normalized)) {
+        return;
+      }
+      setIsNotifsViewed(false);
+      const targetViewedKey = viewedKeyRef.current;
+      if (targetViewedKey) {
+        AsyncStorage.setItem(targetViewedKey, 'false').catch(() => {});
+      }
+      setNotifications((prev) => {
+        const withoutDup = prev.filter((item) => item.id !== normalized.id);
+        const updated = [normalized, ...withoutDup];
+        saveNotifications(updated);
+        return updated;
+      });
+      void presentLocalOSNotification({
+        id: normalized.id,
+        title: normalized.title,
+        body: normalized.desc,
+        category: normalized.category,
+        screen: normalized.actionScreen,
+        params: normalized.actionParams,
+        imageUrl: typeof normalized.metadata?.imageUrl === 'string' ? normalized.metadata.imageUrl : undefined,
+      });
+    },
+    [saveNotifications],
+  );
 
   // Reset on sign-out / account switch, load user-scoped cache, and fetch server notifications
   useEffect(() => {
@@ -498,27 +595,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         ]);
 
         if (isMounted && activeUserIdRef.current === activeUserId) {
-          const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
+          const parsedCached = savedNotifs ? JSON.parse(savedNotifs) : [];
+          const cachedArr = Array.isArray(parsedCached) ? parsedCached : [];
+          const realCached = cachedArr.filter((i) => !isMockNotificationId(i.id));
+          const merged = mergeRealAndMockNotifications(realCached, cachedArr);
+          setNotifications(merged);
 
-          if (savedNotifs) {
-            const parsed = JSON.parse(savedNotifs);
-            const filtered = Array.isArray(parsed)
-              ? parsed.filter((item) => !isExcludedWalletNotification(item) && !isNotificationExpired(item))
-              : [];
-
-            // Merge any missing initial notifications so users receive latest sections
-            const existingIds = new Set(filtered.map((item) => item.id));
-            const merged = [...filtered];
-            for (const initial of validInitial) {
-              if (!existingIds.has(initial.id)) {
-                merged.push(initial);
-              }
-            }
-
-            setNotifications(merged.length > 0 ? merged : validInitial);
-          } else {
-            setNotifications(validInitial);
-          }
           if (savedPrefs) {
             const parsedPrefs = JSON.parse(savedPrefs);
             if (parsedPrefs && typeof parsedPrefs === 'object') {
@@ -537,11 +619,141 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     })();
 
     fetchServerNotifications();
+    fetchServerPreferences();
 
     return () => {
       isMounted = false;
     };
-  }, [token, activeUserId, notifsKey, prefsKey, viewedKey, fetchServerNotifications]);
+  }, [token, activeUserId, notifsKey, prefsKey, viewedKey, fetchServerNotifications, fetchServerPreferences]);
+
+  // Sync real Cikka Pay credit cards with backend to generate live BILL_DUE reminders
+  useEffect(() => {
+    if (!token || !activeUserId || !cards || cards.length === 0) return;
+    let cancelled = false;
+    const payload = cards.map((c) => ({
+      id: c.id,
+      bankName: c.bankName,
+      name: c.name,
+      last4: c.last4,
+      dueAmount: c.dueAmount || c.balance,
+      dueDate: c.dueDate,
+      dueDay: c.dueDay,
+      dueMonthIdx: c.dueMonthIdx,
+      dueYear: c.dueYear,
+      dueText: c.dueText,
+    }));
+
+    apiRequest<{ success: boolean; created?: number }>('/user-notifications/sync-card-reminders', {
+      method: 'POST',
+      body: JSON.stringify({ cards: payload }),
+    })
+      .then((res) => {
+        if (!cancelled && res?.success && (res.created || 0) > 0) {
+          fetchServerNotifications();
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, activeUserId, cards, fetchServerNotifications]);
+
+  // Register device Expo Push Token for Play Store / App Store / Dev Build OS notifications
+  const pushTokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (!token || !activeUserId) {
+      if (pushTokenRef.current) {
+        const stale = pushTokenRef.current;
+        pushTokenRef.current = null;
+        void unregisterPushTokenAsync(stale);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    registerForPushNotificationsAsync().then((registered) => {
+      if (!cancelled && registered) {
+        pushTokenRef.current = registered;
+      }
+    });
+
+    const unsubscribePushReceipts = subscribeToForegroundPushReceipts(() => {
+      fetchServerNotifications();
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribePushReceipts();
+    };
+  }, [token, activeUserId, fetchServerNotifications]);
+
+  // Real-time SSE stream subscription (Web EventSource + React Native AppState foreground sync)
+  useEffect(() => {
+    if (!token || !activeUserId) return;
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        fetchServerNotifications();
+      }
+    });
+
+    let eventSource: any = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+
+    const connectSse = () => {
+      if (closed) return;
+      if (Platform.OS === 'web' && typeof EventSource !== 'undefined') {
+        try {
+          const base = getActiveBaseUrl().replace(/\/+$/, '');
+          const streamUrl = `${base}/user-notifications/stream?token=${encodeURIComponent(token)}`;
+          eventSource = new EventSource(streamUrl);
+          eventSource.addEventListener('notification', (event: MessageEvent) => {
+            try {
+              const payload = JSON.parse(event.data);
+              handleIncomingLiveNotification(payload);
+            } catch {
+              // Ignore malformed event
+            }
+          });
+          eventSource.onerror = () => {
+            eventSource?.close();
+            eventSource = null;
+            if (!closed) {
+              reconnectTimer = setTimeout(connectSse, 8000);
+            }
+          };
+        } catch {
+          // Ignore EventSource errors
+        }
+      }
+    };
+
+    connectSse();
+
+    // Lightweight background poll fallback on native devices (every 30s while app is active)
+    const nativePollInterval =
+      Platform.OS !== 'web'
+        ? setInterval(() => {
+            if (AppState.currentState === 'active') {
+              fetchServerNotifications();
+            }
+          }, 30000)
+        : null;
+
+    return () => {
+      closed = true;
+      appStateSub.remove();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (nativePollInterval) clearInterval(nativePollInterval);
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+    };
+  }, [token, activeUserId, fetchServerNotifications, handleIncomingLiveNotification]);
 
   const markNotificationsViewed = useCallback(() => {
     setIsNotifsViewed(true);
@@ -574,7 +786,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-    if (token) {
+    if (token && !isMockNotificationId(id)) {
       apiRequest(`/user-notifications/${id}/read`, { method: 'PATCH' }).catch(() => {});
     }
   }, [token, saveNotifications]);
@@ -586,7 +798,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       saveNotifications(updated);
       return updated;
     });
-    if (token) {
+    if (token && !isMockNotificationId(id)) {
       apiRequest(`/user-notifications/${id}`, { method: 'DELETE' }).catch(() => {});
     }
   }, [token, saveNotifications]);
@@ -608,10 +820,25 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       read: false,
     };
     setNotifications((prev) => {
-      const activePrev = prev.filter((i) => !isNotificationExpired(i));
+      const orderNum = String(item.metadata?.orderNumber || '').trim();
+      const activePrev = prev.filter((i) => {
+        if (isNotificationExpired(i)) return false;
+        if (orderNum && String(i.metadata?.orderNumber || '').trim() === orderNum) return false;
+        if (i.title === item.title && i.desc === item.desc) return false;
+        return true;
+      });
       const updated = [newItem, ...activePrev];
       saveNotifications(updated);
       return updated;
+    });
+    void presentLocalOSNotification({
+      id: newItem.id,
+      title: newItem.title,
+      body: newItem.desc,
+      category: newItem.category,
+      screen: newItem.actionScreen,
+      params: newItem.actionParams,
+      imageUrl: typeof newItem.metadata?.imageUrl === 'string' ? newItem.metadata.imageUrl : undefined,
     });
   }, [saveNotifications]);
 
@@ -621,10 +848,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       savePreferences(next);
       return next;
     });
-  }, [savePreferences]);
+    if (token) {
+      apiRequest('/user-notifications/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      }).catch(() => {});
+    }
+  }, [token, savePreferences]);
 
   const resetNotifications = useCallback(() => {
-    const validInitial = INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item));
+    const validInitial = INCLUDE_MOCK_NOTIFICATIONS
+      ? INITIAL_NOTIFICATIONS.filter((item) => !isNotificationExpired(item))
+      : [];
     setNotifications(validInitial);
     saveNotifications(validInitial);
   }, [saveNotifications]);
@@ -634,7 +869,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [notifications]);
 
   const hasUnread = unreadCount > 0;
-  const hasUnreadNotifsBadge = hasUnread && !isNotifsViewed;
+  const hasUnreadNotifsBadge = hasUnread;
 
   const value = useMemo(
     () => ({
