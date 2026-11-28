@@ -9,7 +9,7 @@ import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
-import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
@@ -1718,7 +1718,7 @@ export default function HomeScreen({
                 <View style={styles.addCardHeaderBar}>
                   <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
                     <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                    <Text style={styles.addCardHeaderSub}>Drag up to expand or enter details below</Text>
+                    <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
                   </View>
                   <TouchableOpacity
                     onPress={closeAddCard}

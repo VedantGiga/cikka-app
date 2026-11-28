@@ -1102,7 +1102,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
     const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
-    const usedCard = cardsList[selectedCardIdx];
     if (usedCard) {
       void recordCardPurchase(
         { id: usedCard.id, bankName: usedCard.bankName, last4: usedCard.last },
