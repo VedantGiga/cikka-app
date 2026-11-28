@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiRequest, ApiRequestOptions, isApiError, PRODUCTION_API_URL } from './client';
 
 /** Dedicated base URL for Cikka Pay BBPS (Setu) endpoints. */
@@ -179,10 +180,114 @@ export async function fetchCardBill(params: FetchCardBillParams): Promise<FetchC
 }
 
 
-/** GET /bbps/history — the caller's last 50 bill payments, newest first. */
+const LOCAL_RECEIPTS_KEY = '@cikka_billpay_local_receipts_v1';
+
+export interface SaveBillpayReceiptInput {
+  bbpsTxnId?: string;
+  billerId?: string;
+  billerName?: string;
+  category?: string;
+  amountPaid: number;
+  billAmount?: number;
+  paidOn?: string;
+  customerName?: string;
+  paidVia?: string;
+  mobileNumber?: string;
+}
+
+async function readLocalReceipts(): Promise<BillpayHistoryItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_RECEIPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function upsertLocalReceipt(item: BillpayHistoryItem): Promise<void> {
+  try {
+    const existing = await readLocalReceipts();
+    const filtered = existing.filter(
+      (r) => r.id !== item.id && (!item.bbpsTxnId || r.bbpsTxnId !== item.bbpsTxnId)
+    );
+    await AsyncStorage.setItem(LOCAL_RECEIPTS_KEY, JSON.stringify([item, ...filtered].slice(0, 50)));
+  } catch {}
+}
+
+/**
+ * Persists a verified Setu payment receipt to the user's account (`POST /bbps/history`)
+ * and caches it locally so Payment History & Profile Statements update immediately.
+ */
+export async function saveBillpayReceipt(input: SaveBillpayReceiptInput): Promise<BillpayHistoryItem> {
+  const nowIso = new Date().toISOString();
+  const localFallback: BillpayHistoryItem = {
+    id: input.bbpsTxnId ? `local_${input.bbpsTxnId}` : `local_${Date.now()}`,
+    setuOrderId: null,
+    bbpsTxnId: input.bbpsTxnId || null,
+    refId: null,
+    billerId: input.billerId || null,
+    billerName: input.billerName || null,
+    category: input.category || 'Bill Payment',
+    mobileNumber: input.mobileNumber || null,
+    billAmount: (input.billAmount ?? input.amountPaid).toFixed(2),
+    amountPaid: input.amountPaid.toFixed(2),
+    status: 'SUCCESS',
+    paidOn: input.paidOn || nowIso,
+    errorCode: null,
+    errorMessage: null,
+    disputeRefId: null,
+    disputeStatus: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await upsertLocalReceipt(localFallback);
+
+  try {
+    const response = await bbpsRequest<{ success: boolean; payment?: BillpayHistoryItem }>('/bbps/history', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    if (response?.success && response.payment) {
+      await upsertLocalReceipt(response.payment);
+      return response.payment;
+    }
+  } catch (err) {
+    console.warn('[Billpay] Could not sync receipt to backend (kept locally):', err);
+  }
+
+  return localFallback;
+}
+
+/** GET /bbps/history — the caller's last 50 bill payments, newest first (merged with local cache). */
 export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {
-  const response = await bbpsRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
-  return response?.history || [];
+  let remote: BillpayHistoryItem[] = [];
+  try {
+    const response = await bbpsRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
+    remote = response?.history || [];
+  } catch (err) {
+    console.warn('[Billpay] getBillpayHistory fallback to local cache:', err);
+  }
+
+  const local = await readLocalReceipts();
+  if (local.length === 0) return remote;
+
+  const seenTxnIds = new Set(remote.map((r) => r.bbpsTxnId).filter(Boolean));
+  const seenIds = new Set(remote.map((r) => r.id));
+  const merged = [...remote];
+  for (const item of local) {
+    if (seenIds.has(item.id)) continue;
+    if (item.bbpsTxnId && seenTxnIds.has(item.bbpsTxnId)) continue;
+    merged.push(item);
+  }
+
+  return merged.sort((a, b) => {
+    const tA = new Date(a.paidOn || a.createdAt || 0).getTime() || 0;
+    const tB = new Date(b.paidOn || b.createdAt || 0).getTime() || 0;
+    return tB - tA;
+  });
 }
 
 /** GET /bbps/history/:id — one of the caller's bill payments, or null if not found. */

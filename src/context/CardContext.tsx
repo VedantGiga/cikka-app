@@ -42,6 +42,10 @@ interface CardContextType {
     cardMatch: { id?: string; bankName?: string; last4?: string },
     paidRupees: number
   ) => Promise<{ previousDue: number; nextDue: number; isPartial: boolean } | null>;
+  deductCardBalance: (
+    matcher: { cardId?: string; last4?: string; bankName?: string },
+    paidAmount: number
+  ) => Promise<void>;
   resetCards: () => Promise<void>;
 }
 
@@ -52,6 +56,7 @@ const CardContext = createContext<CardContextType>({
   updateCard: async () => { },
   recordCardPurchase: async () => { },
   recordCardBillPayment: async () => null,
+  deductCardBalance: async () => { },
   resetCards: async () => { },
 });
 
@@ -367,6 +372,43 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const deductCardBalance = async (
+    matcher: { cardId?: string; last4?: string; bankName?: string },
+    paidAmount: number
+  ) => {
+    if (!Number.isFinite(paidAmount) || paidAmount <= 0) return;
+    const targetLast4 = (matcher.last4 || '').replace(/\D/g, '').slice(-4);
+    const targetBank = (matcher.bankName || '').toLowerCase().trim();
+
+    let changed = false;
+    const updated = cards.map((c) => {
+      const idMatch = Boolean(matcher.cardId && c.id === matcher.cardId);
+      const last4Match = Boolean(targetLast4 && (c.last4 || '').replace(/\D/g, '').slice(-4) === targetLast4);
+      const bankMatch = !targetBank || (c.bankName || c.name || '').toLowerCase().includes(targetBank.split(/\s+/)[0] || '');
+      if (!idMatch && !(last4Match && bankMatch)) {
+        return c;
+      }
+
+      const rawDue = String(c.dueAmount || c.balance || '0').replace(/[^0-9.]/g, '');
+      const currentDue = parseFloat(rawDue) || 0;
+      const nextDue = Math.max(0, Number((currentDue - paidAmount).toFixed(2)));
+      const formatted = `₹${nextDue.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+      changed = true;
+      return {
+        ...c,
+        balance: formatted,
+        dueAmount: formatted,
+      };
+    });
+
+    if (changed) {
+      await saveCards(updated);
+    }
+  };
+
   const recordCardBillPayment = async (
     cardMatch: { id?: string; bankName?: string; last4?: string },
     paidRupees: number
@@ -436,7 +478,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, recordCardPurchase, recordCardBillPayment, resetCards }}>
+    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, recordCardPurchase, recordCardBillPayment, deductCardBalance, resetCards }}>
       {children}
     </CardContext.Provider>
   );

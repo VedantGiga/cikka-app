@@ -569,6 +569,23 @@ export function buildSetuProxyScript({
 
       if (isBillDetailsScreen) {
         if (MODE === 'checkout-qr') {
+          if (!AUTO_PAY_AMOUNT) {
+            // Direct-to-Setu-custom-amount mode: stop here and reveal Setu's bill-details screen
+            // Wait one tick after URL lands on bill-details so Setu's amount UI is painted
+            if (window.__cikkaBillDetailsUrl !== currentUrl) {
+              window.__cikkaBillDetailsUrl = currentUrl;
+              window.__cikkaBillDetailsSeenAt = Date.now();
+              return;
+            }
+            if (Date.now() - (window.__cikkaBillDetailsSeenAt || 0) < 250) {
+              return;
+            }
+            logCikka('Bill-details ready for user amount customization');
+            clearInterval(window.__cikkaLoop);
+            notifyQrReady();
+            return;
+          }
+
           if (window.__cikkaBillDetailsUrl !== currentUrl) {
             window.__cikkaBillDetailsUrl = currentUrl;
             window.__cikkaAmountSetAttempts = 0;
@@ -959,6 +976,121 @@ export function buildSetuProxyScript({
       logCikka('Loop error: ' + err);
     }
   }, 200);
+})();
+true;
+`;
+}
+
+/**
+ * Lightweight observer injected on ALL Setu BillPay screens (Credit Card, Electricity,
+ * Loan Repayment, Insurance, etc.) to detect Setu's Payment Successful screen, scrape
+ * real transaction details, and post `SETU_PAYMENT_SUCCESS` to React Native.
+ */
+export function buildSetuSuccessObserverScript(defaultCategory = 'Bill Payment'): string {
+  const safeCategory = (defaultCategory || 'Bill Payment').replace(/["\\]/g, '\\$&');
+  return String.raw`
+(function() {
+  if (window.__cikkaSuccessObserverBooted) return;
+  window.__cikkaSuccessObserverBooted = true;
+
+  var DEFAULT_CATEGORY = "${safeCategory}";
+
+  function postSuccess(payload) {
+    try {
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'SETU_PAYMENT_SUCCESS',
+          payload: payload
+        }));
+      }
+    } catch (e) {}
+  }
+
+  function extractByLabel(lines, labelRegex) {
+    for (var i = 0; i < lines.length; i++) {
+      if (labelRegex.test(lines[i])) {
+        if (lines[i + 1]) return lines[i + 1].trim();
+      }
+    }
+    return '';
+  }
+
+  if (window.__cikkaSuccessTimer) clearInterval(window.__cikkaSuccessTimer);
+  window.__cikkaSuccessTimer = setInterval(function() {
+    try {
+      var bodyText = document.body ? (document.body.innerText || '') : '';
+      if (!bodyText) return;
+      var lower = bodyText.toLowerCase();
+
+      var hasSuccessHeadline =
+        lower.indexOf('payment successful') !== -1 ||
+        lower.indexOf('bill payment successful') !== -1;
+      var hasTxnDetails =
+        lower.indexOf('b-connect transaction id') !== -1 ||
+        lower.indexOf('transaction id') !== -1 ||
+        lower.indexOf('payment details') !== -1;
+
+      if (!hasSuccessHeadline || !hasTxnDetails) return;
+
+      var lines = bodyText.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean);
+
+      var bConnectTxnId = extractByLabel(lines, /^b-?connect\s+transaction\s+id$/i) ||
+                          extractByLabel(lines, /^transaction\s+id$/i);
+      var billerName = extractByLabel(lines, /^biller$/i);
+      var customerName = extractByLabel(lines, /^customer\s+name$/i);
+      var paidVia = extractByLabel(lines, /^paid\s+via$/i) || 'UPI';
+
+      var titleLine = lines.find(function(l) {
+        return /payment\s+successful/i.test(l);
+      }) || (DEFAULT_CATEGORY + ' payment successful!');
+
+      var completedLine = lines.find(function(l) {
+        return /^completed\s+on\s+/i.test(l);
+      }) || '';
+      var completedAt = completedLine.replace(/^completed\s+on\s+/i, '').trim();
+
+      var amountStr = '';
+      for (var li = 0; li < lines.length; li++) {
+        var mAmt = lines[li].match(/^₹\s*([0-9,]+(?:\.[0-9]+)?)$/);
+        if (mAmt && mAmt[1]) {
+          amountStr = mAmt[1].replace(/,/g, '');
+          break;
+        }
+      }
+      if (!amountStr) {
+        var mInline = bodyText.match(/₹\s*([0-9,]+(?:\.[0-9]+)?)/);
+        if (mInline && mInline[1]) amountStr = mInline[1].replace(/,/g, '');
+      }
+
+      var dedupeKey = bConnectTxnId || (amountStr + '_' + billerName + '_' + completedAt);
+      if (!dedupeKey || window.__cikkaSentSuccessKey === dedupeKey) return;
+      window.__cikkaSentSuccessKey = dedupeKey;
+
+      var inferredCategory = DEFAULT_CATEGORY;
+      var tl = titleLine.toLowerCase();
+      if (tl.indexOf('credit card') !== -1) inferredCategory = 'Credit Card';
+      else if (tl.indexOf('electricity') !== -1) inferredCategory = 'Electricity';
+      else if (tl.indexOf('loan') !== -1) inferredCategory = 'Loan Repayment';
+      else if (tl.indexOf('insurance') !== -1) inferredCategory = 'Insurance';
+      else if (tl.indexOf('dth') !== -1) inferredCategory = 'DTH';
+      else if (tl.indexOf('mobile') !== -1) inferredCategory = 'Mobile Postpaid';
+      else if (tl.indexOf('gas') !== -1) inferredCategory = 'Gas';
+      else if (tl.indexOf('broadband') !== -1) inferredCategory = 'Broadband';
+      else if (tl.indexOf('water') !== -1) inferredCategory = 'Water';
+
+      clearInterval(window.__cikkaSuccessTimer);
+      postSuccess({
+        amount: amountStr || '0',
+        title: titleLine,
+        completedAt: completedAt,
+        bConnectTxnId: bConnectTxnId,
+        billerName: billerName,
+        customerName: customerName,
+        paidVia: paidVia,
+        category: inferredCategory
+      });
+    } catch (e) {}
+  }, 400);
 })();
 true;
 `;

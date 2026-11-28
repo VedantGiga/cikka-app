@@ -16,6 +16,7 @@ export default function BillPayRoute() {
     redirectTo?: string;
     title?: string;
     transactionRef?: string;
+    cardId?: string;
     mobileNumber?: string;
     last4?: string;
     targetBankName?: string;
@@ -33,6 +34,7 @@ export default function BillPayRoute() {
       redirectTo={redirectTo}
       transactionRef={one(params.transactionRef)}
       title={one(params.title) || (redirectTo === 'disputes' ? 'Dispute Center' : redirectTo === 'transactions' ? 'Bill payments' : 'Pay bills')}
+      cardId={one(params.cardId)}
       mobileNumber={one(params.mobileNumber)}
       last4={one(params.last4)}
       targetBankName={one(params.targetBankName)}
