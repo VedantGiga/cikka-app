@@ -124,6 +124,10 @@ interface UserOrderItem {
   statusSubtext: string;
   rewardWithdrawn: boolean;
   courier: string;
+  trackingNumber?: string | null;
+  shipwayOrderId?: string | null;
+  shipwayShipmentId?: string | null;
+  shippingLabelUrl?: string | null;
   rating?: number;
   reviewText?: string;
   exchangeAddress?: string;
@@ -728,12 +732,18 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             withdrawnOrderIds.includes(String(o.orderNumber || ''))
           ),
           courier: cleanCourierDisplay(o.courier),
-          trackingHistory: [
-            { step: 'Order Confirmed', date: 'Confirmed', done: true },
-            { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
-            { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
-            { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
-          ],
+          trackingNumber: o.trackingNumber || null,
+          shipwayOrderId: o.shipwayOrderId || o.id || null,
+          shipwayShipmentId: o.shipwayShipmentId || null,
+          shippingLabelUrl: o.shippingLabelUrl || null,
+          trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
+            ? o.trackingHistory
+            : [
+                { step: 'Order Confirmed', date: 'Confirmed', done: true },
+                { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+                { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+                { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+              ],
         }));
         setUserOrders(liveOrders);
       }
@@ -3174,13 +3184,29 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <View style={styles.trackingShipmentAwbRow}>
-                  <Text style={styles.trackingShipmentAwbText}>{cleanCourierDisplay(selectedOrder.courier)}</Text>
+                  <Text style={styles.trackingShipmentAwbText}>
+                    {selectedOrder.trackingNumber
+                      ? `${cleanCourierDisplay(selectedOrder.courier)} • AWB ${selectedOrder.trackingNumber}`
+                      : selectedOrder.shipwayShipmentId
+                        ? `${cleanCourierDisplay(selectedOrder.courier)} • Shipway #${selectedOrder.shipwayShipmentId}`
+                        : `${cleanCourierDisplay(selectedOrder.courier)} • #${selectedOrder.shipwayOrderId || selectedOrder.id}`}
+                  </Text>
                   <TouchableOpacity
                     style={styles.trackingCopyAwbBtn}
                     activeOpacity={0.8}
-                    onPress={() => showToast('📋 AWB Tracking Number copied!')}
+                    onPress={() => {
+                      const trackVal =
+                        selectedOrder.trackingNumber ||
+                        selectedOrder.shipwayShipmentId ||
+                        selectedOrder.shipwayOrderId ||
+                        selectedOrder.id;
+                      copyToClipboard(String(trackVal));
+                      showToast(`📋 Copied ${trackVal}!`);
+                    }}
                   >
-                    <Text style={styles.trackingCopyAwbBtnText}>Copy AWB</Text>
+                    <Text style={styles.trackingCopyAwbBtnText}>
+                      {selectedOrder.trackingNumber ? 'Copy AWB' : 'Copy ID'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 

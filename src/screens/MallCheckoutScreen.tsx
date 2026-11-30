@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
+import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
@@ -1520,6 +1521,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       delivery_address: activeAddress?.fullAddr || '',
       pincode: currentPincode || '',
       city: activeAddress?.city || '',
+      state: (activeAddress as any)?.state || '',
       delivery_option: deliveryOption,
       is_express: deliveryOption === 'express',
       carrier_name: carrierLabel,
@@ -1671,7 +1673,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       finalTotal: paidTotal,
       paymentId: res?.payment_id || fallback.payment_id,
       orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
-      carrier: carrierLabel,
+      awb: firstOrder?.awb || res?.awb || null,
+      shipwayOrderId: firstOrder?.shipway_order_id || firstOrder?.order_number || res?.order_id || fallback.order_id,
+      shipwayShipmentId: firstOrder?.shipway_shipment_id || null,
+      labelUrl: firstOrder?.label_url || null,
+      carrier: firstOrder?.courier || carrierLabel,
       paymentMethod,
       ciPointsEarned: earnedCiPoints,
       cashbackEarned: earnedCashback,
@@ -2215,301 +2221,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // ─────────────────────────────────────────────────────────────
   if (rewardRevealData) {
     const { payload, cashbackAmount, ciPoints } = rewardRevealData;
-    const renderGreenStarCoin = (size: number, showGroundShadow = false) => (
-      <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
-        <Defs>
-          <SvgLinearGradient id="coinRimGrad" x1="15" y1="10" x2="88" y2="85" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#86DB8A" />
-            <Stop offset="0.45" stopColor="#439B47" />
-            <Stop offset="0.78" stopColor="#265E2A" />
-            <Stop offset="1" stopColor="#1B471E" />
-          </SvgLinearGradient>
-          <SvgLinearGradient id="coinBevelGrad" x1="18" y1="14" x2="76" y2="78" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#A6ECA9" />
-            <Stop offset="0.45" stopColor="#66C66B" />
-            <Stop offset="1" stopColor="#3B8E40" />
-          </SvgLinearGradient>
-          <SvgLinearGradient id="coinWellGrad" x1="25" y1="22" x2="72" y2="72" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#2E6F33" />
-            <Stop offset="0.28" stopColor="#52B157" />
-            <Stop offset="0.78" stopColor="#6FCF73" />
-            <Stop offset="1" stopColor="#85DF89" />
-          </SvgLinearGradient>
-          <SvgLinearGradient id="starFaceGrad" x1="34" y1="30" x2="62" y2="62" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#FFFFFF" />
-            <Stop offset="0.7" stopColor="#F1F5F2" />
-            <Stop offset="1" stopColor="#D6E2D8" />
-          </SvgLinearGradient>
-          <RadialGradient id="groundShadowGrad" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#1F4D22" stopOpacity="0.24" />
-            <Stop offset="0.6" stopColor="#1F4D22" stopOpacity="0.08" />
-            <Stop offset="1" stopColor="#1F4D22" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-
-        {showGroundShadow && (
-          <Ellipse cx="50" cy="89" rx="30" ry="6" fill="url(#groundShadowGrad)" />
-        )}
-
-        {/* 3D cylindrical side wall */}
-        <Ellipse cx="52" cy="48" rx="34" ry="37" fill="url(#coinRimGrad)" />
-        {/* Main beveled front face */}
-        <Ellipse cx="46" cy="46" rx="34" ry="37" fill="url(#coinBevelGrad)" stroke="#B8F3BB" strokeWidth="1.2" />
-        {/* Recessed inner dish with top-left shadow */}
-        <Ellipse cx="46" cy="46" rx="25.5" ry="28" fill="url(#coinWellGrad)" stroke="#38853D" strokeWidth="1.2" />
-
-        {/* 3D star extruded shadow */}
-        <Path
-          d="M47.8 29.2 C49.4 29.2 50.8 37.6 52.8 39.6 C54.8 41.6 62.6 42.8 62.6 44.8 C62.6 46.8 54.8 48.2 52.8 50.2 C50.8 52.2 49.4 60.4 47.8 60.4 C46.2 60.4 44.6 52.2 42.6 50.2 C40.6 48.2 32.8 46.8 32.8 44.8 C32.8 42.8 40.6 41.6 42.6 39.6 C44.6 37.6 46.2 29.2 47.8 29.2 Z"
-          fill="#245B28"
-          opacity={0.75}
-        />
-        {/* Glossy 3D rounded white 4-point star */}
-        <Path
-          d="M46 28 C47.6 28 49.2 36.4 51.2 38.4 C53.2 40.4 61 41.8 61 43.8 C61 45.8 53.2 47.2 51.2 49.2 C49.2 51.2 47.6 59.4 46 59.4 C44.4 59.4 42.8 51.2 40.8 49.2 C38.8 47.2 31 45.8 31 43.8 C31 41.8 38.8 40.4 40.8 38.4 C42.8 36.4 44.4 28 46 28 Z"
-          fill="url(#starFaceGrad)"
-          stroke="#FFFFFF"
-          strokeWidth="0.8"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    );
-
+    const handleContinueToOrder = () => {
+      setRewardRevealData(null);
+      onNavigate?.('mall-order-placed', payload);
+    };
     return (
-      <View style={[styles.container, styles.rewardRevealContainer, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
-        <LinearGradient
-          colors={['#D4F6DF', '#E8FCE9', '#F4ECFF', '#E4DCFF', '#CFD8FF', '#F5F6F8']}
-          locations={[0, 0.2, 0.36, 0.52, 0.64, 0.78]}
-          start={{ x: 0.15, y: 0 }}
-          end={{ x: 0.85, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Top Header */}
-        <View style={styles.rewardRevealTopBar}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => {
-              setRewardRevealData(null);
-              onNavigate?.('mall-order-placed', payload);
-            }}
-            style={styles.rewardRevealBackBtn}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path d="M15 18L9 12L15 6" stroke="#111827" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-          </TouchableOpacity>
-          <Text style={styles.rewardRevealHeaderTitle}>Rewards</Text>
-          <View style={{ width: 36 }} />
-        </View>
-
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.rewardRevealScrollContent}
-        >
-          <View>
-            {/* Symmetrical 2-Column Hero: Cashback (Left) & CI Points (Right) */}
-            <View style={styles.rewardRevealDualHero}>
-              <Animated.View
-                style={[
-                  styles.rewardRevealHeroCol,
-                  {
-                    opacity: rewardLeftAnim,
-                    transform: [
-                      {
-                        translateY: rewardLeftAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [28, 0],
-                        }),
-                      },
-                      {
-                        scale: rewardLeftAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0.65, 1],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Animated.View
-                  style={[
-                    styles.rewardRevealHeroMediaStage,
-                    {
-                      transform: [
-                        {
-                          translateY: rewardFloatAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0, -6],
-                          }),
-                        },
-                        {
-                          rotate: rewardLeftAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['-10deg', '0deg'],
-                          }),
-                        },
-                      ],
-                    },
-                  ]}
-                >
-                  <Image
-                    source={CASHBACK_NOTE_IMAGE}
-                    style={{ width: 124, height: 86 }}
-                    resizeMode="contain"
-                  />
-                </Animated.View>
-                <Text style={styles.rewardRevealBalanceValue}>
-                  +{formatRupees(cashbackAmount)}
-                </Text>
-              </Animated.View>
-
-              <Animated.View
-                style={[
-                  styles.rewardRevealHeroCol,
-                  {
-                    opacity: rewardRightAnim,
-                    transform: [
-                      {
-                        translateY: rewardRightAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [28, 0],
-                        }),
-                      },
-                      {
-                        scale: rewardRightAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0.65, 1],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              >
-                <Animated.View
-                  style={[
-                    styles.rewardRevealHeroMediaStage,
-                    {
-                      transform: [
-                        { perspective: 900 },
-                        {
-                          translateY: rewardFloatAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [-6, 0],
-                          }),
-                        },
-                        {
-                          rotateY: rewardRightAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['180deg', '0deg'],
-                          }),
-                        },
-                      ],
-                    },
-                  ]}
-                >
-                  <Image
-                    source={CI_COIN_IMAGE}
-                    style={{ width: 96, height: 96 }}
-                    resizeMode="contain"
-                  />
-                </Animated.View>
-                <Text style={styles.tierPointsText}>
-                  +{ciPoints.toLocaleString('en-IN')}
-                </Text>
-              </Animated.View>
-            </View>
-
-            {/* Reward Credits Card */}
-            <Animated.View
-              style={[
-                styles.rewardRevealSecondaryCard,
-                {
-                  opacity: rewardCardAnim,
-                  transform: [
-                    {
-                      translateY: rewardCardAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [32, 0],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <Text style={styles.rewardRevealSectionHeading}>Reward Credits</Text>
-
-              <View style={styles.rewardRevealListRow}>
-                <View style={[styles.rewardRevealListIcon, { backgroundColor: '#F1F5F9' }]}>
-                  <Image
-                    source={CASHBACK_NOTE_IMAGE}
-                    style={{ width: 26, height: 18 }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.rewardRevealListTitleRow}>
-                    <Text style={styles.rewardRevealListTitle}>Cashback Earned</Text>
-                    <Text style={styles.rewardRevealListInlineVal}>{formatRupees(cashbackAmount)}</Text>
-                  </View>
-                  <Text style={styles.rewardRevealListSub}>Added to your Cikka Wallet</Text>
-                </View>
-                <View style={styles.rewardRevealStatusPill}>
-                  <Text style={styles.rewardRevealStatusPillText}>Done</Text>
-                </View>
-              </View>
-
-              <View style={styles.rewardRevealListDivider} />
-
-              <View style={[styles.rewardRevealListRow, { marginBottom: 0, paddingTop: 14 }]}>
-                <View style={[styles.rewardRevealListIcon, { backgroundColor: '#F5F3FF' }]}>
-                  <Image
-                    source={CI_COIN_IMAGE}
-                    style={{ width: 24, height: 24 }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.rewardRevealListTitleRow}>
-                    <Text style={styles.rewardRevealListTitle}>CI Points Earned</Text>
-                    <Text style={styles.rewardRevealListInlineVal}>{ciPoints.toLocaleString('en-IN')}</Text>
-                  </View>
-                  <Text style={styles.rewardRevealListSub}>Added to your Rewards Wallet</Text>
-                </View>
-                <View style={styles.rewardRevealStatusPillActive}>
-                  <Text style={styles.rewardRevealStatusPillActiveText}>Credited</Text>
-                </View>
-              </View>
-            </Animated.View>
-          </View>
-
-          {/* Bottom-Anchored CTA */}
-          <Animated.View
-            style={{
-              opacity: rewardBtnAnim,
-              transform: [
-                {
-                  translateY: rewardBtnAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [24, 0],
-                  }),
-                },
-              ],
-            }}
-          >
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={() => {
-                setRewardRevealData(null);
-                onNavigate?.('mall-order-placed', payload);
-              }}
-              style={styles.rewardRevealContinueBtn}
-            >
-              <Text style={styles.rewardRevealContinueBtnText}>Continue to Order →</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </ScrollView>
-      </View>
+      <RewardRevealView
+        cashbackAmount={cashbackAmount}
+        ciPoints={ciPoints}
+        ctaLabel="Continue to Order →"
+        onBack={handleContinueToOrder}
+        onContinue={handleContinueToOrder}
+      />
     );
   }
 
