@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
 import { useAuth } from './AuthContext';
+import { parseIndianBankDate } from '../utils/dateParser';
 
 export interface AppCardItem {
   id: string;
@@ -77,10 +78,7 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   ) {
     target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
   } else if (card.dueDate) {
-    const parsed = new Date(card.dueDate);
-    if (!Number.isNaN(parsed.getTime())) {
-      target = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-    }
+    target = parseIndianBankDate(card.dueDate);
   }
 
   if (!target) {
@@ -302,6 +300,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const updated = [...realCards, fullCard];
     await saveCards(updated);
+    void scheduleCardDueReminders(fullCard);
     return fullCard;
   };
 
@@ -315,8 +314,16 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateCard = async (id: string, updates: Partial<AppCardItem>) => {
-    const updated = cards.map((c) => (c.id === id ? { ...c, ...updates } : c));
+    let targetCard: AppCardItem | null = null;
+    const updated = cards.map((c) => {
+      if (c.id !== id) return c;
+      targetCard = { ...c, ...updates };
+      return targetCard;
+    });
     await saveCards(updated);
+    if (targetCard) {
+      void scheduleCardDueReminders(targetCard);
+    }
   };
 
   const recordCardPurchase = async (

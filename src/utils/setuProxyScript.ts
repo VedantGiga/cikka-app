@@ -279,6 +279,7 @@ export function buildSetuProxyScript({
     }
 
     var minDue = b.minDue || b.minimumAmount || b.minAmount || b.minimumPayableAmount;
+    var extractedDueDate = b.dueDate || b.billDueDate || b.due_date || b.paymentDueDate || (parent && (parent.dueDate || parent.billDueDate || parent.due_date));
     var addl = b.additionalInfo || (parent && parent.additionalInfo);
     if (Array.isArray(addl)) {
       for (var j = 0; j < addl.length; j++) {
@@ -286,6 +287,9 @@ export function buildSetuProxyScript({
         var n = (entry.name || entry.paramName || '').toLowerCase();
         if (n.includes('minimum') && entry.value) {
           minDue = entry.value;
+        }
+        if (!extractedDueDate && n.includes('due') && n.includes('date') && entry.value) {
+          extractedDueDate = entry.value;
         }
       }
     }
@@ -305,7 +309,7 @@ export function buildSetuProxyScript({
     notifyCikka({
       billAmount: finalAmount,
       minDue: finalMinDue,
-      dueDate: b.dueDate || b.billDueDate,
+      dueDate: extractedDueDate,
       customerName: b.customerName || (parent && parent.customerName),
       billNumber: b.billNumber || b.billerRefId,
       billDate: b.billDate,
@@ -719,12 +723,16 @@ export function buildSetuProxyScript({
         }
 
         // fetch-only mode: extract bill details
+        var hasDetailsToggle = false;
         try {
           var detailsToggle = Array.from(document.querySelectorAll('button, a, span, div')).find(function(el) {
             var t = (el.innerText || '').trim().toLowerCase();
             return t.includes('other details') && (t.includes('show') || !t.includes('hide'));
           });
-          if (detailsToggle) detailsToggle.click();
+          if (detailsToggle) {
+            hasDetailsToggle = true;
+            detailsToggle.click();
+          }
         } catch (e) {}
 
         var billAmount = null;
@@ -811,6 +819,13 @@ export function buildSetuProxyScript({
         } catch (e) {}
 
         if (billAmount) {
+          // Wait briefly if "Show other details" was just clicked so dueDate renders in DOM
+          if (!dueDate && hasDetailsToggle) {
+            window.__cikkaDueWaitTicks = (window.__cikkaDueWaitTicks || 0) + 1;
+            if (window.__cikkaDueWaitTicks <= 3) {
+              return;
+            }
+          }
           clearInterval(window.__cikkaLoop);
           notifyCikka({
             billAmount: billAmount,
