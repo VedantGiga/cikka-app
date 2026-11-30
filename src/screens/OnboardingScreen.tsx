@@ -9,6 +9,7 @@ import {
   PanResponder,
   Platform,
   Vibration,
+  useWindowDimensions,
 } from 'react-native';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -65,6 +66,12 @@ export interface OnboardingScreenProps {
 
 export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Detect tablets/iPads by shortest viewport edge so all phones (portrait & landscape) remain untouched
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
+  const isCompactTabletHeight = isTablet && windowHeight < 850;
+  const sceneScale = isTablet ? (isCompactTabletHeight ? 0.85 : 0.74) : 1;
+
   const [currentPage, setCurrentPage] = useState(0);
   const [renderedPage, setRenderedPage] = useState(0);
   const currentPageRef = useRef(0);
@@ -250,6 +257,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
         <Cikka3DCanvas
           ref={canvasRef}
           currentPage={currentPage}
+          sceneScale={sceneScale}
           onPageChange={handleCanvasPageChange}
           onStartAuth={handleStartAuth}
         />
@@ -258,12 +266,21 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
       {/* Lower Content & Controls Block (also responds to horizontal swipe) */}
       <View
         {...swipePanResponder.panHandlers}
-        style={[styles.lowerSection, { paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 30) }]}
+        style={[
+          styles.lowerSection,
+          isTablet && styles.lowerSectionTablet,
+          {
+            paddingBottom: isTablet
+              ? Math.max(insets.bottom + 28, isCompactTabletHeight ? 28 : 48)
+              : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 30),
+          },
+        ]}
       >
         {/* Headline & Description Block */}
         <Animated.View
           style={[
             styles.textBlock,
+            isTablet && (isCompactTabletHeight ? styles.textBlockTabletCompact : styles.textBlockTablet),
             {
               opacity: textOpacity,
               transform: [
@@ -273,17 +290,36 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
             },
           ]}
         >
-          <Text style={styles.headline}>{copyPage.headline}</Text>
-          <Text style={styles.description}>{copyPage.description}</Text>
+          <Text
+            style={[
+              styles.headline,
+              isTablet && (isCompactTabletHeight ? styles.headlineTabletCompact : styles.headlineTablet),
+            ]}
+          >
+            {copyPage.headline}
+          </Text>
+          <Text
+            style={[
+              styles.description,
+              isTablet && (isCompactTabletHeight ? styles.descriptionTabletCompact : styles.descriptionTablet),
+            ]}
+          >
+            {copyPage.description}
+          </Text>
         </Animated.View>
 
         {/* Pagination Indicators (4 Dots with smooth animated pill width & opacity) */}
-        <View style={styles.paginationRow}>
+        <View
+          style={[
+            styles.paginationRow,
+            isTablet && (isCompactTabletHeight ? styles.paginationRowTabletCompact : styles.paginationRowTablet),
+          ]}
+        >
           {ONBOARDING_PAGES.map((p, idx) => {
             const anim = dotAnims[idx];
-            const width = anim.interpolate({
+            const dotWidth = anim.interpolate({
               inputRange: [0, 1],
-              outputRange: [6, 26],
+              outputRange: isTablet ? [8, 34] : [6, 26],
             });
             const backgroundColor = anim.interpolate({
               inputRange: [0, 1],
@@ -299,8 +335,9 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
                 <Animated.View
                   style={[
                     styles.dot,
+                    isTablet && styles.dotTablet,
                     {
-                      width,
+                      width: dotWidth,
                       backgroundColor,
                     },
                   ]}
@@ -311,22 +348,41 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
         </View>
 
         {/* Primary CTA & Secondary Sign-in */}
-        <View style={styles.ctaWrap}>
+        <View style={[styles.ctaWrap, isTablet && styles.ctaWrapTablet]}>
           <TouchableOpacity
-            style={styles.primaryCta}
+            style={[
+              styles.primaryCta,
+              isTablet && (isCompactTabletHeight ? styles.primaryCtaTabletCompact : styles.primaryCtaTablet),
+            ]}
             onPress={handlePrimaryCta}
             activeOpacity={0.85}
           >
-            <Text style={styles.primaryCtaText}>{activePageConfig.cta}</Text>
-            <CikkaIcon name="ArrowRight" size={18} color="#0b0914" />
+            <Text
+              style={[
+                styles.primaryCtaText,
+                isTablet && (isCompactTabletHeight ? styles.primaryCtaTextTabletCompact : styles.primaryCtaTextTablet),
+              ]}
+            >
+              {activePageConfig.cta}
+            </Text>
+            <CikkaIcon
+              name="ArrowRight"
+              size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
+              color="#0b0914"
+            />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.signInRow}
+            style={[styles.signInRow, isTablet && styles.signInRowTablet]}
             onPress={() => handleStartAuth()}
             activeOpacity={0.7}
           >
-            <Text style={styles.signInText}>
+            <Text
+              style={[
+                styles.signInText,
+                isTablet && (isCompactTabletHeight ? styles.signInTextTabletCompact : styles.signInTextTablet),
+              ]}
+            >
               Already a member?{' '}
               <Text style={styles.signInLink}>Sign in</Text>
             </Text>
@@ -449,5 +505,78 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     textDecorationLine: 'underline',
+  },
+  // Tablet / iPad overrides (phone styles above remain completely unchanged)
+  lowerSectionTablet: {
+    paddingHorizontal: 40,
+  },
+  textBlockTablet: {
+    minHeight: 156,
+    maxWidth: 560,
+  },
+  textBlockTabletCompact: {
+    minHeight: 132,
+    maxWidth: 560,
+  },
+  headlineTablet: {
+    fontSize: 36,
+    lineHeight: 44,
+    letterSpacing: -0.7,
+    marginBottom: 14,
+  },
+  headlineTabletCompact: {
+    fontSize: 32,
+    lineHeight: 40,
+    letterSpacing: -0.6,
+    marginBottom: 12,
+  },
+  descriptionTablet: {
+    fontSize: 19,
+    lineHeight: 28,
+  },
+  descriptionTabletCompact: {
+    fontSize: 17,
+    lineHeight: 25,
+  },
+  paginationRowTablet: {
+    gap: 10,
+    marginVertical: 26,
+  },
+  paginationRowTabletCompact: {
+    gap: 10,
+    marginVertical: 20,
+  },
+  dotTablet: {
+    height: 8,
+    borderRadius: 4,
+  },
+  ctaWrapTablet: {
+    maxWidth: 480,
+    gap: 16,
+  },
+  primaryCtaTablet: {
+    height: 66,
+    borderRadius: 22,
+    gap: 10,
+  },
+  primaryCtaTabletCompact: {
+    height: 60,
+    borderRadius: 20,
+    gap: 10,
+  },
+  primaryCtaTextTablet: {
+    fontSize: 19,
+  },
+  primaryCtaTextTabletCompact: {
+    fontSize: 17,
+  },
+  signInRowTablet: {
+    height: 32,
+  },
+  signInTextTablet: {
+    fontSize: 17,
+  },
+  signInTextTabletCompact: {
+    fontSize: 15,
   },
 });

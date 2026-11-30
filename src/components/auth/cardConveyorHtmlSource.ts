@@ -434,8 +434,37 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
       }, 1800);
     }
 
+    function setCardScale(scaleVal) {
+      const track = document.getElementById('onb-conveyor-track');
+      if (!track) return;
+      const safe = (typeof scaleVal === 'number' && scaleVal > 0) ? scaleVal : 1;
+      track.style.transform = safe === 1 ? '' : 'scale(' + safe + ')';
+    }
+    window.setCardScale = setCardScale;
+
+    function handleScaleMessage(event) {
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data && data.type === 'SET_CARD_SCALE' && typeof data.scale === 'number') {
+          setCardScale(data.scale);
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener('message', handleScaleMessage);
+    document.addEventListener('message', handleScaleMessage);
+
+    if (typeof window.__CIKKA_CARD_SCALE__ === 'number' && window.__CIKKA_CARD_SCALE__ !== 1) {
+      setCardScale(window.__CIKKA_CARD_SCALE__);
+    }
+
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', startVerticalCardShuffle);
+      document.addEventListener('DOMContentLoaded', function() {
+        if (typeof window.__CIKKA_CARD_SCALE__ === 'number' && window.__CIKKA_CARD_SCALE__ !== 1) {
+          setCardScale(window.__CIKKA_CARD_SCALE__);
+        }
+        startVerticalCardShuffle();
+      });
     } else {
       setTimeout(startVerticalCardShuffle, 80);
     }

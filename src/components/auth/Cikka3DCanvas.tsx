@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useRef, useEffect, useCallback } from 'react';
+import React, { forwardRef, useImperativeHandle, useRef, useEffect, useCallback, useMemo } from 'react';
 import { StyleSheet, View, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { CIKKA_3D_HTML } from './cikka3dHtmlSource';
@@ -12,16 +12,42 @@ export interface Cikka3DCanvasProps {
   onStartAuth?: () => void;
   onReady?: () => void;
   currentPage?: number;
+  /** Uniform scale applied to all 4 3D models inside the scene (defaults to 1). */
+  sceneScale?: number;
 }
 
 export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
-  ({ onPageChange, onStartAuth, onReady, currentPage = 0 }, ref) => {
+  ({ onPageChange, onStartAuth, onReady, currentPage = 0, sceneScale = 1 }, ref) => {
     const webViewRef = useRef<WebView>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
     const activePageRef = useRef(currentPage);
+    const initialScaleRef = useRef(sceneScale);
+    const latestScaleRef = useRef(sceneScale);
     const isSceneReadyRef = useRef(false);
     const pendingPageRef = useRef<{ index: number; isForward?: boolean } | null>(null);
+
+    latestScaleRef.current = sceneScale;
+
+    const sceneHtml = useMemo(() => {
+      const scaleScript = `<script>window.__CIKKA_SCENE_SCALE__ = ${Number(initialScaleRef.current) || 1};</script>`;
+      return CIKKA_3D_HTML.replace('</head>', `${scaleScript}\n</head>`);
+    }, []);
+
+    const dispatchScaleToScene = useCallback((scale: number) => {
+      const safeScale = Number(scale) > 0 ? Number(scale) : 1;
+      const payload = JSON.stringify({ type: 'SET_SCALE', scale: safeScale });
+      if (Platform.OS === 'web') {
+        if (iframeRef.current && iframeRef.current.contentWindow) {
+          iframeRef.current.contentWindow.postMessage(payload, '*');
+        }
+      } else if (webViewRef.current) {
+        webViewRef.current.postMessage(payload);
+        webViewRef.current.injectJavaScript(
+          `if (window.setSceneScale) { window.setSceneScale(${safeScale}); } true;`
+        );
+      }
+    }, []);
 
     const dispatchPageToScene = useCallback((index: number, isForward?: boolean) => {
       const payload = JSON.stringify({ type: 'GO_TO_PAGE', index, isForward });
@@ -53,6 +79,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
           onStartAuth?.();
         } else if (data.type === 'SCENE_READY') {
           isSceneReadyRef.current = true;
+          dispatchScaleToScene(latestScaleRef.current);
           if (pendingPageRef.current !== null) {
             const target = pendingPageRef.current;
             pendingPageRef.current = null;
@@ -66,7 +93,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
       } catch {
         // Non-JSON or internal message
       }
-    }, [dispatchPageToScene, onPageChange, onStartAuth, onReady]);
+    }, [dispatchPageToScene, dispatchScaleToScene, onPageChange, onStartAuth, onReady]);
 
     const sendGoToPage = useCallback((index: number, isForward?: boolean) => {
       activePageRef.current = index;
@@ -91,6 +118,13 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
       }
     }, [currentPage, sendGoToPage]);
 
+    // Sync sceneScale changes (e.g., tablet orientation change) without reloading the scene
+    useEffect(() => {
+      if (isSceneReadyRef.current) {
+        dispatchScaleToScene(sceneScale);
+      }
+    }, [sceneScale, dispatchScaleToScene]);
+
     // Listen for Web postMessage events
     useEffect(() => {
       if (Platform.OS !== 'web') return;
@@ -110,7 +144,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
         <View style={styles.container}>
           <iframe
             ref={iframeRef as any}
-            srcDoc={CIKKA_3D_HTML}
+            srcDoc={sceneHtml}
             title="Cikka 3D Scene"
             style={{
               width: '100%',
@@ -130,7 +164,7 @@ export const Cikka3DCanvas = forwardRef<Cikka3DCanvasRef, Cikka3DCanvasProps>(
       <View style={styles.container}>
         <WebView
           ref={webViewRef}
-          source={{ html: CIKKA_3D_HTML }}
+          source={{ html: sceneHtml }}
           originWhitelist={['*']}
           style={styles.webView}
           containerStyle={styles.webViewContainer}

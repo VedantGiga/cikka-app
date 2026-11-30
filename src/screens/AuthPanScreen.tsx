@@ -12,6 +12,7 @@ import {
   Easing,
   Keyboard,
   TouchableWithoutFeedback,
+  useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,6 +42,10 @@ function validatePanCharacterFormat(val: string): boolean {
 
 export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
+  const isCompactTabletHeight = isTablet && windowHeight < 850;
+  const isWideTablet = isTablet && windowWidth >= 860;
   const { updateUserProfile } = useAuth();
   const [pan, setPan] = useState(
     data?.pan ? String(data.pan).toUpperCase().slice(0, 10) : ''
@@ -158,7 +163,9 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
     };
   }, [insets.bottom]);
 
-  const baseBottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
+  const baseBottomPadding = isTablet
+    ? Math.max(insets.bottom + 28, isCompactTabletHeight ? 28 : 48)
+    : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   return (
     <View style={styles.container}>
@@ -172,27 +179,52 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       />
 
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={[styles.mainLayout, { paddingTop: insets.top + 28 }]}>
+        <View
+          style={[
+            styles.mainLayout,
+            {
+              paddingTop: isTablet
+                ? insets.top + (isCompactTabletHeight ? 42 : 72)
+                : insets.top + 28,
+            },
+          ]}
+        >
           {/* ── Upper Content: Matching Reference Image (Slightly Bigger Typography) ── */}
-          <View style={styles.upperContent}>
+          <View style={[styles.upperContent, isTablet && styles.upperContentTablet]}>
             {/* Header & Subtitle */}
-            <Text style={styles.title}>Verify your PAN</Text>
-            <Text style={styles.subtitle}>
+            <Text
+              style={[
+                styles.title,
+                isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
+              ]}
+            >
+              Verify your PAN
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
+                isTablet && { fontSize: isWideTablet ? 19.5 : 17 },
+              ]}
+            >
               Enter your 10-digit PAN to fetch your credit profile and activate your cards
             </Text>
 
             {/* Minimal PAN Input Box */}
-            <View style={styles.inputSection}>
-              <Text style={styles.inputLabel}>PERMANENT ACCOUNT NUMBER (PAN)</Text>
+            <View style={[styles.inputSection, isTablet && styles.inputSectionTablet]}>
+              <Text style={[styles.inputLabel, isTablet && styles.inputLabelTablet]}>
+                PERMANENT ACCOUNT NUMBER (PAN)
+              </Text>
               <View
                 style={[
                   styles.panBox,
+                  isTablet && styles.panBoxTablet,
                   focused && styles.panBoxFocused,
                   !isFormatValid && pan.length > 0 && styles.panBoxError,
                 ]}
               >
                 <TextInput
-                  style={styles.panTextInput}
+                  style={[styles.panTextInput, isTablet && styles.panTextInputTablet]}
                   value={pan}
                   onChangeText={handlePanChange}
                   maxLength={10}
@@ -209,36 +241,42 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                     activeOpacity={0.7}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
-                    <CikkaIcon name="XCircle" size={20} color="#71717a" />
+                    <CikkaIcon name="XCircle" size={isTablet ? 24 : 20} color="#71717a" />
                   </TouchableOpacity>
                 )}
               </View>
 
               {/* Live Validation Feedback Row */}
-              <View style={styles.feedbackRow}>
+              <View style={[styles.feedbackRow, isTablet && styles.feedbackRowTablet]}>
                 {serverError ? (
                   <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, { backgroundColor: '#ef4444' }]} />
-                    <Text style={[styles.feedbackText, { color: '#f87171' }]}>{serverError}</Text>
+                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
+                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#f87171' }]}>
+                      {serverError}
+                    </Text>
                   </View>
                 ) : pan.length === 0 ? (
-                  <Text style={styles.feedbackDefault}>Enter 10-character alphanumeric PAN</Text>
+                  <Text style={[styles.feedbackDefault, isTablet && styles.feedbackDefaultTablet]}>
+                    Enter 10-character alphanumeric PAN
+                  </Text>
                 ) : !isFormatValid ? (
                   <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, { backgroundColor: '#ef4444' }]} />
-                    <Text style={[styles.feedbackText, { color: '#f87171' }]}>Wrong format</Text>
+                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#ef4444' }]} />
+                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#f87171' }]}>
+                      Wrong format
+                    </Text>
                   </View>
                 ) : isComplete ? (
                   <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, { backgroundColor: '#FFFFFF' }]} />
-                    <Text style={[styles.feedbackText, { color: '#FFFFFF' }]}>
+                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#FFFFFF' }]} />
+                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#FFFFFF' }]}>
                       Valid PAN • Verified with NSDL
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.feedbackBadge}>
-                    <View style={[styles.statusDot, { backgroundColor: '#c084fc' }]} />
-                    <Text style={[styles.feedbackText, { color: '#ddd6fe' }]}>
+                    <View style={[styles.statusDot, isTablet && styles.statusDotTablet, { backgroundColor: '#c084fc' }]} />
+                    <Text style={[styles.feedbackText, isTablet && styles.feedbackTextTablet, { color: '#ddd6fe' }]}>
                       Checking format...
                     </Text>
                   </View>
@@ -247,9 +285,15 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
             </View>
 
             {/* Security Reassurance Row */}
-            <View style={styles.securityRow}>
-              <CikkaIcon name="ShieldCheck" size={20} color="#FFFFFF" />
-              <Text style={styles.securityText}>
+            <View style={[styles.securityRow, isTablet && styles.securityRowTablet]}>
+              <CikkaIcon name="ShieldCheck" size={isTablet ? 26 : 20} color="#FFFFFF" />
+              <Text
+                style={[
+                  styles.securityText,
+                  isTablet && styles.securityTextTablet,
+                  isTablet && { fontSize: isWideTablet ? 18.5 : 16.5 },
+                ]}
+              >
                 Encrypted with 256-bit SSL & verified directly with RBI-authorized bureaus
               </Text>
             </View>
@@ -258,10 +302,11 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
           {/* Flexible space pushes button to bottom */}
           <View style={styles.flexibleSpacer} />
 
-          {/* ── Bottom Area: Verify PAN Button (Square rounded-2xl matching OTP Page) ── */}
+          {/* ── Bottom Area: Verify PAN Button ── */}
           <Animated.View
             style={[
               styles.bottomArea,
+              isTablet && styles.bottomAreaTablet,
               {
                 paddingBottom: baseBottomPadding,
                 transform: [
@@ -278,6 +323,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
             <TouchableOpacity
               style={[
                 styles.verifyBtn,
+                isTablet && (isCompactTabletHeight ? styles.verifyBtnTabletCompact : styles.verifyBtnTablet),
                 (!isComplete || loading) && styles.verifyBtnDisabled,
               ]}
               onPress={handleVerify}
@@ -291,6 +337,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                   <Text
                     style={[
                       styles.verifyBtnText,
+                      isTablet && (isCompactTabletHeight ? styles.verifyBtnTextTabletCompact : styles.verifyBtnTextTablet),
                       !isComplete && styles.verifyBtnTextDisabled,
                     ]}
                   >
@@ -298,7 +345,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                   </Text>
                   <CikkaIcon
                     name="ArrowRight"
-                    size={18}
+                    size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
                     color={isComplete ? '#000000' : '#71717a'}
                   />
                 </>
@@ -445,6 +492,98 @@ const styles = StyleSheet.create({
   },
   verifyBtnTextDisabled: {
     color: '#71717a',
+  },
+  // Tablet / iPad / Laptop responsive overrides (mobile styles above unchanged)
+  upperContentTablet: {
+    maxWidth: 920,
+    alignSelf: 'center',
+    paddingHorizontal: 36,
+  },
+  titleTablet: {
+    fontSize: 46,
+    lineHeight: 54,
+    letterSpacing: -0.8,
+    marginBottom: 12,
+  },
+  titleTabletCompact: {
+    fontSize: 40,
+    lineHeight: 48,
+    letterSpacing: -0.7,
+    marginBottom: 10,
+  },
+  subtitleTablet: {
+    fontSize: 19.5,
+    lineHeight: 28,
+    marginBottom: 44,
+  },
+  subtitleTabletCompact: {
+    fontSize: 17.5,
+    lineHeight: 26,
+    marginBottom: 34,
+  },
+  inputSectionTablet: {
+    marginBottom: 36,
+  },
+  inputLabelTablet: {
+    fontSize: 15,
+    letterSpacing: 1.0,
+    marginBottom: 14,
+  },
+  panBoxTablet: {
+    height: 78,
+    borderRadius: 20,
+    paddingHorizontal: 24,
+  },
+  panTextInputTablet: {
+    fontSize: 30,
+    letterSpacing: 9,
+  },
+  feedbackRowTablet: {
+    marginTop: 16,
+    minHeight: 26,
+  },
+  feedbackDefaultTablet: {
+    fontSize: 17,
+  },
+  statusDotTablet: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+  },
+  feedbackTextTablet: {
+    fontSize: 17,
+  },
+  securityRowTablet: {
+    gap: 14,
+    marginTop: 12,
+  },
+  securityTextTablet: {
+    fontSize: 18,
+    lineHeight: 26,
+  },
+  bottomAreaTablet: {
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  verifyBtnTablet: {
+    maxWidth: 480,
+    alignSelf: 'center',
+    height: 66,
+    borderRadius: 22,
+    gap: 10,
+  },
+  verifyBtnTabletCompact: {
+    maxWidth: 480,
+    alignSelf: 'center',
+    height: 60,
+    borderRadius: 20,
+    gap: 10,
+  },
+  verifyBtnTextTablet: {
+    fontSize: 19,
+  },
+  verifyBtnTextTabletCompact: {
+    fontSize: 17,
   },
 });
 
