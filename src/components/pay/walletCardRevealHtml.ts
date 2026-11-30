@@ -17,7 +17,7 @@ const WALLET_CARD_REVEAL_HTML_SOURCE = `<!DOCTYPE html>
       --folder-out: linear-gradient(180deg, oklch(0.965 0.003 260), oklch(0.93 0.004 260));
       --folder-rainbow: linear-gradient(160deg, oklch(0.72 0.17 135) 0%, oklch(0.86 0.15 95) 22%, oklch(0.97 0.02 90) 42%, oklch(0.83 0.08 240) 70%, oklch(0.65 0.14 290) 100%);
       --folder-rainbow-low: linear-gradient(170deg, oklch(0.8 0.15 70) 0%, oklch(0.72 0.17 35) 35%, oklch(0.63 0.2 0) 65%, oklch(0.6 0.16 300) 100%);
-      --card-ti: linear-gradient(135deg, oklch(0.985 0.002 260) 0%, oklch(0.94 0.004 260) 55%, oklch(0.97 0.003 260) 100%);
+      --card-ti: linear-gradient(135deg, #f8f9fb 0%, #e4e7ec 32%, #f4f5f7 56%, #d5d9e0 82%, #eceef2 100%);
       --chip: linear-gradient(135deg, oklch(0.9 0.005 260), oklch(0.72 0.008 260) 50%, oklch(0.88 0.005 260));
       --shadow-card: 0 18px 40px -16px oklch(0 0 0 / 0.28), 0 2px 6px oklch(0 0 0 / 0.08);
     }

@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#090610',
   },
   scrollContent: {
-    paddingBottom: Platform.OS === 'android' ? 165 : 145,
+    paddingBottom: Platform.OS === 'android' ? 105 : 95,
   },
 
   /* Floating Header */
@@ -543,7 +543,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 8,
-    elevation: 5,
   },
 
   /* Hero Media (Slightly Bigger ~48% Height + 50px with Edge-to-Edge Cover Framing) */
@@ -607,7 +606,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     paddingHorizontal: 22,
     paddingTop: 22,
-    paddingBottom: Platform.OS === 'ios' ? 120 : 100,
+    paddingBottom: 24,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
     shadowColor: '#000',
