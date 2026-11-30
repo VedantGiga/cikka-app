@@ -424,6 +424,40 @@ function formatRelativeTimeFromIso(iso?: string): string {
   return new Date(parsed).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+function sanitizeOrderNotification(item: NotificationItem): NotificationItem {
+  if (item.category !== 'orders' && !/order\s*#/i.test(item.title)) {
+    return item;
+  }
+
+  let title = item.title || '';
+  let desc = item.desc || '';
+  const metaProduct =
+    typeof item.metadata?.productTitle === 'string' ? item.metadata.productTitle.trim() : '';
+
+  // Extract product name from desc if formatted as "₹3,299, 1 item • Product Name"
+  const bulletMatch = desc.match(/^(.+?)\s*•\s*(.+)$/);
+  const extractedProduct = metaProduct || (bulletMatch ? bulletMatch[2].trim() : '');
+
+  if (/^(?:Order|Reward\s*Order)\s*#/i.test(title) || /#order_[a-zA-Z0-9_-]+/i.test(title)) {
+    if (/^(?:Order|Reward\s*Order)\s*#/i.test(title.trim())) {
+      title = extractedProduct || 'Cikka Mall Order';
+      if (bulletMatch && extractedProduct === bulletMatch[2].trim()) {
+        desc = `Order placed · ${bulletMatch[1].trim()}`;
+      }
+    } else {
+      title = title
+        .replace(/\s*[·\-–]\s*#[a-zA-Z0-9_-]+/g, '')
+        .replace(/#order_[a-zA-Z0-9_-]+/gi, '')
+        .trim();
+      if (extractedProduct && !title.toLowerCase().includes(extractedProduct.toLowerCase())) {
+        title = `${title} · ${extractedProduct}`;
+      }
+    }
+  }
+
+  return { ...item, title, desc };
+}
+
 function normalizeServerNotification(raw: any): NotificationItem {
   const rawCat = String(raw?.category || raw?.type || 'rewards').toLowerCase();
   const category: NotificationItem['category'] =
@@ -435,7 +469,7 @@ function normalizeServerNotification(raw: any): NotificationItem {
       ? 'security'
       : 'rewards';
 
-  return {
+  return sanitizeOrderNotification({
     id: String(raw?.id || `n_${Date.now()}`),
     category,
     type: typeof raw?.type === 'string' ? raw.type : undefined,
@@ -448,7 +482,7 @@ function normalizeServerNotification(raw: any): NotificationItem {
     actionScreen: typeof raw?.actionScreen === 'string' ? raw.actionScreen : undefined,
     actionParams: raw?.actionParams && typeof raw.actionParams === 'object' ? raw.actionParams : undefined,
     actionText: typeof raw?.actionText === 'string' ? raw.actionText : undefined,
-  };
+  });
 }
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -598,7 +632,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           const parsedCached = savedNotifs ? JSON.parse(savedNotifs) : [];
           const cachedArr = Array.isArray(parsedCached) ? parsedCached : [];
           const realCached = cachedArr.filter((i) => !isMockNotificationId(i.id));
-          const merged = mergeRealAndMockNotifications(realCached, cachedArr);
+          const merged = mergeRealAndMockNotifications(realCached, cachedArr).map(sanitizeOrderNotification);
           setNotifications(merged);
 
           if (savedPrefs) {
@@ -812,13 +846,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (targetKey) {
       AsyncStorage.setItem(targetKey, 'false').catch(() => {});
     }
-    const newItem: NotificationItem = {
+    const newItem: NotificationItem = sanitizeOrderNotification({
       ...item,
       id: `n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       time: 'Just now',
       createdAt: new Date().toISOString(),
       read: false,
-    };
+    });
     setNotifications((prev) => {
       const orderNum = String(item.metadata?.orderNumber || '').trim();
       const activePrev = prev.filter((i) => {

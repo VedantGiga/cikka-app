@@ -1047,16 +1047,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         }
         const rewardOrderNum = res.order_id || transactionSession.order_id;
         const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
+        const rewardTitle = item?.title || 'Rewards Store Item';
         addNotification({
           category: 'orders',
           type: 'ORDER_PLACED',
-          title: `Order #${rewardOrderNum}`,
-          desc: `${ptsRequired.toLocaleString('en-IN')} CI Pts, 1 item • ${item?.title || 'Rewards Store item'}`,
+          title: rewardTitle,
+          desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
           actionText: 'Track Order',
           actionScreen: 'orders',
           actionParams: { highlightOrderId: rewardOrderNum, orderNumber: rewardOrderNum },
           metadata: {
             orderNumber: rewardOrderNum,
+            productTitle: rewardTitle,
             ...(rewardImg ? { imageUrl: rewardImg } : {}),
           },
         });
@@ -1109,16 +1111,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       );
     }
     const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
+    const rewardTitle = item?.title || 'Rewards Store Item';
     addNotification({
       category: 'orders',
       type: 'ORDER_PLACED',
-      title: `Order #${finalOrderId}`,
-      desc: `${ptsRequired.toLocaleString('en-IN')} CI Pts, 1 item • ${item?.title || 'Rewards Store item'}`,
+      title: rewardTitle,
+      desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
       actionText: 'Track Order',
       actionScreen: 'orders',
       actionParams: { highlightOrderId: finalOrderId, orderNumber: finalOrderId },
       metadata: {
         orderNumber: finalOrderId,
+        productTitle: rewardTitle,
         ...(rewardImg ? { imageUrl: rewardImg } : {}),
       },
     });

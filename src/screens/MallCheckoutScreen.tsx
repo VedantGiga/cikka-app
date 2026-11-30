@@ -1633,16 +1633,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const productImg = firstItem.image || (Array.isArray(firstItem.images) ? firstItem.images[0] : '') || '';
     const itemCount = Math.max(1, itemsList.length);
     const productLabel = firstItem.title || firstItem.name || 'Cikka Mall Order';
+    const extraCount = itemCount > 1 ? ` +${itemCount - 1} more` : '';
     addNotification({
       category: 'orders',
       type: 'ORDER_PLACED',
-      title: `Order #${orderNum}`,
-      desc: `${formatRupees(paidTotal)}, ${itemCount} ${itemCount > 1 ? 'items' : 'item'} • ${productLabel}`,
+      title: `${productLabel}${extraCount}`,
+      desc: `Order placed · ${formatRupees(paidTotal)} • ${itemCount} ${itemCount > 1 ? 'items' : 'item'}`,
       actionText: 'Track Order',
       actionScreen: 'orders',
       actionParams: { highlightOrderId: orderNum, orderNumber: orderNum },
       metadata: {
         orderNumber: orderNum,
+        productTitle: productLabel,
         courier: carrierLabel,
         ...(productImg ? { imageUrl: productImg } : {}),
       },
