@@ -17,7 +17,12 @@ import { notifyBillpayClosed } from '@/utils/billpayEvents';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { saveSelectedBiller } from '@/utils/selectedBillersStore';
-import { buildSetuProxyScript, buildSetuSuccessObserverScript } from '@/utils/setuProxyScript';
+import {
+  buildSetuBillerAutoSelectScript,
+  buildSetuProxyScript,
+  buildSetuSuccessObserverScript,
+  buildSetuTransactionsScraperScript,
+} from '@/utils/setuProxyScript';
 import { useRouter } from 'expo-router';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1423,7 +1428,57 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         document.addEventListener('touchend', handleBackEvent, true);
       }
 
-      // H. Detect biller selection inside Setu BBPS webview
+      // H. Detect biller selection inside Setu BBPS webview (and index real Setu billerId from network/URL)
+      if (!window.__cikkaBillerMap) window.__cikkaBillerMap = {};
+      if (!window.__cikkaBillerFetchHooked && typeof window.fetch === 'function') {
+        window.__cikkaBillerFetchHooked = true;
+        var origFetchBiller = window.fetch;
+        window.fetch = async function () {
+          var reqUrl = '';
+          try {
+            reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || '';
+          } catch (e) {}
+          if (reqUrl) {
+            var mReqId = reqUrl.match(/\b([A-Z]{4}[0-9A-Z]{10})\b/);
+            if (mReqId && mReqId[1]) window.__cikkaLastClickedBillerId = mReqId[1];
+          }
+          var res = await origFetchBiller.apply(this, arguments);
+          try {
+            var clone = res.clone();
+            var ct = (clone.headers && clone.headers.get && clone.headers.get('content-type')) || '';
+            if (ct.indexOf('json') !== -1) {
+              clone.json().then(function (json) {
+                var stack = [json];
+                var seen = 0;
+                while (stack.length > 0 && seen < 3000) {
+                  var node = stack.pop();
+                  seen++;
+                  if (!node || typeof node !== 'object') continue;
+                  if (Array.isArray(node)) {
+                    for (var ai = 0; ai < node.length; ai++) stack.push(node[ai]);
+                    continue;
+                  }
+                  var bId = node.billerId || node.biller_id || (typeof node.id === 'string' && /^[A-Z]{4}[0-9A-Z]{10}$/.test(node.id) ? node.id : '');
+                  var bName = node.billerName || node.biller_name || node.name || '';
+                  if (bId && bName && typeof bName === 'string') {
+                    var key = bName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                    window.__cikkaBillerMap[key] = {
+                      billerId: String(bId),
+                      logoUrl: node.billerLogo || node.logoUrl || node.logo || ''
+                    };
+                  }
+                  var ks = Object.keys(node);
+                  for (var ki = 0; ki < ks.length; ki++) {
+                    if (typeof node[ks[ki]] === 'object') stack.push(node[ks[ki]]);
+                  }
+                }
+              }).catch(function () {});
+            }
+          } catch (e) {}
+          return res;
+        };
+      }
+
       if (!window.__cikka_biller_listener_attached) {
         window.__cikka_biller_listener_attached = true;
         document.addEventListener('click', function (e) {
@@ -1456,28 +1511,62 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
               return;
             }
 
-            var rowScope = card.closest('[data-biller-id], li, [role="listitem"], [role="option"]') || card.parentElement || card;
-            var img = card.querySelector('img') || rowScope.querySelector('img');
+            var isBlockedLogo = function (u, alt) {
+              var s = ((u || '') + ' ' + (alt || '')).toLowerCase();
+              return /bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/.test(s);
+            };
+            var rowScope = card.closest('[data-biller-id], li, [role="listitem"], [role="option"]') || card;
+            var imgs = card.querySelectorAll('img');
+            if (!imgs || imgs.length === 0) imgs = rowScope.querySelectorAll('img');
             var logoUrl = '';
-            if (img) {
-              logoUrl = img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('src') || '';
+            for (var ii = 0; ii < imgs.length; ii++) {
+              var im = imgs[ii];
+              var cand = im.currentSrc || im.src || im.getAttribute('data-src') || im.getAttribute('src') || '';
+              if (cand && !isBlockedLogo(cand, im.alt || im.className || '')) {
+                logoUrl = cand;
+                break;
+              }
             }
             if (!logoUrl) {
               var bgEl = card.querySelector('[style*="background-image" i]') || rowScope.querySelector('[style*="background-image" i]');
               if (bgEl && bgEl.style && bgEl.style.backgroundImage) {
                 var bgMatch = bgEl.style.backgroundImage.match(/url\\(["']?([^"')]+)["']?\\)/i);
-                if (bgMatch && bgMatch[1]) logoUrl = bgMatch[1];
+                if (bgMatch && bgMatch[1] && !isBlockedLogo(bgMatch[1], '')) logoUrl = bgMatch[1];
               }
             }
 
-            var payload = {
-              type: 'cikka_biller_selected',
-              billerName: name,
-              logoUrl: logoUrl,
-              category: window.__cikkaCategory || ''
+            var normName = name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            var mappedBiller = (window.__cikkaBillerMap && window.__cikkaBillerMap[normName]) || null;
+            if (!logoUrl && mappedBiller && mappedBiller.logoUrl && !isBlockedLogo(mappedBiller.logoUrl, '')) {
+              logoUrl = mappedBiller.logoUrl;
+            }
+
+            var billerIdAttr =
+              (rowScope && rowScope.getAttribute && rowScope.getAttribute('data-biller-id')) ||
+              (card && card.getAttribute && card.getAttribute('data-biller-id')) ||
+              (mappedBiller && mappedBiller.billerId) ||
+              '';
+
+            window.__cikkaLastClickedBillerId = '';
+            var sendSelected = function (resolvedId) {
+              var payload = {
+                type: 'cikka_biller_selected',
+                billerName: name,
+                billerId: resolvedId || '',
+                logoUrl: logoUrl,
+                category: window.__cikkaCategory || ''
+              };
+              if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+                window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+              }
             };
-            if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
-              window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+            sendSelected(billerIdAttr);
+            if (!billerIdAttr) {
+              setTimeout(function () {
+                var urlMatch = (window.location.href || '').match(/\b([A-Z]{4}[0-9A-Z]{10})\b/);
+                var lateId = (urlMatch && urlMatch[1]) || window.__cikkaLastClickedBillerId || '';
+                if (lateId) sendSelected(lateId);
+              }, 600);
             }
           } catch (err) {}
         }, true);
@@ -1660,6 +1749,11 @@ export function BillpayWebviewScreen({
   const [isPreparingQR, setIsPreparingQR] = useState(Boolean(autoFetchToQR));
   const [qrProxyError, setQrProxyError] = useState<{ code?: string; message: string } | null>(null);
   const [fallbackNoBillerId, setFallbackNoBillerId] = useState(false);
+  const [resolvedBillerId, setResolvedBillerId] = useState<string | undefined>(billerId);
+  useEffect(() => {
+    setResolvedBillerId(billerId);
+    setFallbackNoBillerId(false);
+  }, [billerId]);
   const [manualMode, setManualMode] = useState(false);
   const [paymentSuccessData, setPaymentSuccessData] = useState<SetuPaymentSuccessData | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -1667,8 +1761,112 @@ export function BillpayWebviewScreen({
   const tabSeqRef = useRef(0);
   const isWeb = Platform.OS === 'web';
   const beforeContentLoadedScript = useMemo(() => {
+    const earlyBillerIndexer = `
+(function() {
+  if (window.__cikkaEarlyBillerIndexer) return;
+  window.__cikkaEarlyBillerIndexer = true;
+  if (!window.__cikkaBillerMap) window.__cikkaBillerMap = {};
+
+  function indexJson(json) {
+    try {
+      var stack = [json];
+      var seen = 0;
+      while (stack.length > 0 && seen < 5000) {
+        var node = stack.pop();
+        seen++;
+        if (!node || typeof node !== 'object') continue;
+        if (Array.isArray(node)) {
+          for (var ai = 0; ai < node.length; ai++) stack.push(node[ai]);
+          continue;
+        }
+        var bId = node.billerId || node.biller_id || (typeof node.id === 'string' && /^[A-Z]{4}[0-9A-Z]{10}$/.test(node.id) ? node.id : '');
+        var bName = node.billerName || node.biller_name || node.name || '';
+        if (bId && bName && typeof bName === 'string') {
+          var key = bName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          window.__cikkaBillerMap[key] = {
+            billerId: String(bId),
+            rawName: String(bName),
+            logoUrl: node.billerLogo || node.logoUrl || node.logo || ''
+          };
+        }
+        var ks = Object.keys(node);
+        for (var ki = 0; ki < ks.length; ki++) {
+          if (typeof node[ks[ki]] === 'object') stack.push(node[ks[ki]]);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function scanNextData() {
+    try {
+      if (window.__NEXT_DATA__) indexJson(window.__NEXT_DATA__);
+      var nd = document.getElementById('__NEXT_DATA__');
+      if (nd && nd.textContent) indexJson(JSON.parse(nd.textContent));
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scanNextData);
+  } else {
+    scanNextData();
+  }
+
+  try {
+    if (typeof window.fetch === 'function') {
+      var origF = window.fetch;
+      window.fetch = async function() {
+        var reqUrl = '';
+        try { reqUrl = typeof arguments[0] === 'string' ? arguments[0] : (arguments[0] && arguments[0].url) || ''; } catch (e) {}
+        if (reqUrl) {
+          var mId = reqUrl.match(/\\b([A-Z]{4}[0-9A-Z]{10})\\b/);
+          if (mId && mId[1]) window.__cikkaLastClickedBillerId = mId[1];
+        }
+        var res = await origF.apply(this, arguments);
+        try {
+          var clone = res.clone();
+          var ct = (clone.headers && clone.headers.get && clone.headers.get('content-type')) || '';
+          if (ct.indexOf('json') !== -1) {
+            clone.json().then(indexJson).catch(function() {});
+          }
+        } catch (e) {}
+        return res;
+      };
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof XMLHttpRequest !== 'undefined') {
+      var origOpen = XMLHttpRequest.prototype.open;
+      var origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function(m, url) {
+        this.__cikkaUrl = url ? String(url) : '';
+        var mId = this.__cikkaUrl.match(/\\b([A-Z]{4}[0-9A-Z]{10})\\b/);
+        if (mId && mId[1]) window.__cikkaLastClickedBillerId = mId[1];
+        return origOpen.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.send = function() {
+        this.addEventListener('load', function() {
+          try {
+            if (this.responseType === '' || this.responseType === 'text') {
+              if (this.responseText && this.responseText[0] === '{' || this.responseText[0] === '[') {
+                indexJson(JSON.parse(this.responseText));
+              }
+            } else if (this.responseType === 'json' && this.response) {
+              indexJson(this.response);
+            }
+          } catch (e) {}
+        });
+        return origSend.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+})();
+`;
     if (!autoFetchToQR || manualMode || !autoPayAmount) {
-      return BRIDGE_SHIM;
+      const txEarly =
+        activeNavTab === 'transactions' || redirectTo === 'transactions'
+          ? buildSetuTransactionsScraperScript()
+          : '';
+      return [BRIDGE_SHIM, earlyBillerIndexer, txEarly].filter(Boolean).join('\n');
     }
     const safeAmt = autoPayAmount.replace(/["\\]/g, '\\$&');
     const earlySync = `
@@ -1790,8 +1988,16 @@ export function BillpayWebviewScreen({
       activeNavTab === 'bills'
         ? buildSetuSuccessObserverScript(setuCategory || title || 'Bill Payment')
         : '';
+    const billerAutoSelect =
+      !autoFetchToQR && activeNavTab === 'bills' && targetBankName && !resolvedBillerId
+        ? buildSetuBillerAutoSelectScript(targetBankName)
+        : '';
+    const txScraper =
+      activeNavTab === 'transactions' || redirectTo === 'transactions'
+        ? buildSetuTransactionsScraperScript()
+        : '';
     if (!autoFetchToQR || manualMode || activeNavTab !== 'bills') {
-      return successObserver ? `${baseScript}\n${successObserver}` : baseScript;
+      return [baseScript, billerAutoSelect, successObserver, txScraper].filter(Boolean).join('\n');
     }
     const checkoutProxy = buildSetuProxyScript({
       mode: 'checkout-qr',
@@ -1841,7 +2047,7 @@ export function BillpayWebviewScreen({
     const loadSession = async () => {
       return await createBillpaySession({
         categoryName: setuCategory,
-        billerId: fallbackNoBillerId ? undefined : billerId,
+        billerId: fallbackNoBillerId ? undefined : resolvedBillerId,
         redirectTo,
         transactionRef,
       });
@@ -1858,6 +2064,10 @@ export function BillpayWebviewScreen({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        if (billerId && !fallbackNoBillerId) {
+          setFallbackNoBillerId(true);
+          return;
+        }
         console.warn('[Billpay] createBillpaySession error:', err);
         const code: BillpaySessionErrorCode = err instanceof BillpaySessionError ? err.code : 'UNKNOWN';
         const message = err instanceof Error ? err.message : '';
@@ -1867,7 +2077,7 @@ export function BillpayWebviewScreen({
     return () => {
       cancelled = true;
     };
-  }, [setuCategory, billerId, fallbackNoBillerId, redirectTo, transactionRef, attempt, isWeb, autoFetchToQR, mobileNumber, last4]);
+  }, [setuCategory, resolvedBillerId, fallbackNoBillerId, redirectTo, transactionRef, attempt, isWeb, autoFetchToQR, mobileNumber, last4]);
 
   // Safety timeout + heartbeat re-injection for direct-to-QR checkout mode
   useEffect(() => {
@@ -2074,7 +2284,7 @@ export function BillpayWebviewScreen({
                 bankName: targetBankName || p.billerName || title,
               },
               paidNum
-            ).catch(() => {});
+            ).catch(() => { });
           }
 
           if (paidNum > 0) {
@@ -2093,8 +2303,36 @@ export function BillpayWebviewScreen({
               .then(() => {
                 notifyBillpayClosed();
               })
-              .catch(() => {});
+              .catch(() => { });
           }
+          return;
+        }
+        if (parsed && parsed.type === 'SETU_TRANSACTIONS_SYNC' && Array.isArray(parsed.transactions)) {
+          Promise.all(
+            parsed.transactions
+              .filter(
+                (tx: any) =>
+                  (!tx?.status || tx.status === 'SUCCESS' || tx.status === 'FAILED') &&
+                  Number(tx?.amountPaid || 0) > 0
+              )
+              .map((tx: any) =>
+                saveBillpayReceipt({
+                  bbpsTxnId: tx.bbpsTxnId || undefined,
+                  billerName: tx.billerName || 'Bill Payment',
+                  category: tx.category || 'Bill Payment',
+                  amountPaid: Number(tx.amountPaid),
+                  billAmount: Number(tx.amountPaid),
+                  status: tx.status || 'SUCCESS',
+                  errorCode: tx.errorCode || undefined,
+                  errorMessage: tx.errorMessage || undefined,
+                  paidOn: tx.paidOn || undefined,
+                  customerName: tx.customerName || undefined,
+                  paidVia: tx.paidVia || 'UPI',
+                })
+              )
+          )
+            .then(() => notifyBillpayClosed())
+            .catch(() => { });
           return;
         }
         if (parsed && parsed.type === 'SETU_FETCH_FAILED') {
@@ -2109,14 +2347,37 @@ export function BillpayWebviewScreen({
           setIsSwitchingTab(false);
           return;
         }
+        if (parsed && parsed.type === 'cikka_biller_id_resolved' && parsed.billerId) {
+          const cat = (setuCategory || title || '').toLowerCase();
+          let serviceId: string | null = null;
+          if (cat.includes('loan')) serviceId = 'loan-repayment';
+          else if (cat.includes('insurance')) serviceId = 'insurance';
+          else if (cat.includes('electric')) serviceId = 'electricity';
+          else if (cat.includes('fastag')) serviceId = 'fastag';
+          if (serviceId && parsed.billerName) {
+            saveSelectedBiller(serviceId, {
+              billerId: parsed.billerId,
+              name: parsed.billerName,
+              logoUrl: parsed.logoUrl || undefined,
+              category: setuCategory || title || 'Electricity',
+            });
+          }
+          if (!resolvedBillerId) {
+            setFallbackNoBillerId(false);
+            setResolvedBillerId(parsed.billerId);
+          }
+          return;
+        }
         if (parsed && parsed.type === 'cikka_biller_selected' && parsed.billerName) {
           const cat = (parsed.category || setuCategory || title || '').toLowerCase();
           let serviceId: string | null = null;
           if (cat.includes('loan')) serviceId = 'loan-repayment';
           else if (cat.includes('insurance')) serviceId = 'insurance';
           else if (cat.includes('electric')) serviceId = 'electricity';
+          else if (cat.includes('fastag')) serviceId = 'fastag';
           if (serviceId) {
             saveSelectedBiller(serviceId, {
+              billerId: parsed.billerId || undefined,
               name: parsed.billerName,
               logoUrl: parsed.logoUrl || undefined,
               category: parsed.category || setuCategory || title || 'Electricity',
@@ -2390,98 +2651,98 @@ export function BillpayWebviewScreen({
 
       {/* Floating navigation dock (hidden during direct Credit Card QR checkout so Make Payment button is unobstructed) */}
       {!autoFetchToQR && (
-      <View
-        style={[
-          styles.floatingNavWrapper,
-          { bottom: navBottomOffset },
-        ]}
-        pointerEvents="box-none"
-      >
-        <View style={[styles.dockPill, { width: dockWidth }]}>
-          <View style={styles.tabsTrack}>
-            {/* Tab 1: Pay Bills */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
-              ]}
-              activeOpacity={0.85}
-              onPress={() => handleTabPress('bills')}
-              accessibilityRole="tab"
-              accessibilityLabel="Pay Bills"
-            >
-              <ReceiptIcon
-                color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                size={17}
-              />
-              <Text
+        <View
+          style={[
+            styles.floatingNavWrapper,
+            { bottom: navBottomOffset },
+          ]}
+          pointerEvents="box-none"
+        >
+          <View style={[styles.dockPill, { width: dockWidth }]}>
+            <View style={styles.tabsTrack}>
+              {/* Tab 1: Pay Bills */}
+              <TouchableOpacity
                 style={[
-                  styles.tabLabel,
-                  activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
-                  { fontSize: tabFontSize },
+                  styles.tabButton,
+                  activeNavTab === 'bills' ? styles.tabButtonActive : styles.tabButtonInactive,
                 ]}
-                numberOfLines={1}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('bills')}
+                accessibilityRole="tab"
+                accessibilityLabel="Pay Bills"
               >
-                Pay Bills
-              </Text>
-            </TouchableOpacity>
+                <ReceiptIcon
+                  color={activeNavTab === 'bills' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'bills' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Pay Bills
+                </Text>
+              </TouchableOpacity>
 
-            {/* Tab 2: Transactions */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
-              ]}
-              activeOpacity={0.85}
-              onPress={() => handleTabPress('transactions')}
-              accessibilityRole="tab"
-              accessibilityLabel="Transactions"
-            >
-              <TransactionsIcon
-                color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                size={17}
-              />
-              <Text
+              {/* Tab 2: Transactions */}
+              <TouchableOpacity
                 style={[
-                  styles.tabLabel,
-                  activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
-                  { fontSize: tabFontSize },
+                  styles.tabButton,
+                  activeNavTab === 'transactions' ? styles.tabButtonActive : styles.tabButtonInactive,
                 ]}
-                numberOfLines={1}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('transactions')}
+                accessibilityRole="tab"
+                accessibilityLabel="Transactions"
               >
-                Transactions
-              </Text>
-            </TouchableOpacity>
+                <TransactionsIcon
+                  color={activeNavTab === 'transactions' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'transactions' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Transactions
+                </Text>
+              </TouchableOpacity>
 
-            {/* Tab 3: Complaints */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
-              ]}
-              activeOpacity={0.85}
-              onPress={() => handleTabPress('complaints')}
-              accessibilityRole="tab"
-              accessibilityLabel="Complaints"
-            >
-              <ComplaintsIcon
-                color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
-                size={17}
-              />
-              <Text
+              {/* Tab 3: Complaints */}
+              <TouchableOpacity
                 style={[
-                  styles.tabLabel,
-                  activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
-                  { fontSize: tabFontSize },
+                  styles.tabButton,
+                  activeNavTab === 'complaints' ? styles.tabButtonActive : styles.tabButtonInactive,
                 ]}
-                numberOfLines={1}
+                activeOpacity={0.85}
+                onPress={() => handleTabPress('complaints')}
+                accessibilityRole="tab"
+                accessibilityLabel="Complaints"
               >
-                Complaints
-              </Text>
-            </TouchableOpacity>
+                <ComplaintsIcon
+                  color={activeNavTab === 'complaints' ? '#181524' : 'rgba(255, 255, 255, 0.72)'}
+                  size={17}
+                />
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    activeNavTab === 'complaints' ? styles.tabLabelActive : styles.tabLabelInactive,
+                    { fontSize: tabFontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Complaints
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
-      </View>
       )}
       {paymentSuccessData && (
         <SetuPaymentSuccessView

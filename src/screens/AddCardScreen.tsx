@@ -3,7 +3,7 @@ import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/compon
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
-import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -759,7 +759,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             <View style={styles.addCardHeaderBar}>
               <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
                 <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                <Text style={styles.addCardHeaderSub}>Drag up to expand or enter details below</Text>
+                <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
               </View>
               <TouchableOpacity
                 onPress={onBack}

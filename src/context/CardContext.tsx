@@ -454,6 +454,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dueAmount: formattedDue,
         balance: formattedDue,
         minDue: formattedMinDue,
+        ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
       };
     });
 
