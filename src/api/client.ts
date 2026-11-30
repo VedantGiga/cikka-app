@@ -42,7 +42,11 @@ const extractHost = (str?: string | null): string | null => {
 export const PRODUCTION_API_URL = 'https://api.cikka.club/api';
 
 const isLocalBackendEnabled = (): boolean =>
-  process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true';
+  process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ||
+  (Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window.location?.hostname === 'localhost' || window.location?.hostname === '127.0.0.1') &&
+    process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND !== 'false');
 
 const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '');
 
@@ -102,6 +106,14 @@ export const getCandidateBaseUrls = (): string[] => {
   }
 
   if (__DEV__ && isLocalBackendEnabled()) {
+    if (Platform.OS === 'web') {
+      candidates.push('http://localhost:4000/api');
+      candidates.push('http://127.0.0.1:4000/api');
+      if (typeof window !== 'undefined' && window.location?.hostname) {
+        candidates.push(`http://${window.location.hostname}:4000/api`);
+      }
+    }
+
     const hostUri =
       Constants.expoConfig?.hostUri ||
       Constants.linkingUri ||
@@ -130,14 +142,6 @@ export const getCandidateBaseUrls = (): string[] => {
       }
     }
 
-    if (Platform.OS === 'web') {
-      candidates.push('http://localhost:4000/api');
-      candidates.push('http://127.0.0.1:4000/api');
-      if (typeof window !== 'undefined' && window.location?.hostname) {
-        candidates.push(`http://${window.location.hostname}:4000/api`);
-      }
-    }
-
     // Android Emulator loopback
     if (Platform.OS === 'android') {
       candidates.push('http://10.0.2.2:4000/api');
@@ -146,9 +150,6 @@ export const getCandidateBaseUrls = (): string[] => {
     // Localhost
     candidates.push('http://localhost:4000/api');
     candidates.push('http://127.0.0.1:4000/api');
-
-    // Cloud fallback in development if local backend is unreachable
-    candidates.push(PRODUCTION_API_URL);
   } else if (candidates.length === 0) {
     candidates.push(PRODUCTION_API_URL);
   }
@@ -194,9 +195,9 @@ export const apiRequest = async <T = any>(path: string, requestOptions: ApiReque
       const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
       const url = `${baseUrl}${cleanPath}`;
 
-      // Local private IP candidates get a fast timeout (1500ms) so app doesn't hang if local backend is down
+      // Local private IP candidates get a generous timeout so cold DB/API calls don't fail prematurely
       const isLocalhost = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1') || baseUrl.includes('10.0.2.2') || baseUrl.includes('192.168.');
-      const timeoutMs = timeoutOverride ?? (isLocalhost ? 1500 : 12000);
+      const timeoutMs = timeoutOverride ?? (isLocalhost ? 8000 : 12000);
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {

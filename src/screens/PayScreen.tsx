@@ -172,18 +172,31 @@ export default function PayScreen({
 
   const { cards: globalCards, removeCard: removeGlobalCard } = useCards();
 
-  const cards: CardItem[] = globalCards.map((c) => ({
-    id: c.id,
-    name: c.name,
-    last4: c.last4,
-    dueText: c.dueText,
-    balance: c.balance || c.dueAmount || '₹0.00',
-    dueAmount: c.dueAmount || c.balance || '₹0.00',
-    minDue: c.minDue,
-    dueDate: c.dueDate,
-    gradient: c.gradient,
-    network: c.network,
-  }));
+  const resolvedUserName =
+    user?.name && user.name.trim() && user.name.trim().toUpperCase() !== 'DEV'
+      ? user.name.trim().toUpperCase()
+      : undefined;
+
+  const cards: CardItem[] = globalCards.map((c) => {
+    const cleanCardholder =
+      c.cardholder && c.cardholder.trim() && c.cardholder.trim().toUpperCase() !== 'CIKKA MEMBER'
+        ? c.cardholder.trim().toUpperCase()
+        : resolvedUserName || c.cardholder;
+    return {
+      id: c.id,
+      name: c.name,
+      last4: c.last4,
+      cardholder: cleanCardholder,
+      registeredNumber: user?.phone || undefined,
+      dueText: c.dueText,
+      balance: c.balance || c.dueAmount || '₹0.00',
+      dueAmount: c.dueAmount || c.balance || '₹0.00',
+      minDue: c.minDue,
+      dueDate: c.dueDate,
+      gradient: c.gradient,
+      network: c.network,
+    };
+  });
 
   const autoPayCards = globalCards.map((c, idx) => ({
     id: idx,
