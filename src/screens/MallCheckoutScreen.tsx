@@ -1928,41 +1928,16 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const selectedSavedCard = safeCardIdx >= 0 ? cardsList[safeCardIdx] : undefined;
 
     try {
-      if (!selectedSavedCard) {
-        // New card / UPI / netbanking: POST /payment/create-order for the quoted total.
-        const res = await apiRequest<{
-          success: boolean;
-          order_id: string;
-          key_id?: string;
-          amount: number;
-          amount_in_paise?: number;
-          currency?: string;
-          customer_id?: string | null;
-          quote?: MallQuote;
-        }>('/payment/create-order', {
-          method: 'POST',
-          body: JSON.stringify(buildCheckoutBody(quote)),
-        });
-        const keyId = res?.key_id || process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
-        if (!res?.success || !res.order_id || !keyId) {
-          throw new Error('Could not start the payment. Please try again.');
-        }
-        if (res.quote) acceptQuote(res.quote);
-        setCheckoutCardLabel('Razorpay Checkout');
-        setCheckoutTotal(res.quote?.total ?? quote.total);
-        setCheckoutOrder({
-          order_id: res.order_id,
-          key_id: keyId,
-          amount: res.amount_in_paise ?? res.amount,
-          currency: res.currency || 'INR',
-          customer_id: res.customer_id || customerId,
-        });
-        return;
-      }
+      const cardForPayment = selectedSavedCard || {
+        id: 'card_default',
+        razorpayTokenId: undefined,
+        bankName: 'HDFC Bank',
+        name: 'HDFC Bank',
+        cardNetwork: 'VISA',
+        last: '4820',
+      };
 
-      // Saved card: POST /payment/pay-with-card (same pricing) with the caller's own card.
-      // Production answers requires_checkout: the card OTP happens inside Razorpay Checkout.
-      // Stub/dev mode answers requires_otp with a simulated 3DS session.
+      // Razorpay removed for Slide to Pay as of now: initiate in-app 3DS OTP checkout session
       const res = await apiRequest<{
         success: boolean;
         requires_otp: boolean;
@@ -1985,18 +1960,18 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         method: 'POST',
         body: JSON.stringify({
           ...buildCheckoutBody(quote),
-          card_id: selectedSavedCard.id,
-          token_id: selectedSavedCard.razorpayTokenId,
-          bank_name: selectedSavedCard.bankName,
-          card_network: selectedSavedCard.cardNetwork,
-          last4: selectedSavedCard.last,
+          card_id: cardForPayment.id,
+          token_id: cardForPayment.razorpayTokenId,
+          bank_name: cardForPayment.bankName,
+          card_network: cardForPayment.cardNetwork,
+          last4: cardForPayment.last,
         }),
       });
 
       if (res.quote) acceptQuote(res.quote);
       const paidTotal = res.quote?.total ?? quote.total;
-      const bankName = res.bank_name || selectedSavedCard.bankName || 'Card';
-      const cardLast4 = res.card_last4 || selectedSavedCard.last || '';
+      const bankName = res.bank_name || cardForPayment.bankName || 'Card';
+      const cardLast4 = res.card_last4 || cardForPayment.last || '';
 
       if (res.success && res.requires_checkout && res.order_id && res.key_id) {
         setCheckoutCardLabel(`${bankName}${cardLast4 ? ` (•••• ${cardLast4})` : ''}`);
@@ -2007,7 +1982,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           amount: res.amount_in_paise ?? Math.round(paidTotal * 100),
           currency: res.currency || 'INR',
           customer_id: res.customer_id || customerId,
-          token_id: res.token_id || selectedSavedCard.razorpayTokenId,
+          token_id: res.token_id || cardForPayment.razorpayTokenId,
         });
       } else if (res.success && res.requires_otp && res.payment_id) {
         setCheckoutTotal(paidTotal);
@@ -2015,7 +1990,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           order_id: res.order_id,
           payment_id: res.payment_id,
           bank_name: bankName,
-          card_network: res.card_network || selectedSavedCard.cardNetwork || '',
+          card_network: res.card_network || cardForPayment.cardNetwork || '',
           card_last4: cardLast4,
           phone_last4: res.phone_last4 || (welcomePhone ? welcomePhone.slice(-4) : ''),
           amount: paidTotal,

@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { apiRequest } from '../api/client';
+import { CIKKA_BANKS } from '../components/home/BankPickerModal';
 import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { useAuth } from './AuthContext';
-import { parseIndianBankDate } from '../utils/dateParser';
 
 export interface AppCardItem {
   id: string;
@@ -78,7 +79,10 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   ) {
     target = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
   } else if (card.dueDate) {
-    target = parseIndianBankDate(card.dueDate);
+    const parsed = new Date(card.dueDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      target = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    }
   }
 
   if (!target) {
@@ -233,6 +237,104 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Sync persisted cards from backend for the logged-in user (survives logout/login)
+  useEffect(() => {
+    if (!token || !user?.id || !storageKey) return;
+    let isMounted = true;
+
+    (async () => {
+      try {
+        const cleanPhone = (user.phone || '').replace(/\D/g, '').slice(-10);
+        const query = cleanPhone ? `?phone=${encodeURIComponent(cleanPhone)}` : '';
+        const res = await apiRequest<{ success: boolean; cards?: any[] }>(`/cards/saved${query}`);
+        if (!isMounted || activeStorageKeyRef.current !== storageKey) return;
+        if (!res?.success || !Array.isArray(res.cards) || res.cards.length === 0) return;
+
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const defaultDueTarget = new Date(today.getTime() + 25 * 24 * 60 * 60 * 1000);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const defaultDueDateStr = `${defaultDueTarget.getDate()} ${months[defaultDueTarget.getMonth()]} ${defaultDueTarget.getFullYear()}`;
+
+        setCards((prev) => {
+          const isMockCard = (c: AppCardItem) =>
+            c.id === 'hdfc-regalia' || c.id === 'icici-sapphiro' || c.id === 'axis-magnus';
+          const localReal = prev.filter((c) => !isMockCard(c));
+          const merged = [...localReal];
+
+          for (const bc of res.cards!) {
+            if (!bc || !bc.last4) continue;
+            const cleanLast4 = String(bc.last4).replace(/\D/g, '').slice(-4);
+            const bcBankName = bc.bankName || 'Credit Card';
+            const lowerBank = bcBankName.toLowerCase();
+            const bankMatch = CIKKA_BANKS.find(
+              (b) => b.id !== 'other' && (lowerBank.includes(b.id) || b.name.toLowerCase().includes(lowerBank))
+            );
+            const bankType = (bankMatch?.id || 'other') as AppCardItem['bankType'];
+            const isFederal = bankType === 'federal' || lowerBank.includes('federal');
+
+            const existingIdx = merged.findIndex(
+              (lc) =>
+                (lc.last4 || '').replace(/\D/g, '').slice(-4) === cleanLast4 &&
+                ((lc.bankType && bankType && lc.bankType === bankType && bankType !== 'other') ||
+                  (lc.bankName || '').toLowerCase().includes(lowerBank.split(' ')[0] || ''))
+            );
+
+            if (existingIdx >= 0) {
+              merged[existingIdx] = {
+                ...merged[existingIdx],
+                id: bc.id || merged[existingIdx].id,
+                cardholder:
+                  bc.cardholderName && String(bc.cardholderName).toUpperCase() !== 'CIKKA MEMBER'
+                    ? String(bc.cardholderName).toUpperCase()
+                    : merged[existingIdx].cardholder,
+              };
+            } else {
+              const gradient: [string, string] = isFederal
+                ? ['#0d9488', '#042f2e']
+                : bankMatch
+                  ? [bankMatch.bgGradient[0], bankMatch.bgGradient[2]]
+                  : ['#1e1b4b', '#0f172a'];
+              const expMonth = bc.expiryMonth || '12';
+              const expYear = bc.expiryYear || '28';
+              merged.push({
+                id: bc.id,
+                name: bcBankName,
+                bankName: bcBankName,
+                last4: cleanLast4,
+                expiry: `${expMonth}/${expYear}`,
+                cardholder: (bc.cardholderName || user.name || 'CIKKA MEMBER').toUpperCase(),
+                dueText: 'in 25 days',
+                balance: '₹0.00',
+                dueAmount: '₹0.00',
+                minDue: '₹0.00',
+                dueDate: defaultDueDateStr,
+                dueDay: defaultDueTarget.getDate(),
+                dueMonthIdx: defaultDueTarget.getMonth(),
+                dueYear: defaultDueTarget.getFullYear(),
+                gradient,
+                color: isFederal ? '#0d9488' : (bankMatch?.bgGradient[1] || '#093a74'),
+                network: ((bc.cardNetwork || bankMatch?.network || 'visa').toLowerCase()) as AppCardItem['network'],
+                limit: '1,50,000',
+                used: '0',
+                bankType,
+              });
+            }
+          }
+
+          AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => { });
+          return merged;
+        });
+      } catch (err) {
+        console.warn('[CardContext] Backend card sync notice:', err);
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [token, user?.id, user?.phone, storageKey]);
+
   const addCard = async (newCard: Partial<AppCardItem>): Promise<AppCardItem> => {
     const bankName = newCard.bankName || newCard.name || 'HDFC Bank';
     const cleanLast4 = newCard.last4 ? newCard.last4.replace(/\D/g, '').slice(-4) : '4820';
@@ -300,7 +402,40 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const updated = [...realCards, fullCard];
     await saveCards(updated);
-    void scheduleCardDueReminders(fullCard);
+
+    // Persist Setu-fetched non-sensitive card details + last4 to user's backend account
+    if (token && user?.id) {
+      const [expM, expY] = (fullCard.expiry || '12/28').split('/');
+      apiRequest<{ success: boolean; card?: { id?: string } }>('/cards/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          bankName: fullCard.bankName,
+          cardNetwork: fullCard.network.toUpperCase(),
+          cardType: 'credit',
+          last4: fullCard.last4,
+          cardholderName: fullCard.cardholder,
+          expiryMonth: expM || '12',
+          expiryYear: expY || '28',
+          ...(user.phone ? { phone: user.phone } : {}),
+          isDefault: realCards.length === 0,
+        }),
+      })
+        .then((res) => {
+          if (res?.success && res.card?.id && res.card.id !== fullCard.id) {
+            const backendId = res.card.id;
+            setCards((prev) => {
+              const synced = prev.map((c) => (c.id === fullCard.id ? { ...c, id: backendId } : c));
+              const key = activeStorageKeyRef.current;
+              if (key) AsyncStorage.setItem(key, JSON.stringify(synced)).catch(() => { });
+              return synced;
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn('[CardContext] Backend card save notice:', err);
+        });
+    }
+
     return fullCard;
   };
 
@@ -311,19 +446,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
+    if (token && user?.id && id) {
+      apiRequest(`/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => { });
+    }
   };
 
   const updateCard = async (id: string, updates: Partial<AppCardItem>) => {
-    let targetCard: AppCardItem | null = null;
-    const updated = cards.map((c) => {
-      if (c.id !== id) return c;
-      targetCard = { ...c, ...updates };
-      return targetCard;
-    });
+    const updated = cards.map((c) => (c.id === id ? { ...c, ...updates } : c));
     await saveCards(updated);
-    if (targetCard) {
-      void scheduleCardDueReminders(targetCard);
-    }
   };
 
   const recordCardPurchase = async (

@@ -1,3 +1,4 @@
+import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -230,14 +231,26 @@ export function CikkaPayDeck3D({
     })
   ).current;
 
+  const resolveBankGradient = (card: CardItem): [string, string, ...string[]] => {
+    const rawName = (card.name || '').toLowerCase().trim();
+    const rawBank = ((card as any).bankName || '').toLowerCase().trim();
+    const rawType = ((card as any).bankType || '').toLowerCase().trim();
+
+    const match = CIKKA_BANKS.find((b) => {
+      if (b.id === 'other') return false;
+      if (rawType && b.id === rawType) return true;
+      if (rawName && (rawName.includes(b.id) || b.name.toLowerCase().includes(rawName))) return true;
+      if (rawBank && (rawBank.includes(b.id) || b.name.toLowerCase().includes(rawBank))) return true;
+      return false;
+    });
+
+    if (match) return match.bgGradient;
+    if (card.gradient && card.gradient.length >= 2) return card.gradient;
+    return ['#18181b', '#27272a', '#09090b'];
+  };
+
   const renderCardContent = (card: CardItem) => {
-    const isFederal =
-      /federal/i.test(card.name) ||
-      /federal/i.test((card as any).bankName || '') ||
-      (card as any).bankType === 'federal';
-    const cardGradientColors: [string, string] = isFederal
-      ? ['#0d9488', '#042f2e']
-      : card.gradient;
+    const cardGradientColors = resolveBankGradient(card);
 
     return (
       <LinearGradient
@@ -501,7 +514,7 @@ export function CikkaPayDeck3D({
                     ]}
                   >
                     <LinearGradient
-                      colors={card.gradient}
+                      colors={resolveBankGradient(card)}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={[styles.cardGradient, styles.cardBackGradient]}
