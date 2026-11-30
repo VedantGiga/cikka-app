@@ -1,4 +1,6 @@
-import { apiRequest, ApiRequestOptions, isApiError, PRODUCTION_API_URL } from './client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseFlexibleDate } from '@/utils/dateFormat';
+import { apiRequest, ApiRequestOptions, getActiveBaseUrl, isApiError, PRODUCTION_API_URL } from './client';
 
 /** Dedicated base URL for Cikka Pay BBPS (Setu) endpoints. */
 const BBPS_API_BASE_URL = PRODUCTION_API_URL;
@@ -73,6 +75,9 @@ export interface BillpayHistoryItem {
   disputeStatus: string | null;
   createdAt: string;
   updatedAt: string;
+  customerName?: string | null;
+  paidVia?: string | null;
+  receiptUrl?: string | null;
 }
 
 export class BillpaySessionError extends Error {
@@ -179,10 +184,193 @@ export async function fetchCardBill(params: FetchCardBillParams): Promise<FetchC
 }
 
 
-/** GET /bbps/history — the caller's last 50 bill payments, newest first. */
+const LOCAL_RECEIPTS_KEY = '@cikka_billpay_local_receipts_v1';
+
+export interface SaveBillpayReceiptInput {
+  bbpsTxnId?: string;
+  billerId?: string;
+  billerName?: string;
+  category?: string;
+  amountPaid: number;
+  billAmount?: number;
+  status?: BillpayStatus;
+  errorCode?: string;
+  errorMessage?: string;
+  paidOn?: string;
+  customerName?: string;
+  paidVia?: string;
+  receiptUrl?: string;
+  mobileNumber?: string;
+}
+
+const receiptDayKey = (raw?: string | null): string => {
+  if (!raw) return '';
+  const d = parseFlexibleDate(raw);
+  if (d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  return String(raw).trim().toLowerCase();
+};
+
+const receiptSignature = (r: Partial<BillpayHistoryItem>): string => {
+  const name = String(r.billerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const amt = parseFloat(String(r.amountPaid ?? r.billAmount ?? '0')).toFixed(2);
+  const day = receiptDayKey(r.paidOn || r.createdAt);
+  return `${name}|${amt}|${r.status || ''}|${day}`;
+};
+
+async function readLocalReceipts(): Promise<BillpayHistoryItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_RECEIPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seenSigs = new Set<string>();
+    const out: BillpayHistoryItem[] = [];
+    for (const rawItem of parsed) {
+      if (!rawItem) continue;
+      let item: BillpayHistoryItem = rawItem;
+      const err = String(item?.errorMessage || '').toLowerCase();
+      if (item?.status === 'SUCCESS' && /cancel|abort|fail|declin/.test(err)) {
+        item = { ...item, status: 'FAILED' as BillpayStatus };
+      } else if (item?.status === 'SUCCESS' && /initiat|pending/.test(err)) {
+        item = { ...item, status: 'PENDING' as BillpayStatus };
+      }
+      if (item.status !== 'SUCCESS' && item.status !== 'FAILED') continue;
+      const sig = item.bbpsTxnId ? `txn:${item.bbpsTxnId}` : receiptSignature(item);
+      if (seenSigs.has(sig)) continue;
+      seenSigs.add(sig);
+      out.push(item);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function removeConflictingLocalSuccess(
+  billerName: string,
+  amountPaid: number,
+  paidOn?: string
+): Promise<void> {
+  try {
+    const existing = await readLocalReceipts();
+    const targetName = billerName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const targetAmt = amountPaid.toFixed(2);
+    const targetDay = receiptDayKey(paidOn);
+    const cleaned = existing.filter((r) => {
+      if (r.status !== 'SUCCESS' || r.bbpsTxnId) return true;
+      const rName = String(r.billerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const rAmt = parseFloat(String(r.amountPaid ?? r.billAmount ?? '0')).toFixed(2);
+      const rDay = receiptDayKey(r.paidOn || r.createdAt);
+      return !(rName === targetName && rAmt === targetAmt && (!targetDay || rDay === targetDay));
+    });
+    if (cleaned.length !== existing.length) {
+      await AsyncStorage.setItem(LOCAL_RECEIPTS_KEY, JSON.stringify(cleaned));
+    }
+  } catch {}
+}
+
+async function upsertLocalReceipt(item: BillpayHistoryItem): Promise<void> {
+  try {
+    const existing = await readLocalReceipts();
+    const itemSig = receiptSignature(item);
+    const filtered = existing.filter((r) => {
+      if (r.id === item.id) return false;
+      if (item.bbpsTxnId && r.bbpsTxnId === item.bbpsTxnId) return false;
+      if (receiptSignature(r) === itemSig && (!r.bbpsTxnId || !item.bbpsTxnId)) return false;
+      return true;
+    });
+    await AsyncStorage.setItem(LOCAL_RECEIPTS_KEY, JSON.stringify([item, ...filtered].slice(0, 50)));
+  } catch {}
+}
+
+/**
+ * Persists a verified Setu payment transaction/receipt to the user's account (`POST /bbps/history`)
+ * and caches it locally so Payment History & Profile Statements update immediately.
+ */
+export async function saveBillpayReceipt(input: SaveBillpayReceiptInput): Promise<BillpayHistoryItem> {
+  const nowIso = new Date().toISOString();
+  const status: BillpayStatus = input.status || 'SUCCESS';
+  const localFallback: BillpayHistoryItem = {
+    id: input.bbpsTxnId ? `local_${input.bbpsTxnId}` : `local_${status}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    setuOrderId: null,
+    bbpsTxnId: input.bbpsTxnId || null,
+    refId: null,
+    billerId: input.billerId || null,
+    billerName: input.billerName || null,
+    category: input.category || 'Bill Payment',
+    mobileNumber: input.mobileNumber || null,
+    billAmount: (input.billAmount ?? input.amountPaid).toFixed(2),
+    amountPaid: input.amountPaid.toFixed(2),
+    status,
+    paidOn: input.paidOn || nowIso,
+    errorCode: input.errorCode || null,
+    errorMessage: input.errorMessage || null,
+    disputeRefId: null,
+    disputeStatus: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    customerName: input.customerName || null,
+    paidVia: input.paidVia || 'UPI',
+    receiptUrl: input.receiptUrl || null,
+  };
+
+  await upsertLocalReceipt(localFallback);
+
+  try {
+    const response = await bbpsRequest<{ success: boolean; payment?: BillpayHistoryItem }>('/bbps/history', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    if (response?.success && response.payment) {
+      await upsertLocalReceipt(response.payment);
+      return response.payment;
+    }
+  } catch (err) {
+    console.warn('[Billpay] Could not sync receipt to backend (kept locally):', err);
+  }
+
+  return localFallback;
+}
+
+/** GET /bbps/history — the caller's last 50 bill payments, newest first (merged with local cache). */
 export async function getBillpayHistory(): Promise<BillpayHistoryItem[]> {
-  const response = await bbpsRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
-  return response?.history || [];
+  let remote: BillpayHistoryItem[] = [];
+  try {
+    const response = await bbpsRequest<{ success: boolean; history: BillpayHistoryItem[] }>('/bbps/history');
+    remote = response?.history || [];
+  } catch (err) {
+    console.warn('[Billpay] getBillpayHistory fallback to local cache:', err);
+  }
+
+  const local = await readLocalReceipts();
+  if (local.length === 0) return remote;
+
+  const seenTxnIds = new Set(remote.map((r) => r.bbpsTxnId).filter(Boolean));
+  const seenIds = new Set(remote.map((r) => r.id));
+  const seenSigs = new Set(remote.map((r) => receiptSignature(r)));
+  const merged: BillpayHistoryItem[] = [];
+  const pushUnique = (item: BillpayHistoryItem) => {
+    const sig = item.bbpsTxnId ? `txn:${item.bbpsTxnId}` : receiptSignature(item);
+    if (merged.some((m) => m.id === item.id || (m.bbpsTxnId && m.bbpsTxnId === item.bbpsTxnId) || (!item.bbpsTxnId && receiptSignature(m) === sig))) {
+      return;
+    }
+    merged.push(item);
+  };
+  for (const r of remote) pushUnique(r);
+  for (const item of local) {
+    if (seenIds.has(item.id)) continue;
+    if (item.bbpsTxnId && seenTxnIds.has(item.bbpsTxnId)) continue;
+    if (!item.bbpsTxnId && seenSigs.has(receiptSignature(item))) continue;
+    pushUnique(item);
+  }
+
+  return merged.sort((a, b) => {
+    const tA = parseFlexibleDate(a.paidOn, a.createdAt)?.getTime() || 0;
+    const tB = parseFlexibleDate(b.paidOn, b.createdAt)?.getTime() || 0;
+    return tB - tA;
+  });
 }
 
 /** GET /bbps/history/:id — one of the caller's bill payments, or null if not found. */
@@ -196,4 +384,18 @@ export async function getBillpayPayment(id: string): Promise<BillpayHistoryItem 
     if (isApiError(err) && err.status === 404) return null;
     throw err;
   }
+}
+
+/** Uploads a base64 Setu PDF blob to the temporary relay and returns a direct download URL. */
+export async function createReceiptPdfDownloadUrl(base64: string, filename?: string): Promise<string> {
+  const response = await bbpsRequest<{ success: boolean; token?: string }>('/bbps/receipt-pdf', {
+    method: 'POST',
+    body: JSON.stringify({ base64, filename }),
+  });
+  if (!response?.success || !response.token) {
+    throw new Error('Could not prepare PDF download');
+  }
+  const base =
+    process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ? getActiveBaseUrl() : BBPS_API_BASE_URL;
+  return `${base.replace(/\/+$/, '')}/bbps/receipt-pdf/${encodeURIComponent(response.token)}`;
 }

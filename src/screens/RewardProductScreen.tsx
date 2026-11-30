@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
+import Svg, { Polyline } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import MallShareModal from '@/components/mall/MallShareModal';
 import { useRewardCart } from '@/context/RewardCartContext';
@@ -133,7 +134,7 @@ const mapMallProductToRewardItem = (p: MallProduct) => {
 
 export default function RewardProductScreen({ onNavigate, onBack, data }: RewardProductScreenProps) {
   const insets = useSafeAreaInsets();
-  const { addToCart } = useRewardCart();
+  const { cartItem, addToCart } = useRewardCart();
   const rawRouteId = Array.isArray(data?.id) ? data.id[0] : data?.id;
   const [fetchedItem, setFetchedItem] = useState<any | null>(null);
 
@@ -253,7 +254,29 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
   // Only database products can be redeemed (initiate-redemption needs a DB productId)
   const canRedeem = isDbProductId((item as any)?.id);
 
+  const isAddedToCart = Boolean(
+    cartItem &&
+      String(cartItem.id) === String(item.id) &&
+      (cartItem.selectedColor || '') === (selectedColor || '') &&
+      (cartItem.selectedSize || '') === (selectedSize || ''),
+  );
+
+  const handleOpenCart = () => {
+    const targetItem = cartItem || {
+      ...item,
+      selectedColor,
+      selectedSize,
+    };
+    onNavigate?.('reward-checkout', {
+      item: JSON.stringify(targetItem),
+    });
+  };
+
   const handleAddToCart = () => {
+    if (isAddedToCart) {
+      handleOpenCart();
+      return;
+    }
     if (!canRedeem) {
       Alert.alert('Not available', 'This item is a preview and cannot be redeemed. Please choose a product from the Reward Store.');
       return;
@@ -264,9 +287,6 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
       selectedSize,
     };
     addToCart(cartPayload);
-    onNavigate?.('reward-cart', {
-      item: cartPayload,
-    });
   };
 
   const onScrollImages = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -451,8 +471,21 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             <Text style={styles.zeroCashText}>₹0 CASH</Text>
           </View>
 
-          <TouchableOpacity style={styles.addToCartBtn} activeOpacity={0.88} onPress={handleAddToCart}>
-            <Text style={styles.addToCartBtnText}>Add to C-Cart</Text>
+          <TouchableOpacity
+            style={[styles.addToCartBtn, isAddedToCart && styles.addedToCartBtn]}
+            activeOpacity={0.88}
+            onPress={isAddedToCart ? handleOpenCart : handleAddToCart}
+          >
+            {isAddedToCart ? (
+              <View style={styles.addedToCartContent}>
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="20 6 9 17 4 12" />
+                </Svg>
+                <Text style={[styles.addToCartBtnText, styles.addedToCartBtnText]}>Added • C-Cart</Text>
+              </View>
+            ) : (
+              <Text style={styles.addToCartBtnText}>Add to C-Cart</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -483,7 +516,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#090610',
   },
   scrollContent: {
-    paddingBottom: Platform.OS === 'android' ? 165 : 145,
+    paddingBottom: Platform.OS === 'android' ? 105 : 95,
   },
 
   /* Floating Header */
@@ -510,7 +543,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 8,
-    elevation: 5,
   },
 
   /* Hero Media (Slightly Bigger ~48% Height + 50px with Edge-to-Edge Cover Framing) */
@@ -574,7 +606,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     paddingHorizontal: 22,
     paddingTop: 22,
-    paddingBottom: Platform.OS === 'ios' ? 120 : 100,
+    paddingBottom: 24,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
     shadowColor: '#000',
@@ -833,10 +865,24 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 4,
   },
+  addedToCartBtn: {
+    backgroundColor: '#8B5CF6',
+    paddingHorizontal: 22,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  addedToCartContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   addToCartBtnText: {
     color: '#09090B',
     fontSize: 14.5,
     fontWeight: '800',
     letterSpacing: -0.1,
+  },
+  addedToCartBtnText: {
+    color: '#FFFFFF',
   },
 });

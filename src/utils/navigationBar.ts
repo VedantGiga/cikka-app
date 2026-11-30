@@ -18,6 +18,7 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 
 let navBarTimers: ReturnType<typeof setTimeout>[] = [];
 let currentAppliedStyle: 'dark' | 'light' = 'dark';
+let hasInitializedBarLayout = false;
 
 function clearNavBarTimers(): void {
   navBarTimers.forEach((id) => clearTimeout(id));
@@ -69,38 +70,34 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
   try {
     const buttonStyle = style === 'light' ? 'light' : 'dark';
 
-    // Execute transparency and styling operations concurrently
-    await Promise.all([
-      // 1. Absolute positioning so content renders transparently behind the navigation bar
-      typeof NavigationBar.setPositionAsync === 'function'
-        ? NavigationBar.setPositionAsync('absolute').catch(() => {})
-        : Promise.resolve(),
-
-      // 2. Completely transparent background color (#00000000)
-      typeof NavigationBar.setBackgroundColorAsync === 'function'
-        ? NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {})
-        : Promise.resolve(),
-
-      // 3. Completely transparent divider/border
-      typeof NavigationBar.setBorderColorAsync === 'function'
-        ? NavigationBar.setBorderColorAsync('#00000000').catch(() => {})
-        : Promise.resolve(),
-
-      // 4. Ensure navigation bar stays visible and interactive
-      typeof NavigationBar.setVisibilityAsync === 'function'
-        ? NavigationBar.setVisibilityAsync('visible').catch(() => {})
-        : Promise.resolve(),
-
-      // 5. Interaction behavior allows touches without insetting content
-      typeof NavigationBar.setBehaviorAsync === 'function'
-        ? NavigationBar.setBehaviorAsync('inset-touch').catch(() => {})
-        : Promise.resolve(),
-
-      // 6. Set button icon color: 'light' = white buttons, 'dark' = black buttons
+    const ops: Promise<any>[] = [
       typeof NavigationBar.setButtonStyleAsync === 'function'
         ? NavigationBar.setButtonStyleAsync(buttonStyle).catch(() => {})
         : Promise.resolve(),
-    ]);
+    ];
+
+    if (!hasInitializedBarLayout) {
+      hasInitializedBarLayout = true;
+      ops.push(
+        typeof NavigationBar.setPositionAsync === 'function'
+          ? NavigationBar.setPositionAsync('absolute').catch(() => {})
+          : Promise.resolve(),
+        typeof NavigationBar.setBackgroundColorAsync === 'function'
+          ? NavigationBar.setBackgroundColorAsync('#00000000').catch(() => {})
+          : Promise.resolve(),
+        typeof NavigationBar.setBorderColorAsync === 'function'
+          ? NavigationBar.setBorderColorAsync('#00000000').catch(() => {})
+          : Promise.resolve(),
+        typeof NavigationBar.setVisibilityAsync === 'function'
+          ? NavigationBar.setVisibilityAsync('visible').catch(() => {})
+          : Promise.resolve(),
+        typeof NavigationBar.setBehaviorAsync === 'function'
+          ? NavigationBar.setBehaviorAsync('inset-touch').catch(() => {})
+          : Promise.resolve()
+      );
+    }
+
+    await Promise.all(ops);
   } catch {
     // Gracefully ignore on unsupported devices or missing native bindings
   }

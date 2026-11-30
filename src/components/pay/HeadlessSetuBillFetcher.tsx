@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { buildSetuProxyScript } from '@/utils/setuProxyScript';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -576,6 +577,10 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
   const isResolvedRef = useRef(false);
   const timeoutRef = useRef<any>(null);
   const webViewRef = useRef<WebView>(null);
+  const onSuccessRef = useRef(onSuccess);
+  const onErrorRef = useRef(onError);
+  onSuccessRef.current = onSuccess;
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!sessionUrl) return;
@@ -586,16 +591,22 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
       if (!isResolvedRef.current) {
         isResolvedRef.current = true;
         console.warn('[HeadlessSetu] BBPS Fetch timeout after', timeoutMs, 'ms');
-        onError('BBPS_FETCH_TIMEOUT');
+        onErrorRef.current('BBPS_FETCH_TIMEOUT');
       }
     }, timeoutMs);
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [sessionUrl, timeoutMs, onError, targetBankName, billerId]);
+  }, [sessionUrl, timeoutMs, targetBankName, billerId]);
 
-  const injectedCode = buildInjectedProxyScript(targetBankName, billerId, mobileNumber, last4);
+  const injectedCode = buildSetuProxyScript({
+    mode: 'fetch-only',
+    targetBankName,
+    billerId,
+    mobileNumber,
+    last4,
+  });
 
   // Heartbeat re-injection every 2 seconds to guarantee client-side SPA route changes never miss the script
   useEffect(() => {
@@ -623,14 +634,14 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
         console.warn('[HeadlessSetuProxy] Bill fetch failed / card not found:', msg.error, msg.message);
         isResolvedRef.current = true;
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        onError(msg.message || msg.error || 'CARD_NOT_FOUND');
+        onErrorRef.current(msg.message || msg.error || 'CARD_NOT_FOUND');
         return;
       }
       if (msg.type === 'SETU_BILL_RESOLVED' && msg.payload?.billAmount && !isResolvedRef.current) {
         console.log('[HeadlessSetuProxy] Bill resolved successfully:', msg.payload);
         isResolvedRef.current = true;
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        onSuccess(msg.payload);
+        onSuccessRef.current(msg.payload);
       }
     } catch (e) {
       // Ignore non-json messages

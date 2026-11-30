@@ -149,8 +149,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   useEffect(() => {
     markNotificationsViewed();
-    contextMarkAllRead();
-  }, [markNotificationsViewed, contextMarkAllRead]);
+    refreshNotifications?.();
+  }, [markNotificationsViewed, refreshNotifications]);
 
   useEffect(() => {
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -369,43 +369,21 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
         ]}
       >
         <View style={styles.headerTopRow}>
-          <View style={styles.headerLeft}>
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={handleBack}
-              activeOpacity={0.75}
-              accessibilityLabel="Back"
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <CikkaIcon name="ArrowLeft" size={18} color="#09090B" />
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>Notifications</Text>
-            {unreadCount > 0 && (
-              <View style={styles.unreadPill}>
-                <Text style={styles.unreadPillText}>{unreadCount}</Text>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.headerActions}>
-            {unreadCount > 0 && (
-              <TouchableOpacity
-                style={styles.markReadBtn}
-                onPress={handleMarkAllRead}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.markReadText}>Mark read</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={handleBack}
+            activeOpacity={0.75}
+            accessibilityLabel="Back"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <CikkaIcon name="ArrowLeft" size={18} color="#09090B" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Notifications</Text>
+          <View style={styles.headerSpacer} />
         </View>
 
-        {/* ── Category Filter Strip ── */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterStrip}
-        >
+        {/* ── Category Filter Strip (Matches My Orders Segmented Tab Design) ── */}
+        <View style={styles.filterStrip}>
           {(
             [
               { id: 'all', label: 'All' },
@@ -423,14 +401,19 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                 onPress={() => setSelectedFilter(tab.id)}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                <Text
+                  style={[styles.filterChipText, active && styles.filterChipTextActive]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
                   {tab.label}
-                  {tab.id !== 'all' && count > 0 ? ` · ${count}` : ''}
+                  {tab.id !== 'all' && count > 0 ? ` (${count})` : ''}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
       </View>
 
       <ScrollView
@@ -760,6 +743,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#09090B',
     letterSpacing: -0.4,
+    textAlign: 'center',
+  },
+  headerSpacer: {
+    width: 36,
+    height: 36,
   },
   unreadPill: {
     paddingHorizontal: 8,
@@ -791,31 +779,33 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   filterStrip: {
-    paddingHorizontal: 18,
-    paddingBottom: 14,
-    gap: 8,
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
+    padding: 3,
+    marginHorizontal: 18,
+    marginBottom: 14,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    flexGrow: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 9.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterChipActive: {
-    backgroundColor: '#09090B',
-    borderColor: '#09090B',
+    backgroundColor: '#ffffff',
   },
   filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#64748b',
     letterSpacing: -0.1,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '600',
+    color: '#0f172a',
   },
   scrollBody: {
     flex: 1,

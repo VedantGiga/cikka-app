@@ -1,3 +1,4 @@
+import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import {
   AutoPayScheduleModal,
   AutoPaySuccessDetails,
@@ -6,14 +7,20 @@ import {
 import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
-import { getBankOrBillerLogo, getExactBillerLogo } from '@/constants/billerLogos';
+import { getBillerForBank } from '@/constants/bankBillerMap';
+import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } from '@/constants/billerLogos';
 import { PAY_SERVICES_CATALOG, PayServiceItem } from '@/constants/payServicesCatalog';
+import { useAuth } from '@/context/AuthContext';
 import '@/utils/applyGlobalFont';
+import { subscribeBillpayClosed } from '@/utils/billpayEvents';
+import { formatReceiptDateShort, formatReceiptDateTime } from '@/utils/dateFormat';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import {
   SelectedBillerItem,
   subscribeSelectedBillers,
 } from '@/utils/selectedBillersStore';
+import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
@@ -109,18 +116,34 @@ export default function PayScreen({
   action,
   onClearAction,
 }: PayScreenProps) {
+  const { user } = useAuth();
   // Card Art Modal State
   const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
   const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
 
   // Selected Service Billers (Electricity, Loan Repayment, Insurance)
   const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
+  const [recentBillpayHistory, setRecentBillpayHistory] = useState<BillpayHistoryItem[]>([]);
 
   useEffect(() => {
-    const unsub = subscribeSelectedBillers((billers) => {
+    const loadRecent = () => {
+      getBillpayHistory()
+        .then((list) =>
+          setRecentBillpayHistory(
+            list.filter((item) => item.status === 'SUCCESS' || item.status === 'FAILED').slice(0, 3)
+          )
+        )
+        .catch(() => { });
+    };
+    loadRecent();
+    const unsubBillers = subscribeSelectedBillers((billers) => {
       setSelectedBillers(billers);
     });
-    return unsub;
+    const unsubHistory = subscribeBillpayClosed(loadRecent);
+    return () => {
+      unsubBillers();
+      unsubHistory();
+    };
   }, []);
 
   useEffect(() => {
@@ -177,11 +200,15 @@ export default function PayScreen({
 
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isCardFlipped, setIsCardFlipped] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
   const expandProgress = useRef(new Animated.Value(0)).current;
   const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
+    if (!isExpanded) {
+      setIsCardFlipped(false);
+    }
     Animated.spring(expandProgress, {
       toValue: isExpanded ? 1 : 0,
       damping: 20,
@@ -324,13 +351,35 @@ export default function PayScreen({
 
   const currentCard = cards[currentCardIdx];
 
-  const handlePayBill = () => {
+  const handlePayBill = async () => {
     if (!currentCard) return;
-    onNavigate?.('payment-options', {
-      amount: currentCard.balance,
-      cardName: currentCard.name,
-      dueText: currentCard.dueText,
-      from: 'pay',
+    const rawGlobal = globalCards[currentCardIdx];
+
+    let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch { }
+    }
+
+    const cleanLast4 = String(currentCard.last4 || '').replace(/\D/g, '').slice(-4);
+    const bankMeta = getBillerForBank(String(rawGlobal?.bankType || currentCard.id || currentCard.name));
+
+    onNavigate?.('bill-pay', {
+      category: 'Credit Card',
+      title: currentCard.name,
+      cardId: currentCard.id,
+      billerId: bankMeta.billerId,
+      mobileNumber: phoneToUse,
+      last4: cleanLast4,
+      targetBankName: currentCard.name,
+      autoFetchToQR: 'true',
     });
   };
 
@@ -376,7 +425,13 @@ export default function PayScreen({
     'Zee 5': 'cikka-pay-service',
   };
 
-  const handleServicePress = (serviceName: string, serviceRoute?: string, setuCategory?: string, billerId?: string) => {
+  const handleServicePress = (
+    serviceName: string,
+    serviceRoute?: string,
+    setuCategory?: string,
+    billerId?: string,
+    targetBillerName?: string
+  ) => {
     const catalogItem = PAY_SERVICES_CATALOG.find(
       (s) => s.name.toLowerCase() === serviceName.toLowerCase() || s.id === serviceName.toLowerCase()
     );
@@ -384,12 +439,21 @@ export default function PayScreen({
     const category = setuCategory || catalogItem?.setuCategory || serviceName;
     const title = catalogItem?.name || serviceName;
     const resolvedBillerId = billerId || catalogItem?.billerId;
+    const resolvedTargetName =
+      targetBillerName ||
+      (title.toLowerCase() !== category.toLowerCase() &&
+        title.toLowerCase() !== 'electricity bill' &&
+        title.toLowerCase() !== 'insurance premium' &&
+        title.toLowerCase() !== 'fastag recharge'
+        ? title
+        : undefined);
 
     onNavigate?.(route, {
       category,
       title,
       serviceId: catalogItem?.id,
       billerId: resolvedBillerId,
+      targetBankName: resolvedTargetName,
     });
   };
 
@@ -517,6 +581,8 @@ export default function PayScreen({
               currentIndex={currentCardIdx}
               onCardChange={setCurrentCardIdx}
               isExpanded={isExpanded}
+              isFlipped={isCardFlipped}
+              defaultRegisteredNumber={user?.phone || ''}
               onToggleExpand={handleToggleExpand}
               onDragStart={() => setIsDeckDragging(true)}
               onDragEnd={() => setIsDeckDragging(false)}
@@ -562,7 +628,7 @@ export default function PayScreen({
             >
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
-                onViewDetails={() => onNavigate?.('payment-options', { from: 'pay' })}
+                onViewDetails={() => setIsCardFlipped((prev) => !prev)}
                 onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onCardArt={() => setCardArtModalVisible(true)}
                 canRemoveCard={cards.length > 1}
@@ -654,7 +720,7 @@ export default function PayScreen({
                   <Text style={styles.segmentHeading}>SERVICES</Text>
                 </View>
                 <View style={styles.grid4}>
-                  {['electricity', 'loan-repayment', 'insurance'].map((id) => {
+                  {['electricity', 'loan-repayment', 'insurance', 'fastag'].map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
                     const selBiller = selectedBillers[id];
@@ -663,10 +729,21 @@ export default function PayScreen({
                         {selBiller && (() => {
                           // 1. Prefer local known-brand asset (never shows CI coin)
                           const localLogo = getExactBillerLogo(selBiller.name);
-                          // 2. Only use remote logoUrl as fallback when no local asset found
+                          // 2. Known biller domain logo as fallback if captured logoUrl is missing or fails
+                          const domainLogoUrl = !localLogo
+                            ? getBillerFallbackLogoUrl(selBiller.name)
+                            : null;
+                          const safeCapturedLogo =
+                            selBiller.logoUrl && !/bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i.test(selBiller.logoUrl)
+                              ? selBiller.logoUrl
+                              : null;
                           const resolvedLogo = localLogo
                             ? localLogo
-                            : (selBiller.logoUrl ? { uri: selBiller.logoUrl } : null);
+                            : safeCapturedLogo
+                              ? { uri: safeCapturedLogo }
+                              : domainLogoUrl
+                                ? { uri: domainLogoUrl }
+                                : null;
                           return (
                             <PayServiceTile
                               key={`biller-${id}-${selBiller.name}`}
@@ -679,7 +756,16 @@ export default function PayScreen({
                                 imageSource: resolvedLogo ?? undefined,
                                 route: item.route,
                               }}
-                              onPress={() => handleServicePress(selBiller.name, item.route, item.setuCategory)}
+                              fallbackImageSource={domainLogoUrl ? { uri: domainLogoUrl } : undefined}
+                              onPress={() =>
+                                handleServicePress(
+                                  selBiller.name,
+                                  'cikka-pay-service',
+                                  item.setuCategory || selBiller.category,
+                                  selBiller.billerId,
+                                  selBiller.name
+                                )
+                              }
                             />
                           );
                         })()}
@@ -777,101 +863,83 @@ export default function PayScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 1. HDFC Regalia Bill */}
-                <TouchableOpacity
-                  style={styles.historyCard}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    setSelectedTx({
-                      id: 'hdfc_regalia_tx',
-                      name: 'HDFC Regalia Bill',
-                      amount: '₹45,230.00',
-                      dateStr: '14 Sep 2026, 02:45 PM',
-                      category: 'Credit Card',
-                      paymentMethod: 'Net Banking',
-                      status: 'Completed',
-                      referenceId: 'CIK-TX-984210',
-                      pointsEarned: 27138,
-                    })
-                  }
-                >
-                  <View style={styles.historyIconBox}>
-                    <Image
-                      source={getBankOrBillerLogo('HDFC Regalia Bill', 'Credit Card')}
-                      style={{ width: 28, height: 28 }}
-                      resizeMode="contain"
-                    />
+                {recentBillpayHistory.length === 0 ? (
+                  <View style={styles.historyCard}>
+                    <View style={styles.historyCenter}>
+                      <Text style={styles.historyTitleText}>No recent bill payments</Text>
+                      <Text style={styles.historyDateText}>Payments you make on Cikka Pay will appear here</Text>
+                    </View>
                   </View>
-                  <View style={styles.historyCenter}>
-                    <Text style={styles.historyTitleText}>HDFC Regalia Bill</Text>
-                    <Text style={styles.historyDateText}>14 Sep • Credit Card</Text>
-                  </View>
-                  <Text style={styles.historyAmountText}>₹45,230.00</Text>
-                </TouchableOpacity>
-
-                {/* 2. Tata Power */}
-                <TouchableOpacity
-                  style={styles.historyCard}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    setSelectedTx({
-                      id: 'tata_power_tx',
-                      name: 'Tata Power Electricity',
-                      amount: '₹3,420.00',
-                      dateStr: '10 Sep 2026, 11:20 AM',
-                      category: 'Electricity',
-                      paymentMethod: 'UPI',
-                      status: 'Completed',
-                      referenceId: 'CIK-TX-883192',
-                      pointsEarned: 2052,
-                    })
-                  }
-                >
-                  <View style={styles.historyIconBox}>
-                    <Image
-                      source={getBankOrBillerLogo('Tata Power Electricity', 'Electricity')}
-                      style={{ width: 28, height: 28 }}
-                      resizeMode="contain"
-                    />
-                  </View>
-                  <View style={styles.historyCenter}>
-                    <Text style={styles.historyTitleText}>Tata Power Electricity</Text>
-                    <Text style={styles.historyDateText}>10 Sep • Electricity</Text>
-                  </View>
-                  <Text style={styles.historyAmountText}>₹3,420.00</Text>
-                </TouchableOpacity>
-
-                {/* 3. Airtel Mobile Recharge */}
-                <TouchableOpacity
-                  style={styles.historyCard}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    setSelectedTx({
-                      id: 'airtel_mobile_tx',
-                      name: 'Airtel Mobile Recharge',
-                      amount: '₹999.00',
-                      dateStr: '02 Sep 2026, 06:15 PM',
-                      category: 'Mobile',
-                      paymentMethod: 'Credit Card',
-                      status: 'Completed',
-                      referenceId: 'CIK-TX-774019',
-                      pointsEarned: 599,
-                    })
-                  }
-                >
-                  <View style={styles.historyIconBox}>
-                    <Image
-                      source={getBankOrBillerLogo('Airtel Mobile Recharge', 'Mobile')}
-                      style={{ width: 28, height: 28 }}
-                      resizeMode="contain"
-                    />
-                  </View>
-                  <View style={styles.historyCenter}>
-                    <Text style={styles.historyTitleText}>Airtel Mobile Recharge</Text>
-                    <Text style={styles.historyDateText}>02 Sep • Mobile</Text>
-                  </View>
-                  <Text style={styles.historyAmountText}>₹999.00</Text>
-                </TouchableOpacity>
+                ) : (
+                  recentBillpayHistory.map((item) => {
+                    const name = item.billerName || item.category || 'Bill Payment';
+                    const category = item.category || 'Bill Payment';
+                    const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
+                    const amount = Number.isFinite(amtNum)
+                      ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : '₹—';
+                    const dateShort = formatReceiptDateShort(item.paidOn, item.createdAt);
+                    const dateFull = formatReceiptDateTime(item.paidOn, item.createdAt);
+                    const isFailed = item.status === 'FAILED';
+                    const statusLabel =
+                      item.status === 'SUCCESS'
+                        ? 'Completed'
+                        : item.status === 'FAILED'
+                          ? 'Failed'
+                          : item.status === 'PENDING'
+                            ? 'Pending'
+                            : 'Refunded';
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.historyCard}
+                        activeOpacity={0.8}
+                        onPress={() =>
+                          setSelectedTx({
+                            id: item.id,
+                            name,
+                            amount,
+                            dateStr: dateFull,
+                            category,
+                            paymentMethod: 'UPI',
+                            status: statusLabel,
+                            referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
+                            pointsEarned: 0,
+                          })
+                        }
+                      >
+                        <View style={styles.historyIconBox}>
+                          <Image
+                            source={getBankOrBillerLogo(name, category)}
+                            style={{ width: 28, height: 28 }}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={styles.historyCenter}>
+                          <Text style={styles.historyTitleText} numberOfLines={1}>{name}</Text>
+                          <Text style={styles.historyDateText}>
+                            {[dateShort, category].filter(Boolean).join(' • ')}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={styles.historyAmountText}>{amount}</Text>
+                          {isFailed && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                              <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                                <Circle cx="12" cy="12" r="10" />
+                                <Line x1="15" y1="9" x2="9" y2="15" />
+                                <Line x1="9" y1="9" x2="15" y2="15" />
+                              </Svg>
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#e11d48' }}>
+                                Failed
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
               </Animated.View>
             </Animated.View>
           </View>
@@ -1087,10 +1155,41 @@ export default function PayScreen({
               <Text style={styles.receiptTitle}>{selectedTx.name}</Text>
               <Text style={styles.receiptAmount}>{selectedTx.amount}</Text>
 
-              <View style={styles.receiptBadgeSuccess}>
-                <View style={styles.receiptGreenDot} />
-                <Text style={styles.receiptBadgeSuccessText}>Payment Successful</Text>
-              </View>
+              {selectedTx.status === 'Failed' ? (
+                <View style={styles.receiptBadgeSuccess}>
+                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                    <Circle cx="12" cy="12" r="10" />
+                    <Line x1="15" y1="9" x2="9" y2="15" />
+                    <Line x1="9" y1="9" x2="15" y2="15" />
+                  </Svg>
+                  <Text style={[styles.receiptBadgeSuccessText, { color: '#e11d48' }]}>
+                    Payment Failed
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.receiptBadgeSuccess}>
+                  <View
+                    style={[
+                      styles.receiptGreenDot,
+                      selectedTx.status === 'Pending' && { backgroundColor: '#d97706' },
+                      selectedTx.status === 'Refunded' && { backgroundColor: '#2563eb' },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.receiptBadgeSuccessText,
+                      selectedTx.status === 'Pending' && { color: '#d97706' },
+                      selectedTx.status === 'Refunded' && { color: '#2563eb' },
+                    ]}
+                  >
+                    {selectedTx.status === 'Pending'
+                      ? 'Payment Pending'
+                      : selectedTx.status === 'Refunded'
+                        ? 'Payment Refunded'
+                        : 'Payment Successful'}
+                  </Text>
+                </View>
+              )}
 
               <View style={styles.receiptDetailsBox}>
                 <View style={styles.detailRow}>

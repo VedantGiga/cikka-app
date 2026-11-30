@@ -9,9 +9,10 @@ import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
-import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards, type AppCardItem } from '@/context/CardContext';
+import { parseIndianBankDate } from '@/utils/dateParser';
 import { useNavScrollHandlers } from '@/context/NavVisibilityContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
@@ -24,6 +25,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   Keyboard,
   PanResponder,
@@ -68,7 +70,22 @@ interface CardDueResolution {
 }
 
 const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResolution => {
-  // 1. Check card.dueText as shown in Cikka Pay card UI (e.g. "in 7 days", "in 25 days", "Due tomorrow")
+  // 1. Prefer explicit dueYear/dueMonthIdx/dueDay stored from Setu bill fetch
+  let explicitDate: Date | null = null;
+  if (
+    typeof card.dueYear === 'number' &&
+    typeof card.dueMonthIdx === 'number' &&
+    typeof card.dueDay === 'number' &&
+    card.dueYear > 2000
+  ) {
+    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
+    if (!Number.isNaN(d.getTime())) explicitDate = d;
+  }
+
+  // 2. Parse card.dueDate string using shared Indian bank / Setu parser
+  const dateFromDueDate = card.dueDate ? parseIndianBankDate(card.dueDate) : null;
+
+  // 3. Fallback: parse days from card.dueText (e.g. "in 7 days", "Due tomorrow")
   let daysFromDueText: number | null = null;
   if (card.dueText) {
     const dtLower = card.dueText.toLowerCase().trim();
@@ -84,88 +101,28 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
     }
   }
 
-  // 2. Parse card.dueDate while filtering out any stale mock dates (e.g. "28 Oct" or past dates)
-  let dateFromDueDate: Date | null = null;
-  if (card.dueDate && typeof card.dueDate === 'string') {
-    const trimmed = card.dueDate.trim();
-    if (!trimmed.toLowerCase().includes('28 oct') && !trimmed.toLowerCase().includes('28-oct')) {
-      // ISO format YYYY-MM-DD or YYYY/MM/DD
-      const isoMatch = trimmed.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
-      if (isoMatch) {
-        const d = new Date(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10));
-        if (!isNaN(d.getTime())) dateFromDueDate = d;
-      }
-      // DD/MM/YYYY or DD-MM-YYYY
-      if (!dateFromDueDate) {
-        const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-        if (dmyMatch) {
-          const d = new Date(parseInt(dmyMatch[3], 10), parseInt(dmyMatch[2], 10) - 1, parseInt(dmyMatch[1], 10));
-          if (!isNaN(d.getTime())) dateFromDueDate = d;
-        }
-      }
-      // DD Mon YYYY (e.g. "30 Nov 2026" or "30-Nov-2026")
-      if (!dateFromDueDate) {
-        const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})/);
-        if (dMonYMatch) {
-          const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-          const mIdx = months.indexOf(dMonYMatch[2].slice(0, 3).toLowerCase());
-          if (mIdx !== -1) {
-            const d = new Date(parseInt(dMonYMatch[3], 10), mIdx, parseInt(dMonYMatch[1], 10));
-            if (!isNaN(d.getTime())) dateFromDueDate = d;
-          }
-        }
-      }
-      // Mon DD, YYYY (e.g. "Nov 30, 2026")
-      if (!dateFromDueDate) {
-        const monDYMatch = trimmed.match(/^([A-Za-z]{3,9})[\s\-]+(\d{1,2}),?[\s\-]+(\d{4})/);
-        if (monDYMatch) {
-          const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-          const mIdx = months.indexOf(monDYMatch[1].slice(0, 3).toLowerCase());
-          if (mIdx !== -1) {
-            const d = new Date(parseInt(monDYMatch[3], 10), mIdx, parseInt(monDYMatch[2], 10));
-            if (!isNaN(d.getTime())) dateFromDueDate = d;
-          }
-        }
-      }
-      if (!dateFromDueDate) {
-        const standard = new Date(trimmed);
-        if (!isNaN(standard.getTime())) dateFromDueDate = standard;
-      }
-    }
-  }
-
-  // 3. If explicit dueYear, dueMonthIdx, dueDay are stored
-  let explicitDate: Date | null = null;
-  if (card.dueYear && card.dueMonthIdx !== undefined && card.dueDay && !(card.dueDay === 28 && card.dueMonthIdx === 9)) {
-    const d = new Date(card.dueYear, card.dueMonthIdx, card.dueDay);
-    if (!isNaN(d.getTime())) explicitDate = d;
-  }
-
   let target: Date;
   let remainingDays: number;
 
-  if (dateFromDueDate && dateFromDueDate.getTime() >= today.getTime()) {
-    // Valid upcoming due date from bill
+  if (dateFromDueDate) {
     target = new Date(dateFromDueDate.getFullYear(), dateFromDueDate.getMonth(), dateFromDueDate.getDate());
-    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
-  } else if (explicitDate && explicitDate.getTime() >= today.getTime()) {
+    remainingDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  } else if (explicitDate) {
     target = new Date(explicitDate.getFullYear(), explicitDate.getMonth(), explicitDate.getDate());
-    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+    remainingDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   } else if (daysFromDueText !== null && daysFromDueText >= 0) {
-    // Synchronized directly with what Cikka Pay is showing on the card (e.g. "in 7 days")
     remainingDays = daysFromDueText;
     target = new Date(today.getTime() + daysFromDueText * 24 * 60 * 60 * 1000);
-  } else if (card.dueDay && Number.isFinite(card.dueDay) && card.dueDay !== 28) {
+  } else if (card.dueDay && Number.isFinite(card.dueDay)) {
     let d = new Date(now.getFullYear(), now.getMonth(), card.dueDay);
     if (d.getTime() < today.getTime()) {
       d = new Date(now.getFullYear(), now.getMonth() + 1, card.dueDay);
     }
     target = d;
-    remainingDays = Math.max(0, Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)));
+    remainingDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   } else {
-    // Default to 7 days upcoming, never overdue or stale Oct
-    remainingDays = 7;
-    target = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+    remainingDays = 25;
+    target = new Date(today.getTime() + 25 * 24 * 60 * 60 * 1000);
   }
 
   const dayNum = target.getDate();
@@ -176,8 +133,10 @@ const resolveCardDue = (card: AppCardItem, now: Date, today: Date): CardDueResol
     formattedCountdown = `Due today · ${dayNum} ${monthShort}`;
   } else if (remainingDays === 1) {
     formattedCountdown = `Due tomorrow · ${dayNum} ${monthShort}`;
-  } else {
+  } else if (remainingDays > 1) {
     formattedCountdown = `Due in ${remainingDays} days · ${dayNum} ${monthShort}`;
+  } else {
+    formattedCountdown = `Overdue by ${Math.abs(remainingDays)}d · ${dayNum} ${monthShort}`;
   }
 
   return {
@@ -296,14 +255,14 @@ export default function HomeScreen({
   const activeProfilePic = user?.profilePic || profilePic;
 
   const { cards, addCard } = useCards();
-  const { hasUnread, hasUnreadNotifsBadge, markNotificationsViewed, notifications } = useNotifications();
+  const { hasUnread, notifications } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
   const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
-  // Sync notification dot with active unread status
+  // Sync notification dot with active unread status (stays until all notifications are marked read)
   useEffect(() => {
-    setHasUnreadNotifs(Boolean(hasUnreadNotifsBadge));
-  }, [hasUnreadNotifsBadge]);
+    setHasUnreadNotifs(Boolean(hasUnread));
+  }, [hasUnread]);
 
   // Check if wallet updates have been viewed or if there are unread rewards/wallet notifs
   useEffect(() => {
@@ -333,7 +292,20 @@ export default function HomeScreen({
     };
   }, [isActive, notifications, walletViewedKey]);
 
-  // Authoritative Dues Calculation across all linked cards (total sum & earliest countdown)
+  // Real-time clock tick so due countdowns refresh immediately on app resume or midnight rollover
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setNowTick(Date.now()), 60_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setNowTick(Date.now());
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, []);
+
+  // Authoritative Dues Calculation across all linked cards (total sum & nearest due date)
   const duesInfo = useMemo(() => {
     if (!cards || cards.length === 0) {
       return {
@@ -347,7 +319,7 @@ export default function HomeScreen({
     }
 
     const total = cards.reduce((sum, c) => sum + parseDueAmount(c.dueAmount || c.balance || 0), 0);
-    const now = new Date();
+    const now = new Date(nowTick);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     if (total <= 0) {
@@ -361,7 +333,9 @@ export default function HomeScreen({
       };
     }
 
-    const mapped = cards.map((card) => {
+    const cardsWithDues = cards.filter((c) => parseDueAmount(c.dueAmount || c.balance || 0) > 0);
+    const candidateCards = cardsWithDues.length > 0 ? cardsWithDues : cards;
+    const mapped = candidateCards.map((card) => {
       const res = resolveCardDue(card, now, today);
       return {
         card,
@@ -369,6 +343,7 @@ export default function HomeScreen({
       };
     });
 
+    // Pick the card with the nearest due date (earliest target timestamp)
     mapped.sort((a, b) => a.target.getTime() - b.target.getTime());
     const earliest = mapped[0];
 
@@ -380,7 +355,7 @@ export default function HomeScreen({
       earliestCard: earliest.card,
       hasDues: true,
     };
-  }, [cards]);
+  }, [cards, nowTick]);
 
   // AutoPay & Saved Cards Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -723,34 +698,6 @@ export default function HomeScreen({
     });
   };
 
-  const parseIndianBankDate = (dateStr: string): Date | null => {
-    if (!dateStr) return null;
-    const trimmed = dateStr.trim();
-    let parsed = new Date(trimmed);
-    if (!isNaN(parsed.getTime())) return parsed;
-    const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (dmyMatch) {
-      const day = parseInt(dmyMatch[1], 10);
-      const month = parseInt(dmyMatch[2], 10) - 1;
-      const year = parseInt(dmyMatch[3], 10);
-      const d = new Date(year, month, day);
-      if (!isNaN(d.getTime())) return d;
-    }
-    const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
-    if (dMonYMatch) {
-      const day = parseInt(dMonYMatch[1], 10);
-      const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
-      const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-      const monthIdx = months.indexOf(monthStr);
-      const year = parseInt(dMonYMatch[3], 10);
-      if (monthIdx !== -1) {
-        const d = new Date(year, monthIdx, day);
-        if (!isNaN(d.getTime())) return d;
-      }
-    }
-    return null;
-  };
-
   const finishCardAddition = async (billData?: FetchedBillData) => {
     if (hasCompletedLinkingRef.current) return;
     hasCompletedLinkingRef.current = true;
@@ -912,14 +859,12 @@ export default function HomeScreen({
     }
 
     try {
-      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
 
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams,
         });
       } catch (firstErr: any) {
         try {
@@ -1019,7 +964,7 @@ export default function HomeScreen({
   });
   const cardExpandTranslateY = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -10],
+    outputRange: [0, -92],
   });
   const cardExpandOpacity = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
@@ -1249,17 +1194,10 @@ export default function HomeScreen({
                   },
                 ]}
               >
-                {/* 1. Notification Bell Button (Dot only on update) */}
+                {/* 1. Notification Bell Button (Dot stays until all notifications are marked read) */}
                 <TouchableOpacity
                   style={styles.notifBtn}
-                  onPress={async () => {
-                    setHasUnreadNotifs(false);
-                    markNotificationsViewed();
-                    try {
-                      if (notifsViewedKey) {
-                        await AsyncStorage.setItem(notifsViewedKey, 'true');
-                      }
-                    } catch (_) { }
+                  onPress={() => {
                     onNavigate?.('notifications');
                   }}
                   activeOpacity={0.75}
@@ -1448,13 +1386,9 @@ export default function HomeScreen({
                       },
                     ]}
                   >
-                    {/* Brushed Titanium Surface */}
+                    {/* Dynamic Bank Gradient Surface */}
                     <LinearGradient
-                      colors={
-                        selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
-                          ? ['#0d9488', '#083344', '#042f2e']
-                          : ['#1c1c24', '#0f0f14', '#181820']
-                      }
+                      colors={selectedBank?.bgGradient || ['#1c1c24', '#0f0f14', '#181820']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}
@@ -1725,7 +1659,7 @@ export default function HomeScreen({
                 <View style={styles.addCardHeaderBar}>
                   <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
                     <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                    <Text style={styles.addCardHeaderSub}>Drag up to expand or enter details below</Text>
+                    <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
                   </View>
                   <TouchableOpacity
                     onPress={closeAddCard}
@@ -1803,57 +1737,7 @@ export default function HomeScreen({
                   </View>
                 </View>
 
-                {/* 4. Expiry Date & CVV */}
-                <View style={styles.formRowGrid}>
-                  <View style={[styles.formGroup, { flex: 1 }]}>
-                    <Text style={styles.formLabel}>EXPIRY DATE</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      value={expiry}
-                      onChangeText={(val) => {
-                        let cleaned = val.replace(/\D/g, '').slice(0, 4);
-                        if (cleaned.length >= 3) cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
-                        setExpiry(cleaned);
-                      }}
-                      keyboardType="number-pad"
-                      maxLength={5}
-                      placeholder="MM/YY"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(180)}
-                    />
-                  </View>
-                  <View style={[styles.formGroup, { flex: 1 }]}>
-                    <Text style={styles.formLabel}>CVV</Text>
-                    <TextInput
-                      style={[styles.formInput, { letterSpacing: 4 }]}
-                      value={cvv}
-                      onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
-                      keyboardType="number-pad"
-                      maxLength={4}
-                      secureTextEntry
-                      placeholder="•••"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(180)}
-                    />
-                  </View>
-                </View>
-
-                {/* 5. Cardholder Name */}
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    value={cardholder}
-                    onChangeText={(v) => setCardholder(v.toUpperCase())}
-                    placeholder="NAME ON CARD"
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="characters"
-                    onFocus={() => handleInputFocus(250)}
-                  />
-                </View>
-
-
-                {/* 6. CTA Button: Link Card & Fetch Bills */}
+                {/* 4. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
                   style={styles.submitCardBtn}
                   onPress={handleLinkCardSubmit}

@@ -1,8 +1,18 @@
-import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { Stack, useRouter } from 'expo-router';
 import { Platform } from 'react-native';
+import { subscribeToNotificationTaps } from '@/services/pushNotifications.service';
+import { handleMainNavigate } from '@/utils/mainNavigation';
 
 export default function MainLayout() {
   const isWeb = Platform.OS === 'web';
+  const router = useRouter();
+
+  useEffect(() => {
+    return subscribeToNotificationTaps(({ screen, params }) => {
+      handleMainNavigate(router as any, screen || 'notifications', params);
+    });
+  }, [router]);
 
   return (
     <Stack

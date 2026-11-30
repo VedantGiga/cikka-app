@@ -2,6 +2,7 @@ import { apiRequest } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
+import CouponDetailScreen from './CouponDetailScreen';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ export interface UserVoucherItem {
   pointsBurned?: number;
   validTill?: string | null;
   cardType?: string;
+  globalSerialNumber?: number;
   status: 'ACTIVE' | 'REDEEMED' | 'EXPIRED';
   createdAt?: string;
   redeemedAt?: string | null;
@@ -57,6 +59,69 @@ export interface MyCouponsScreenProps {
   onBack?: () => void;
   data?: any;
 }
+
+const DEV_MOCK_VOUCHERS: UserVoucherItem[] = [
+  {
+    id: 'mock-amazon-1',
+    brandTitle: 'Amazon',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg',
+    cardNumber: 'AMZN-9284-7712-3019',
+    cardPin: '4829',
+    denomination: 500,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-airbnb-1',
+    brandTitle: 'Airbnb',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/6/69/Airbnb_Logo_B%C3%A9lo.svg',
+    cardNumber: 'ABNB-4410-8832-1190',
+    cardPin: '9104',
+    denomination: 1500,
+    validTill: '2026-12-24',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-mcdonalds-1',
+    brandTitle: 'McDonalds',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/3/36/McDonald%27s_Golden_Arches.svg',
+    cardNumber: 'MCDP-7721-5530-8812',
+    cardPin: '3321',
+    denomination: 250,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-starbucks-1',
+    brandTitle: 'Starbucks',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/d/d3/Starbucks_Corporation_Logo_2011.svg',
+    cardNumber: 'SBUX-6620-1194-7743',
+    cardPin: '7741',
+    denomination: 300,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-kfc-1',
+    brandTitle: 'KFC',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/b/bf/KFC_logo.svg',
+    cardNumber: 'KFCI-1129-9940-3821',
+    cardPin: '5512',
+    denomination: 400,
+    validTill: '2026-12-24',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-nike-1',
+    brandTitle: 'Nike',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Logo_NIKE.svg',
+    cardNumber: 'NIKE-5541-2290-6618',
+    cardPin: '8820',
+    denomination: 1000,
+    validTill: '2026-12-22',
+    status: 'ACTIVE',
+  },
+];
 
 export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
@@ -140,10 +205,15 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
       }>(`/user/vouchers${queryParam}`);
 
       if (res && res.success && Array.isArray(res.vouchers)) {
-        setVouchers(res.vouchers);
+        setVouchers(res.vouchers.length > 0 ? res.vouchers : (__DEV__ ? DEV_MOCK_VOUCHERS : []));
+      } else if (__DEV__) {
+        setVouchers(DEV_MOCK_VOUCHERS);
       }
     } catch (err: any) {
       console.warn('[MyCouponsScreen] Fetch notice:', err.message);
+      if (__DEV__) {
+        setVouchers(DEV_MOCK_VOUCHERS);
+      }
     } finally {
       setLoading(false);
     }
@@ -287,6 +357,17 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   };
 
   const renderBrandGroupCard = (group: BrandGroup) => {
+    const firstValidTill = group.vouchers[0]?.validTill;
+    const validLabel = firstValidTill
+      ? (() => {
+          const d = new Date(firstValidTill);
+          const formatted = isNaN(d.getTime())
+            ? firstValidTill
+            : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+          return `Valid until: ${formatted}`;
+        })()
+      : `${group.vouchers.length} ${group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}`;
+
     return (
       <TouchableOpacity
         key={group.brandTitle}
@@ -294,13 +375,19 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
         activeOpacity={0.85}
         onPress={() => openBrandModal(group)}
       >
-        <View style={styles.gridCardTop}>
+        <View style={styles.gridTopBadge}>
+          <Text style={styles.gridTopBadgeText}>
+            ₹{group.totalValue.toLocaleString('en-IN')}
+          </Text>
+        </View>
+
+        <View style={styles.gridLogoStage}>
           <View style={styles.brandLogoWrap}>
             {group.brandLogo ? (
               <ExpoImage
                 source={{ uri: group.brandLogo }}
                 style={styles.brandLogoImg}
-                contentFit="cover"
+                contentFit="contain"
                 transition={120}
               />
             ) : (
@@ -311,30 +398,30 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
               </View>
             )}
           </View>
-
-          <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>
-              {group.vouchers.length} {group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}
-            </Text>
-          </View>
         </View>
 
-        <Text style={styles.gridBrandTitle} numberOfLines={1}>
-          {group.brandTitle}
+        <Text style={styles.gridValueAmount} numberOfLines={2}>
+          {group.brandTitle} Voucher
         </Text>
 
-        <View style={styles.gridValueRow}>
-          <Text style={styles.gridValueAmount}>
-            ₹{group.totalValue.toLocaleString('en-IN')}
-          </Text>
-          <View style={styles.openPill}>
-            <Text style={styles.openPillText}>View Codes</Text>
-            <CikkaIcon name="ArrowRight" size={11} color="#A855F7" />
-          </View>
-        </View>
+        <Text style={styles.gridDateMeta} numberOfLines={1}>
+          {validLabel}
+        </Text>
       </TouchableOpacity>
     );
   };
+
+  if (modalVisible && selectedBrand) {
+    return (
+      <CouponDetailScreen
+        group={selectedBrand}
+        onBack={() => {
+          setModalVisible(false);
+          setSelectedBrand(null);
+        }}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -362,32 +449,30 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
           <Text style={styles.metricsLabel}>TOTAL ACTIVE VALUE</Text>
           <Text style={styles.metricsValue}>₹{activeTotalValue.toLocaleString('en-IN')}</Text>
         </View>
-        <View style={styles.metricsPill}>
-          <CikkaIcon name="Tag" size={13} color="#A855F7" style={{ marginRight: 5 }} />
-          <Text style={styles.metricsPillText}>{activeVouchersCount} Active</Text>
-        </View>
       </View>
 
       {/* FILTER TABS (Active vs Used) */}
-      <View style={styles.filterTabsRow}>
-        <TouchableOpacity
-          style={[styles.filterTab, filterTab === 'active' && styles.filterTabActive]}
-          onPress={() => setFilterTab('active')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.filterTabText, filterTab === 'active' && styles.filterTabTextActive]}>
-            Active Coupons
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterTab, filterTab === 'used' && styles.filterTabActive]}
-          onPress={() => setFilterTab('used')}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.filterTabText, filterTab === 'used' && styles.filterTabTextActive]}>
-            Used
-          </Text>
-        </TouchableOpacity>
+      <View style={styles.filterTabsContainer}>
+        <View style={styles.filterTabsRow}>
+          <TouchableOpacity
+            style={[styles.filterTab, filterTab === 'active' && styles.filterTabActive]}
+            onPress={() => setFilterTab('active')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterTabText, filterTab === 'active' && styles.filterTabTextActive]}>
+              Active Coupons
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterTab, filterTab === 'used' && styles.filterTabActive]}
+            onPress={() => setFilterTab('used')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.filterTabText, filterTab === 'used' && styles.filterTabTextActive]}>
+              Used
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* MAIN CONTENT LIST */}
@@ -725,34 +810,42 @@ const styles = StyleSheet.create({
     color: '#7C3AED',
   },
 
-  /* FILTER TABS */
-  filterTabsRow: {
-    flexDirection: 'row',
+  /* FILTER TABS (Segmented Control) */
+  filterTabsContainer: {
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    gap: 10,
+    paddingVertical: 10,
     backgroundColor: '#FFFFFF',
   },
-  filterTab: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 999,
+  filterTabsRow: {
+    flexDirection: 'row',
     backgroundColor: '#F1F5F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+  },
+  filterTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterTabActive: {
-    backgroundColor: '#0F172A',
-    borderColor: '#0F172A',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   filterTabText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     color: '#64748B',
   },
   filterTabTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    color: '#0F172A',
+    fontWeight: '700',
   },
 
   /* SCROLL CONTENT */
@@ -770,91 +863,80 @@ const styles = StyleSheet.create({
 
   /* GRID VIEW CARD */
   gridCard: {
-    width: (SCREEN_WIDTH - 50) / 2,
+    width: (SCREEN_WIDTH - 52) / 2,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  gridCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  brandLogoWrap: {
-    width: 44,
-    height: 44,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    paddingTop: 28,
+    paddingBottom: 16,
+    paddingHorizontal: 12,
+    marginBottom: 14,
+    alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 6,
+    position: 'relative',
+  },
+  gridTopBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 0,
+    backgroundColor: '#0062D1',
+    paddingLeft: 12,
+    paddingRight: 10,
+    paddingVertical: 5,
+    borderTopLeftRadius: 999,
+    borderBottomLeftRadius: 999,
+    borderTopRightRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  gridTopBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  gridLogoStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    paddingTop: 8,
+    paddingBottom: 14,
+  },
+  brandLogoWrap: {
+    width: 78,
+    height: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   brandLogoImg: {
     width: '100%',
     height: '100%',
   },
   brandLogoFallback: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: 'rgba(124, 58, 237, 0.1)',
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 98, 209, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandLogoFallbackText: {
-    fontSize: 14,
+    fontSize: 20,
     fontWeight: '900',
-    color: '#7C3AED',
-  },
-  badgePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
-  },
-  badgePillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#7C3AED',
-  },
-  gridBrandTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 10,
-  },
-  gridValueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    color: '#0062D1',
   },
   gridValueAmount: {
     fontSize: 14,
-    fontWeight: '900',
-    color: '#0F172A',
-  },
-  openPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  openPillText: {
-    fontSize: 11,
     fontWeight: '700',
-    color: '#7C3AED',
+    color: '#111827',
+    textAlign: 'center',
+    marginBottom: 5,
+  },
+  gridDateMeta: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#9CA3AF',
+    textAlign: 'center',
   },
 
   /* EMPTY STATE */

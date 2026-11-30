@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
+  Easing,
   PanResponder,
   Platform,
   StyleSheet,
@@ -25,6 +26,9 @@ export interface CardItem {
   dueAmount?: string;
   minDue?: string;
   dueDate?: string;
+  cardholder?: string;
+  registeredNumber?: string;
+  billNumber?: string;
   gradient: [string, string];
   network: 'mastercard' | 'visa' | 'rupay' | 'amex';
 }
@@ -35,6 +39,8 @@ interface CikkaPayDeck3DProps {
   onCardChange: (index: number) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
+  isFlipped?: boolean;
+  defaultRegisteredNumber?: string;
   onDragStart?: () => void;
   onDragEnd?: () => void;
 }
@@ -50,6 +56,8 @@ export function CikkaPayDeck3D({
   onCardChange,
   isExpanded,
   onToggleExpand,
+  isFlipped = false,
+  defaultRegisteredNumber,
   onDragStart,
   onDragEnd,
 }: CikkaPayDeck3DProps) {
@@ -72,6 +80,7 @@ export function CikkaPayDeck3D({
   // Card 0: 0, Card 1: -SPACING, Card 2: -2 * SPACING
   const animX = useRef(new Animated.Value(-currentIndex * SPACING)).current;
   const expandAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
+  const flipAnim = useRef(new Animated.Value(isFlipped ? 1 : 0)).current;
 
   // Sync animX if currentIndex changes externally or on card select
   useEffect(() => {
@@ -99,6 +108,15 @@ export function CikkaPayDeck3D({
       useNativeDriver: true,
     }).start();
   }, [isExpanded]);
+
+  useEffect(() => {
+    Animated.timing(flipAnim, {
+      toValue: isFlipped ? 1 : 0,
+      duration: 560,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: true,
+    }).start();
+  }, [isFlipped]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -341,6 +359,42 @@ export function CikkaPayDeck3D({
           })
           : 1;
 
+        const flipScale = isCurrentCenter
+          ? flipAnim.interpolate({
+            inputRange: [0, 0.45, 1],
+            outputRange: [1, 1.24, 1.18],
+            extrapolate: 'clamp',
+          })
+          : 1;
+
+        const flipRotateX = isCurrentCenter
+          ? flipAnim.interpolate({
+            inputRange: [0, 0.5, 1],
+            outputRange: ['0deg', '-12deg', '0deg'],
+          })
+          : '0deg';
+
+        const flipRotateZ = isCurrentCenter
+          ? flipAnim.interpolate({
+            inputRange: [0, 0.5, 1],
+            outputRange: ['0deg', '2.5deg', '0deg'],
+          })
+          : '0deg';
+
+        const frontFlipRotateY = isCurrentCenter
+          ? flipAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['0deg', '180deg'],
+          })
+          : '0deg';
+
+        const backFlipRotateY = isCurrentCenter
+          ? flipAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: ['180deg', '360deg'],
+          })
+          : '180deg';
+
         const expandTranslateX = !isCurrentCenter
           ? expandAnim.interpolate({
             inputRange: [0, 1],
@@ -357,7 +411,7 @@ export function CikkaPayDeck3D({
           })
           : 1;
 
-        const finalScale = Animated.multiply(scale, expandScale);
+        const finalScale = Animated.multiply(Animated.multiply(scale, expandScale), flipScale);
         const finalOpacity = Animated.multiply(opacity, expandOpacity);
         const finalTranslateX = Animated.add(translateX, expandTranslateX);
         const zIndex = isCurrentCenter ? 50 : 20;
@@ -415,7 +469,89 @@ export function CikkaPayDeck3D({
                 } as any),
               ]}
             >
-              {renderCardContent(card)}
+              {isCurrentCenter ? (
+                <View style={styles.flipContainer}>
+                  <Animated.View
+                    style={[
+                      styles.flipFace,
+                      {
+                        transform: [
+                          { perspective: 900 },
+                          { rotateX: flipRotateX },
+                          { rotateZ: flipRotateZ },
+                          { rotateY: frontFlipRotateY },
+                        ],
+                      },
+                    ]}
+                  >
+                    {renderCardContent(card)}
+                  </Animated.View>
+                  <Animated.View
+                    style={[
+                      styles.flipFace,
+                      styles.flipFaceBack,
+                      {
+                        transform: [
+                          { perspective: 900 },
+                          { rotateX: flipRotateX },
+                          { rotateZ: flipRotateZ },
+                          { rotateY: backFlipRotateY },
+                        ],
+                      },
+                    ]}
+                  >
+                    <LinearGradient
+                      colors={card.gradient}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[styles.cardGradient, styles.cardBackGradient]}
+                    >
+                      <View style={styles.cardBackBody}>
+                        <View style={styles.cardBackRow}>
+                          <View style={styles.cardBackCol}>
+                            <Text style={styles.cardBackLabel}>REGISTERED NUMBER</Text>
+                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                              {card.registeredNumber || defaultRegisteredNumber || '—'}
+                            </Text>
+                          </View>
+                          <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
+                            <Text style={styles.cardBackLabel}>FULL NAME</Text>
+                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                              {card.cardholder || '—'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.cardBackRow}>
+                          <View style={styles.cardBackCol}>
+                            <Text style={styles.cardBackLabel}>DUE DATE</Text>
+                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                              {card.dueDate || card.dueText || '—'}
+                            </Text>
+                          </View>
+                          <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
+                            <Text style={styles.cardBackLabel}>TOTAL DUE</Text>
+                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                              {card.dueAmount || card.balance || '—'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.cardBackRow}>
+                          <View style={styles.cardBackCol}>
+                            <Text style={styles.cardBackLabel}>MINIMUM DUE</Text>
+                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                              {card.minDue || '—'}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </LinearGradient>
+                  </Animated.View>
+                </View>
+              ) : (
+                renderCardContent(card)
+              )}
             </TouchableOpacity>
           </Animated.View>
         );
@@ -443,18 +579,9 @@ const styles = StyleSheet.create({
     width: CARD_W,
     height: CARD_H,
     borderRadius: 22,
-    backgroundColor: '#0c0a14',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 8,
+    backgroundColor: 'transparent',
   },
   centerCardWrapper: {
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.38,
-    shadowRadius: 18,
-    elevation: 10,
   },
   gradientShadowPool: {
     position: 'absolute',
@@ -570,5 +697,50 @@ const styles = StyleSheet.create({
   networkLogoWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  flipContainer: {
+    width: CARD_W,
+    height: CARD_H,
+  },
+  flipFace: {
+    width: CARD_W,
+    height: CARD_H,
+    backfaceVisibility: 'hidden',
+  },
+  flipFaceBack: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  cardBackGradient: {
+    padding: 14,
+    justifyContent: 'center',
+  },
+  cardBackBody: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  cardBackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardBackCol: {
+    flex: 1,
+  },
+  cardBackLabel: {
+    fontSize: 8,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: 0.8,
+    marginBottom: 1,
+  },
+  cardBackMeta: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#f8fafc',
   },
 });

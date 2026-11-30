@@ -1,8 +1,10 @@
+import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image as RNImage,
   Modal,
   Platform,
   StyleSheet,
@@ -11,19 +13,136 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import { WALLET_CARD_REVEAL_HTML } from './walletCardRevealHtml';
+import { buildWalletCardRevealHtml } from './walletCardRevealHtml';
+
+export interface WalletRevealCardDetails {
+  bankId?: string;
+  bankName?: string;
+  last4?: string;
+  cardholder?: string;
+  expiry?: string;
+  network?: string;
+  bgGradient?: readonly string[];
+  logoSource?: any;
+}
 
 export interface WalletCardRevealModalProps {
   visible: boolean;
+  cardDetails?: WalletRevealCardDetails;
   onGotIt?: () => void;
   onAnimationComplete?: () => void;
 }
 
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let result = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    result += chars[(triplet >> 18) & 63];
+    result += chars[(triplet >> 12) & 63];
+    result += i + 1 < bytes.length ? chars[(triplet >> 6) & 63] : '=';
+    result += i + 2 < bytes.length ? chars[triplet & 63] : '=';
+  }
+  return result;
+}
+
 export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   visible,
+  cardDetails,
   onGotIt,
   onAnimationComplete,
 }) => {
+  const [logoDataUri, setLogoDataUri] = useState<string | undefined>(undefined);
+
+  const resolvedLogoSource =
+    cardDetails?.logoSource ||
+    (cardDetails?.bankId ? BANK_IMAGE_MAP[cardDetails.bankId] : undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!resolvedLogoSource) {
+      setLogoDataUri(undefined);
+      return;
+    }
+
+    let uri: string | undefined;
+    if (typeof resolvedLogoSource === 'string') {
+      uri = resolvedLogoSource;
+    } else {
+      try {
+        uri = RNImage.resolveAssetSource?.(resolvedLogoSource)?.uri;
+      } catch {
+        uri = undefined;
+      }
+    }
+
+    if (!uri) {
+      setLogoDataUri(undefined);
+      return;
+    }
+    if (uri.startsWith('data:')) {
+      setLogoDataUri(uri);
+      return;
+    }
+
+    // Immediate URI fallback, then upgrade to inline base64 data URI via ArrayBuffer (Hermes-safe)
+    setLogoDataUri(uri);
+    fetch(uri)
+      .then((res) => res.arrayBuffer())
+      .then((buf) => {
+        if (!cancelled && buf && buf.byteLength > 0) {
+          setLogoDataUri(`data:image/png;base64,${arrayBufferToBase64(buf)}`);
+        }
+      })
+      .catch(() => {
+        // Fallback via XMLHttpRequest for file:// or asset:/ URIs on Android
+        try {
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', uri, true);
+          xhr.responseType = 'arraybuffer';
+          xhr.onload = () => {
+            if (!cancelled && xhr.response && xhr.response.byteLength > 0) {
+              setLogoDataUri(`data:image/png;base64,${arrayBufferToBase64(xhr.response)}`);
+            }
+          };
+          xhr.send();
+        } catch {
+          // Keep raw URI fallback
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedLogoSource]);
+
+  const revealHtml = useMemo(
+    () =>
+      buildWalletCardRevealHtml({
+        bankId: cardDetails?.bankId,
+        bankName: cardDetails?.bankName,
+        last4: cardDetails?.last4,
+        cardholder: cardDetails?.cardholder,
+        expiry: cardDetails?.expiry,
+        network: cardDetails?.network,
+        bgGradient: cardDetails?.bgGradient,
+        logoUri: logoDataUri,
+      }),
+    [
+      cardDetails?.bankId,
+      cardDetails?.bankName,
+      cardDetails?.last4,
+      cardDetails?.cardholder,
+      cardDetails?.expiry,
+      cardDetails?.network,
+      cardDetails?.bgGradient,
+      logoDataUri,
+    ]
+  );
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const sheetHeight = Math.min(Math.round(screenHeight * 0.48), Math.max(360, screenWidth - 28));
@@ -129,7 +248,7 @@ return (
         ]}
       >
         <LinearGradient
-          colors={['#F5F6F8', '#EAECEF', '#DCDFE5', '#E8EBEF']}
+          colors={['#E3E6EC', '#D7DBE3', '#CCD1DB', '#DCE0E8']}
           locations={[0, 0.35, 0.72, 1]}
           start={{ x: 0.1, y: 0 }}
           end={{ x: 0.9, y: 1 }}
@@ -140,7 +259,7 @@ return (
           {Platform.OS === 'web' ? (
             <iframe
               key={`wallet-reveal-web-${runKey}`}
-              srcDoc={WALLET_CARD_REVEAL_HTML}
+              srcDoc={revealHtml}
               title="Your card is ready"
               style={{
                 width: '100%',
@@ -153,9 +272,11 @@ return (
             <WebView
               key={`wallet-reveal-native-${runKey}`}
               originWhitelist={['*']}
-              source={{ html: WALLET_CARD_REVEAL_HTML }}
+              source={{ html: revealHtml }}
               style={[styles.webView, { opacity: webViewReady ? 1 : 0 }]}
               androidLayerType="hardware"
+              allowFileAccess
+              mixedContentMode="always"
               scrollEnabled={false}
               bounces={false}
               overScrollMode="never"
@@ -186,10 +307,10 @@ const styles = StyleSheet.create({
   },
   sheetContainer: {
     width: '100%',
-    backgroundColor: '#EAECEF',
+    backgroundColor: '#D7DBE3',
     borderRadius: 34,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: 'rgba(255, 255, 255, 0.55)',
     paddingTop: 8,
     paddingBottom: 6,
     overflow: 'hidden',

@@ -1,37 +1,43 @@
+import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
+import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
+import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
+import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
+import { getBillerForBank } from '@/constants/bankBillerMap';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
+import { useAuth } from '@/context/AuthContext';
+import { useCards } from '@/context/CardContext';
+import { useNotifications } from '@/context/NotificationContext';
 import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useRef, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
-  Animated,
-  Easing,
-  Platform,
-  Dimensions,
-  Modal,
-  StatusBar,
-  Keyboard,
   Alert,
+  Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Vibration,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
-  Path,
-  Rect,
-  Line,
-  Polyline,
   Defs,
+  Line,
+  Path,
+  Polyline,
   RadialGradient,
-  LinearGradient as SvgLinearGradient,
-  Stop,
+  Rect,
+  Stop
 } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Reward3DCanvas } from '@/components/rewards/Reward3DCanvas';
-import { CikkaAuroraGlow } from '@/components/pay/CikkaAuroraGlow';
-import { TransactionCompleteCard, resolveBankName } from '@/components/pay/TransactionCompleteCard';
-import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useWallet } from '../context/WalletContext';
 
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
@@ -65,11 +71,23 @@ export default function PaymentOptionsScreen({
   const cleanBalance = rawBalance.replace('₹', '').trim();
   const numBalance = parseFloat(cleanBalance.replace(/,/g, '')) || 28450;
 
+  const rawMinDue = data?.minDue ? String(data.minDue).replace('₹', '').replace(/,/g, '').trim() : '';
+  const parsedMinDue = parseFloat(rawMinDue);
+  const effectiveMinDue =
+    !isNaN(parsedMinDue) && parsedMinDue > 0 && parsedMinDue <= numBalance
+      ? parsedMinDue
+      : Math.round(numBalance * 0.1);
+
   const bankName = data?.cardName || data?.bank || 'HDFC Bank';
   const dueText = data?.dueText || 'Due in 4 days • 19 Sep 2026';
 
+  const { user } = useAuth();
+  const { recordCardBillPayment } = useCards();
+  const { addNotification } = useNotifications();
+  const billRecordedRef = useRef(false);
   const [selectedChip, setSelectedChip] = useState<'total' | 'min' | 'custom'>('total');
   const [amountInput, setAmountInput] = useState(cleanBalance || '28,450.00');
+  const [maxLimitNotice, setMaxLimitNotice] = useState<string | null>(null);
   const [selectedMethod, setSelectedMethod] = useState<string>('gpay');
   const textInputRef = useRef<TextInput>(null);
 
@@ -151,26 +169,94 @@ export default function PaymentOptionsScreen({
 
   const handleChipSelect = (type: 'total' | 'min' | 'custom') => {
     setSelectedChip(type);
+    setMaxLimitNotice(null);
     if (type === 'total') {
       const formatted = numBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       setAmountInput(formatted);
     } else if (type === 'min') {
-      const minDue = Math.round(numBalance * 0.1);
-      const formatted = minDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const formatted = effectiveMinDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       setAmountInput(formatted);
     } else if (type === 'custom') {
       textInputRef.current?.focus();
     }
   };
 
-  // ── TRIGGER FULL CINEMATIC PROCESS FLOW ON PROCEED TO PAY CLICK ──
-  const handleProceed = () => {
+  const handleAmountChange = (val: string) => {
+    setSelectedChip('custom');
+    const noCommas = (val || '').replace(/,/g, '');
+    // Allow digits and at most one decimal point with up to 2 decimal places
+    const cleaned = noCommas.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    const normalized = parts.length > 1
+      ? `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`
+      : cleaned;
+
+    if (!normalized) {
+      setMaxLimitNotice(null);
+      setAmountInput('');
+      return;
+    }
+
+    const parsed = parseFloat(normalized);
+    if (!isNaN(parsed) && parsed > numBalance) {
+      const maxStr = numBalance % 1 === 0 ? String(numBalance) : numBalance.toFixed(2);
+      setAmountInput(maxStr);
+      setMaxLimitNotice(`Max payable amount is ₹${numBalance.toLocaleString('en-IN')}`);
+      try { Vibration.vibrate(10); } catch { }
+      return;
+    }
+
+    setMaxLimitNotice(null);
+    setAmountInput(normalized);
+  };
+
+  // ── OPEN SETU CHECKOUT PROXY FLOW ON PROCEED TO PAY CLICK ──
+  const handleProceed = async () => {
     const parsedAmt = parseFloat((amountInput || '').replace(/,/g, '')) || 0;
     if (parsedAmt < 1) {
       Alert.alert(
         'Invalid Payment Amount',
         'NPCI and UPI network guidelines mandate a minimum transaction value of ₹1.00. Zero (₹0) payments cannot be settled via UPI.'
       );
+      return;
+    }
+    if (parsedAmt > numBalance) {
+      Alert.alert(
+        'Amount Exceeds Due',
+        `You cannot pay more than the maximum due amount of ₹${numBalance.toLocaleString('en-IN')}.`
+      );
+      return;
+    }
+
+    let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    if (!phoneToUse) {
+      try {
+        const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.phone) {
+            phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
+          }
+        }
+      } catch { }
+    }
+
+    const cleanLast4 = String(data?.last4 || '').replace(/\D/g, '').slice(-4);
+    const bankMeta = getBillerForBank(String(data?.bankId || bankName));
+    const formattedAmt = parsedAmt % 1 === 0 ? String(parsedAmt) : parsedAmt.toFixed(2);
+
+    Keyboard.dismiss();
+    if (onNavigate) {
+      onNavigate('bill-pay', {
+        category: 'Credit Card',
+        title: bankName,
+        billerId: bankMeta.billerId,
+        mobileNumber: phoneToUse,
+        last4: cleanLast4,
+        targetBankName: bankName,
+        autoPayAmount: formattedAmt,
+        autoFetchToQR: 'true',
+      });
       return;
     }
 
@@ -227,6 +313,55 @@ export default function PaymentOptionsScreen({
     // ── SCREEN 2 (STEP C): SHOW TELEMETRY (AT 2200ms) ──
     const t3 = setTimeout(() => {
       setOverlayStage('telemetry');
+      if (!billRecordedRef.current) {
+        billRecordedRef.current = true;
+        const paidAmt = parseFloat(String(amountInput || '0').replace(/,/g, '')) || 0;
+        const cardLast4 = String(data?.last4 || '').replace(/\D/g, '').slice(-4);
+        const methodLabel =
+          POPULAR_UPI_METHODS.find((m) => m.id === selectedMethod)?.name || 'UPI';
+
+        void recordCardBillPayment(
+          {
+            id: data?.cardId,
+            bankName,
+            last4: cardLast4,
+          },
+          paidAmt
+        ).then((res) => {
+          const nextDue = res ? res.nextDue : Math.max(0, numBalance - paidAmt);
+          const isPartial = nextDue > 0;
+          const paidStr = paidAmt.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          const remStr = nextDue.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+          const cardSuffix = cardLast4 ? `•••• ${cardLast4}` : bankName;
+
+          addNotification({
+            category: 'bills',
+            type: 'BILL_PAID',
+            title: isPartial
+              ? `Partial Bill Paid · ${bankName}`
+              : `Bill Paid in Full · ${bankName}`,
+            desc: isPartial
+              ? `₹${paidStr} paid for ${cardSuffix} via ${methodLabel}. Remaining due: ₹${remStr}.`
+              : `₹${paidStr} paid in full for ${cardSuffix} via ${methodLabel}. Total due is now ₹0.00.`,
+            actionText: 'View Receipt',
+            actionScreen: 'payment-history',
+            metadata: {
+              cardId: data?.cardId,
+              last4: cardLast4,
+              bankName,
+              paidAmount: paidAmt,
+              remainingDue: nextDue,
+              isPartial,
+            },
+          });
+        });
+      }
       Animated.parallel([
         Animated.timing(telemetryFade, {
           toValue: 1,
@@ -346,7 +481,7 @@ export default function PaymentOptionsScreen({
   };
 
   const formattedTotalChip = `Total: ₹${Math.round(numBalance).toLocaleString('en-IN')}`;
-  const formattedMinChip = `Min: ₹${Math.round(numBalance * 0.1).toLocaleString('en-IN')}`;
+  const formattedMinChip = `Min: ₹${Math.round(effectiveMinDue).toLocaleString('en-IN')}`;
 
   const spinInterpolate = spinAnim.interpolate({
     inputRange: [0, 1],
@@ -449,15 +584,15 @@ export default function PaymentOptionsScreen({
                 ref={textInputRef}
                 style={styles.amountTextInput}
                 value={amountInput}
-                onChangeText={(val) => {
-                  setAmountInput(val);
-                  setSelectedChip('custom');
-                }}
-                keyboardType="numeric"
+                onChangeText={handleAmountChange}
+                keyboardType="decimal-pad"
                 placeholderTextColor="rgba(255,255,255,0.4)"
                 selectTextOnFocus
               />
             </View>
+            {maxLimitNotice && (
+              <Text style={styles.maxLimitNoticeText}>{maxLimitNotice}</Text>
+            )}
 
             {/* Quick Amount Selection Chips (3-column grid) */}
             <View style={styles.chipsRow}>
@@ -573,7 +708,8 @@ export default function PaymentOptionsScreen({
       {/* ── 3. STICKY BOTTOM CTA BAR ── */}
       {(() => {
         const currentParsed = parseFloat((amountInput || '').replace(/,/g, '')) || 0;
-        const isPayable = currentParsed >= 1;
+        const exceedsMax = currentParsed > numBalance;
+        const isPayable = currentParsed >= 1 && !exceedsMax;
         return (
           <View style={[styles.bottomStickyBar, { paddingBottom: bottomPadding }]}>
             <TouchableOpacity
@@ -583,7 +719,11 @@ export default function PaymentOptionsScreen({
               onPress={handleProceed}
             >
               <Text style={styles.proceedBtnText}>
-                {isPayable ? `Proceed to Pay ₹${amountInput}` : 'Enter Valid Amount (Min ₹1)'}
+                {exceedsMax
+                  ? `Max Payable ₹${numBalance.toLocaleString('en-IN')}`
+                  : isPayable
+                    ? `Proceed to Pay ₹${amountInput}`
+                    : 'Enter Valid Amount (Min ₹1)'}
               </Text>
               {isPayable && (
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
@@ -856,6 +996,12 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     letterSpacing: -0.5,
     paddingVertical: 2,
+  },
+  maxLimitNoticeText: {
+    marginTop: 6,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#fca5a5',
   },
   chipsRow: {
     flexDirection: 'row',

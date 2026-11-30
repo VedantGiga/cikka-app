@@ -3,9 +3,10 @@ import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/compon
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
-import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
+import { parseIndianBankDate } from '@/utils/dateParser';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
@@ -251,7 +252,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
   const cardExpandTranslateY = sheetExpandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -10],
+    outputRange: [0, -92],
   });
 
   const cardExpandOpacity = sheetExpandAnim.interpolate({
@@ -299,34 +300,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     let parsedDueDate = new Date();
     parsedDueDate.setDate(parsedDueDate.getDate() + 25);
     let dueText = 'in 25 days';
-
-    const parseIndianBankDate = (dateStr: string): Date | null => {
-      if (!dateStr) return null;
-      const trimmed = dateStr.trim();
-      let parsed = new Date(trimmed);
-      if (!isNaN(parsed.getTime())) return parsed;
-      const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-      if (dmyMatch) {
-        const day = parseInt(dmyMatch[1], 10);
-        const month = parseInt(dmyMatch[2], 10) - 1;
-        const year = parseInt(dmyMatch[3], 10);
-        const d = new Date(year, month, day);
-        if (!isNaN(d.getTime())) return d;
-      }
-      const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
-      if (dMonYMatch) {
-        const day = parseInt(dMonYMatch[1], 10);
-        const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
-        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-        const monthIdx = months.indexOf(monthStr);
-        const year = parseInt(dMonYMatch[3], 10);
-        if (monthIdx !== -1) {
-          const d = new Date(year, monthIdx, day);
-          if (!isNaN(d.getTime())) return d;
-        }
-      }
-      return null;
-    };
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -480,14 +453,12 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     console.log(`[AddCard] Starting headless Setu proxy fetch for ${selectedBank.name} (${bankMeta.billerId}), phone: ${phoneToUse ? '***' + phoneToUse.slice(-4) : 'none'}, last4: ${cleanLast4}`);
 
     try {
-      const billParams = getCardBillParams(bankMeta.billerId, phoneToUse, cleanLast4);
       let session: { link: string; sessionId: string } | null = null;
 
       try {
         session = await createBillpaySession({
           categoryName: 'Credit Card',
           billerId: bankMeta.billerId,
-          billParams,
         });
       } catch (firstErr: any) {
         console.warn('[AddCard] Specific biller session failed, retrying category session:', firstErr?.message);
@@ -632,13 +603,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   },
                 ]}
               >
-                {/* Brushed Titanium Surface */}
+                {/* Dynamic Bank Gradient Surface */}
                 <LinearGradient
-                  colors={
-                    selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
-                      ? ['#0d9488', '#083344', '#042f2e']
-                      : ['#1c1c24', '#0f0f14', '#181820']
-                  }
+                  colors={selectedBank?.bgGradient || ['#1c1c24', '#0f0f14', '#181820']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -761,7 +728,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             <View style={styles.addCardHeaderBar}>
               <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
                 <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                <Text style={styles.addCardHeaderSub}>Drag up to expand or enter details below</Text>
+                <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
               </View>
               <TouchableOpacity
                 onPress={onBack}
@@ -803,25 +770,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </TouchableOpacity>
             </View>
 
-            {/* 2. Registered Mobile (For BBPS Due Fetch) */}
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
-              <View style={styles.phoneInputWrap}>
-                <Text style={styles.phonePrefixText}>+91</Text>
-                <TextInput
-                  style={styles.phoneTextInput}
-                  value={resolvedPhone}
-                  onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                  placeholder="10-digit mobile number"
-                  placeholderTextColor="#94a3b8"
-                  onFocus={() => handleInputFocus(100)}
-                />
-              </View>
-            </View>
-
-            {/* 3. Last 4 Digits of Card */}
+            {/* 2. Last 4 Digits of Card */}
             <View style={styles.formGroup}>
               <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
               <View style={styles.last4InputWrap}>
@@ -839,56 +788,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               </View>
             </View>
 
-            {/* 3. Expiry Date & CVV */}
-            <View style={styles.formRowGrid}>
-              <View style={[styles.formGroup, { flex: 1 }]}>
-                <Text style={styles.formLabel}>EXPIRY DATE</Text>
-                <TextInput
-                  style={styles.formInput}
-                  value={expiry}
-                  onChangeText={(val) => {
-                    let cleaned = val.replace(/\D/g, '').slice(0, 4);
-                    if (cleaned.length >= 3) cleaned = cleaned.slice(0, 2) + '/' + cleaned.slice(2, 4);
-                    setExpiry(cleaned);
-                  }}
-                  keyboardType="number-pad"
-                  maxLength={5}
-                  placeholder="MM/YY"
-                  placeholderTextColor="#94a3b8"
-                  onFocus={() => handleInputFocus(180)}
-                />
-              </View>
-              <View style={[styles.formGroup, { flex: 1 }]}>
-                <Text style={styles.formLabel}>CVV</Text>
-                <TextInput
-                  style={[styles.formInput, { letterSpacing: 4 }]}
-                  value={cvv}
-                  onChangeText={(v) => setCvv(v.replace(/\D/g, '').slice(0, 4))}
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  secureTextEntry
-                  placeholder="•••"
-                  placeholderTextColor="#94a3b8"
-                  onFocus={() => handleInputFocus(180)}
-                />
-              </View>
-            </View>
-
-            {/* 4. Cardholder Name */}
-            <View style={styles.formGroup}>
-              <Text style={styles.formLabel}>CARDHOLDER NAME</Text>
-              <TextInput
-                style={styles.formInput}
-                value={cardholder}
-                onChangeText={(v) => setCardholder(v.toUpperCase())}
-                placeholder="NAME ON CARD"
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="characters"
-                onFocus={() => handleInputFocus(250)}
-              />
-            </View>
-
-            {/* 5. CTA Button: Link Card & Fetch Bills */}
+            {/* 3. CTA Button: Link Card & Fetch Bills */}
             <TouchableOpacity
               style={styles.submitCardBtn}
               onPress={handleLinkCardSubmit}
@@ -938,6 +838,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       {/* ── WHITE BOTTOM-SHEET WALLET CARD REVEAL ANIMATION ── */}
       <WalletCardRevealModal
         visible={isFetchingBill}
+        cardDetails={{
+          bankId: selectedBank.id,
+          bankName: selectedBank.name,
+          last4,
+          cardholder,
+          expiry,
+          network: selectedBank.network,
+          bgGradient: selectedBank.bgGradient,
+          logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
+        }}
         onGotIt={handleRevealGotIt}
       />
 
@@ -1289,33 +1199,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#94a3b8',
-  },
-  phoneInputWrap: {
-    width: '100%',
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: '#e8e9ee',
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.09)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  phonePrefixText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 14.5,
-    color: '#64748b',
-    letterSpacing: 0.5,
-  },
-  phoneTextInput: {
-    flex: 1,
-    height: '100%',
-    fontFamily: 'Inter_700Bold',
-    fontSize: 15,
-    color: '#09090b',
-    letterSpacing: 1.5,
-    padding: 0,
   },
   last4InputWrap: {
     width: '100%',
