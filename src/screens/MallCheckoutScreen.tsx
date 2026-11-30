@@ -1,4 +1,5 @@
 import { apiRequest, isApiError } from '@/api/client';
+import { LinearGradient } from 'expo-linear-gradient';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
@@ -51,10 +52,22 @@ import {
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  Line,
+  LinearGradient as SvgLinearGradient,
+  Path,
+  Polyline,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CI_COIN_IMAGE = require('../../assets/images/ci-coin.png');
+const CASHBACK_NOTE_IMAGE = require('../../assets/images/cashback-note.png');
 
 export interface MallCheckoutScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
@@ -434,13 +447,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   const fullCardNumbersRef = useRef<Record<string, string>>({});
 
+  // Rewards Reveal Staggered Entrance & Float Animations
+  const rewardLeftAnim = useRef(new Animated.Value(0)).current;
+  const rewardRightAnim = useRef(new Animated.Value(0)).current;
+  const rewardCardAnim = useRef(new Animated.Value(0)).current;
+  const rewardBtnAnim = useRef(new Animated.Value(0)).current;
+  const rewardFloatAnim = useRef(new Animated.Value(0)).current;
+
   // Pre-OTP Card Details Confirmation Modal State
   const [cardVerifyModalVisible, setCardVerifyModalVisible] = useState(false);
   const cardVerifySheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const [verifyCardNumber, setVerifyCardNumber] = useState('');
+  const [cardPrefixWidth, setCardPrefixWidth] = useState(0);
   const [verifyCardExpiry, setVerifyCardExpiry] = useState('');
   const [verifyCardCvv, setVerifyCardCvv] = useState('');
-  const [verifyCardConsent, setVerifyCardConsent] = useState(true);
+  const [verifyCardConsent, setVerifyCardConsent] = useState(false);
   const [verifyCardError, setVerifyCardError] = useState('');
 
   // Pre-order-placed Rewards Earned Screen State (Mall Checkout only)
@@ -449,6 +470,63 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     cashbackAmount: number;
     ciPoints: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!rewardRevealData) return;
+    rewardLeftAnim.setValue(0);
+    rewardRightAnim.setValue(0);
+    rewardCardAnim.setValue(0);
+    rewardBtnAnim.setValue(0);
+    rewardFloatAnim.setValue(0);
+
+    Animated.stagger(95, [
+      Animated.spring(rewardLeftAnim, {
+        toValue: 1,
+        damping: 14,
+        stiffness: 150,
+        mass: 0.85,
+        useNativeDriver: true,
+      }),
+      Animated.spring(rewardRightAnim, {
+        toValue: 1,
+        damping: 14,
+        stiffness: 150,
+        mass: 0.85,
+        useNativeDriver: true,
+      }),
+      Animated.timing(rewardCardAnim, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(rewardBtnAnim, {
+        toValue: 1,
+        duration: 360,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(rewardFloatAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(rewardFloatAnim, {
+          toValue: 0,
+          duration: 1800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    floatLoop.start();
+    return () => floatLoop.stop();
+  }, [rewardRevealData]);
 
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
@@ -1333,7 +1411,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     );
     setVerifyCardExpiry(prefilledExpiry);
     setVerifyCardCvv('');
-    setVerifyCardConsent(true);
+    setVerifyCardConsent(false);
     setVerifyCardError('');
     keyboardShiftAnim.stopAnimation();
     keyboardShiftAnim.setValue(0);
@@ -2162,68 +2240,300 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // ─────────────────────────────────────────────────────────────
   if (rewardRevealData) {
     const { payload, cashbackAmount, ciPoints } = rewardRevealData;
+    const renderGreenStarCoin = (size: number, showGroundShadow = false) => (
+      <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+        <Defs>
+          <SvgLinearGradient id="coinRimGrad" x1="15" y1="10" x2="88" y2="85" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#86DB8A" />
+            <Stop offset="0.45" stopColor="#439B47" />
+            <Stop offset="0.78" stopColor="#265E2A" />
+            <Stop offset="1" stopColor="#1B471E" />
+          </SvgLinearGradient>
+          <SvgLinearGradient id="coinBevelGrad" x1="18" y1="14" x2="76" y2="78" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#A6ECA9" />
+            <Stop offset="0.45" stopColor="#66C66B" />
+            <Stop offset="1" stopColor="#3B8E40" />
+          </SvgLinearGradient>
+          <SvgLinearGradient id="coinWellGrad" x1="25" y1="22" x2="72" y2="72" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#2E6F33" />
+            <Stop offset="0.28" stopColor="#52B157" />
+            <Stop offset="0.78" stopColor="#6FCF73" />
+            <Stop offset="1" stopColor="#85DF89" />
+          </SvgLinearGradient>
+          <SvgLinearGradient id="starFaceGrad" x1="34" y1="30" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#FFFFFF" />
+            <Stop offset="0.7" stopColor="#F1F5F2" />
+            <Stop offset="1" stopColor="#D6E2D8" />
+          </SvgLinearGradient>
+          <RadialGradient id="groundShadowGrad" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#1F4D22" stopOpacity="0.24" />
+            <Stop offset="0.6" stopColor="#1F4D22" stopOpacity="0.08" />
+            <Stop offset="1" stopColor="#1F4D22" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+
+        {showGroundShadow && (
+          <Ellipse cx="50" cy="89" rx="30" ry="6" fill="url(#groundShadowGrad)" />
+        )}
+
+        {/* 3D cylindrical side wall */}
+        <Ellipse cx="52" cy="48" rx="34" ry="37" fill="url(#coinRimGrad)" />
+        {/* Main beveled front face */}
+        <Ellipse cx="46" cy="46" rx="34" ry="37" fill="url(#coinBevelGrad)" stroke="#B8F3BB" strokeWidth="1.2" />
+        {/* Recessed inner dish with top-left shadow */}
+        <Ellipse cx="46" cy="46" rx="25.5" ry="28" fill="url(#coinWellGrad)" stroke="#38853D" strokeWidth="1.2" />
+
+        {/* 3D star extruded shadow */}
+        <Path
+          d="M47.8 29.2 C49.4 29.2 50.8 37.6 52.8 39.6 C54.8 41.6 62.6 42.8 62.6 44.8 C62.6 46.8 54.8 48.2 52.8 50.2 C50.8 52.2 49.4 60.4 47.8 60.4 C46.2 60.4 44.6 52.2 42.6 50.2 C40.6 48.2 32.8 46.8 32.8 44.8 C32.8 42.8 40.6 41.6 42.6 39.6 C44.6 37.6 46.2 29.2 47.8 29.2 Z"
+          fill="#245B28"
+          opacity={0.75}
+        />
+        {/* Glossy 3D rounded white 4-point star */}
+        <Path
+          d="M46 28 C47.6 28 49.2 36.4 51.2 38.4 C53.2 40.4 61 41.8 61 43.8 C61 45.8 53.2 47.2 51.2 49.2 C49.2 51.2 47.6 59.4 46 59.4 C44.4 59.4 42.8 51.2 40.8 49.2 C38.8 47.2 31 45.8 31 43.8 C31 41.8 38.8 40.4 40.8 38.4 C42.8 36.4 44.4 28 46 28 Z"
+          fill="url(#starFaceGrad)"
+          stroke="#FFFFFF"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
+
     return (
-      <View style={[styles.container, styles.rewardRevealContainer, { paddingTop: insets.top + 20, paddingBottom: Math.max(insets.bottom + 20, 28) }]}>
-        <View style={styles.rewardRevealBody}>
-          <View style={styles.rewardRevealCheckCircle}>
-            <Svg width={36} height={36} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M20 6L9 17L4 12"
-                stroke="#ffffff"
-                strokeWidth={3}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+      <View style={[styles.container, styles.rewardRevealContainer, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
+        <LinearGradient
+          colors={['#D4F6DF', '#E8FCE9', '#F4ECFF', '#E4DCFF', '#CFD8FF', '#F5F6F8']}
+          locations={[0, 0.2, 0.36, 0.52, 0.64, 0.78]}
+          start={{ x: 0.15, y: 0 }}
+          end={{ x: 0.85, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* Top Header */}
+        <View style={styles.rewardRevealTopBar}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => {
+              setRewardRevealData(null);
+              onNavigate?.('mall-order-placed', payload);
+            }}
+            style={styles.rewardRevealBackBtn}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+              <Path d="M15 18L9 12L15 6" stroke="#111827" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
             </Svg>
-          </View>
-
-          <Text style={styles.rewardRevealEyebrow}>PAYMENT SUCCESSFUL</Text>
-          <Text style={styles.rewardRevealTitle}>You Earned Rewards!</Text>
-          <Text style={styles.rewardRevealSubtitle}>
-            Credited for your {payload.total} Cikka Mall order
-          </Text>
-
-          <View style={styles.rewardRevealCardsWrap}>
-            {/* Cashback Earned Card */}
-            <View style={styles.rewardRevealCard}>
-              <View style={[styles.rewardRevealIconBox, { backgroundColor: '#ecfdf5' }]}>
-                <Text style={{ fontSize: 22, fontFamily: 'Inter_900Black', color: '#059669' }}>₹</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rewardRevealCardLabel}>CASHBACK EARNED</Text>
-                <Text style={[styles.rewardRevealCardValue, { color: '#059669' }]}>
-                  +{formatRupees(cashbackAmount)}
-                </Text>
-                <Text style={styles.rewardRevealCardHint}>Added to your Cikka Wallet</Text>
-              </View>
-            </View>
-
-            {/* CI Points Earned Card */}
-            <View style={styles.rewardRevealCard}>
-              <View style={[styles.rewardRevealIconBox, { backgroundColor: '#f5f3ff' }]}>
-                <Image source={CI_COIN_IMAGE} style={{ width: 28, height: 28 }} resizeMode="contain" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rewardRevealCardLabel}>CI POINTS EARNED</Text>
-                <Text style={[styles.rewardRevealCardValue, { color: '#7c3aed' }]}>
-                  +{ciPoints.toLocaleString('en-IN')} pts
-                </Text>
-                <Text style={styles.rewardRevealCardHint}>Added to your Rewards Wallet</Text>
-              </View>
-            </View>
-          </View>
+          </TouchableOpacity>
+          <Text style={styles.rewardRevealHeaderTitle}>Rewards</Text>
+          <View style={{ width: 36 }} />
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={() => {
-            setRewardRevealData(null);
-            onNavigate?.('mall-order-placed', payload);
-          }}
-          style={styles.rewardRevealContinueBtn}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.rewardRevealScrollContent}
         >
-          <Text style={styles.rewardRevealContinueBtnText}>Continue to Order →</Text>
-        </TouchableOpacity>
+          <View>
+            {/* Symmetrical 2-Column Hero: Cashback (Left) & CI Points (Right) */}
+            <View style={styles.rewardRevealDualHero}>
+              <Animated.View
+                style={[
+                  styles.rewardRevealHeroCol,
+                  {
+                    opacity: rewardLeftAnim,
+                    transform: [
+                      {
+                        translateY: rewardLeftAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [28, 0],
+                        }),
+                      },
+                      {
+                        scale: rewardLeftAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.65, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Animated.View
+                  style={[
+                    styles.rewardRevealHeroMediaStage,
+                    {
+                      transform: [
+                        {
+                          translateY: rewardFloatAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0, -6],
+                          }),
+                        },
+                        {
+                          rotate: rewardLeftAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['-10deg', '0deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <Image
+                    source={CASHBACK_NOTE_IMAGE}
+                    style={{ width: 124, height: 86 }}
+                    resizeMode="contain"
+                  />
+                </Animated.View>
+                <Text style={styles.rewardRevealBalanceValue}>
+                  +{formatRupees(cashbackAmount)}
+                </Text>
+              </Animated.View>
+
+              <Animated.View
+                style={[
+                  styles.rewardRevealHeroCol,
+                  {
+                    opacity: rewardRightAnim,
+                    transform: [
+                      {
+                        translateY: rewardRightAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [28, 0],
+                        }),
+                      },
+                      {
+                        scale: rewardRightAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.65, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Animated.View
+                  style={[
+                    styles.rewardRevealHeroMediaStage,
+                    {
+                      transform: [
+                        { perspective: 900 },
+                        {
+                          translateY: rewardFloatAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [-6, 0],
+                          }),
+                        },
+                        {
+                          rotateY: rewardRightAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: ['180deg', '0deg'],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <Image
+                    source={CI_COIN_IMAGE}
+                    style={{ width: 96, height: 96 }}
+                    resizeMode="contain"
+                  />
+                </Animated.View>
+                <Text style={styles.tierPointsText}>
+                  +{ciPoints.toLocaleString('en-IN')}
+                </Text>
+              </Animated.View>
+            </View>
+
+            {/* Reward Credits Card */}
+            <Animated.View
+              style={[
+                styles.rewardRevealSecondaryCard,
+                {
+                  opacity: rewardCardAnim,
+                  transform: [
+                    {
+                      translateY: rewardCardAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [32, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <Text style={styles.rewardRevealSectionHeading}>Reward Credits</Text>
+
+              <View style={styles.rewardRevealListRow}>
+                <View style={[styles.rewardRevealListIcon, { backgroundColor: '#F1F5F9' }]}>
+                  <Image
+                    source={CASHBACK_NOTE_IMAGE}
+                    style={{ width: 26, height: 18 }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.rewardRevealListTitleRow}>
+                    <Text style={styles.rewardRevealListTitle}>Cashback Earned</Text>
+                    <Text style={styles.rewardRevealListInlineVal}>{formatRupees(cashbackAmount)}</Text>
+                  </View>
+                  <Text style={styles.rewardRevealListSub}>Added to your Cikka Wallet</Text>
+                </View>
+                <View style={styles.rewardRevealStatusPill}>
+                  <Text style={styles.rewardRevealStatusPillText}>Done</Text>
+                </View>
+              </View>
+
+              <View style={styles.rewardRevealListDivider} />
+
+              <View style={[styles.rewardRevealListRow, { marginBottom: 0, paddingTop: 14 }]}>
+                <View style={[styles.rewardRevealListIcon, { backgroundColor: '#F5F3FF' }]}>
+                  <Image
+                    source={CI_COIN_IMAGE}
+                    style={{ width: 24, height: 24 }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.rewardRevealListTitleRow}>
+                    <Text style={styles.rewardRevealListTitle}>CI Points Earned</Text>
+                    <Text style={styles.rewardRevealListInlineVal}>{ciPoints.toLocaleString('en-IN')}</Text>
+                  </View>
+                  <Text style={styles.rewardRevealListSub}>Added to your Rewards Wallet</Text>
+                </View>
+                <View style={styles.rewardRevealStatusPillActive}>
+                  <Text style={styles.rewardRevealStatusPillActiveText}>Credited</Text>
+                </View>
+              </View>
+            </Animated.View>
+          </View>
+
+          {/* Bottom-Anchored CTA */}
+          <Animated.View
+            style={{
+              opacity: rewardBtnAnim,
+              transform: [
+                {
+                  translateY: rewardBtnAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [24, 0],
+                  }),
+                },
+              ],
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => {
+                setRewardRevealData(null);
+                onNavigate?.('mall-order-placed', payload);
+              }}
+              style={styles.rewardRevealContinueBtn}
+            >
+              <Text style={styles.rewardRevealContinueBtnText}>Continue to Order →</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </ScrollView>
       </View>
     );
   }
@@ -2295,16 +2605,19 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               style={styles.noAddressCardBtn}
             >
               <View style={styles.addAddrIconWrap}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <Line x1="12" y1="5" x2="12" y2="19" />
-                  <Line x1="5" y1="12" x2="19" y2="12" />
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <Circle cx="12" cy="10" r="3" />
                 </Svg>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.noAddressTitle}>Add Delivery Address</Text>
+                <Text style={styles.noAddressTitle}>Add delivery address</Text>
                 <Text style={styles.noAddressSub}>
-                  {panName ? `Deliver to ${panName}` : 'Add your home or office address to proceed'}
+                  {panName ? `Deliver to ${panName}` : 'Enter street, city & pincode'}
                 </Text>
+              </View>
+              <View style={styles.addAddrActionPill}>
+                <Text style={styles.addAddrActionText}>Add</Text>
               </View>
             </TouchableOpacity>
           )}
@@ -2372,13 +2685,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
         {/* Rewards Wallet Loyalty Accrual Banner */}
         <View style={styles.rewardsWalletBannerCard}>
-          <View style={styles.rewardsWalletIconCircle}>
-            <Image
-              source={CI_COIN_IMAGE}
-              style={{ width: 28, height: 28 }}
-              resizeMode="contain"
-            />
-          </View>
+          <Image
+            source={CI_COIN_IMAGE}
+            style={{ width: 32, height: 32 }}
+            resizeMode="contain"
+          />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.rewardsWalletBannerTitle}>
               +{getCIPointsForPrice(quote?.subtotal || 0, 1, isOrderSpecial)} CI Points Earned
@@ -2603,6 +2914,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           <Animated.View
             style={[
               styles.sliderThumb,
+              safeCardIdx < 0 && { elevation: 0, shadowOpacity: 0 },
               {
                 transform: [{ translateX: slideX }],
               },
@@ -3075,23 +3387,64 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               <View style={styles.cardVerifyFieldGroup}>
                 <Text style={styles.cardVerifyLabel}>16-Digit Card Number</Text>
                 <View style={styles.cardVerifyNumberBox}>
-                  <TextInput
-                    style={styles.cardVerifyNumberInput}
-                    value={verifyCardNumber}
-                    onChangeText={(txt) => {
-                      const hasFixedLast4 = Boolean(selectedCard.last && selectedCard.last.length === 4);
-                      setVerifyCardNumber(hasFixedLast4 ? formatCardFirst12Input(txt) : formatCardNumberInput(txt));
-                      if (verifyCardError) setVerifyCardError('');
-                    }}
-                    placeholder={selectedCard.last ? 'XXXX XXXX XXXX' : 'XXXX XXXX XXXX XXXX'}
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="number-pad"
-                    maxLength={selectedCard.last ? 14 : 19}
-                    returnKeyType="next"
-                  />
-                  {selectedCard.last ? (
-                    <Text style={styles.cardVerifyFixedLast4}>{selectedCard.last}</Text>
-                  ) : null}
+                  {selectedCard.last && selectedCard.last.length === 4 ? (
+                    <>
+                      <View pointerEvents="none" style={styles.cardVerifySlotsRow}>
+                        {[0, 1, 2].map((groupIdx) => {
+                          const rawDigits = verifyCardNumber.replace(/\D/g, '').slice(0, 12);
+                          return (
+                            <View key={groupIdx} style={styles.cardVerifySlotGroup}>
+                              {[0, 1, 2, 3].map((slotIdx) => {
+                                const pos = groupIdx * 4 + slotIdx;
+                                const ch = rawDigits[pos];
+                                const isActive = pos === rawDigits.length;
+                                return (
+                                  <Text
+                                    key={slotIdx}
+                                    style={[
+                                      styles.cardVerifySlotChar,
+                                      !ch && styles.cardVerifySlotDot,
+                                      isActive && styles.cardVerifySlotActive,
+                                    ]}
+                                  >
+                                    {ch || '•'}
+                                  </Text>
+                                );
+                              })}
+                            </View>
+                          );
+                        })}
+                        <Text style={styles.cardVerifyFixedLast4}>{selectedCard.last}</Text>
+                      </View>
+                      <TextInput
+                        style={styles.cardVerifyHiddenOverlayInput}
+                        value={verifyCardNumber.replace(/\D/g, '').slice(0, 12)}
+                        onChangeText={(txt) => {
+                          const onlyDigits = txt.replace(/\D/g, '').slice(0, 12);
+                          setVerifyCardNumber(formatCardFirst12Input(onlyDigits));
+                          if (verifyCardError) setVerifyCardError('');
+                        }}
+                        keyboardType="number-pad"
+                        maxLength={12}
+                        caretHidden
+                        returnKeyType="next"
+                      />
+                    </>
+                  ) : (
+                    <TextInput
+                      style={[styles.cardVerifyNumberInput, { flex: 1 }]}
+                      value={verifyCardNumber}
+                      onChangeText={(txt) => {
+                        setVerifyCardNumber(formatCardNumberInput(txt));
+                        if (verifyCardError) setVerifyCardError('');
+                      }}
+                      placeholder="•••• •••• •••• ••••"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="number-pad"
+                      maxLength={19}
+                      returnKeyType="next"
+                    />
+                  )}
                 </View>
               </View>
 
@@ -3153,13 +3506,30 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                 <Text style={styles.cardVerifyErrorText}>{verifyCardError}</Text>
               ) : null}
 
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={handleConfirmCardDetails}
-                style={styles.cardVerifyContinueBtn}
-              >
-                <Text style={styles.cardVerifyContinueBtnText}>Continue</Text>
-              </TouchableOpacity>
+              {(() => {
+                const digitsLen = verifyCardNumber.replace(/\D/g, '').length;
+                const hasFixedLast4 = Boolean(selectedCard.last && selectedCard.last.length === 4);
+                const cardOk = hasFixedLast4 ? digitsLen === 12 : digitsLen === 16;
+                const expMatch = verifyCardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
+                const expMonth = expMatch ? parseInt(expMatch[1], 10) : 0;
+                const expiryOk = Boolean(expMatch && expMonth >= 1 && expMonth <= 12);
+                const cvvNeed = selectedCard.cardNetwork === 'AMEX' ? 4 : 3;
+                const cvvOk = verifyCardCvv.replace(/\D/g, '').length === cvvNeed;
+                const isCardVerifyReady = cardOk && expiryOk && cvvOk && verifyCardConsent;
+                return (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={!isCardVerifyReady}
+                    onPress={handleConfirmCardDetails}
+                    style={[
+                      styles.cardVerifyContinueBtn,
+                      !isCardVerifyReady && { opacity: 0.4 },
+                    ]}
+                  >
+                    <Text style={styles.cardVerifyContinueBtnText}>Continue</Text>
+                  </TouchableOpacity>
+                );
+              })()}
             </ScrollView>
           </Animated.View>
         </View>
@@ -3500,32 +3870,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: '#faf5ff',
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#ddd6fe',
-    borderStyle: 'solid',
+    borderColor: '#e2e8f0',
   },
   addAddrIconWrap: {
     width: 36,
     height: 36,
-    borderRadius: 10,
-    backgroundColor: '#ede9fe',
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   noAddressTitle: {
     fontSize: 13,
-    fontFamily: 'Inter_700Bold',
-    color: '#7c3aed',
+    fontFamily: 'Inter_600SemiBold',
+    color: '#0f172a',
   },
   noAddressSub: {
     fontSize: 11,
     fontFamily: 'Inter_500Medium',
     color: '#64748b',
     marginTop: 2,
+  },
+  addAddrActionPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#0f172a',
+  },
+  addAddrActionText: {
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#ffffff',
   },
   speedSelectorGap: {
     gap: 12,
@@ -4381,10 +4761,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
+  },
+  cardVerifySlotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardVerifySlotGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardVerifySlotChar: {
+    width: 11,
+    textAlign: 'center',
+    fontSize: 15,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#09090b',
+  },
+  cardVerifySlotDot: {
+    color: '#94a3b8',
+  },
+  cardVerifySlotActive: {
+    color: '#7c3aed',
+  },
+  cardVerifyHiddenOverlayInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.01,
+    color: 'transparent',
+    backgroundColor: 'transparent',
   },
   cardVerifyNumberInput: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
     height: 46,
     fontSize: 15,
     fontFamily: 'Inter_600SemiBold',
@@ -4392,16 +4805,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     backgroundColor: 'transparent',
     borderWidth: 0,
+    paddingHorizontal: 0,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   cardVerifyFixedLast4: {
     fontSize: 15,
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Inter_600SemiBold',
     color: '#09090b',
-    letterSpacing: 1,
-    paddingLeft: 8,
-    borderLeftWidth: 1,
-    borderLeftColor: '#e2e8f0',
+    letterSpacing: 0.8,
   },
   cardVerifyRow: {
     flexDirection: 'row',
@@ -4427,106 +4838,336 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   rewardRevealContainer: {
-    justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    backgroundColor: '#f8fafc',
+    paddingHorizontal: 18,
+    backgroundColor: '#F5F6F8',
   },
-  rewardRevealBody: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  rewardRevealCheckCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#10b981',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    shadowColor: '#10b981',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  rewardRevealEyebrow: {
-    fontSize: 11.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#7c3aed',
-    letterSpacing: 1.2,
-    marginBottom: 6,
-  },
-  rewardRevealTitle: {
-    fontSize: 26,
-    fontFamily: 'Inter_900Black',
-    color: '#09090b',
-    letterSpacing: -0.5,
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  rewardRevealSubtitle: {
-    fontSize: 13.5,
-    fontFamily: 'Inter_500Medium',
-    color: '#64748b',
-    textAlign: 'center',
-    marginBottom: 28,
-  },
-  rewardRevealCardsWrap: {
-    width: '100%',
-    gap: 14,
-  },
-  rewardRevealCard: {
+  rewardRevealTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    elevation: 3,
+    justifyContent: 'space-between',
+    height: 44,
+    marginBottom: 8,
   },
-  rewardRevealIconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
+  rewardRevealBackBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  rewardRevealHeaderTitle: {
+    fontSize: 18,
+    fontFamily: 'Inter_700Bold',
+    color: '#111827',
+  },
+  rewardRevealScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  rewardRevealStatusBanner: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    marginBottom: 18,
+  },
+  rewardRevealStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#22C55E',
+  },
+  rewardRevealStatusBannerText: {
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#1E293B',
+  },
+  rewardRevealDualHero: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginTop: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 8,
+    gap: 16,
+  },
+  rewardRevealHeroCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  rewardRevealHeroMediaStage: {
+    width: 128,
+    height: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  rewardRevealBalanceLabel: {
+    fontSize: 13.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#475569',
+    letterSpacing: 0.1,
+    marginBottom: 4,
+  },
+  rewardRevealBalanceValue: {
+    fontSize: 30,
+    fontFamily: 'Inter_900Black',
+    color: '#0F172A',
+    letterSpacing: -0.8,
+  },
+  rewardRevealHeroCoinWrap: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rewardRevealCardLabel: {
-    fontSize: 11,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#64748b',
-    letterSpacing: 0.7,
-    marginBottom: 3,
+  rewardRevealMainCard: {
+    paddingHorizontal: 4,
+    paddingVertical: 10,
+    marginBottom: 18,
   },
-  rewardRevealCardValue: {
-    fontSize: 24,
+  tierCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 22,
+    marginBottom: 24,
+  },
+  tierPointsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tierPointsText: {
+    fontSize: 30,
     fontFamily: 'Inter_900Black',
-    letterSpacing: -0.4,
+    color: '#6D28D9',
+    letterSpacing: -0.8,
   },
-  rewardRevealCardHint: {
+  tierSubLabel: {
+    fontSize: 15.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#374151',
+    marginBottom: 4,
+  },
+  tierInfoCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#9CA3AF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  tierInfoText: {
     fontSize: 12,
-    fontFamily: 'Inter_500Medium',
-    color: '#64748b',
-    marginTop: 2,
+    fontFamily: 'Inter_700Bold',
+    color: '#6B7280',
+  },
+  tierProgressSection: {
+    marginBottom: 16,
+  },
+  tierTrack: {
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+    position: 'relative',
+  },
+  tierFillPill: {
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  tierFillDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
+  },
+  tierFillText: {
+    fontSize: 11,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+  },
+  tierMidDot: {
+    position: 'absolute',
+    left: '50%',
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#111111',
+  },
+  tierEndDot: {
+    position: 'absolute',
+    right: '14%',
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#111111',
+  },
+  tierLabelsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    marginTop: 6,
+  },
+  tierMilestoneCol: {
+    alignItems: 'center',
+  },
+  tierTickLine: {
+    width: 1,
+    height: 6,
+    borderLeftWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#4B5563',
+    marginBottom: 2,
+  },
+  tierMilestoneLabel: {
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
+    color: '#1F2937',
+    letterSpacing: 0.6,
+  },
+  tierSummaryBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    marginBottom: 14,
+  },
+  tierSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+  },
+  tierSummaryLeft: {
+    fontSize: 13.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#1F2937',
+  },
+  tierSummaryRight: {
+    fontSize: 13.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#374151',
+  },
+  tierSummaryDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
   },
   rewardRevealContinueBtn: {
     width: '100%',
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#000000',
+    height: 56,
+    borderRadius: 999,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 24,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  rewardRevealContinueBtnText: {
+    fontSize: 16,
+    fontFamily: 'Inter_700Bold',
+    color: '#ffffff',
+    letterSpacing: 0.1,
+  },
+  rewardRevealSecondaryCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderRadius: 24,
+    padding: 20,
+    marginTop: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.06,
+    shadowRadius: 18,
+    elevation: 3,
+  },
+  rewardRevealSectionHeading: {
+    fontSize: 16,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#0F172A',
+    marginBottom: 16,
+    letterSpacing: -0.2,
+  },
+  rewardRevealListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingBottom: 14,
+  },
+  rewardRevealListDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  rewardRevealListIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rewardRevealContinueBtnText: {
-    fontSize: 15.5,
-    fontFamily: 'Inter_800ExtraBold',
-    color: '#ffffff',
+  rewardRevealListTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  rewardRevealListTitle: {
+    fontSize: 14,
+    fontFamily: 'Inter_700Bold',
+    color: '#111827',
+  },
+  rewardRevealListInlineVal: {
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
+    color: '#111827',
+  },
+  rewardRevealListSub: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  rewardRevealStatusPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#EAF7EC',
+  },
+  rewardRevealStatusPillText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#3D9943',
+  },
+  rewardRevealStatusPillActive: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#59B95E',
+  },
+  rewardRevealStatusPillActiveText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
   },
 });

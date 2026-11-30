@@ -91,6 +91,84 @@ function getFullNotificationsModule(): typeof NotificationsTypes | null {
   }
 }
 
+export async function sendLocalCardNotification(
+  title: string,
+  body: string,
+  data?: Record<string, any>
+): Promise<void> {
+  const Notifications = getLocalNotificationsModule();
+  if (!Notifications) return;
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        data: data ?? { screen: 'pay' },
+      },
+      trigger: null,
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+
+export async function scheduleCardDueReminders(card: {
+  id: string;
+  bankName?: string;
+  name?: string;
+  last4: string;
+  dueAmount?: string;
+  balance?: string;
+  dueYear?: number;
+  dueMonthIdx?: number;
+  dueDay?: number;
+}): Promise<void> {
+  const Notifications = getLocalNotificationsModule();
+  if (!Notifications) return;
+
+  const rawDue = parseFloat(String(card.dueAmount || card.balance || '0').replace(/[^0-9.]/g, '')) || 0;
+  if (rawDue <= 0) return;
+
+  if (
+    typeof card.dueYear !== 'number' ||
+    typeof card.dueMonthIdx !== 'number' ||
+    typeof card.dueDay !== 'number' ||
+    card.dueYear <= 0
+  ) {
+    return;
+  }
+
+  const label = card.bankName || card.name || 'Credit Card';
+  const formattedDue = `₹${rawDue.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+  const offsets = [
+    { daysBefore: 3, title: `${label} Bill Due in 3 Days`, body: `Your ${label} (•••• ${card.last4}) bill of ${formattedDue} is due in 3 days.` },
+    { daysBefore: 1, title: `${label} Bill Due Tomorrow`, body: `Reminder: ${formattedDue} is due tomorrow for ${label} (•••• ${card.last4}).` },
+    { daysBefore: 0, title: `${label} Bill Due Today`, body: `Pay ${formattedDue} today for ${label} (•••• ${card.last4}) to avoid late fees.` },
+  ];
+
+  const now = Date.now();
+  for (const item of offsets) {
+    const triggerDate = new Date(card.dueYear, card.dueMonthIdx, card.dueDay - item.daysBefore, 10, 0, 0);
+    if (triggerDate.getTime() <= now) continue;
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: item.title,
+          body: item.body,
+          data: { screen: 'pay', cardId: card.id },
+        },
+        trigger: { date: triggerDate } as any,
+      });
+    } catch {
+      // Non-blocking
+    }
+  }
+}
+
 export function configureForegroundNotificationHandler() {
   const Notifications = getLocalNotificationsModule();
   if (!Notifications || handlerConfigured) return;

@@ -2,6 +2,7 @@ import { apiRequest } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { useAuth } from '@/context/AuthContext';
+import CouponDetailScreen from './CouponDetailScreen';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ export interface UserVoucherItem {
   pointsBurned?: number;
   validTill?: string | null;
   cardType?: string;
+  globalSerialNumber?: number;
   status: 'ACTIVE' | 'REDEEMED' | 'EXPIRED';
   createdAt?: string;
   redeemedAt?: string | null;
@@ -57,6 +59,69 @@ export interface MyCouponsScreenProps {
   onBack?: () => void;
   data?: any;
 }
+
+const DEV_MOCK_VOUCHERS: UserVoucherItem[] = [
+  {
+    id: 'mock-amazon-1',
+    brandTitle: 'Amazon',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg',
+    cardNumber: 'AMZN-9284-7712-3019',
+    cardPin: '4829',
+    denomination: 500,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-airbnb-1',
+    brandTitle: 'Airbnb',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/6/69/Airbnb_Logo_B%C3%A9lo.svg',
+    cardNumber: 'ABNB-4410-8832-1190',
+    cardPin: '9104',
+    denomination: 1500,
+    validTill: '2026-12-24',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-mcdonalds-1',
+    brandTitle: 'McDonalds',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/3/36/McDonald%27s_Golden_Arches.svg',
+    cardNumber: 'MCDP-7721-5530-8812',
+    cardPin: '3321',
+    denomination: 250,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-starbucks-1',
+    brandTitle: 'Starbucks',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/d/d3/Starbucks_Corporation_Logo_2011.svg',
+    cardNumber: 'SBUX-6620-1194-7743',
+    cardPin: '7741',
+    denomination: 300,
+    validTill: '2026-12-23',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-kfc-1',
+    brandTitle: 'KFC',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/b/bf/KFC_logo.svg',
+    cardNumber: 'KFCI-1129-9940-3821',
+    cardPin: '5512',
+    denomination: 400,
+    validTill: '2026-12-24',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'mock-nike-1',
+    brandTitle: 'Nike',
+    brandLogo: 'https://upload.wikimedia.org/wikipedia/commons/a/a6/Logo_NIKE.svg',
+    cardNumber: 'NIKE-5541-2290-6618',
+    cardPin: '8820',
+    denomination: 1000,
+    validTill: '2026-12-22',
+    status: 'ACTIVE',
+  },
+];
 
 export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsScreenProps) {
   const { user } = useAuth();
@@ -140,10 +205,15 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
       }>(`/user/vouchers${queryParam}`);
 
       if (res && res.success && Array.isArray(res.vouchers)) {
-        setVouchers(res.vouchers);
+        setVouchers(res.vouchers.length > 0 ? res.vouchers : (__DEV__ ? DEV_MOCK_VOUCHERS : []));
+      } else if (__DEV__) {
+        setVouchers(DEV_MOCK_VOUCHERS);
       }
     } catch (err: any) {
       console.warn('[MyCouponsScreen] Fetch notice:', err.message);
+      if (__DEV__) {
+        setVouchers(DEV_MOCK_VOUCHERS);
+      }
     } finally {
       setLoading(false);
     }
@@ -287,6 +357,16 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   };
 
   const renderBrandGroupCard = (group: BrandGroup) => {
+    const firstValidTill = group.vouchers[0]?.validTill;
+    const rightMeta = firstValidTill
+      ? (() => {
+          const d = new Date(firstValidTill);
+          return isNaN(d.getTime())
+            ? firstValidTill
+            : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        })()
+      : `${group.vouchers.length} ${group.vouchers.length === 1 ? 'code' : 'codes'}`;
+
     return (
       <TouchableOpacity
         key={group.brandTitle}
@@ -294,7 +374,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
         activeOpacity={0.85}
         onPress={() => openBrandModal(group)}
       >
-        <View style={styles.gridCardTop}>
+        <View style={styles.gridLogoStage}>
           <View style={styles.brandLogoWrap}>
             {group.brandLogo ? (
               <ExpoImage
@@ -311,30 +391,35 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
               </View>
             )}
           </View>
-
-          <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>
-              {group.vouchers.length} {group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}
-            </Text>
-          </View>
         </View>
 
-        <Text style={styles.gridBrandTitle} numberOfLines={1}>
-          {group.brandTitle}
+        <Text style={styles.gridValueAmount} numberOfLines={1}>
+          ₹{group.totalValue.toLocaleString('en-IN')} Voucher
         </Text>
 
-        <View style={styles.gridValueRow}>
-          <Text style={styles.gridValueAmount}>
-            ₹{group.totalValue.toLocaleString('en-IN')}
+        <View style={styles.gridMetaRow}>
+          <Text style={styles.gridBrandLink} numberOfLines={1}>
+            {group.brandTitle}
           </Text>
-          <View style={styles.openPill}>
-            <Text style={styles.openPillText}>View Codes</Text>
-            <CikkaIcon name="ArrowRight" size={11} color="#A855F7" />
-          </View>
+          <Text style={styles.gridDateMeta} numberOfLines={1}>
+            {rightMeta}
+          </Text>
         </View>
       </TouchableOpacity>
     );
   };
+
+  if (modalVisible && selectedBrand) {
+    return (
+      <CouponDetailScreen
+        group={selectedBrand}
+        onBack={() => {
+          setModalVisible(false);
+          setSelectedBrand(null);
+        }}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -770,32 +855,30 @@ const styles = StyleSheet.create({
 
   /* GRID VIEW CARD */
   gridCard: {
-    width: (SCREEN_WIDTH - 50) / 2,
+    width: (SCREEN_WIDTH - 52) / 2,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 14,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
+    borderColor: 'rgba(15, 23, 42, 0.04)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
     elevation: 2,
   },
-  gridCardTop: {
-    flexDirection: 'row',
+  gridLogoStage: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
+    justifyContent: 'center',
+    paddingTop: 10,
+    paddingBottom: 16,
   },
   brandLogoWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 76,
+    height: 76,
+    borderRadius: 20,
     backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -812,49 +895,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandLogoFallbackText: {
-    fontSize: 14,
+    fontSize: 22,
     fontWeight: '900',
     color: '#7C3AED',
   },
-  badgePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+  gridValueAmount: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 4,
   },
-  badgePillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#7C3AED',
-  },
-  gridBrandTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 10,
-  },
-  gridValueRow: {
+  gridMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    gap: 6,
   },
-  gridValueAmount: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#0F172A',
+  gridBrandLink: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#3B82F6',
   },
-  openPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  openPillText: {
+  gridDateMeta: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#7C3AED',
+    fontWeight: '500',
+    color: '#9CA3AF',
   },
 
   /* EMPTY STATE */

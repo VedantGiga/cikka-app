@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
 import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
@@ -369,6 +370,18 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (matched) {
       await saveCards(updated);
+      const targetCard = updated.find((c) => {
+        const cLast4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+        return (cardMatch.id && c.id === cardMatch.id) || (cleanTargetLast4 && cLast4 === cleanTargetLast4);
+      });
+      if (targetCard) {
+        const label = targetCard.bankName || targetCard.name || 'Card';
+        void sendLocalCardNotification(
+          'Card Due Updated',
+          `₹${addAmt.toLocaleString('en-IN')} added to your ${label} (•••• ${targetCard.last4}) due.`
+        );
+        void scheduleCardDueReminders(targetCard);
+      }
     }
   };
 
@@ -376,51 +389,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     matcher: { cardId?: string; last4?: string; bankName?: string },
     paidAmount: number
   ) => {
-    if (!Number.isFinite(paidAmount) || paidAmount <= 0) return;
-    const targetLast4 = (matcher.last4 || '').replace(/\D/g, '').slice(-4);
-    const targetBank = (matcher.bankName || '').toLowerCase().trim();
-
-    let changed = false;
-    const updated = cards.map((c) => {
-      const idMatch = Boolean(matcher.cardId && c.id === matcher.cardId);
-      const last4Match = Boolean(targetLast4 && (c.last4 || '').replace(/\D/g, '').slice(-4) === targetLast4);
-      const bankMatch = !targetBank || (c.bankName || c.name || '').toLowerCase().includes(targetBank.split(/\s+/)[0] || '');
-      if (!idMatch && !(last4Match && bankMatch)) {
-        return c;
-      }
-
-      const rawDue = String(c.dueAmount || c.balance || '0').replace(/[^0-9.]/g, '');
-      const currentDue = parseFloat(rawDue) || 0;
-      const nextDue = Math.max(0, Number((currentDue - paidAmount).toFixed(2)));
-      const formatted = `₹${nextDue.toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
-
-      const rawMin = String(c.minDue || '0').replace(/[^0-9.]/g, '');
-      const currentMin = parseFloat(rawMin) || 0;
-      const nextMin =
-        nextDue === 0
-          ? 0
-          : Math.max(0, Math.min(Number((currentMin - paidAmount).toFixed(2)), nextDue));
-      const formattedMin = `₹${nextMin.toLocaleString('en-IN', {
-        minimumFractionDigits: nextMin % 1 !== 0 ? 2 : 0,
-        maximumFractionDigits: 2,
-      })}`;
-
-      changed = true;
-      return {
-        ...c,
-        balance: formatted,
-        dueAmount: formatted,
-        minDue: formattedMin,
-        ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
-      };
-    });
-
-    if (changed) {
-      await saveCards(updated);
-    }
+    await recordCardBillPayment(
+      {
+        id: matcher.cardId,
+        last4: matcher.last4,
+        bankName: matcher.bankName,
+      },
+      paidAmount
+    );
   };
 
   const recordCardBillPayment = async (
@@ -478,11 +454,25 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dueAmount: formattedDue,
         balance: formattedDue,
         minDue: formattedMinDue,
+        ...(nextDue === 0 ? { dueText: 'No dues pending' } : {}),
       };
     });
 
     if (result) {
       await saveCards(updated);
+      const targetCard = updated.find((c) => {
+        const cLast4 = (c.last4 || '').replace(/\D/g, '').slice(-4);
+        return (cardMatch.id && c.id === cardMatch.id) || (cleanTargetLast4 && cLast4 === cleanTargetLast4);
+      });
+      if (targetCard) {
+        const label = targetCard.bankName || targetCard.name || 'Card';
+        const res = result as { previousDue: number; nextDue: number; isPartial: boolean };
+        const body = res.nextDue > 0
+          ? `₹${paidAmt.toLocaleString('en-IN')} paid toward ${label} (•••• ${targetCard.last4}). Remaining due: ₹${res.nextDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : `₹${paidAmt.toLocaleString('en-IN')} paid. Your ${label} (•••• ${targetCard.last4}) bill is fully paid!`;
+        void sendLocalCardNotification('Bill Payment Recorded', body);
+        void scheduleCardDueReminders(targetCard);
+      }
     }
     return result;
   };

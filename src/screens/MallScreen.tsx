@@ -2413,7 +2413,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               {search.trim().length > 0 && (
                 <View style={styles.searchBharatFooter}>
                   <Text style={styles.searchBharatFooterText}>
-                    Built in Ahmedabad, for Bharat
+                    Built in Karnavati, for Bharat
                   </Text>
                   <View style={styles.indiaFlagWrap}>
                     <Svg width={18} height={12} viewBox="0 0 24 16">

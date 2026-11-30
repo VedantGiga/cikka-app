@@ -200,11 +200,15 @@ export default function PayScreen({
 
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isCardFlipped, setIsCardFlipped] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
   const expandProgress = useRef(new Animated.Value(0)).current;
   const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
+    if (!isExpanded) {
+      setIsCardFlipped(false);
+    }
     Animated.spring(expandProgress, {
       toValue: isExpanded ? 1 : 0,
       damping: 20,
@@ -577,6 +581,8 @@ export default function PayScreen({
               currentIndex={currentCardIdx}
               onCardChange={setCurrentCardIdx}
               isExpanded={isExpanded}
+              isFlipped={isCardFlipped}
+              defaultRegisteredNumber={user?.phone || ''}
               onToggleExpand={handleToggleExpand}
               onDragStart={() => setIsDeckDragging(true)}
               onDragEnd={() => setIsDeckDragging(false)}
@@ -622,7 +628,7 @@ export default function PayScreen({
             >
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
-                onViewDetails={() => onNavigate?.('payment-options', { from: 'pay' })}
+                onViewDetails={() => setIsCardFlipped((prev) => !prev)}
                 onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
                 onCardArt={() => setCardArtModalVisible(true)}
                 canRemoveCard={cards.length > 1}
