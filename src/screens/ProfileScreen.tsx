@@ -11,12 +11,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
-import { DEV_MOCK_ORDERS } from '@/data/devMockData';
 import { consumePendingAddressReturn } from '@/utils/addressScreenEvents';
 import '@/utils/applyGlobalFont';
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
-import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 import { copyToClipboard } from '@/utils/clipboard';
+import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 import {
   APP_STORE_IOS_URL,
@@ -592,8 +591,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
 
 
-  // Orders State (defaults to DEV_MOCK_ORDERS for seamless development/bypass testing)
-  const [userOrders, setUserOrders] = useState<UserOrderItem[]>(DEV_MOCK_ORDERS);
+  // Live Cikka Mall & Rewards Store Orders State
+  const [userOrders, setUserOrders] = useState<UserOrderItem[]>([]);
 
   // Modal / Drawer Active States
   const [activeDrawer, setActiveDrawer] = useState<
@@ -630,10 +629,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   // Sub-states
   const [bankSegment, setBankSegment] = useState<'accounts' | 'autopay'>('accounts');
-  const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'payments' | 'rewards' | 'transit' | 'delivered'>('all');
+  const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'transit' | 'delivered'>('all');
   const [stmtFilterCategory, setStmtFilterCategory] = useState<'all' | 'monthly' | 'card' | 'annual'>('all');
   const [autoEmailStmt, setAutoEmailStmt] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<UserOrderItem | null>(null);
+  const [highlightedOrderId, setHighlightedOrderId] = useState<string | null>(null);
+  const ordersScrollRef = useRef<ScrollView>(null);
+  const orderCardYRef = useRef<Record<string, number>>({});
   const [starRating, setStarRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
   const [cancelReason, setCancelReason] = useState('mistake');
@@ -654,14 +656,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
   }, [user?.email, targetEmailStmt]);
 
-  // The signed-in buyer's Cikka Mall orders (GET /user/orders/my-orders, user token only)
+  // The signed-in buyer's Cikka Mall & Rewards Store orders (GET /user/orders/my-orders, user token only)
   const fetchBackendOrders = useCallback(async () => {
     const requestUserId = token && user?.id ? user.id : null;
     if (!requestUserId) {
-      setUserOrders((prev) => {
-        const nonLive = prev.filter((o) => !o.isLive);
-        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
-      });
+      setUserOrders([]);
       return;
     }
 
@@ -692,15 +691,26 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           isLive: true,
           type: 'PRODUCT',
           title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
-          brand: o.brand || 'Cikka Mall',
+          brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
           variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
           image: o.image || '',
           price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
           cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
-          date: o.date ? new Date(o.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent',
-          deliveredDate: o.deliveredDate
-            ? new Date(o.deliveredDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-            : undefined,
+          date: (() => {
+            const parsed = parseFlexibleDate(o.createdAt || o.date);
+            if (parsed) {
+              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+            }
+            return o.date || 'Recent';
+          })(),
+          deliveredDate: (() => {
+            if (!o.deliveredDate && !o.deliveredAt) return undefined;
+            const parsed = parseFlexibleDate(o.deliveredAt || o.deliveredDate);
+            if (parsed) {
+              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+            }
+            return o.deliveredDate;
+          })(),
           returnWindowEnded: o.returnWindowEnded ?? false,
           status: (o.status === 'DELIVERED'
             ? 'DELIVERED'
@@ -725,15 +735,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
           ],
         }));
-        // Populate Mall orders from live backend API, or fallback to dev mock data for testing
-        setUserOrders(liveOrders.length > 0 ? liveOrders : DEV_MOCK_ORDERS);
+        setUserOrders(liveOrders);
       }
     } catch (err: any) {
       console.warn('[ProfileScreen] Orders fetch notice:', err.message);
-      setUserOrders((prev) => {
-        const nonLive = prev.filter((o) => !o.isLive);
-        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
-      });
     }
     // Re-fetch when the signed-in account changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -748,15 +753,18 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => {
-        const nonLive = prev.filter((o) => !o.isLive);
-        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
-      });
+      setUserOrders([]);
     }
     if (token && user?.id) {
       fetchBackendOrders();
     }
   }, [token, user?.id, fetchBackendOrders]);
+
+  useEffect(() => {
+    if (isActive && token && user?.id) {
+      fetchBackendOrders();
+    }
+  }, [isActive, token, user?.id, fetchBackendOrders]);
 
 
   // Toast / feedback banner
@@ -1279,10 +1287,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       setActiveDrawer('none');
       setAddAddressFormData(null);
       setIsAddressesPageOpen(false);
-      setUserOrders((prev) => {
-        const nonLive = prev.filter((o) => !o.isLive);
-        return nonLive.length > 0 ? nonLive : DEV_MOCK_ORDERS;
-      });
+      setUserOrders([]);
       setConfirmSignOutVisible(false);
       onNavigate?.('auth');
       await logout();
@@ -2684,18 +2689,24 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </SmoothDrawerModal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── MY ORDERS & REDEMPTIONS MODAL DRAWER (Exact Match to Reference Screenshot & Profile Menu.html) ── */}
+        {/* ── MY ORDERS MODAL DRAWER ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
         <SmoothDrawerModal
           visible={activeDrawer === 'orders'}
-          onClose={() => setActiveDrawer('none')}
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.92, 750), width: '100%' }}
+          onClose={() => {
+            setHighlightedOrderId(null);
+            setActiveDrawer('none');
+          }}
+          containerStyle={{ height: Math.min(SCREEN_HEIGHT * 0.86, 700), width: '100%' }}
         >
           {/* Header */}
           <View style={styles.ordersDrawerHeader}>
-            <Text style={styles.ordersSheetTitle}>My Orders &amp; Redemptions</Text>
+            <Text style={styles.ordersSheetTitle}>My Orders</Text>
             <TouchableOpacity
-              onPress={() => setActiveDrawer('none')}
+              onPress={() => {
+                setHighlightedOrderId(null);
+                setActiveDrawer('none');
+              }}
               style={styles.ordersCloseCircleBtn}
               activeOpacity={0.7}
             >
@@ -2706,399 +2717,413 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* Filter Tabs Bar — Full Bleed Horizontal Scroll */}
-          <View style={{ marginHorizontal: -20, marginBottom: 16 }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={[styles.orderFilterTabsRow, { paddingHorizontal: 20 }]}
-            >
-              {[
-                { id: 'all', label: `All Orders (${userOrders.length})` },
-                { id: 'payments', label: `Payments (${userOrders.filter((o) => o.type === 'PAYMENT').length})` },
-                { id: 'rewards', label: `Reward Withdrawn (${userOrders.filter((o) => o.rewardWithdrawn || o.type === 'REWARD').length})` },
-                { id: 'transit', label: `In Transit (${userOrders.filter((o) => o.status === 'IN_TRANSIT').length})` },
-                { id: 'delivered', label: `Delivered (${userOrders.filter((o) => o.status === 'DELIVERED' && o.type !== 'PAYMENT').length})` },
-              ].map((tab) => {
-                const isActive = orderFilterTab === tab.id;
-                return (
-                  <TouchableOpacity
-                    key={tab.id}
-                    style={[
-                      styles.orderFilterPill,
-                      isActive && styles.orderFilterPillActive,
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => setOrderFilterTab(tab.id as any)}
-                  >
-                    <Text
-                      style={[
-                        styles.orderFilterPillText,
-                        isActive && styles.orderFilterPillTextActive,
-                      ]}
-                    >
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-
-          {/* Orders Scrollable List */}
-          <ScrollView
-            style={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.65, 500) }}
-            contentContainerStyle={{ paddingBottom: 10 }}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={{ gap: 14 }}>
-              {(() => {
-                const filteredOrders = userOrders.filter((o) => {
-                  if (orderFilterTab === 'payments') return o.type === 'PAYMENT';
-                  if (orderFilterTab === 'rewards') return o.rewardWithdrawn || o.type === 'REWARD';
-                  if (orderFilterTab === 'transit') return o.status === 'IN_TRANSIT';
-                  if (orderFilterTab === 'delivered') return o.status === 'DELIVERED' && o.type !== 'PAYMENT';
-                  return true;
-                });
-
-                if (filteredOrders.length === 0) {
-                  return (
-                    <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 4 }}>
-                        No orders yet
-                      </Text>
-                      <Text style={{ fontSize: 13, color: '#64748b', textAlign: 'center', marginBottom: 16 }}>
-                        Your Cikka Mall purchases and vouchers will appear here.
-                      </Text>
-                      {onNavigate && (
-                        <TouchableOpacity
-                          style={styles.orderLavenderBtn}
-                          activeOpacity={0.85}
-                          onPress={() => {
-                            setActiveDrawer('none');
-                            onNavigate('mall');
-                          }}
-                        >
-                          <Text style={styles.orderLavenderBtnText}>Browse Cikka Mall</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  );
-                }
-
-                return filteredOrders.map((order) => {
-                  const isPayment = order.type === 'PAYMENT';
-                  const isInTransit = order.status === 'IN_TRANSIT';
-                  const isDelivered = order.status === 'DELIVERED' || order.status === 'SUCCESS';
-
-                  if (isPayment) {
+          {/* Filter Tabs Bar — Segmented Control Matching Statement View All */}
+          {(() => {
+            const myOrdersOnly = userOrders.filter((o) => o.type !== 'PAYMENT');
+            return (
+              <>
+                <View style={styles.viewAllFilterRow}>
+                  {[
+                    { id: 'all', label: `All Orders (${myOrdersOnly.length})` },
+                    { id: 'transit', label: `In Transit (${myOrdersOnly.filter((o) => o.status === 'IN_TRANSIT').length})` },
+                    { id: 'delivered', label: `Delivered (${myOrdersOnly.filter((o) => o.status === 'DELIVERED').length})` },
+                  ].map((tab) => {
+                    const isActive = orderFilterTab === tab.id;
                     return (
-                      <View key={order.id} style={styles.exactOrderCard}>
-                        <View style={styles.orderCardHeaderRow}>
-                          <Text style={styles.orderCardIdDateText}>
-                            <Text style={styles.orderCardIdBold}>{order.id}</Text>
-                            <Text style={{ color: '#94a3b8' }}>  •  </Text>
-                            <Text style={styles.orderCardDateText}>{order.date}</Text>
-                          </Text>
-                          <View style={styles.orderStatusBadge}>
-                            <View style={[styles.orderStatusDot, { backgroundColor: '#059669' }]} />
-                            <Text style={[styles.orderStatusBadgeText, { color: '#059669' }]}>
-                              PAYMENT SUCCESSFUL
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* Payment Details Box */}
-                        <View style={styles.exactPaymentBox}>
-                          <View style={styles.paymentBankRow}>
-                            <View style={{ flex: 1, paddingRight: 8 }}>
-                              <Text style={styles.paymentBankTitle}>{order.title}</Text>
-                              <Text style={styles.paymentBankSub}>{order.paymentBank || order.variant}</Text>
-                            </View>
-                            <Text style={styles.paymentAmountText}>{order.paymentAmount || order.price}</Text>
-                          </View>
-
-                        </View>
-
-                        <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
-
-                        <View style={styles.exactOrderActionsRowEnd}>
-                          <TouchableOpacity
-                            style={styles.orderLightBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setActiveDrawer('none');
-                              openStatementsPage();
-                            }}
-                          >
-                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                              <Polyline points="14 2 14 8 20 8" />
-                            </Svg>
-                            <Text style={styles.orderLightBtnText}>View Receipt</Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.orderLavenderBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setActiveDrawer('cards');
-                            }}
-                          >
-                            <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                              <Rect x="2" y="5" width="20" height="14" rx="2" />
-                              <Line x1="2" y1="10" x2="22" y2="10" />
-                            </Svg>
-                            <Text style={styles.orderLavenderBtnText}>Manage Card</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    );
-                  }
-
-                  return (
-                    <View key={order.id} style={styles.exactOrderCard}>
-                      {/* Top Row: Order ID + Date on Left, Status Badge on Right */}
-                      <View style={styles.orderCardHeaderRow}>
-                        <Text style={styles.orderCardIdDateText}>
-                          <Text style={styles.orderCardIdBold}>{order.id}</Text>
-                          <Text style={{ color: '#94a3b8' }}>  •  </Text>
-                          <Text style={styles.orderCardDateText}>{order.date}</Text>
+                      <TouchableOpacity
+                        key={tab.id}
+                        style={[
+                          styles.viewAllFilterTab,
+                          isActive && styles.viewAllFilterTabActive,
+                        ]}
+                        activeOpacity={0.8}
+                        onPress={() => setOrderFilterTab(tab.id as any)}
+                      >
+                        <Text
+                          style={[
+                            styles.viewAllFilterTabText,
+                            isActive && styles.viewAllFilterTabTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {tab.label}
                         </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
 
-                        <View style={styles.orderStatusBadge}>
-                          <View
-                            style={[
-                              styles.orderStatusDot,
-                              isInTransit && { backgroundColor: '#f59e0b' },
-                              isDelivered && { backgroundColor: '#10b981' },
-                              order.status === 'CANCELLED' && { backgroundColor: '#ef4444' },
-                              order.status === 'EXCHANGE_IN_PROGRESS' && { backgroundColor: '#8b5cf6' },
-                            ]}
-                          />
-                          <Text
-                            style={[
-                              styles.orderStatusBadgeText,
-                              isInTransit && { color: '#b45309' },
-                              isDelivered && { color: '#1e293b' },
-                              order.status === 'CANCELLED' && { color: '#ef4444' },
-                              order.status === 'EXCHANGE_IN_PROGRESS' && { color: '#8b5cf6' },
-                            ]}
-                          >
-                            {isInTransit ? 'IN TRANSIT' : isDelivered ? 'DELIVERED' : order.statusText.toUpperCase()}
-                          </Text>
-                        </View>
-                      </View>
+                {/* Orders Scrollable List */}
+                <ScrollView
+                  ref={ordersScrollRef}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ flexGrow: 1, paddingBottom: 10 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={{ gap: 14, flexGrow: 1 }}>
+                    {(() => {
+                      const filteredOrders = myOrdersOnly.filter((o) => {
+                        if (orderFilterTab === 'transit') return o.status === 'IN_TRANSIT';
+                        if (orderFilterTab === 'delivered') return o.status === 'DELIVERED';
+                        return true;
+                      });
 
-                      {/* Product Details White Box */}
-                      <View style={styles.exactOrderProductBox}>
-                        {order.image ? (
-                          <Image
-                            source={{ uri: order.image }}
-                            style={styles.exactOrderProductImg}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                            transition={120}
-                          />
-                        ) : (
-                          <View style={[styles.exactOrderProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
-                            <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                            </Svg>
-                          </View>
-                        )}
-                        <View style={{ flex: 1, justifyContent: 'center' }}>
-                          <Text style={styles.exactOrderBrandTag}>{order.brand.toUpperCase()}</Text>
-                          <Text style={styles.exactOrderTitleText} numberOfLines={1}>
-                            {order.title}
-                          </Text>
-                          <Text style={styles.exactOrderVariantText}>{order.variant}</Text>
-                          <View style={styles.exactOrderPriceRow}>
-                            <Text style={styles.exactOrderPointsText}>{order.price}</Text>
-                            <Text style={styles.exactOrderCashText}>{order.cashPaid || '₹0.00'}</Text>
-                          </View>
-                        </View>
-                      </View>
-
-                      {/* Delivery Subtext / Status Info */}
-                      {isInTransit ? (
-                        <Text style={styles.exactOrderSubtext}>{cleanShippingSubtext(order.statusSubtext)}</Text>
-                      ) : (
-                        <View style={styles.exactOrderDeliveredInfoRow}>
-                          <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
-                            {cleanShippingSubtext(order.statusSubtext)}
-                          </Text>
-                          {order.rewardWithdrawn && (
-                            <TouchableOpacity
-                              style={styles.exactOrderWithdrawnBadge}
-                              activeOpacity={0.7}
-                              onPress={() => {
-                                setSelectedOrder(order);
-                                setActiveDrawer('rewardLockInfo');
-                              }}
-                            >
-                              <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
-                              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                <Circle cx="12" cy="12" r="10" />
-                                <Line x1="12" y1="16" x2="12" y2="12" />
-                                <Line x1="12" y1="8" x2="12.01" y2="8" strokeWidth={2.4} />
-                              </Svg>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      )}
-
-                      {/* Action Buttons Row */}
-                      {isInTransit && (
-                        <View style={styles.exactOrderActionsRowEnd}>
-                          <TouchableOpacity
-                            style={styles.orderLavenderBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setSelectedOrder(order);
-                              setActiveDrawer('trackOrder');
-                            }}
-                          >
-                            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                              <Rect x="1" y="3" width="15" height="13" rx="1" />
-                              <Polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                              <Circle cx="5.5" cy="18.5" r="2.5" />
-                              <Circle cx="18.5" cy="18.5" r="2.5" />
-                            </Svg>
-                            <Text style={styles.orderLavenderBtnText}>Track Order</Text>
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.orderCancelLightBtn}
-                            activeOpacity={0.8}
-                            onPress={() => {
-                              setSelectedOrder(order);
-                              if (order.rewardWithdrawn) {
-                                setActiveDrawer('rewardLockInfo');
-                                return;
-                              }
-                              setActiveDrawer('cancelOrder');
-                            }}
-                          >
-                            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                              <Circle cx="12" cy="12" r="10" />
-                              <Line x1="15" y1="9" x2="9" y2="15" />
-                              <Line x1="9" y1="9" x2="15" y2="15" />
-                            </Svg>
-                            <Text style={styles.orderCancelLightBtnText}>Cancel Order</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-
-                      {isDelivered && (
-                        <View style={{ marginTop: 12 }}>
-                          {order.returnWindowEnded ? (
-                            /* Window Ended Layout (Matching Reference Photo 3) */
-                            <View style={styles.exactOrderActionsRow}>
-                              <View style={styles.orderWindowEndedBtn}>
-                                <Text style={styles.orderWindowEndedBtnText}>7-Day Window Ended</Text>
-                              </View>
-
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setActiveDrawer('none');
-                                  onNavigate?.('rate-review', {
-                                    id: order.id,
-                                    title: order.title,
-                                    brand: order.brand,
-                                    variant: order.variant,
-                                    image: order.image,
-                                    rating: order.rating,
-                                  });
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          ) : (
-                            /* Within 7 Days Layout (Matching Reference Photo 2) */
-                            <View style={styles.exactOrderActionsRow}>
+                      if (filteredOrders.length === 0) {
+                        return (
+                          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 36, paddingHorizontal: 20 }}>
+                            <Text style={{ fontSize: 15, fontWeight: '700', color: '#0f172a', marginBottom: 4 }}>
+                              No orders yet
+                            </Text>
+                            <Text style={{ fontSize: 13, color: '#64748b', textAlign: 'center', marginBottom: 16 }}>
+                              Your Cikka Mall purchases and vouchers will appear here.
+                            </Text>
+                            {onNavigate && (
                               <TouchableOpacity
                                 style={styles.orderLavenderBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setSelectedOrder(order);
-                                  setActiveDrawer('exchangeOrder');
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polyline points="23 4 23 10 17 10" />
-                                  <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                                  <Polyline points="1 20 1 14 7 14" />
-                                  <Path d="M3.51 9a9 9 0 0 1 2.12-3.36L1 14" />
-                                </Svg>
-                                <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
-                                onPress={() => {
-                                  setSelectedOrder(order);
-                                  if (order.rewardWithdrawn) {
-                                    setActiveDrawer('rewardLockInfo');
-                                    return;
-                                  }
-                                  setActiveDrawer('returnOrder');
-                                }}
-                              >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polyline points="9 14 4 9 9 4" />
-                                  <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>Return Item</Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                style={styles.orderLightBtn}
-                                activeOpacity={0.8}
+                                activeOpacity={0.85}
                                 onPress={() => {
                                   setActiveDrawer('none');
-                                  onNavigate?.('rate-review', {
-                                    id: order.id,
-                                    title: order.title,
-                                    brand: order.brand,
-                                    variant: order.variant,
-                                    image: order.image,
-                                    rating: order.rating,
-                                  });
+                                  onNavigate('mall');
                                 }}
                               >
-                                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                                  <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                                </Svg>
-                                <Text style={styles.orderLightBtnText}>
-                                  {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
-                                </Text>
+                                <Text style={styles.orderLavenderBtnText}>Browse Cikka Mall</Text>
                               </TouchableOpacity>
+                            )}
+                          </View>
+                        );
+                      }
+
+                      return filteredOrders.map((order) => {
+                        const isPayment = order.type === 'PAYMENT';
+                        const isInTransit = order.status === 'IN_TRANSIT';
+                        const isDelivered = order.status === 'DELIVERED' || order.status === 'SUCCESS';
+
+                        if (isPayment) {
+                          return (
+                            <View key={order.id} style={styles.exactOrderCard}>
+                              <View style={styles.orderCardHeaderRow}>
+                                <Text style={styles.orderCardIdDateText}>
+                                  <Text style={styles.orderCardIdBold}>{order.id}</Text>
+                                  <Text style={{ color: '#94a3b8' }}>  •  </Text>
+                                  <Text style={styles.orderCardDateText}>{order.date}</Text>
+                                </Text>
+                                <View style={styles.orderStatusBadge}>
+                                  <View style={[styles.orderStatusDot, { backgroundColor: '#059669' }]} />
+                                  <Text style={[styles.orderStatusBadgeText, { color: '#059669' }]}>
+                                    PAYMENT SUCCESSFUL
+                                  </Text>
+                                </View>
+                              </View>
+
+                              {/* Payment Details Box */}
+                              <View style={styles.exactPaymentBox}>
+                                <View style={styles.paymentBankRow}>
+                                  <View style={{ flex: 1, paddingRight: 8 }}>
+                                    <Text style={styles.paymentBankTitle}>{order.title}</Text>
+                                    <Text style={styles.paymentBankSub}>{order.paymentBank || order.variant}</Text>
+                                  </View>
+                                  <Text style={styles.paymentAmountText}>{order.paymentAmount || order.price}</Text>
+                                </View>
+
+                              </View>
+
+                              <Text style={styles.exactOrderSubtext}>{order.statusSubtext}</Text>
+
+                              <View style={styles.exactOrderActionsRowEnd}>
+                                <TouchableOpacity
+                                  style={styles.orderLightBtn}
+                                  activeOpacity={0.8}
+                                  onPress={() => {
+                                    setActiveDrawer('none');
+                                    openStatementsPage();
+                                  }}
+                                >
+                                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                    <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                    <Polyline points="14 2 14 8 20 8" />
+                                  </Svg>
+                                  <Text style={styles.orderLightBtnText}>View Receipt</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  style={styles.orderLavenderBtn}
+                                  activeOpacity={0.8}
+                                  onPress={() => {
+                                    setActiveDrawer('cards');
+                                  }}
+                                >
+                                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                    <Rect x="2" y="5" width="20" height="14" rx="2" />
+                                    <Line x1="2" y1="10" x2="22" y2="10" />
+                                  </Svg>
+                                  <Text style={styles.orderLavenderBtnText}>Manage Card</Text>
+                                </TouchableOpacity>
+                              </View>
                             </View>
-                          )}
-                        </View>
-                      )}
-                    </View>
-                  );
-                });
-              })()}
-            </View>
-          </ScrollView>
+                          );
+                        }
+
+                        return (
+                          <View
+                            key={order.id}
+                            onLayout={(e) => {
+                              orderCardYRef.current[order.id] = e.nativeEvent.layout.y;
+                            }}
+                            style={[
+                              styles.exactOrderCard,
+                              highlightedOrderId === order.id && {
+                                borderColor: '#7c3aed',
+                                borderWidth: 1.5,
+                              },
+                            ]}
+                          >
+                            {/* Top Row: Order ID + Date on Left, Status Badge on Right */}
+                            <View style={styles.orderCardHeaderRow}>
+                              <Text style={styles.orderCardIdDateText}>
+                                <Text style={styles.orderCardIdBold}>{order.id}</Text>
+                                <Text style={{ color: '#94a3b8' }}>  •  </Text>
+                                <Text style={styles.orderCardDateText}>{order.date}</Text>
+                              </Text>
+
+                              <View style={styles.orderStatusBadge}>
+                                <View
+                                  style={[
+                                    styles.orderStatusDot,
+                                    isInTransit && { backgroundColor: '#f59e0b' },
+                                    isDelivered && { backgroundColor: '#10b981' },
+                                    order.status === 'CANCELLED' && { backgroundColor: '#ef4444' },
+                                    order.status === 'EXCHANGE_IN_PROGRESS' && { backgroundColor: '#8b5cf6' },
+                                  ]}
+                                />
+                                <Text
+                                  style={[
+                                    styles.orderStatusBadgeText,
+                                    isInTransit && { color: '#b45309' },
+                                    isDelivered && { color: '#1e293b' },
+                                    order.status === 'CANCELLED' && { color: '#ef4444' },
+                                    order.status === 'EXCHANGE_IN_PROGRESS' && { color: '#8b5cf6' },
+                                  ]}
+                                >
+                                  {isInTransit ? 'IN TRANSIT' : isDelivered ? 'DELIVERED' : order.statusText.toUpperCase()}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {/* Product Details White Box */}
+                            <View style={styles.exactOrderProductBox}>
+                              {order.image ? (
+                                <Image
+                                  source={{ uri: order.image }}
+                                  style={styles.exactOrderProductImg}
+                                  contentFit="cover"
+                                  cachePolicy="memory-disk"
+                                  transition={120}
+                                />
+                              ) : (
+                                <View style={[styles.exactOrderProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
+                                  <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                    <Path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                                  </Svg>
+                                </View>
+                              )}
+                              <View style={{ flex: 1, justifyContent: 'center' }}>
+                                <Text style={styles.exactOrderBrandTag}>{order.brand.toUpperCase()}</Text>
+                                <Text style={styles.exactOrderTitleText} numberOfLines={1}>
+                                  {order.title}
+                                </Text>
+                                <Text style={styles.exactOrderVariantText}>{order.variant}</Text>
+                                <View style={styles.exactOrderPriceRow}>
+                                  <Text style={styles.exactOrderPointsText}>{order.price}</Text>
+                                  <Text style={styles.exactOrderCashText}>{order.cashPaid || '₹0.00'}</Text>
+                                </View>
+                              </View>
+                            </View>
+
+                            {/* Delivery Subtext / Status Info */}
+                            {isInTransit ? (
+                              <Text style={styles.exactOrderSubtext}>{cleanShippingSubtext(order.statusSubtext)}</Text>
+                            ) : (
+                              <View style={styles.exactOrderDeliveredInfoRow}>
+                                <Text style={styles.exactOrderDeliveredSubtext} numberOfLines={1}>
+                                  {cleanShippingSubtext(order.statusSubtext)}
+                                </Text>
+                                {order.rewardWithdrawn && (
+                                  <TouchableOpacity
+                                    style={styles.exactOrderWithdrawnBadge}
+                                    activeOpacity={0.7}
+                                    onPress={() => {
+                                      setSelectedOrder(order);
+                                      setActiveDrawer('rewardLockInfo');
+                                    }}
+                                  >
+                                    <Text style={styles.exactOrderWithdrawnText}>Reward Withdrawn</Text>
+                                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                      <Circle cx="12" cy="12" r="10" />
+                                      <Line x1="12" y1="16" x2="12" y2="12" />
+                                      <Line x1="12" y1="8" x2="12.01" y2="8" strokeWidth={2.4} />
+                                    </Svg>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
+                            )}
+
+                            {/* Action Buttons Row */}
+                            {isInTransit && (
+                              <View style={styles.exactOrderActionsRowEnd}>
+                                <TouchableOpacity
+                                  style={styles.orderLavenderBtn}
+                                  activeOpacity={0.8}
+                                  onPress={() => {
+                                    setSelectedOrder(order);
+                                    setActiveDrawer('trackOrder');
+                                  }}
+                                >
+                                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                    <Rect x="1" y="3" width="15" height="13" rx="1" />
+                                    <Polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                                    <Circle cx="5.5" cy="18.5" r="2.5" />
+                                    <Circle cx="18.5" cy="18.5" r="2.5" />
+                                  </Svg>
+                                  <Text style={styles.orderLavenderBtnText}>Track Order</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  style={styles.orderCancelLightBtn}
+                                  activeOpacity={0.8}
+                                  onPress={() => {
+                                    setSelectedOrder(order);
+                                    if (order.rewardWithdrawn) {
+                                      setActiveDrawer('rewardLockInfo');
+                                      return;
+                                    }
+                                    setActiveDrawer('cancelOrder');
+                                  }}
+                                >
+                                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                    <Circle cx="12" cy="12" r="10" />
+                                    <Line x1="15" y1="9" x2="9" y2="15" />
+                                    <Line x1="9" y1="9" x2="15" y2="15" />
+                                  </Svg>
+                                  <Text style={styles.orderCancelLightBtnText}>Cancel Order</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
+
+                            {isDelivered && (
+                              <View style={{ marginTop: 12 }}>
+                                {order.returnWindowEnded ? (
+                                  /* Window Ended Layout (Matching Reference Photo 3) */
+                                  <View style={styles.exactOrderActionsRow}>
+                                    <View style={styles.orderWindowEndedBtn}>
+                                      <Text style={styles.orderWindowEndedBtnText}>7-Day Window Ended</Text>
+                                    </View>
+
+                                    <TouchableOpacity
+                                      style={styles.orderLightBtn}
+                                      activeOpacity={0.8}
+                                      onPress={() => {
+                                        setActiveDrawer('none');
+                                        onNavigate?.('rate-review', {
+                                          id: order.id,
+                                          title: order.title,
+                                          brand: order.brand,
+                                          variant: order.variant,
+                                          image: order.image,
+                                          rating: order.rating,
+                                        });
+                                      }}
+                                    >
+                                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                        <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                      </Svg>
+                                      <Text style={styles.orderLightBtnText}>
+                                        {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                ) : (
+                                  /* Within 7 Days Layout (Matching Reference Photo 2) */
+                                  <View style={styles.exactOrderActionsRow}>
+                                    <TouchableOpacity
+                                      style={styles.orderLavenderBtn}
+                                      activeOpacity={0.8}
+                                      onPress={() => {
+                                        setSelectedOrder(order);
+                                        setActiveDrawer('exchangeOrder');
+                                      }}
+                                    >
+                                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                        <Polyline points="23 4 23 10 17 10" />
+                                        <Path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                                        <Polyline points="1 20 1 14 7 14" />
+                                        <Path d="M3.51 9a9 9 0 0 1 2.12-3.36L1 14" />
+                                      </Svg>
+                                      <Text style={styles.orderLavenderBtnText}>Exchange Item</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                      style={styles.orderLightBtn}
+                                      activeOpacity={0.8}
+                                      onPress={() => {
+                                        setSelectedOrder(order);
+                                        if (order.rewardWithdrawn) {
+                                          setActiveDrawer('rewardLockInfo');
+                                          return;
+                                        }
+                                        setActiveDrawer('returnOrder');
+                                      }}
+                                    >
+                                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                        <Polyline points="9 14 4 9 9 4" />
+                                        <Path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                                      </Svg>
+                                      <Text style={styles.orderLightBtnText}>Return Item</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                      style={styles.orderLightBtn}
+                                      activeOpacity={0.8}
+                                      onPress={() => {
+                                        setActiveDrawer('none');
+                                        onNavigate?.('rate-review', {
+                                          id: order.id,
+                                          title: order.title,
+                                          brand: order.brand,
+                                          variant: order.variant,
+                                          image: order.image,
+                                          rating: order.rating,
+                                        });
+                                      }}
+                                    >
+                                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                                        <Polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                      </Svg>
+                                      <Text style={styles.orderLightBtnText}>
+                                        {order.rating ? `${order.rating}★ Reviewed` : 'Write Review'}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                )}
+                              </View>
+                            )}
+                          </View>
+                        );
+                      });
+                    })()}
+                  </View>
+                </ScrollView>
+              </>
+            );
+          })()}
 
           {/* Done Button */}
           <TouchableOpacity
             style={styles.ordersDoneBtn}
             activeOpacity={0.88}
-            onPress={() => setActiveDrawer('none')}
+            onPress={() => {
+              setHighlightedOrderId(null);
+              setActiveDrawer('none');
+            }}
           >
             <Text style={styles.ordersDoneBtnText}>Done</Text>
           </TouchableOpacity>
@@ -4459,7 +4484,21 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 activeOpacity={0.82}
                                 onPress={() => {
                                   closeStatementsPage();
-                                  setTimeout(() => setSelectedOrder(order), 150);
+                                  setOrderFilterTab('all');
+                                  setHighlightedOrderId(order.id);
+                                  setSelectedOrder(order);
+                                  setTimeout(() => {
+                                    setActiveDrawer('orders');
+                                    setTimeout(() => {
+                                      const y = orderCardYRef.current[order.id];
+                                      if (typeof y === 'number') {
+                                        ordersScrollRef.current?.scrollTo({
+                                          y: Math.max(0, y - 12),
+                                          animated: true,
+                                        });
+                                      }
+                                    }, 260);
+                                  }, 180);
                                 }}
                               >
                                 <Text style={styles.viewAllActionBtnText}>

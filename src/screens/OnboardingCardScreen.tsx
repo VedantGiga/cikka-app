@@ -236,12 +236,7 @@ export default function OnboardingCardScreen({
 
   const handleLast4Change = (val: string) => {
     const cleaned = val.replace(/\D/g, '').slice(0, 4);
-    // Only auto-advance when user actively types the 4th digit (prevents jump when clicking or editing)
-    const shouldAdvance = cleaned.length === 4 && last4.length < 4;
     setLast4(cleaned);
-    if (shouldAdvance) {
-      expiryRef.current?.focus();
-    }
   };
 
   const handleExpiryChange = (val: string) => {
@@ -672,7 +667,7 @@ export default function OnboardingCardScreen({
           >
             <Text style={styles.title}>Add your first card on Cikka</Text>
             <Text style={[styles.subtitle, isKeyboardOpen && styles.subtitleCompact]}>
-              Link your primary credit card to unlock instant rewards and tracking.
+              Used solely to manage your cards, due reminders, and bill payments
             </Text>
           </Animated.View>
 
@@ -857,83 +852,15 @@ export default function OnboardingCardScreen({
                   maxLength={4}
                   placeholder="4820"
                   placeholderTextColor="#52525B"
-                  returnKeyType="next"
-                  onSubmitEditing={() => expiryRef.current?.focus()}
+                  returnKeyType="done"
+                  onSubmitEditing={handleSubmit}
                   onFocus={() => handleFieldFocus('last4')}
                   onBlur={() => setFocusedField(null)}
                 />
               </TouchableOpacity>
             </View>
 
-            {/* 3. Expiry Date & CVV (Side by Side Grid) */}
-            <View style={styles.rowGrid}>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={styles.fieldLabel}>EXPIRY DATE</Text>
-                <TextInput
-                  ref={expiryRef}
-                  style={[
-                    styles.standardInput,
-                    focusedField === 'expiry' && styles.inputFocused,
-                  ]}
-                  value={expiry}
-                  onChangeText={handleExpiryChange}
-                  keyboardType="number-pad"
-                  maxLength={5}
-                  placeholder="MM/YY"
-                  placeholderTextColor="#52525B"
-                  returnKeyType="next"
-                  onSubmitEditing={() => cvvRef.current?.focus()}
-                  onFocus={() => handleFieldFocus('expiry')}
-                  onBlur={() => setFocusedField(null)}
-                />
-              </View>
-
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={styles.fieldLabel}>CVV</Text>
-                <TextInput
-                  ref={cvvRef}
-                  style={[
-                    styles.standardInput,
-                    styles.cvvInput,
-                    focusedField === 'cvv' && styles.inputFocused,
-                  ]}
-                  value={cvv}
-                  onChangeText={handleCvvChange}
-                  keyboardType="number-pad"
-                  maxLength={4}
-                  secureTextEntry
-                  placeholder="•••"
-                  placeholderTextColor="#52525B"
-                  returnKeyType="next"
-                  onSubmitEditing={() => cardholderRef.current?.focus()}
-                  onFocus={() => handleFieldFocus('cvv')}
-                  onBlur={() => setFocusedField(null)}
-                />
-              </View>
-            </View>
-
-            {/* 4. Cardholder Name */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
-              <TextInput
-                ref={cardholderRef}
-                style={[
-                  styles.standardInput,
-                  focusedField === 'cardholder' && styles.inputFocused,
-                ]}
-                value={cardholder}
-                onChangeText={(v) => setCardholder(v.toUpperCase())}
-                placeholder="NAME ON CARD"
-                placeholderTextColor="#52525B"
-                autoCapitalize="characters"
-                returnKeyType="done"
-                onSubmitEditing={handleSubmit}
-                onFocus={() => handleFieldFocus('cardholder')}
-                onBlur={() => setFocusedField(null)}
-              />
-            </View>
-
-            {/* 5. Primary Action Button */}
+            {/* 3. Primary Action Button */}
             <TouchableOpacity
               style={[
                 styles.submitBtn,

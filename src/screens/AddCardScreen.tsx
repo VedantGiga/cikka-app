@@ -630,13 +630,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
                   },
                 ]}
               >
-                {/* Brushed Titanium Surface */}
+                {/* Dynamic Bank Gradient Surface */}
                 <LinearGradient
-                  colors={
-                    selectedBank?.id === 'federal' || /federal/i.test(selectedBank?.name || '')
-                      ? ['#0d9488', '#083344', '#042f2e']
-                      : ['#1c1c24', '#0f0f14', '#181820']
-                  }
+                  colors={selectedBank?.bgGradient || ['#1c1c24', '#0f0f14', '#181820']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -869,6 +865,16 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
       {/* ── WHITE BOTTOM-SHEET WALLET CARD REVEAL ANIMATION ── */}
       <WalletCardRevealModal
         visible={isFetchingBill}
+        cardDetails={{
+          bankId: selectedBank.id,
+          bankName: selectedBank.name,
+          last4,
+          cardholder,
+          expiry,
+          network: selectedBank.network,
+          bgGradient: selectedBank.bgGradient,
+          logoSource: selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id],
+        }}
         onGotIt={handleRevealGotIt}
       />
 
