@@ -3,8 +3,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { AppState } from 'react-native';
 import { apiRequest } from '../api/client';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { scheduleCardDueReminders, sendLocalCardNotification } from '../services/pushNotifications.service';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { useAuth } from './AuthContext';
 
 export interface AppCardItem {
@@ -322,7 +322,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
 
-          AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => {});
+          AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => { });
           return merged;
         });
       } catch (err) {
@@ -426,7 +426,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setCards((prev) => {
               const synced = prev.map((c) => (c.id === fullCard.id ? { ...c, id: backendId } : c));
               const key = activeStorageKeyRef.current;
-              if (key) AsyncStorage.setItem(key, JSON.stringify(synced)).catch(() => {});
+              if (key) AsyncStorage.setItem(key, JSON.stringify(synced)).catch(() => { });
               return synced;
             });
           }
@@ -447,7 +447,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = cards.filter((c) => c.id !== id);
     await saveCards(updated);
     if (token && user?.id && id) {
-      apiRequest(`/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      apiRequest(`/cards/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => { });
     }
   };
 

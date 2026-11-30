@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchCardBill, type FetchCardBillResponse } from '@/api/billpay';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import type { AppCardItem } from '@/context/CardContext';
+import { parseIndianBankDate } from '@/utils/dateParser';
 
 export type CardRefetchReason =
   | 'MALL_PURCHASE'
@@ -37,32 +38,6 @@ export function subscribeCardRefetchRequests(fn: RefetchListener): () => void {
   return () => {
     listeners.delete(fn);
   };
-}
-
-function parseIndianBankDate(dateStr: string): Date | null {
-  if (!dateStr) return null;
-  const trimmed = dateStr.trim();
-  const parsed = new Date(trimmed);
-  if (!Number.isNaN(parsed.getTime())) return parsed;
-  const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (dmyMatch) {
-    const d = new Date(
-      parseInt(dmyMatch[3], 10),
-      parseInt(dmyMatch[2], 10) - 1,
-      parseInt(dmyMatch[1], 10)
-    );
-    if (!Number.isNaN(d.getTime())) return d;
-  }
-  const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
-  if (dMonYMatch) {
-    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-    const mIdx = months.indexOf(dMonYMatch[2].slice(0, 3).toLowerCase());
-    if (mIdx !== -1) {
-      const d = new Date(parseInt(dMonYMatch[3], 10), mIdx, parseInt(dMonYMatch[1], 10));
-      if (!Number.isNaN(d.getTime())) return d;
-    }
-  }
-  return null;
 }
 
 export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Partial<AppCardItem> | null {

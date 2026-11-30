@@ -140,14 +140,31 @@ export async function scheduleCardDueReminders(card: {
 
   const label = card.bankName || card.name || 'Credit Card';
   const formattedDue = `₹${rawDue.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: rawDue % 1 !== 0 ? 2 : 0,
     maximumFractionDigits: 2,
   })}`;
 
   const offsets = [
-    { daysBefore: 3, title: `${label} Bill Due in 3 Days`, body: `Your ${label} (•••• ${card.last4}) bill of ${formattedDue} is due in 3 days.` },
-    { daysBefore: 1, title: `${label} Bill Due Tomorrow`, body: `Reminder: ${formattedDue} is due tomorrow for ${label} (•••• ${card.last4}).` },
-    { daysBefore: 0, title: `${label} Bill Due Today`, body: `Pay ${formattedDue} today for ${label} (•••• ${card.last4}) to avoid late fees.` },
+    {
+      daysBefore: 7,
+      title: `${label} Bill Due in 7 Days`,
+      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 7 days.`,
+    },
+    {
+      daysBefore: 4,
+      title: `${label} Bill Due in 4 Days`,
+      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 4 days.`,
+    },
+    {
+      daysBefore: 1,
+      title: `${label} Bill Due in 1 Day`,
+      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due in 1 day.`,
+    },
+    {
+      daysBefore: 0,
+      title: `${label} Bill Due Today`,
+      body: `${formattedDue} ${label} (•••• ${card.last4}) bill is due today.`,
+    },
   ];
 
   const now = Date.now();
@@ -159,7 +176,9 @@ export async function scheduleCardDueReminders(card: {
         content: {
           title: item.title,
           body: item.body,
-          data: { screen: 'pay', cardId: card.id },
+          sound: 'default',
+          data: { screen: 'pay', cardId: card.id, type: 'BILL_DUE', daysBefore: item.daysBefore },
+          ...(Platform.OS === 'android' ? { channelId: 'bills' } : {}),
         },
         trigger: { date: triggerDate } as any,
       });

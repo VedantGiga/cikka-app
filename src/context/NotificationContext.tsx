@@ -842,6 +842,19 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
   }, [saveNotifications]);
 
+  // Re-evaluate bill due milestones on app resume and every minute (handles midnight rollover)
+  const [milestoneTick, setMilestoneTick] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setMilestoneTick(Date.now()), 60_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setMilestoneTick(Date.now());
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, []);
+
   // Local real-time Bill Due Reminder milestones (7, 4, 1, 0 days before due date) without re-calling bill APIs
   useEffect(() => {
     if (!token || !activeUserId || !cards || cards.length === 0) return;
@@ -907,7 +920,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => {
       cancelled = true;
     };
-  }, [token, activeUserId, cards, addNotification]);
+  }, [token, activeUserId, cards, milestoneTick, addNotification]);
 
   const updatePreferences = useCallback((updates: Partial<NotificationPreferences>) => {
     setPreferences((prev) => {

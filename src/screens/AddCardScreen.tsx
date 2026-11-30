@@ -6,6 +6,7 @@ import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
+import { parseIndianBankDate } from '@/utils/dateParser';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
@@ -299,34 +300,6 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
     let parsedDueDate = new Date();
     parsedDueDate.setDate(parsedDueDate.getDate() + 25);
     let dueText = 'in 25 days';
-
-    const parseIndianBankDate = (dateStr: string): Date | null => {
-      if (!dateStr) return null;
-      const trimmed = dateStr.trim();
-      let parsed = new Date(trimmed);
-      if (!isNaN(parsed.getTime())) return parsed;
-      const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-      if (dmyMatch) {
-        const day = parseInt(dmyMatch[1], 10);
-        const month = parseInt(dmyMatch[2], 10) - 1;
-        const year = parseInt(dmyMatch[3], 10);
-        const d = new Date(year, month, day);
-        if (!isNaN(d.getTime())) return d;
-      }
-      const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
-      if (dMonYMatch) {
-        const day = parseInt(dMonYMatch[1], 10);
-        const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
-        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-        const monthIdx = months.indexOf(monthStr);
-        const year = parseInt(dMonYMatch[3], 10);
-        if (monthIdx !== -1) {
-          const d = new Date(year, monthIdx, day);
-          if (!isNaN(d.getTime())) return d;
-        }
-      }
-      return null;
-    };
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
