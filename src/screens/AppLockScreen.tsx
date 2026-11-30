@@ -112,10 +112,15 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.85}
+          textBreakStrategy="simple"
         >
           {needsOsSetup || !hasDeviceLock ? 'No device lock found' : 'Cikka is locked'}
         </Text>
-        <Text style={styles.subtitle} numberOfLines={2}>
+        <Text
+          style={styles.subtitle}
+          numberOfLines={2}
+          textBreakStrategy="simple"
+        >
           {needsOsSetup || !hasDeviceLock
             ? deviceNotice || 'Enable a phone lock in OS Settings first.'
             : deviceNotice || unlockMethodLabel}
@@ -152,7 +157,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
             {isPrompting || isVerifying ? (
               <ActivityIndicator size="small" color="#000000" />
             ) : (
-              <Text style={styles.primaryBtnText}>Unlock</Text>
+              <Text style={styles.primaryBtnText} textBreakStrategy="simple">Unlock</Text>
             )}
           </TouchableOpacity>
         )}
@@ -178,6 +183,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     maxWidth: 360,
+    paddingHorizontal: 16,
   },
   badgeCircle: {
     width: 68,
@@ -194,9 +200,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '700',
     color: '#FFFFFF',
+    letterSpacing: Platform.OS === 'ios' ? -0.3 : 0,
     marginBottom: 6,
     textAlign: 'center',
     width: '100%',
+    lineHeight: 32,
     paddingHorizontal: 8,
   },
   subtitle: {
@@ -222,9 +230,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     width: '100%',
+    paddingHorizontal: 20,
   },
   primaryBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#000000',
     paddingHorizontal: 8,
@@ -239,6 +248,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
+    paddingHorizontal: 20,
   },
   secondaryBtnText: {
     fontSize: 14,

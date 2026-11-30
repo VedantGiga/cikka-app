@@ -544,9 +544,19 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
     }
 
     // Initial clean resting position - ALWAYS facing dead straight forward
+    const initialScale = typeof window.__CIKKA_SCENE_SCALE__ === 'number' && window.__CIKKA_SCENE_SCALE__ > 0
+      ? window.__CIKKA_SCENE_SCALE__
+      : 1;
     logoGroup.position.set(0, 0, -10);
     logoGroup.rotation.set(0, 0, 0);
+    logoGroup.scale.set(initialScale, initialScale, initialScale);
     scene.add(logoGroup);
+
+    window.setSceneScale = function(scaleVal) {
+      if (typeof scaleVal === 'number' && scaleVal > 0) {
+        logoGroup.scale.set(scaleVal, scaleVal, scaleVal);
+      }
+    };
 
     // ─── 4-Mode Transformation Controller (Order matching reference: cikka > rupee > mall > reward) ─────
     const modes = ['cikka', 'rupee', 'mall', 'reward'];
@@ -800,6 +810,10 @@ export const CIKKA_3D_HTML = `<!DOCTYPE html>
         if (data.type === 'GO_TO_PAGE') {
           if (typeof data.index === 'number') {
             window.goToPage(data.index, data.isForward);
+          }
+        } else if (data.type === 'SET_SCALE') {
+          if (typeof data.scale === 'number') {
+            window.setSceneScale(data.scale);
           }
         }
       } catch (_) {}

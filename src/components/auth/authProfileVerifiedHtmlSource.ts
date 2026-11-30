@@ -294,6 +294,126 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
       width: 18px;
       height: 18px;
     }
+
+    /* Tablet / iPad / Laptop responsive scaling (phones remain completely untouched) */
+    @media (min-width: 560px) and (min-height: 560px) {
+      .screen-wrapper {
+        padding: ${safeTop + 36}px 40px ${Math.max(safeBottom + 44, 72)}px 40px;
+      }
+      .centerpiece-area {
+        flex: 1;
+        min-height: 0;
+        margin: 0;
+      }
+      .nsdl-badge {
+        font-size: 18px;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .badge-dot {
+        width: 11px;
+        height: 11px;
+      }
+      .title {
+        font-size: 48px;
+        font-weight: 800;
+        line-height: 1.15;
+      }
+      .emblem-perspective-wrap {
+        margin-bottom: 52px;
+      }
+      .cikka-glass-pod {
+        width: 148px;
+        height: 148px;
+        border-radius: 38px;
+      }
+      .cikka-svg {
+        width: 102px;
+        height: 102px;
+      }
+      .telemetry-card {
+        gap: 22px;
+        font-size: 20px;
+      }
+      .telemetry-row {
+        gap: 14px;
+      }
+      .telemetry-icon-box {
+        width: 24px;
+        height: 24px;
+      }
+      .telemetry-spinner {
+        width: 20px;
+        height: 20px;
+        border-width: 2.5px;
+      }
+      .check-icon {
+        width: 24px;
+        height: 24px;
+      }
+      .check-icon svg {
+        width: 13px;
+        height: 13px;
+      }
+      .bottom-area {
+        display: flex;
+        justify-content: center;
+        padding-bottom: 8px;
+      }
+      .continue-btn {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        max-width: 480px;
+        margin: 0 auto;
+        height: 64px;
+        border-radius: 22px;
+        font-size: 19px;
+        font-weight: 700;
+        background: #ffffff;
+        color: #000000;
+        gap: 10px;
+      }
+      .continue-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    @media (min-width: 560px) and (min-height: 560px) and (max-height: 849px) {
+      .screen-wrapper {
+        padding: ${safeTop + 20}px 40px ${Math.max(safeBottom + 32, 56)}px 40px;
+      }
+      .title {
+        font-size: 42px;
+        font-weight: 800;
+      }
+      .emblem-perspective-wrap {
+        margin-bottom: 34px;
+      }
+      .cikka-glass-pod {
+        width: 126px;
+        height: 126px;
+        border-radius: 34px;
+      }
+      .cikka-svg {
+        width: 88px;
+        height: 88px;
+      }
+      .telemetry-card {
+        gap: 18px;
+        font-size: 18px;
+      }
+      .continue-btn {
+        height: 60px;
+        border-radius: 20px;
+        font-size: 17px;
+      }
+      .continue-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
   </style>
 </head>
 <body>

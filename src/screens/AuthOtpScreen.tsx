@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +26,10 @@ export interface AuthOtpScreenProps {
 
 export default function AuthOtpScreen({ onNavigate, onBack, loading = false, data }: AuthOtpScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
+  const isCompactTabletHeight = isTablet && windowHeight < 850;
+  const isWideTablet = isTablet && windowWidth >= 860;
   const inputRef = useRef<TextInput>(null);
   const phone = data?.phone || '';
   const cleanPhone = phone.replace(/\D/g, '');
@@ -129,7 +134,9 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const seconds = countdown % 60;
   const formattedCountdown = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
-  const baseBottomPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
+  const baseBottomPadding = isTablet
+    ? Math.max(insets.bottom + 28, isCompactTabletHeight ? 28 : 48)
+    : Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 28);
 
   return (
     <View style={styles.container}>
@@ -143,13 +150,34 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
       />
 
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={[styles.mainLayout, { paddingTop: insets.top + 28 }]}>
+        <View
+          style={[
+            styles.mainLayout,
+            {
+              paddingTop: isTablet
+                ? insets.top + (isCompactTabletHeight ? 42 : 72)
+                : insets.top + 28,
+            },
+          ]}
+        >
 
           {/* ── Upper Content: Centered Text + Upper Side OTP Field ── */}
-          <View style={styles.upperContent}>
+          <View style={[styles.upperContent, isTablet && styles.upperContentTablet]}>
             {/* Title & Subtitle in middle */}
-            <Text style={styles.title}>Verify account with OTP</Text>
-            <Text style={styles.subtitle}>
+            <Text
+              style={[
+                styles.title,
+                isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
+              ]}
+            >
+              Verify account with OTP
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
+              ]}
+            >
               We've sent 6-code to <Text style={styles.phoneHighlight}>{maskedPhone}</Text>
             </Text>
 
@@ -157,17 +185,30 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             <TouchableOpacity
               activeOpacity={1}
               onPress={() => inputRef.current?.focus()}
-              style={styles.otpInteractiveArea}
+              style={[styles.otpInteractiveArea, isTablet && styles.otpInteractiveAreaTablet]}
             >
-              <View style={styles.otpDigitsRow}>
+              <View
+                style={[
+                  styles.otpDigitsRow,
+                  isTablet && { gap: isWideTablet ? 28 : 20 },
+                ]}
+              >
                 {[0, 1, 2, 3, 4, 5].map((index) => {
                   const digit = otp[index];
                   return (
-                    <View key={index} style={styles.otpDigitSlot}>
+                    <View
+                      key={index}
+                      style={[
+                        styles.otpDigitSlot,
+                        isTablet && (isCompactTabletHeight ? styles.otpDigitSlotTabletCompact : styles.otpDigitSlotTablet),
+                      ]}
+                    >
                       <Text
                         style={[
                           styles.otpDigitText,
+                          isTablet && (isCompactTabletHeight ? styles.otpDigitTextTabletCompact : styles.otpDigitTextTablet),
                           !digit && styles.otpPlaceholderText,
+                          !digit && isTablet && styles.otpPlaceholderTextTablet,
                         ]}
                       >
                         {digit ? digit : '•'}
@@ -194,15 +235,15 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             </TouchableOpacity>
 
             {/* Status Feedback Row / Resend Timer */}
-            <View style={styles.statusSection}>
+            <View style={[styles.statusSection, isTablet && styles.statusSectionTablet]}>
               {/* Glowing Purple Bullet Badge */}
               {isCompleteOtp ? (
                 <View style={styles.statusBadgeWrap}>
-                  <View style={styles.glowingDotWrap}>
-                    <View style={styles.glowingDotHalo} />
-                    <View style={styles.glowingDotCore} />
+                  <View style={[styles.glowingDotWrap, isTablet && styles.glowingDotWrapTablet]}>
+                    <View style={[styles.glowingDotHalo, isTablet && styles.glowingDotHaloTablet]} />
+                    <View style={[styles.glowingDotCore, isTablet && styles.glowingDotCoreTablet]} />
                   </View>
-                  <Text style={styles.statusBadgeText}>
+                  <Text style={[styles.statusBadgeText, isTablet && styles.statusBadgeTextTablet]}>
                     Code entered • Ready to continue
                   </Text>
                 </View>
@@ -217,10 +258,12 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                       activeOpacity={0.7}
                       style={styles.resendBtn}
                     >
-                      <Text style={styles.resendActionText}>Resend code</Text>
+                      <Text style={[styles.resendActionText, isTablet && styles.resendActionTextTablet]}>
+                        Resend code
+                      </Text>
                     </TouchableOpacity>
                   ) : (
-                    <Text style={styles.timerText}>
+                    <Text style={[styles.timerText, isTablet && styles.timerTextTablet]}>
                       Resend code in{' '}
                       <Text style={styles.timerNumber}>{formattedCountdown}</Text>
                     </Text>
@@ -233,10 +276,11 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
           {/* Flexible Space pushes button to bottom */}
           <View style={styles.flexibleSpacer} />
 
-          {/* ── Bottom Area: Square (Rounded Rectangle) Continue Button ── */}
+          {/* ── Bottom Area: Rounded Continue Button ── */}
           <Animated.View
             style={[
               styles.bottomArea,
+              isTablet && styles.bottomAreaTablet,
               {
                 paddingBottom: baseBottomPadding,
                 transform: [
@@ -253,6 +297,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
             <TouchableOpacity
               style={[
                 styles.continueBtn,
+                isTablet && (isCompactTabletHeight ? styles.continueBtnTabletCompact : styles.continueBtnTablet),
                 (!isCompleteOtp || loading) && styles.continueBtnDisabled,
               ]}
               onPress={handleSubmit}
@@ -265,6 +310,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
                 <Text
                   style={[
                     styles.continueBtnText,
+                    isTablet && (isCompactTabletHeight ? styles.continueBtnTextTabletCompact : styles.continueBtnTextTablet),
                     !isCompleteOtp && styles.continueBtnTextDisabled,
                   ]}
                 >
@@ -478,6 +524,104 @@ const styles = StyleSheet.create({
   },
   continueBtnTextDisabled: {
     color: '#71717a',
+  },
+  // Tablet / iPad / Laptop responsive overrides (mobile styles above unchanged)
+  upperContentTablet: {
+    maxWidth: 920,
+    alignSelf: 'center',
+    paddingHorizontal: 36,
+    marginTop: 28,
+  },
+  titleTablet: {
+    fontSize: 46,
+    lineHeight: 54,
+    letterSpacing: -0.8,
+    marginBottom: 12,
+  },
+  titleTabletCompact: {
+    fontSize: 40,
+    lineHeight: 48,
+    letterSpacing: -0.7,
+    marginBottom: 10,
+  },
+  subtitleTablet: {
+    fontSize: 21,
+    lineHeight: 30,
+    marginBottom: 56,
+  },
+  subtitleTabletCompact: {
+    fontSize: 18,
+    lineHeight: 26,
+    marginBottom: 40,
+  },
+  otpInteractiveAreaTablet: {
+    marginBottom: 28,
+  },
+  otpDigitSlotTablet: {
+    width: 78,
+    height: 98,
+  },
+  otpDigitSlotTabletCompact: {
+    width: 68,
+    height: 86,
+  },
+  otpDigitTextTablet: {
+    fontSize: 72,
+  },
+  otpDigitTextTabletCompact: {
+    fontSize: 62,
+  },
+  otpPlaceholderTextTablet: {
+    fontSize: 52,
+  },
+  statusSectionTablet: {
+    minHeight: 40,
+  },
+  glowingDotWrapTablet: {
+    width: 20,
+    height: 20,
+    marginRight: 10,
+  },
+  glowingDotHaloTablet: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+  },
+  glowingDotCoreTablet: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+  },
+  statusBadgeTextTablet: {
+    fontSize: 19,
+  },
+  timerTextTablet: {
+    fontSize: 19,
+  },
+  resendActionTextTablet: {
+    fontSize: 19,
+  },
+  bottomAreaTablet: {
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  continueBtnTablet: {
+    maxWidth: 480,
+    alignSelf: 'center',
+    height: 66,
+    borderRadius: 22,
+  },
+  continueBtnTabletCompact: {
+    maxWidth: 480,
+    alignSelf: 'center',
+    height: 60,
+    borderRadius: 20,
+  },
+  continueBtnTextTablet: {
+    fontSize: 19,
+  },
+  continueBtnTextTabletCompact: {
+    fontSize: 17,
   },
 });
 

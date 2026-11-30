@@ -16,6 +16,7 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   PermissionsAndroid,
+  useWindowDimensions,
 } from 'react-native';
 import * as Location from 'expo-location';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +38,24 @@ export interface AuthMobileScreenProps {
 
 export default function AuthMobileScreen({ onNavigate, onBack, loading = false, data }: AuthMobileScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Detect tablets/iPads by shortest edge so all phone layouts stay completely unchanged
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
+  const estimatedSheetHeight = Math.max(350, Math.min(windowHeight || 844, 900) * 0.43);
+  const estimatedTopHeight = windowHeight - estimatedSheetHeight + 44;
+  const cardScale = isTablet
+    ? Number(
+        Math.max(
+          1,
+          Math.min(
+            1.8,
+            (windowWidth * 0.64) / 320,
+            (estimatedTopHeight * 0.92) / 424
+          )
+        ).toFixed(2)
+      )
+    : 1;
+
   const [mobileNumber, setMobileNumber] = useState('');
   const [consentChecked, setConsentChecked] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -394,7 +413,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
               },
             ]}
           >
-            <CardShowcase />
+            <CardShowcase cardScale={cardScale} />
           </Animated.View>
         </View>
       </TouchableWithoutFeedback>

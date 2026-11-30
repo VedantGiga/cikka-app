@@ -1,21 +1,50 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo, useEffect, useCallback } from 'react';
 import { View, StyleSheet, Platform, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { CARD_CONVEYOR_HTML } from './cardConveyorHtmlSource';
 
 export interface CardShowcaseProps {
   style?: ViewStyle;
+  /** Uniform scale applied to the 5-card stack (defaults to 1). */
+  cardScale?: number;
 }
 
-export const CardShowcase: React.FC<CardShowcaseProps> = ({ style }) => {
+export const CardShowcase: React.FC<CardShowcaseProps> = ({ style, cardScale = 1 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const webViewRef = useRef<WebView | null>(null);
+  const initialScaleRef = useRef(cardScale);
+
+  const sceneHtml = useMemo(() => {
+    const scaleScript = `<script>window.__CIKKA_CARD_SCALE__ = ${Number(initialScaleRef.current) || 1};</script>`;
+    return CARD_CONVEYOR_HTML.replace('</head>', `${scaleScript}\n</head>`);
+  }, []);
+
+  const dispatchCardScale = useCallback((scale: number) => {
+    const safeScale = Number(scale) > 0 ? Number(scale) : 1;
+    const payload = JSON.stringify({ type: 'SET_CARD_SCALE', scale: safeScale });
+    if (Platform.OS === 'web') {
+      if (iframeRef.current && iframeRef.current.contentWindow) {
+        iframeRef.current.contentWindow.postMessage(payload, '*');
+      }
+    } else if (webViewRef.current) {
+      webViewRef.current.postMessage(payload);
+      webViewRef.current.injectJavaScript(
+        `if (window.setCardScale) { window.setCardScale(${safeScale}); } true;`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    dispatchCardScale(cardScale);
+  }, [cardScale, dispatchCardScale]);
 
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, style]}>
         <iframe
           ref={iframeRef as any}
-          srcDoc={CARD_CONVEYOR_HTML}
+          srcDoc={sceneHtml}
+          onLoad={() => dispatchCardScale(cardScale)}
           title="Cikka Credit Card Conveyor"
           style={{
             width: '100%',
@@ -34,7 +63,9 @@ export const CardShowcase: React.FC<CardShowcaseProps> = ({ style }) => {
   return (
     <View style={[styles.container, style]}>
       <WebView
-        source={{ html: CARD_CONVEYOR_HTML }}
+        ref={webViewRef}
+        source={{ html: sceneHtml }}
+        onLoadEnd={() => dispatchCardScale(cardScale)}
         originWhitelist={['*']}
         style={styles.webView}
         containerStyle={styles.webViewContainer}
@@ -45,7 +76,7 @@ export const CardShowcase: React.FC<CardShowcaseProps> = ({ style }) => {
         showsVerticalScrollIndicator={false}
         javaScriptEnabled={true}
         domStorageEnabled={true}
-        androidHardwareAccelerationDisabled={false}
+        androidLayerType="hardware"
         allowFileAccessFromFileURLs={true}
         allowUniversalAccessFromFileURLs={true}
       />
