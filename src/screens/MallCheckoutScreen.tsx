@@ -1551,6 +1551,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         cashback_discount: quote.discounts?.cashback || 0,
       }
       : {}),
+    is_special_seller: isOrderSpecial,
     items: (quote?.lines?.length ? quote.lines : itemsList).map((line: any) => ({
       id: line.product_id || line.productId || line.id,
       productId: line.product_id || line.productId || line.id,
@@ -1558,6 +1559,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       name: line.name || line.title,
       title: line.title || line.name,
       brand: line.brand || '',
+      isSpecialSeller: Boolean(
+        line.isSpecialSeller ||
+        isSpecialSellerProduct(line) ||
+        isSpecialSellerBrand(line.brand)
+      ),
       image: line.image || (Array.isArray(line.images) ? line.images[0] : '') || '',
       price: Number(line.unit_price ?? line.price ?? 0),
       qty: Number(line.qty ?? 1),
@@ -1659,7 +1665,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       ? `${itemsList.length} items`
       : (firstItem.variant || (firstItem.size ? `Size ${firstItem.size}` : 'Standard'));
 
-    const fallbackCiPoints = Number(String(getCIPointsForPrice(paidTotal, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
+    const rewardBaseRupees = quote?.subtotal || paidTotal;
+    const fallbackCiPoints = Number(String(getCIPointsForPrice(rewardBaseRupees, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
     const earnedCiPoints =
       res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
         ? Number(res.ci_points_earned) || 0
@@ -1667,7 +1674,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     const earnedCashback =
       res?.cashback_earned !== undefined && res?.cashback_earned !== null
         ? Number(res.cashback_earned) || 0
-        : getCashbackForPrice(paidTotal, 1);
+        : getCashbackForPrice(rewardBaseRupees, 1, isOrderSpecial);
 
     const placedPayload = {
       step: 'order-placed',
@@ -2516,7 +2523,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           ) : null}
           {quote && (quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
             <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Platform fee</Text>
+              <Text style={styles.breakdownLabel}>Platform fee (incl. 18% GST)</Text>
               <Text style={styles.breakdownVal}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
             </View>
           ) : null}

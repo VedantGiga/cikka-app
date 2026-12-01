@@ -78,6 +78,15 @@ export interface BillpayHistoryItem {
   customerName?: string | null;
   paidVia?: string | null;
   receiptUrl?: string | null;
+  rewards?: BbpsRewardSummary | null;
+}
+
+export interface BbpsRewardSummary {
+  cashbackEarned: number;
+  ciPointsEarned: number;
+  slabId?: string | null;
+  hasCashback?: boolean;
+  alreadyCredited?: boolean;
 }
 
 export class BillpaySessionError extends Error {
@@ -319,13 +328,21 @@ export async function saveBillpayReceipt(input: SaveBillpayReceiptInput): Promis
   await upsertLocalReceipt(localFallback);
 
   try {
-    const response = await bbpsRequest<{ success: boolean; payment?: BillpayHistoryItem }>('/bbps/history', {
+    const response = await bbpsRequest<{
+      success: boolean;
+      payment?: BillpayHistoryItem;
+      rewards?: BbpsRewardSummary | null;
+    }>('/bbps/history', {
       method: 'POST',
       body: JSON.stringify(input),
     });
     if (response?.success && response.payment) {
-      await upsertLocalReceipt(response.payment);
-      return response.payment;
+      const merged: BillpayHistoryItem = {
+        ...response.payment,
+        rewards: response.rewards ?? response.payment.rewards ?? null,
+      };
+      await upsertLocalReceipt(merged);
+      return merged;
     }
   } catch (err) {
     console.warn('[Billpay] Could not sync receipt to backend (kept locally):', err);
