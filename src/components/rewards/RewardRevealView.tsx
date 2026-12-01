@@ -29,7 +29,7 @@ import Svg, {
   LinearGradient as SvgLinearGradient,
 } from 'react-native-svg';
 
-const ANIMATION_DURATION_MS = 950;
+const ANIMATION_DURATION_MS = 1900;
 const STUB_HEIGHT = 43;
 const NOTCH_RADIUS = 10;
 const TICKET_RADIUS = 21;
@@ -53,6 +53,7 @@ export interface RewardRevealViewProps {
   ciPoints: number;
   orderId?: string;
   ctaLabel?: string;
+  statusLabel?: string;
   onContinue: () => void;
   onBack?: () => void;
   onOpenRewardStore?: () => void;
@@ -359,8 +360,8 @@ function CasinoRewardCounter({
         const baseCycles = hasReward ? 1 : 0;
         const cycles = baseCycles + (digitPos % 3);
         const staggerRatio = totalDigits > 1 ? digitPos / (totalDigits - 1) : 0;
-        const delayMs = Math.round(staggerRatio * 90);
-        const durationMs = Math.round(680 + staggerRatio * 240);
+        const delayMs = Math.round(staggerRatio * 220);
+        const durationMs = Math.round(1450 + staggerRatio * 480);
 
         return (
           <RollingDigit
@@ -386,6 +387,7 @@ export function RewardRevealView({
   ciPoints,
   orderId,
   ctaLabel = 'Ok thanks',
+  statusLabel = 'Payment successful',
   onContinue,
   onOpenRewardStore,
 }: RewardRevealViewProps) {
@@ -462,7 +464,7 @@ export function RewardRevealView({
       }),
       Animated.timing(coinSpinAnim, {
         toValue: 1,
-        duration: hasAnyReward ? ANIMATION_DURATION_MS : 650,
+        duration: hasAnyReward ? ANIMATION_DURATION_MS : 1200,
         easing: Easing.bezier(0.16, 1, 0.3, 1),
         useNativeDriver: true,
       }),
@@ -551,10 +553,10 @@ export function RewardRevealView({
 
   return (
     <View style={styles.screenRoot}>
-      {/* Neutral-grey background (#D4D4D4 -> #BCBCBC -> #A6A6A6) + opposite-corner soft grey shading */}
+      {/* Bright crisp porcelain-to-lavender background */}
       <LinearGradient
-        colors={['#D4D4D4', '#BCBCBC', '#A6A6A6']}
-        locations={[0, 0.48, 1]}
+        colors={['#FFFFFF', '#F8F6FC', '#EFEBF9']}
+        locations={[0, 0.52, 1]}
         start={{ x: 0.12, y: 0 }}
         end={{ x: 0.88, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -569,12 +571,12 @@ export function RewardRevealView({
       >
         <Defs>
           <RadialGradient id="cornerRightTop" cx="100%" cy="10%" rx="88%" ry="48%">
-            <Stop offset="0%" stopColor="#A4A4A4" stopOpacity="0.65" />
-            <Stop offset="98%" stopColor="#A4A4A4" stopOpacity="0" />
+            <Stop offset="0%" stopColor="#EDE6FA" stopOpacity="0.65" />
+            <Stop offset="98%" stopColor="#EDE6FA" stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="cornerLeftBottom" cx="0%" cy="85%" rx="80%" ry="46%">
-            <Stop offset="0%" stopColor="#9E9E9E" stopOpacity="0.7" />
-            <Stop offset="98%" stopColor="#9E9E9E" stopOpacity="0" />
+            <Stop offset="0%" stopColor="#E9E2F8" stopOpacity="0.6" />
+            <Stop offset="98%" stopColor="#E9E2F8" stopOpacity="0" />
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill="url(#cornerRightTop)" />
@@ -590,7 +592,7 @@ export function RewardRevealView({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: Math.max(insets.top + 14, isShortScreen ? 20 : 34),
+              paddingTop: Math.max(insets.top + 22, isShortScreen ? 26 : 42),
               paddingBottom: 18,
             },
           ]}
@@ -607,7 +609,7 @@ export function RewardRevealView({
                   strokeLinejoin="round"
                 />
               </Svg>
-              <Text style={styles.statusBadgeText}>Payment successful</Text>
+              <Text style={styles.statusBadgeText}>{statusLabel}</Text>
             </View>
 
             {/* Centered Bold Heading (no exclamation mark) */}
@@ -783,7 +785,7 @@ export function RewardRevealView({
 const styles = StyleSheet.create({
   screenRoot: {
     flex: 1,
-    backgroundColor: '#BCBCBC',
+    backgroundColor: '#FFFFFF',
   },
   phoneFrame: {
     flex: 1,
@@ -800,7 +802,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
   },
   mainStage: {
