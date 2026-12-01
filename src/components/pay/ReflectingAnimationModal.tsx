@@ -376,10 +376,18 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
   const displayExpiry = expiry || '12/28';
 
   const unitW = Math.min(screenWidth || 390, 440);
-  const cardWidth = Math.min(312, unitW - 44);
+  const isTablet = Math.min(screenWidth, screenHeight) >= 560;
+  const isCompactTabletHeight = isTablet && screenHeight < 850;
+  const cardWidth = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(420, Math.round(screenWidth * 0.55))
+        : Math.min(480, Math.round(screenWidth * 0.68)))
+    : Math.min(312, unitW - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
   const cardLiftOffsetY = -Math.round(screenHeight * 0.21);
-  const orbBoxSize = Math.round(Math.min(screenWidth, screenHeight * 0.56) * 0.56);
+  const orbBoxSize = isTablet
+    ? Math.min(200, Math.round(Math.min(screenWidth, screenHeight) * 0.24))
+    : Math.round(Math.min(screenWidth, screenHeight * 0.56) * 0.56);
 
   const cometPath =
     frame.orbOpacity > 0.005
@@ -430,6 +438,7 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
             <View
               style={[
                 styles.liveCard,
+                isTablet && styles.liveCardTablet,
                 {
                   width: cardWidth,
                   height: cardHeight,
@@ -451,26 +460,26 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
 
               {/* Row 1: Selected Bank Logo + Name + Contactless Wave */}
               <View style={styles.cardRow1}>
-                <View style={styles.cardBankWrap}>
-                  <View style={styles.cardLogoBox}>
+                <View style={[styles.cardBankWrap, isTablet && styles.cardBankWrapTablet]}>
+                  <View style={[styles.cardLogoBox, isTablet && styles.cardLogoBoxTablet]}>
                     {activeBank.logoSource || BANK_IMAGE_MAP[activeBank.id] ? (
                       <Image
                         source={activeBank.logoSource || BANK_IMAGE_MAP[activeBank.id]}
-                        style={styles.cardLogoImg}
+                        style={[styles.cardLogoImg, isTablet && styles.cardLogoImgTablet]}
                         resizeMode="contain"
                       />
                     ) : (
-                      activeBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
+                      activeBank.logoComponent || <CreditCard size={isTablet ? 26 : 18} color="#FFFFFF" />
                     )}
                   </View>
-                  <Text style={styles.cardBankName} numberOfLines={1}>
+                  <Text style={[styles.cardBankName, isTablet && styles.cardBankNameTablet]} numberOfLines={1}>
                     {activeBank.name}
                   </Text>
                 </View>
 
                 <Svg
-                  width={18}
-                  height={18}
+                  width={isTablet ? 26 : 18}
+                  height={isTablet ? 26 : 18}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="rgba(255,255,255,0.7)"
@@ -488,20 +497,20 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
                   colors={['#f5dfa3', '#d4af37', '#9c7810']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={styles.emvChip}
+                  style={[styles.emvChip, isTablet && styles.emvChipTablet]}
                 >
                   <View style={styles.chipInner}>
                     <View style={styles.chipLineH} />
-                    <View style={styles.chipLineV1} />
-                    <View style={styles.chipLineV2} />
-                    <View style={styles.chipCenterCircle} />
+                    <View style={[styles.chipLineV1, isTablet && styles.chipLineV1Tablet]} />
+                    <View style={[styles.chipLineV2, isTablet && styles.chipLineV2Tablet]} />
+                    <View style={[styles.chipCenterCircle, isTablet && styles.chipCenterCircleTablet]} />
                   </View>
                 </LinearGradient>
               </View>
 
               {/* Row 3: Masked Card Number */}
               <View style={styles.cardNumberRow}>
-                <Text style={styles.cardNumberText}>
+                <Text style={[styles.cardNumberText, isTablet && styles.cardNumberTextTablet]}>
                   •••• •••• •••• {displayLast4}
                 </Text>
               </View>
@@ -509,25 +518,27 @@ export const ReflectingAnimationModal: React.FC<ReflectingAnimationModalProps> =
               {/* Row 4: Cardholder & Expiry & Network */}
               <View style={styles.cardRow4}>
                 <View style={styles.cardMetaBlock}>
-                  <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                  <Text style={styles.cardMetaValue} numberOfLines={1}>
+                  <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>CARDHOLDER</Text>
+                  <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]} numberOfLines={1}>
                     {displayCardholder}
                   </Text>
                 </View>
 
                 <View style={styles.cardMetaBlockCenter}>
-                  <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                  <Text style={styles.cardMetaValue}>{displayExpiry}</Text>
+                  <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>EXPIRES</Text>
+                  <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{displayExpiry}</Text>
                 </View>
 
                 <View style={styles.cardNetworkWrap}>
                   {activeBank.network === 'MASTERCARD' ? (
-                    <Svg width={28} height={18} viewBox="0 0 32 20">
+                    <Svg width={isTablet ? 38 : 28} height={isTablet ? 24 : 18} viewBox="0 0 32 20">
                       <Circle cx="10" cy="10" r="10" fill="#EB001B" />
                       <Circle cx="22" cy="10" r="10" fill="#F79E1B" fillOpacity={0.88} />
                     </Svg>
                   ) : (
-                    <Text style={styles.cardNetworkText}>{activeBank.network}</Text>
+                    <Text style={[styles.cardNetworkText, isTablet && styles.cardNetworkTextTablet]}>
+                      {activeBank.network}
+                    </Text>
                   )}
                 </View>
               </View>
@@ -736,6 +747,58 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_800ExtraBold',
     fontStyle: 'italic',
     letterSpacing: 0.8,
+  },
+  // Tablet / iPad only styles (leave phone screens unchanged)
+  liveCardTablet: {
+    borderRadius: 24,
+    padding: 26,
+  },
+  cardBankWrapTablet: {
+    gap: 14,
+  },
+  cardLogoBoxTablet: {
+    width: 40,
+    height: 40,
+  },
+  cardLogoImgTablet: {
+    width: 36,
+    height: 36,
+  },
+  cardBankNameTablet: {
+    fontSize: 18,
+  },
+  emvChipTablet: {
+    width: 54,
+    height: 40,
+    borderRadius: 7,
+    padding: 3,
+  },
+  chipLineV1Tablet: {
+    left: 16,
+  },
+  chipLineV2Tablet: {
+    right: 16,
+  },
+  chipCenterCircleTablet: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  cardNumberTextTablet: {
+    fontSize: 24,
+    letterSpacing: 4,
+  },
+  cardMetaLabelTablet: {
+    fontSize: 10.5,
+    letterSpacing: 1.5,
+    marginBottom: 4,
+  },
+  cardMetaValueTablet: {
+    fontSize: 15.5,
+    letterSpacing: 1,
+  },
+  cardNetworkTextTablet: {
+    fontSize: 17,
   },
 });
 

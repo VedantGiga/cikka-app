@@ -17,6 +17,7 @@ import {
   TextInput,
   TouchableOpacity,
   UIManager,
+  useWindowDimensions,
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -624,6 +625,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   onSearchOpenChange,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const rScale = isTablet ? Math.min(1.26, Math.max(1.16, Math.min(winWidth, winHeight) / 620)) : 1;
+  const gridCols = isTablet ? 5 : 3;
+  const searchGridCols = isTablet ? 5 : 4;
+  const batchSize = isTablet ? 10 : 6;
+  const spotlightCount = isTablet ? 10 : 6;
   const infoBottomPadding = Math.max(
     insets.bottom,
     Platform.OS === 'ios' ? 34 : (Platform.OS === 'android' ? 36 : 16)
@@ -1790,24 +1798,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const chunkedTopBrands: any[][] = useMemo(() => {
     const res: any[][] = [];
-    for (let i = 0; i < topBrandsList.length; i += 4) {
-      res.push(topBrandsList.slice(i, i + 4));
+    for (let i = 0; i < topBrandsList.length; i += searchGridCols) {
+      res.push(topBrandsList.slice(i, i + searchGridCols));
     }
     return res;
-  }, [topBrandsList]);
+  }, [topBrandsList, searchGridCols]);
 
   const chunkedSearchResults: BrandItem[][] = useMemo(() => {
     const res: BrandItem[][] = [];
-    for (let i = 0; i < displayedBrands.length; i += 4) {
-      res.push(displayedBrands.slice(i, i + 4));
+    for (let i = 0; i < displayedBrands.length; i += searchGridCols) {
+      res.push(displayedBrands.slice(i, i + searchGridCols));
     }
     return res;
-  }, [displayedBrands]);
+  }, [displayedBrands, searchGridCols]);
 
-  // Main view: 3-column layout matching screenshot
+  // Main view: 3-column layout on phone, 5-column layout on tablet/iPad
   const chunkedBrands: BrandItem[][] = [];
-  for (let i = 0; i < brands.length; i += 3) {
-    chunkedBrands.push(brands.slice(i, i + 3));
+  for (let i = 0; i < brands.length; i += gridCols) {
+    chunkedBrands.push(brands.slice(i, i + gridCols));
   }
 
   // Professional category spotlight configurations
@@ -1966,11 +1974,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       });
 
       const combined = [...unique, ...fallbackInit];
-      if (combined.length >= 6) {
-        return combined.slice(0, 6);
+      if (combined.length >= spotlightCount) {
+        return combined.slice(0, spotlightCount);
       }
 
-      // Backfill from pool to guarantee exactly 6 distinct brands showcase in every category box
+      // Backfill from pool to guarantee distinct brands showcase in every category box
       const backfill = pool.filter(
         (b) =>
           !combined.some(
@@ -1981,7 +1989,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           !strictExcludeWords.some((ew) => (b.title || '').toLowerCase().includes(ew.toLowerCase()))
       );
 
-      return [...combined, ...backfill].slice(0, 6);
+      return [...combined, ...backfill].slice(0, spotlightCount);
     };
 
     const result: Record<string, BrandItem[]> = {};
@@ -2022,10 +2030,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       ['hotel', 'flight', 'uber', 'dominos', 'pizza', 'makemytrip']
     );
 
-    result['featured'] = pool.length >= 6 ? pool.slice(0, 6) : INITIAL_FEATURED_BRANDS.slice(0, 6);
+    result['featured'] = pool.length >= spotlightCount ? pool.slice(0, spotlightCount) : INITIAL_FEATURED_BRANDS.slice(0, spotlightCount);
 
     return result;
-  }, [allCatalogBrands, brands]);
+  }, [allCatalogBrands, brands, spotlightCount]);
 
   // Zepto discovery feed batches across complete unique catalog:
   const discoveryPool = useMemo(() => {
@@ -2048,24 +2056,30 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return discoveryPool.slice(startIndex, startIndex + count);
   }, [discoveryPool]);
 
-  const mixedBatch1 = useMemo(() => getFeedBatch(0, 6), [getFeedBatch]);
-  const mixedBatch2 = useMemo(() => getFeedBatch(6, 6), [getFeedBatch]);
-  const mixedBatch3 = useMemo(() => getFeedBatch(12, 6), [getFeedBatch]);
-  const mixedBatch4 = useMemo(() => getFeedBatch(18, 6), [getFeedBatch]);
-  const mixedBatch5 = useMemo(() => getFeedBatch(24, 6), [getFeedBatch]);
-  const mixedBatch6 = useMemo(() => getFeedBatch(30, 6), [getFeedBatch]);
+  const mixedBatch1 = useMemo(() => getFeedBatch(0, batchSize), [getFeedBatch, batchSize]);
+  const mixedBatch2 = useMemo(() => getFeedBatch(batchSize, batchSize), [getFeedBatch, batchSize]);
+  const mixedBatch3 = useMemo(() => getFeedBatch(batchSize * 2, batchSize), [getFeedBatch, batchSize]);
+  const mixedBatch4 = useMemo(() => getFeedBatch(batchSize * 3, batchSize), [getFeedBatch, batchSize]);
+  const mixedBatch5 = useMemo(() => getFeedBatch(batchSize * 4, batchSize), [getFeedBatch, batchSize]);
+  const mixedBatch6 = useMemo(() => getFeedBatch(batchSize * 5, batchSize), [getFeedBatch, batchSize]);
   const remainingBrands = useMemo(() => {
-    return discoveryPool.length > 36 ? discoveryPool.slice(36) : [];
-  }, [discoveryPool]);
+    return discoveryPool.length > batchSize * 6 ? discoveryPool.slice(batchSize * 6) : [];
+  }, [discoveryPool, batchSize]);
 
-  // Render 3-column rows for mixed batches
+  // Render 3-column rows on phone, 5-column rows on tablet/iPad for mixed batches
   const renderGridRows = (items: BrandItem[]) => {
     const rows: BrandItem[][] = [];
-    for (let i = 0; i < items.length; i += 3) {
-      rows.push(items.slice(i, i + 3));
+    for (let i = 0; i < items.length; i += gridCols) {
+      rows.push(items.slice(i, i + gridCols));
     }
     return rows.map((row, rowIdx) => (
-      <View key={rowIdx} style={styles.gridRow}>
+      <View
+        key={rowIdx}
+        style={[
+          styles.gridRow,
+          isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(22 * rScale) },
+        ]}
+      >
         {row.map((brand) => (
           <TouchableOpacity
             key={brand.id}
@@ -2073,33 +2087,50 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             activeOpacity={0.85}
             onPress={() => handleSelectBrand(brand)}
           >
-            <View style={styles.tileImageContainer}>
+            <View
+              style={[
+                styles.tileImageContainer,
+                isTablet && { borderRadius: Math.round(20 * rScale), marginBottom: Math.round(9 * rScale) },
+              ]}
+            >
               {renderBrandLogo(brand)}
             </View>
-            <Text style={styles.tileTitle} numberOfLines={1}>
+            <Text
+              style={[
+                styles.tileTitle,
+                isTablet && { fontSize: Math.round(13.5 * rScale), marginBottom: Math.round(3 * rScale) },
+              ]}
+              numberOfLines={1}
+            >
               {brand.title}
             </Text>
-            <Text style={styles.tileRedeemText} numberOfLines={2}>
+            <Text
+              style={[
+                styles.tileRedeemText,
+                isTablet && { fontSize: Math.round(10.5 * rScale), lineHeight: Math.round(14 * rScale) },
+              ]}
+              numberOfLines={2}
+            >
               Redeem Against CI Points
             </Text>
           </TouchableOpacity>
         ))}
-        {Array.from({ length: Math.max(0, 3 - row.length) }).map((_, emptyIdx) => (
+        {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
           <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
         ))}
       </View>
     ));
   };
 
-  // Render professional spotlight card for a specific category (showcasing 6 brands in 2 rows of 3)
+  // Render professional spotlight card for a specific category (6 brands on phone, 10 brands in 2x5 on tablet)
   const renderSpotlightCard = (spotlight: typeof ZEPTO_SPOTLIGHTS[0]) => {
-    const items = (segmentedBrands[spotlight.key] || []).slice(0, 6);
+    const items = (segmentedBrands[spotlight.key] || []).slice(0, spotlightCount);
     if (items.length === 0) return null;
 
-    // Chunk into 3-column rows (2 rows of 3 for 6 total items)
+    // Chunk into gridCols rows (2 rows of 3 on phone, 2 rows of 5 on tablet)
     const rows: BrandItem[][] = [];
-    for (let i = 0; i < items.length; i += 3) {
-      rows.push(items.slice(i, i + 3));
+    for (let i = 0; i < items.length; i += gridCols) {
+      rows.push(items.slice(i, i + gridCols));
     }
 
     return (
@@ -2108,23 +2139,54 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         colors={spotlight.gradientColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.zeptoSpotlightCard, { borderColor: spotlight.borderColor }]}
+        style={[
+          styles.zeptoSpotlightCard,
+          { borderColor: spotlight.borderColor },
+          isTablet && {
+            borderRadius: Math.round(20 * rScale),
+            padding: Math.round(16 * rScale),
+            marginBottom: Math.round(24 * rScale),
+          },
+        ]}
       >
-        <View style={styles.zeptoSpotlightHeader}>
+        <View style={[styles.zeptoSpotlightHeader, isTablet && { marginBottom: Math.round(14 * rScale) }]}>
           <View style={styles.zeptoSpotlightTitleWrap}>
-            <View style={styles.zeptoSpotlightBadge}>
-              <Text style={styles.zeptoSpotlightBadgeText}>{spotlight.badgeText}</Text>
+            <View
+              style={[
+                styles.zeptoSpotlightBadge,
+                isTablet && {
+                  paddingHorizontal: Math.round(8 * rScale),
+                  paddingVertical: Math.round(3 * rScale),
+                  borderRadius: Math.round(6 * rScale),
+                  marginBottom: Math.round(6 * rScale),
+                },
+              ]}
+            >
+              <Text style={[styles.zeptoSpotlightBadgeText, isTablet && { fontSize: Math.round(9.5 * rScale) }]}>
+                {spotlight.badgeText}
+              </Text>
             </View>
-            <Text style={styles.zeptoSpotlightTitle}>{spotlight.title}</Text>
-            <Text style={styles.zeptoSpotlightSubtitle}>{spotlight.subtitle}</Text>
+            <Text style={[styles.zeptoSpotlightTitle, isTablet && { fontSize: Math.round(16.5 * rScale), marginBottom: Math.round(3 * rScale) }]}>
+              {spotlight.title}
+            </Text>
+            <Text style={[styles.zeptoSpotlightSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>
+              {spotlight.subtitle}
+            </Text>
           </View>
           <TouchableOpacity
-            style={styles.zeptoSeeAllBtn}
+            style={[
+              styles.zeptoSeeAllBtn,
+              isTablet && {
+                paddingHorizontal: Math.round(10 * rScale),
+                paddingVertical: Math.round(5 * rScale),
+                borderRadius: Math.round(10 * rScale),
+              },
+            ]}
             onPress={() => setActiveCategory(spotlight.catKey)}
             activeOpacity={0.7}
           >
-            <Text style={styles.zeptoSeeAllText}>See All</Text>
-            <CikkaIcon name="ChevronRight" size={13} color="#94A3B8" />
+            <Text style={[styles.zeptoSeeAllText, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>See All</Text>
+            <CikkaIcon name="ChevronRight" size={isTablet ? Math.round(13 * rScale) : 13} color="#94A3B8" />
           </TouchableOpacity>
         </View>
 
@@ -2133,7 +2195,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             key={rowIdx}
             style={[
               styles.zeptoGridRow,
-              rowIdx < rows.length - 1 && { marginBottom: 14 },
+              isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(12 * rScale) },
+              rowIdx < rows.length - 1 && { marginBottom: isTablet ? Math.round(16 * rScale) : 14 },
             ]}
           >
             {row.map((brand) => (
@@ -2143,30 +2206,56 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 activeOpacity={0.85}
                 onPress={() => handleSelectBrand(brand)}
               >
-                <View style={styles.tileImageContainer}>
+                <View
+                  style={[
+                    styles.tileImageContainer,
+                    isTablet && { borderRadius: Math.round(20 * rScale), marginBottom: Math.round(9 * rScale) },
+                  ]}
+                >
                   {renderBrandLogo(brand)}
                 </View>
-                <Text style={styles.tileTitle} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.tileTitle,
+                    isTablet && { fontSize: Math.round(13.5 * rScale), marginBottom: Math.round(3 * rScale) },
+                  ]}
+                  numberOfLines={1}
+                >
                   {brand.title}
                 </Text>
-                <Text style={styles.tileRedeemText} numberOfLines={2}>
+                <Text
+                  style={[
+                    styles.tileRedeemText,
+                    isTablet && { fontSize: Math.round(10.5 * rScale), lineHeight: Math.round(14 * rScale) },
+                  ]}
+                  numberOfLines={2}
+                >
                   Redeem Against CI Points
                 </Text>
               </TouchableOpacity>
             ))}
-            {Array.from({ length: Math.max(0, 3 - row.length) }).map((_, emptyIdx) => (
+            {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
               <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
             ))}
           </View>
         ))}
 
         <TouchableOpacity
-          style={styles.zeptoExploreMoreBtn}
+          style={[
+            styles.zeptoExploreMoreBtn,
+            isTablet && {
+              paddingVertical: Math.round(11 * rScale),
+              paddingHorizontal: Math.round(16 * rScale),
+              borderRadius: Math.round(12 * rScale),
+            },
+          ]}
           onPress={() => setActiveCategory(spotlight.catKey)}
           activeOpacity={0.8}
         >
-          <Text style={styles.zeptoExploreMoreBtnText}>{spotlight.ctaText}</Text>
-          <CikkaIcon name="ArrowRight" size={14} color="#CBD5E1" />
+          <Text style={[styles.zeptoExploreMoreBtnText, isTablet && { fontSize: Math.round(12.5 * rScale) }]}>
+            {spotlight.ctaText}
+          </Text>
+          <CikkaIcon name="ArrowRight" size={isTablet ? Math.round(14 * rScale) : 14} color="#CBD5E1" />
         </TouchableOpacity>
       </LinearGradient>
     );
@@ -2177,15 +2266,34 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   return (
     <View style={styles.container}>
       {/* 1. Unified Persistent Search Bar with Smooth Animated Cancel & Ticker */}
-      <View style={[styles.searchBarContainer, isSearchOpen && styles.searchBarContainerOpen]}>
+      <View
+        style={[
+          styles.searchBarContainer,
+          isSearchOpen && styles.searchBarContainerOpen,
+          isTablet && {
+            paddingHorizontal: Math.round(20 * rScale),
+            paddingBottom: Math.round(12 * rScale),
+          },
+        ]}
+      >
         <View style={styles.searchBarRow}>
-          <View style={styles.searchBar}>
+          <View
+            style={[
+              styles.searchBar,
+              isTablet && {
+                height: Math.round(46 * rScale),
+                borderRadius: Math.round(16 * rScale),
+                paddingHorizontal: Math.round(16 * rScale),
+              },
+            ]}
+          >
             {/* Smooth native GPU-driven active highlight overlay */}
             <Animated.View
               pointerEvents="none"
               style={[
                 StyleSheet.absoluteFillObject,
                 styles.searchBarActiveGlow,
+                isTablet && { borderRadius: Math.round(16 * rScale) },
                 {
                   opacity: searchOverlayAnim,
                 },
@@ -2198,13 +2306,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               }}
               style={{ justifyContent: 'center' }}
             >
-              <CikkaIcon name="Search" size={18} color="#94A3B8" />
+              <CikkaIcon name="Search" size={isTablet ? Math.round(18 * rScale) : 18} color="#94A3B8" />
             </TouchableOpacity>
 
-            <View style={styles.searchInputArea}>
+            <View style={[styles.searchInputArea, isTablet && { marginLeft: Math.round(10 * rScale) }]}>
               <TextInput
                 ref={searchInputRef}
-                style={styles.searchInput}
+                style={[styles.searchInput, isTablet && { fontSize: Math.round(14.5 * rScale) }]}
                 value={searchTerm}
                 onTouchStart={() => {
                   if (!isActive) return;
@@ -2257,8 +2365,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     prefix="Redeem for "
                     items={SMART_SEARCH_CATEGORIES}
                     isActive={isActive && !isSearchOpen && !searchTerm}
-                    prefixStyle={styles.smartSearchPrefixText}
-                    wordStyle={styles.smartSearchWordText}
+                    prefixStyle={[
+                      styles.smartSearchPrefixText,
+                      isTablet && { fontSize: Math.round(14 * rScale) },
+                    ]}
+                    wordStyle={[
+                      styles.smartSearchWordText,
+                      isTablet && { fontSize: Math.round(14 * rScale) },
+                    ]}
                   />
                 </Animated.View>
               )}
@@ -2274,7 +2388,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 activeOpacity={0.7}
                 style={styles.clearBtn}
               >
-                <CikkaIcon name="X" size={16} color="#94A3B8" />
+                <CikkaIcon name="X" size={isTablet ? Math.round(16 * rScale) : 16} color="#94A3B8" />
               </TouchableOpacity>
             )}
           </View>
@@ -2284,6 +2398,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.cancelBtnWrap,
+                isTablet && { width: Math.round(74 * rScale) },
                 {
                   opacity: cancelAnim,
                   transform: [
@@ -2303,7 +2418,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 activeOpacity={0.7}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={styles.searchScreenCancelText}>Cancel</Text>
+                <Text style={[styles.searchScreenCancelText, isTablet && { fontSize: Math.round(14.5 * rScale) }]}>
+                  Cancel
+                </Text>
               </TouchableOpacity>
             </Animated.View>
           )}
@@ -2478,10 +2595,32 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                   {/* 3. TOP BRANDS */}
                   <View style={styles.topBrandsSection}>
-                    <Text style={styles.topBrandsTitle}>TOP BRANDS</Text>
-                    <View style={styles.topBrandsContainer}>
+                    <Text
+                      style={[
+                        styles.topBrandsTitle,
+                        isTablet && {
+                          fontSize: Math.round(11.5 * rScale),
+                          paddingHorizontal: Math.round(16 * rScale),
+                          marginBottom: Math.round(14 * rScale),
+                        },
+                      ]}
+                    >
+                      TOP BRANDS
+                    </Text>
+                    <View
+                      style={[
+                        styles.topBrandsContainer,
+                        isTablet && { paddingHorizontal: Math.round(16 * rScale) },
+                      ]}
+                    >
                       {chunkedTopBrands.map((row, rowIdx) => (
-                        <View key={rowIdx} style={styles.topBrandRow}>
+                        <View
+                          key={rowIdx}
+                          style={[
+                            styles.topBrandRow,
+                            isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(18 * rScale) },
+                          ]}
+                        >
                           {row.map((item) => (
                             <TouchableOpacity
                               key={item.id}
@@ -2492,15 +2631,23 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               }}
                               activeOpacity={0.85}
                             >
-                              <View style={styles.topBrandImageContainer}>
+                              <View
+                                style={[
+                                  styles.topBrandImageContainer,
+                                  isTablet && { borderRadius: Math.round(18 * rScale), marginBottom: Math.round(7 * rScale) },
+                                ]}
+                              >
                                 {renderBrandLogo(item.brand)}
                               </View>
-                              <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                              <Text
+                                style={[styles.topBrandTileTitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}
+                                numberOfLines={1}
+                              >
                                 {item.title}
                               </Text>
                             </TouchableOpacity>
                           ))}
-                          {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                          {Array.from({ length: Math.max(0, searchGridCols - row.length) }).map((_, idx) => (
                             <View key={`empty_${idx}`} style={styles.topBrandTileEmpty} />
                           ))}
                         </View>
@@ -2510,9 +2657,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </>
               ) : (
                 /* Live Filtered Search Results */
-                <View style={styles.searchResultsSection}>
+                <View style={[styles.searchResultsSection, isTablet && { paddingHorizontal: Math.round(16 * rScale) }]}>
                   <View style={styles.resultsCountHeader}>
-                    <Text style={styles.resultsCountText}>
+                    <Text style={[styles.resultsCountText, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>
                       {displayedBrands.length} {displayedBrands.length === 1 ? 'BRAND' : 'BRANDS'} FOUND
                     </Text>
                   </View>
@@ -2539,7 +2686,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   ) : (
                     <View style={styles.searchResultsGrid}>
                       {chunkedSearchResults.map((row, rowIdx) => (
-                        <View key={rowIdx} style={styles.topBrandRow}>
+                        <View
+                          key={rowIdx}
+                          style={[
+                            styles.topBrandRow,
+                            isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(18 * rScale) },
+                          ]}
+                        >
                           {row.map((brand) => (
                             <TouchableOpacity
                               key={brand.id}
@@ -2554,15 +2707,23 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                               }}
                               activeOpacity={0.85}
                             >
-                              <View style={styles.topBrandImageContainer}>
+                              <View
+                                style={[
+                                  styles.topBrandImageContainer,
+                                  isTablet && { borderRadius: Math.round(18 * rScale), marginBottom: Math.round(7 * rScale) },
+                                ]}
+                              >
                                 {renderBrandLogo(brand)}
                               </View>
-                              <Text style={styles.topBrandTileTitle} numberOfLines={1}>
+                              <Text
+                                style={[styles.topBrandTileTitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}
+                                numberOfLines={1}
+                              >
                                 {brand.title}
                               </Text>
                             </TouchableOpacity>
                           ))}
-                          {Array.from({ length: 4 - row.length }).map((_, idx) => (
+                          {Array.from({ length: Math.max(0, searchGridCols - row.length) }).map((_, idx) => (
                             <View key={`res_empty_${idx}`} style={styles.topBrandTileEmpty} />
                           ))}
                         </View>
@@ -2578,20 +2739,37 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         {/* Main Feed: Kept rendered in background for instantaneous zero-lag return */}
         <View style={[styles.mainFeedWrap, isSearchOpen && { pointerEvents: 'none' }]}>
           {/* 2. Category Filter Pills */}
-          <View style={[styles.categoryPillsWrapper, { marginBottom: 10 }]}>
+          <View
+            style={[
+              styles.categoryPillsWrapper,
+              { marginBottom: isTablet ? Math.round(12 * rScale) : 10 },
+              isTablet && { height: Math.round(42 * rScale) },
+            ]}
+          >
             <ScrollView
               ref={categoryPillsScrollRef}
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={styles.categoryPillsScroll}
-              contentContainerStyle={styles.categoryPillsContent}
+              style={[styles.categoryPillsScroll, isTablet && { height: Math.round(42 * rScale) }]}
+              contentContainerStyle={[
+                styles.categoryPillsContent,
+                isTablet && { paddingHorizontal: Math.round(20 * rScale), gap: Math.round(9 * rScale) },
+              ]}
             >
               {CATEGORIES.map((cat) => {
                 const isActive = activeCategory === cat;
                 return (
                   <TouchableOpacity
                     key={cat}
-                    style={[styles.categoryPill, isActive && styles.categoryPillActive]}
+                    style={[
+                      styles.categoryPill,
+                      isTablet && {
+                        paddingHorizontal: Math.round(16 * rScale),
+                        height: Math.round(35 * rScale),
+                        borderRadius: Math.round(18 * rScale),
+                      },
+                      isActive && styles.categoryPillActive,
+                    ]}
                     onPress={() => {
                       if (activeCategory === cat) {
                         gridScrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -2605,7 +2783,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     }}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.categoryPillText, isActive && styles.categoryPillTextActive]}>
+                    <Text
+                      style={[
+                        styles.categoryPillText,
+                        isTablet && { fontSize: Math.round(12.5 * rScale) },
+                        isActive && styles.categoryPillTextActive,
+                      ]}
+                    >
                       {cat}
                     </Text>
                   </TouchableOpacity>
@@ -2617,7 +2801,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           {/* 3. Segmented / Grid Content */}
           <ScrollView
             ref={gridScrollRef}
-            contentContainerStyle={styles.gridScrollContent}
+            contentContainerStyle={[
+              styles.gridScrollContent,
+              isTablet && { paddingHorizontal: Math.round(18 * rScale) },
+            ]}
             showsVerticalScrollIndicator={false}
             onScroll={onScrollHandler}
             scrollEventThrottle={16}
@@ -2636,10 +2823,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 />
 
                 {/* 1. COUPONS: Trending Offers */}
-                <View style={styles.feedSection}>
-                  <View style={styles.feedHeaderRow}>
-                    <Text style={styles.feedTitle}>Trending Offers</Text>
-                    <Text style={styles.feedSubtitle}>Most redeemed vouchers today</Text>
+                <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                  <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                    <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Trending Offers</Text>
+                    <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Most redeemed vouchers today</Text>
                   </View>
                   {renderGridRows(mixedBatch1)}
                 </View>
@@ -2649,10 +2836,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 3. COUPONS: Curated For You */}
                 {mixedBatch2.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>Curated For You</Text>
-                      <Text style={styles.feedSubtitle}>Selected brands across categories</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Curated For You</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Selected brands across categories</Text>
                     </View>
                     {renderGridRows(mixedBatch2)}
                   </View>
@@ -2663,10 +2850,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 5. COUPONS: Popular Deals */}
                 {mixedBatch3.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>Popular Deals</Text>
-                      <Text style={styles.feedSubtitle}>Verified instant savings with CI points</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Popular Deals</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Verified instant savings with CI points</Text>
                     </View>
                     {renderGridRows(mixedBatch3)}
                   </View>
@@ -2677,10 +2864,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 7. COUPONS: Editor's Selection */}
                 {mixedBatch4.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>Editor's Selection</Text>
-                      <Text style={styles.feedSubtitle}>Top verified merchant gift cards</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Editor's Selection</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Top verified merchant gift cards</Text>
                     </View>
                     {renderGridRows(mixedBatch4)}
                   </View>
@@ -2691,10 +2878,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 9. COUPONS: Featured Stores */}
                 {mixedBatch5.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>Featured Stores</Text>
-                      <Text style={styles.feedSubtitle}>High demand gift vouchers</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Featured Stores</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>High demand gift vouchers</Text>
                     </View>
                     {renderGridRows(mixedBatch5)}
                   </View>
@@ -2705,10 +2892,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 11. COUPONS: Special Collections */}
                 {mixedBatch6.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>Special Collections</Text>
-                      <Text style={styles.feedSubtitle}>Exclusive digital gift cards</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Special Collections</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Exclusive digital gift cards</Text>
                     </View>
                     {renderGridRows(mixedBatch6)}
                   </View>
@@ -2719,28 +2906,31 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                 {/* 13. ALL REMAINING BRANDS */}
                 {remainingBrands.length > 0 && (
-                  <View style={styles.feedSection}>
-                    <View style={styles.feedHeaderRow}>
-                      <Text style={styles.feedTitle}>All Verified Brands</Text>
-                      <Text style={styles.feedSubtitle}>Browse complete catalog</Text>
+                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
+                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
+                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>All Verified Brands</Text>
+                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Browse complete catalog</Text>
                     </View>
                     {renderGridRows(remainingBrands)}
                   </View>
                 )}
 
                 {/* Bottom Discovery Footer Card */}
-                <View style={styles.catalogCtaCard}>
-                  <Text style={styles.catalogCtaTitle}>Looking for more brands?</Text>
-                  <Text style={styles.catalogCtaSub}>
+                <View style={[styles.catalogCtaCard, isTablet && { borderRadius: Math.round(20 * rScale), padding: Math.round(20 * rScale) }]}>
+                  <Text style={[styles.catalogCtaTitle, isTablet && { fontSize: Math.round(15 * rScale) }]}>Looking for more brands?</Text>
+                  <Text style={[styles.catalogCtaSub, isTablet && { fontSize: Math.round(12 * rScale), maxWidth: Math.round(320 * rScale) }]}>
                     Browse over 400+ verified gift cards across all categories with instant CI Points redemption.
                   </Text>
                   <TouchableOpacity
-                    style={styles.catalogCtaBtn}
+                    style={[
+                      styles.catalogCtaBtn,
+                      isTablet && { paddingHorizontal: Math.round(18 * rScale), paddingVertical: Math.round(10 * rScale), borderRadius: Math.round(22 * rScale) },
+                    ]}
                     onPress={() => setActiveCategory('Hot Deals')}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.catalogCtaBtnText}>Browse All Categories</Text>
-                    <CikkaIcon name="ArrowRight" size={14} color="#FFFFFF" />
+                    <Text style={[styles.catalogCtaBtnText, isTablet && { fontSize: Math.round(12.5 * rScale) }]}>Browse All Categories</Text>
+                    <CikkaIcon name="ArrowRight" size={isTablet ? Math.round(14 * rScale) : 14} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2757,10 +2947,16 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             ) : (
-              /* ---- CATEGORY-FILTERED 3-COL GRID ---- */
+              /* ---- CATEGORY-FILTERED GRID (3-col on phone, 5-col on tablet/iPad) ---- */
               <View style={styles.gridContainer}>
                 {chunkedBrands.map((row, rowIdx) => (
-                  <View key={rowIdx} style={styles.gridRow}>
+                  <View
+                    key={rowIdx}
+                    style={[
+                      styles.gridRow,
+                      isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(22 * rScale) },
+                    ]}
+                  >
                     {row.map((brand) => (
                       <TouchableOpacity
                         key={brand.id}
@@ -2768,18 +2964,35 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                         activeOpacity={0.85}
                         onPress={() => handleSelectBrand(brand)}
                       >
-                        <View style={styles.tileImageContainer}>
+                        <View
+                          style={[
+                            styles.tileImageContainer,
+                            isTablet && { borderRadius: Math.round(20 * rScale), marginBottom: Math.round(9 * rScale) },
+                          ]}
+                        >
                           {renderBrandLogo(brand)}
                         </View>
-                        <Text style={styles.tileTitle} numberOfLines={1}>
+                        <Text
+                          style={[
+                            styles.tileTitle,
+                            isTablet && { fontSize: Math.round(13.5 * rScale), marginBottom: Math.round(3 * rScale) },
+                          ]}
+                          numberOfLines={1}
+                        >
                           {brand.title}
                         </Text>
-                        <Text style={styles.tileRedeemText} numberOfLines={2}>
+                        <Text
+                          style={[
+                            styles.tileRedeemText,
+                            isTablet && { fontSize: Math.round(10.5 * rScale), lineHeight: Math.round(14 * rScale) },
+                          ]}
+                          numberOfLines={2}
+                        >
                           Redeem Against CI Points
                         </Text>
                       </TouchableOpacity>
                     ))}
-                    {Array.from({ length: 3 - row.length }).map((_, emptyIdx) => (
+                    {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
                       <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
                     ))}
                   </View>

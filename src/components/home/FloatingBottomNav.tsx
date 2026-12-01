@@ -128,11 +128,11 @@ const renderGenieIcon = (iconName: string) => {
   }
 };
 
-const renderTabIcon = (index: number, color: string) => {
+const renderTabIcon = (index: number, color: string, size = 24) => {
   switch (index) {
     case 0:
       return (
-        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20V10.5z" />
           <Path d="M9 21V13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8" />
           <Path d="M19 8V4.5h-2.5v2.4" />
@@ -140,7 +140,7 @@ const renderTabIcon = (index: number, color: string) => {
       );
     case 1:
       return (
-        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
           <Rect x="2" y="5" width="20" height="14" rx="3" />
           <Line x1="2" y1="10" x2="22" y2="10" />
           <Circle cx="6.5" cy="14.5" r="1.5" fill={color} />
@@ -150,7 +150,7 @@ const renderTabIcon = (index: number, color: string) => {
       );
     case 2:
       return (
-        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M6 8h12l1.5 12H4.5L6 8z" />
           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
           <Circle cx="12" cy="14" r="1.5" fill={color} />
@@ -159,7 +159,7 @@ const renderTabIcon = (index: number, color: string) => {
     case 3:
     default:
       return (
-        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
           <Rect x="3" y="8" width="18" height="4" rx="1" />
           <Path d="M12 8v13" />
           <Path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
@@ -264,6 +264,7 @@ interface NavTabButtonProps {
   tabWidthSV: SharedValue<number>;
   tabScale: SharedValue<number>;
   panHandlers: any;
+  iconSize?: number;
 }
 
 const NavTabButton = React.memo<NavTabButtonProps>(({
@@ -272,6 +273,7 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   tabWidthSV,
   tabScale,
   panHandlers,
+  iconSize = 24,
 }) => {
   const wrapStyle = useAnimatedStyle(() => ({
     transform: [{ scale: tabScale.value }],
@@ -312,10 +314,10 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
     >
       <View style={styles.tabBtn}>
         <Reanimated.View style={[styles.iconOverlay, inactiveIconStyle]} pointerEvents="none">
-          {renderTabIcon(index, '#a19fb0')}
+          {renderTabIcon(index, '#a19fb0', iconSize)}
         </Reanimated.View>
         <Reanimated.View style={[styles.iconOverlay, activeIconStyle]} pointerEvents="none">
-          {renderTabIcon(index, '#343142')}
+          {renderTabIcon(index, '#343142', iconSize)}
         </Reanimated.View>
       </View>
     </Reanimated.View>
@@ -421,18 +423,24 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   });
 
   const { width, height, insets } = useResponsive();
+  const isTabletDevice = Math.min(width, height) >= 560;
+  const dockHeight = isTabletDevice ? 82 : 68;
+  const dockGap = isTabletDevice ? 14 : 10;
+  const navIconSize = isTabletDevice ? 29 : 24;
+  const plusIconSize = isTabletDevice ? 26 : 22;
 
   // Responsive dock geometry:
   // On phones: width - 28px margin
-  // On tablets & desktops: capped at 440px max width so it remains an ergonomic centered dock
-  const totalNavWidth = Math.min(width - 28, 440);
+  // On tablets & ipads: scaled up to match tablet Home screen proportions while staying centered
+  const totalNavWidth = isTabletDevice
+    ? Math.min(width - 72, 580)
+    : Math.min(width - 28, 440);
   const navOffsetLeft = (width - totalNavWidth) / 2;
   const navOffsetRight = navOffsetLeft;
   const navBottomOffset = Math.max(insets.bottom + 10, Platform.OS === 'android' ? 36 : 26);
 
-  // Circle diameter: 68px. Gap between dock and circle: 10px.
-  // Dock width = totalNavWidth - 68 - 10 = totalNavWidth - 78
-  const dockWidth = totalNavWidth - 78;
+  // Circle diameter: dockHeight (68px phone, 82px tablet). Gap: dockGap.
+  const dockWidth = totalNavWidth - dockHeight - dockGap;
   const initialTrackWidth = Math.max(dockWidth - 12, 100);
   const [measuredTrackWidth, setMeasuredTrackWidth] = useState<number>(initialTrackWidth);
 
@@ -901,7 +909,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             {
               left: activeGenieLayout.capsuleLeft,
               width: activeGenieLayout.capsuleWidth,
-              bottom: navBottomOffset + 78,
+              bottom: navBottomOffset + dockHeight + 10,
             },
             genieCapsuleAnimatedStyle,
           ]}
@@ -938,7 +946,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           styles.quickMenu,
           {
             right: navOffsetRight,
-            bottom: navBottomOffset + 78,
+            bottom: navBottomOffset + dockHeight + 10,
           },
           quickMenuAnimatedStyle,
         ]}
@@ -993,8 +1001,13 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         ]}
         pointerEvents={visible ? 'box-none' : 'none'}
       >
-        <View style={[styles.navInnerRow, { width: totalNavWidth }]}>
-          <View style={styles.dockPill}>
+        <View style={[styles.navInnerRow, { width: totalNavWidth, gap: dockGap }]}>
+          <View
+            style={[
+              styles.dockPill,
+              isTabletDevice && { height: dockHeight, borderRadius: dockHeight / 2 },
+            ]}
+          >
             <View
               style={styles.tabsTrack}
               onLayout={(e) => {
@@ -1005,7 +1018,11 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
               }}
             >
               <Reanimated.View
-                style={[styles.activePill, activePillStyle]}
+                style={[
+                  styles.activePill,
+                  isTabletDevice && { borderRadius: dockHeight / 2 - 5 },
+                  activePillStyle,
+                ]}
                 pointerEvents="none"
               />
 
@@ -1015,6 +1032,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 tabWidthSV={tabWidthSV}
                 tabScale={tabScale0}
                 panHandlers={tabPanResponders[0].panHandlers}
+                iconSize={navIconSize}
               />
               <NavTabButton
                 index={1}
@@ -1022,6 +1040,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 tabWidthSV={tabWidthSV}
                 tabScale={tabScale1}
                 panHandlers={tabPanResponders[1].panHandlers}
+                iconSize={navIconSize}
               />
               <NavTabButton
                 index={2}
@@ -1029,6 +1048,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 tabWidthSV={tabWidthSV}
                 tabScale={tabScale2}
                 panHandlers={tabPanResponders[2].panHandlers}
+                iconSize={navIconSize}
               />
               <NavTabButton
                 index={3}
@@ -1036,20 +1056,28 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
                 tabWidthSV={tabWidthSV}
                 tabScale={tabScale3}
                 panHandlers={tabPanResponders[3].panHandlers}
+                iconSize={navIconSize}
               />
             </View>
           </View>
 
           <Reanimated.View style={plusWrapAnimatedStyle}>
             <TouchableOpacity
-              style={styles.circleActionBtn}
+              style={[
+                styles.circleActionBtn,
+                isTabletDevice && {
+                  width: dockHeight,
+                  height: dockHeight,
+                  borderRadius: dockHeight / 2,
+                },
+              ]}
               onPressIn={handlePlusPressIn}
               onPressOut={handlePlusPressOut}
               activeOpacity={1}
               accessibilityLabel="Quick Actions"
             >
               <Reanimated.View style={plusIconAnimatedStyle}>
-                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                <Svg width={plusIconSize} height={plusIconSize} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                   <Line x1="12" y1="5" x2="12" y2="19" />
                   <Line x1="5" y1="12" x2="19" y2="12" />
                 </Svg>

@@ -308,6 +308,89 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
       line-height: 1.5;
       transition: all 0.5s ease;
     }
+
+    /* ─── TABLET & IPAD ONLY SCALING (phone viewports remain 100% unchanged) ─── */
+    @media (min-width: 560px) and (min-height: 560px) {
+      :root {
+        --s: 1.68;
+      }
+      #cinematic-hero-cluster {
+        max-width: calc(340px * var(--s));
+      }
+      .hero-anchor-box {
+        width: calc(144px * var(--s));
+        height: calc(144px * var(--s));
+      }
+      #cinematic-halo-pulse {
+        width: calc(176px * var(--s));
+        height: calc(176px * var(--s));
+        left: calc(-88px * var(--s));
+        top: calc(-88px * var(--s));
+        filter: blur(56px);
+        -webkit-filter: blur(56px);
+      }
+      #cinematic-cikka-logo {
+        left: calc(-72px * var(--s));
+        top: calc(-72px * var(--s));
+        width: calc(144px * var(--s));
+        height: calc(144px * var(--s));
+      }
+      #cinematic-insignia-svg {
+        width: calc(144px * var(--s));
+        height: calc(144px * var(--s));
+      }
+      .satellite-tile {
+        left: calc(-46px * var(--s));
+        top: calc(-46px * var(--s));
+        width: calc(92px * var(--s));
+        height: calc(92px * var(--s));
+        border-radius: calc(24px * var(--s));
+        padding: calc(8px * var(--s));
+      }
+      .tile-icon-box {
+        width: calc(32px * var(--s));
+        height: calc(32px * var(--s));
+        border-radius: calc(14px * var(--s));
+        margin-bottom: calc(4px * var(--s));
+      }
+      .tile-icon-box svg {
+        width: calc(20px * var(--s));
+        height: calc(20px * var(--s));
+      }
+      .tile-title {
+        font-size: calc(10.5px * var(--s));
+        margin-bottom: calc(3px * var(--s));
+      }
+      .tile-subtitle {
+        font-size: calc(8px * var(--s));
+      }
+      #cinematic-typography-wrap {
+        margin-top: calc(18px * var(--s));
+      }
+      .cikka-wordmark-text {
+        font-size: calc(21px * var(--s));
+      }
+      #welcome-content-cluster {
+        max-width: calc(340px * var(--s));
+        padding: 0 36px;
+      }
+      .welcome-name-row {
+        margin-bottom: calc(4px * var(--s));
+      }
+      #welcome-user-name,
+      #welcome-name-comma {
+        font-size: calc(28px * var(--s));
+        line-height: calc(33px * var(--s));
+      }
+      #welcome-onboard-title {
+        font-size: calc(19px * var(--s));
+        margin-top: calc(4px * var(--s));
+      }
+      #welcome-onboard-subline {
+        font-size: calc(13px * var(--s));
+        margin-top: calc(10px * var(--s));
+      }
+    }
   </style>
 </head>
 <body>
@@ -701,14 +784,22 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
         return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
       };
 
-      const R = 125;
+      const isTabletView = Math.min(window.innerWidth, window.innerHeight) >= 560;
+      const tabletScale = isTabletView
+        ? Math.min(1.85, Math.max(1.48, Math.min(window.innerWidth, window.innerHeight) / 480))
+        : 1;
+      if (isTabletView) {
+        document.documentElement.style.setProperty('--s', tabletScale.toFixed(3));
+      }
+
+      const R = 125 * tabletScale;
       const anglePay = -Math.PI / 2;
       const angleRewards = Math.PI / 6;
       const angleMall = 5 * Math.PI / 6;
 
-      const origPay = { x: -130, y: -140 };
-      const origRewards = { x: -140, y: 0 };
-      const origMall = { x: -140, y: 100 };
+      const origPay = { x: -130 * tabletScale, y: -140 * tabletScale };
+      const origRewards = { x: -140 * tabletScale, y: 0 };
+      const origMall = { x: -140 * tabletScale, y: 100 * tabletScale };
 
       const targetPay = { x: R * Math.cos(anglePay), y: R * Math.sin(anglePay) };
       const targetRewards = { x: R * Math.cos(angleRewards), y: R * Math.sin(angleRewards) };
@@ -1022,14 +1113,27 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
 
       // 2. User Name glides smoothly into the exact coordinates of HomeScreen's greeting
       const rect = welcomeUserName.getBoundingClientRect();
-      const targetLeft = 20;
-      const targetTop = ${safeTop + 34};
+      const isTabletView = Math.min(window.innerWidth, window.innerHeight) >= 560;
+      const tabletScale = isTabletView
+        ? Math.min(1.85, Math.max(1.48, Math.min(window.innerWidth, window.innerHeight) / 480))
+        : 1;
+      const isCompactTabletHeight = isTabletView && window.innerHeight < 860;
+      const homeTabletScale = isTabletView
+        ? (isCompactTabletHeight
+            ? Math.min(1.38, Math.max(1.25, Math.min(window.innerWidth, window.innerHeight) / 560))
+            : Math.min(1.55, Math.max(1.35, Math.min(window.innerWidth, window.innerHeight) / 520)))
+        : 1;
+      const targetLeft = isTabletView ? 36 : 20;
+      const targetTop = isTabletView ? ${safeTop + 42} : ${safeTop + 34};
       const deltaX = targetLeft - rect.left;
       const deltaY = targetTop - rect.top;
+      const glideScale = isTabletView ? (homeTabletScale / tabletScale) : 1;
 
       welcomeUserName.style.transformOrigin = 'top left';
       welcomeUserName.style.transition = 'transform 0.85s cubic-bezier(0.16, 1, 0.3, 1)';
-      welcomeUserName.style.transform = 'translate(' + deltaX.toFixed(2) + 'px, ' + deltaY.toFixed(2) + 'px)';
+      welcomeUserName.style.transform = isTabletView
+        ? 'translate(' + deltaX.toFixed(2) + 'px, ' + deltaY.toFixed(2) + 'px) scale(' + glideScale.toFixed(3) + ')'
+        : 'translate(' + deltaX.toFixed(2) + 'px, ' + deltaY.toFixed(2) + 'px)';
 
       if (window.CikkaAudio) {
         window.CikkaAudio.playNameGlide();

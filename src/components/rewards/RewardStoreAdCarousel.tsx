@@ -10,6 +10,7 @@ import {
   NativeScrollEvent,
   LayoutChangeEvent,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -158,6 +159,12 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
   onExplorePress,
   style,
 }) => {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const rScale = isTablet
+    ? Math.min(1.26, Math.max(1.16, Math.min(winWidth, winHeight) / 620))
+    : 1;
+  const cardHeight = isTablet ? Math.round(CARD_HEIGHT * rScale) : CARD_HEIGHT;
   const [activeIndex, setActiveIndex] = useState(0);
   const [cardWidth, setCardWidth] = useState<number>(() => {
     const w = Dimensions.get('window').width;
@@ -234,8 +241,10 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
                 styles.cardOuter,
                 {
                   width: cardWidth,
+                  height: cardHeight,
                   marginRight: isLast ? 0 : CARD_GAP,
                 },
+                isTablet && { borderRadius: Math.round(20 * rScale) },
               ]}
               onPress={() => {
                 if (onExplorePress) {
@@ -249,21 +258,25 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
                 colors={banner.gradientColors}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={[styles.cardGradient, { borderColor: banner.borderColor }]}
+                style={[
+                  styles.cardGradient,
+                  isTablet && { borderRadius: Math.round(20 * rScale) },
+                  { borderColor: banner.borderColor },
+                ]}
               >
                 {/* Left Side: Overline Tag, Big Bold Title, White Explore Button */}
-                <View style={styles.cardLeftContent}>
-                  <Text style={styles.cardTag}>{banner.tag}</Text>
+                <View style={[styles.cardLeftContent, isTablet && { paddingLeft: 26, paddingTop: 22, paddingBottom: 22 }]}>
+                  <Text style={[styles.cardTag, isTablet && { fontSize: Math.round(10.5 * rScale) }]}>{banner.tag}</Text>
 
                   <View style={styles.cardTitleWrap}>
-                    <Text style={styles.cardTitleMain}>{banner.titleLine1}</Text>
-                    <Text style={[styles.cardTitleSub, { color: banner.accentColor }]}>
+                    <Text style={[styles.cardTitleMain, isTablet && { fontSize: Math.round(21 * rScale), lineHeight: Math.round(25 * rScale) }]}>{banner.titleLine1}</Text>
+                    <Text style={[styles.cardTitleSub, isTablet && { fontSize: Math.round(21 * rScale), lineHeight: Math.round(25 * rScale) }, { color: banner.accentColor }]}>
                       {banner.titleLine2}
                     </Text>
                   </View>
 
-                  <View style={styles.exploreBtn}>
-                    <Text style={styles.exploreBtnText}>Explore</Text>
+                  <View style={[styles.exploreBtn, isTablet && { paddingHorizontal: 26, paddingVertical: 10 }]}>
+                    <Text style={[styles.exploreBtnText, isTablet && { fontSize: Math.round(13 * rScale) }]}>Explore</Text>
                   </View>
                 </View>
 
@@ -272,7 +285,15 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
                   {banner.secondaryImage ? (
                     <Image
                       source={{ uri: banner.secondaryImage }}
-                      style={[styles.secondaryDeviceImg, banner.secondaryStyle]}
+                      style={[
+                        styles.secondaryDeviceImg,
+                        banner.secondaryStyle,
+                        isTablet && banner.secondaryStyle && {
+                          width: Math.round(banner.secondaryStyle.width * rScale),
+                          height: Math.round(banner.secondaryStyle.height * rScale),
+                          right: (banner.secondaryStyle.right || 22) + 8,
+                        },
+                      ]}
                       contentFit="contain"
                       transition={150}
                     />
@@ -280,7 +301,15 @@ export const RewardStoreAdCarousel: React.FC<RewardStoreAdCarouselProps> = React
 
                   <Image
                     source={{ uri: banner.primaryImage }}
-                    style={[styles.primaryDeviceImg, banner.primaryStyle]}
+                    style={[
+                      styles.primaryDeviceImg,
+                      banner.primaryStyle,
+                      isTablet && banner.primaryStyle && {
+                        width: Math.round(banner.primaryStyle.width * rScale),
+                        height: Math.round(banner.primaryStyle.height * rScale),
+                        right: (banner.primaryStyle.right || 6) + 8,
+                      },
+                    ]}
                     contentFit="contain"
                     transition={150}
                   />

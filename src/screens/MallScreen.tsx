@@ -111,11 +111,13 @@ export const MALL_SORT_OPTIONS: { id: MallSortOption; label: string }[] = [
  * Isolated, high-performance smart search ticker using continuous native reel mechanism.
  * Zero state updates during rotation = ZERO re-renders and silky smooth 60fps transitions.
  */
-const MallSmartSearchTicker = React.memo(({ isActive }: { isActive: boolean }) => (
+const MallSmartSearchTicker = React.memo(({ isActive, fontSize }: { isActive: boolean; fontSize?: number }) => (
   <SmartSearchTicker
     prefix="search by "
     items={MALL_SMART_SEARCH_ITEMS}
     isActive={isActive}
+    prefixStyle={fontSize ? { color: '#64748b', fontSize, fontFamily: 'Inter-Medium', fontWeight: '500' } : undefined}
+    wordStyle={fontSize ? { color: '#64748b', fontSize, fontFamily: 'Inter-Medium', fontWeight: '500' } : undefined}
   />
 ));
 
@@ -396,15 +398,15 @@ const isStandardCategory = (cat?: string | null, title?: string): boolean => {
   return false;
 };
 
-const chunkProductsInPairs = <T,>(items: T[]): T[][] => {
+const chunkProducts = <T,>(items: T[], cols = 2): T[][] => {
   const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += 2) {
-    chunks.push(items.slice(i, i + 2));
+  for (let i = 0; i < items.length; i += cols) {
+    chunks.push(items.slice(i, i + cols));
   }
   return chunks;
 };
 
-/* ── MEMOIZED 2-COLUMN STANDARD PRODUCT CARD ── */
+/* ── MEMOIZED PRODUCT CARD (2 cols phone, 4 cols tablet/iPad) ── */
 interface MemoizedMallProductCardProps {
   product: MallProduct;
   isFav: boolean;
@@ -412,6 +414,8 @@ interface MemoizedMallProductCardProps {
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onShare?: (p: MallProduct) => void;
+  isTablet?: boolean;
+  mScale?: number;
 }
 
 const MemoizedMallProductCard = React.memo(({
@@ -421,6 +425,8 @@ const MemoizedMallProductCard = React.memo(({
   onHold,
   onToggleWishlist,
   onShare,
+  isTablet = false,
+  mScale = 1,
 }: MemoizedMallProductCardProps) => {
   const isSpecial = isSpecialSellerProduct(product);
   const ciPts = getCIPointsForPrice(product.price, 1, isSpecial);
@@ -431,12 +437,22 @@ const MemoizedMallProductCard = React.memo(({
       <HoldableCard
         style={[
           styles.cardContainer,
+          isTablet && { borderRadius: Math.round(24 * mScale) },
           { backgroundColor: cardBg, borderWidth: 0, borderColor: 'transparent', shadowOpacity: 0, elevation: 0 },
         ]}
         onPress={() => onPress(product, isSpecial ? '#DBEAFE' : '#ffffff')}
         onHold={(origin) => onHold(product, origin)}
       >
-        <View style={styles.cardImageWrap}>
+        <View
+          style={[
+            styles.cardImageWrap,
+            isTablet && {
+              height: Math.round(170 * mScale),
+              borderTopLeftRadius: Math.round(24 * mScale),
+              borderTopRightRadius: Math.round(24 * mScale),
+            },
+          ]}
+        >
           <Image
             source={{ uri: product.image }}
             style={styles.cardImage}
@@ -446,27 +462,29 @@ const MemoizedMallProductCard = React.memo(({
           />
         </View>
 
-        <View style={styles.cardInfoWrap}>
+        <View style={[styles.cardInfoWrap, isTablet && { paddingHorizontal: 15, paddingTop: 13, paddingBottom: 16 }]}>
           <View style={styles.cardBrandRow}>
-            <Text style={styles.cardBrandText} numberOfLines={1}>
+            <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(11 * mScale) }]} numberOfLines={1}>
               {product.brand?.toUpperCase() || 'OFFICIAL'}
             </Text>
             <View style={styles.cardRatingWrap}>
-              <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>{product.rating ? product.rating.toFixed(1) : '4.9'}</Text>
+              <Text style={[styles.cardStar, isTablet && { fontSize: Math.round(12 * mScale) }]}>★</Text>
+              <Text style={[styles.cardRatingScore, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
+                {product.rating ? product.rating.toFixed(1) : '4.9'}
+              </Text>
             </View>
           </View>
 
-          <Text style={styles.cardTitle} numberOfLines={1}>
+          <Text style={[styles.cardTitle, isTablet && { fontSize: Math.round(14.5 * mScale), lineHeight: Math.round(19 * mScale) }]} numberOfLines={1}>
             {product.title}
           </Text>
 
           <View style={styles.cardPriceRow}>
-            <Text style={styles.cardPriceText}>
+            <Text style={[styles.cardPriceText, isTablet && { fontSize: Math.round(16.5 * mScale) }]}>
               ₹{product.price.toLocaleString('en-IN')}
             </Text>
-            <View style={styles.cardPointsBadge}>
-              <Text style={styles.cardPointsBadgeText}>
+            <View style={[styles.cardPointsBadge, isTablet && { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }]}>
+              <Text style={[styles.cardPointsBadgeText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
                 +{ciPts}
               </Text>
             </View>
@@ -477,15 +495,15 @@ const MemoizedMallProductCard = React.memo(({
       <AnimatedHeartButton
         isFav={isFav}
         onPress={() => onToggleWishlist(product.id)}
-        size={17}
-        buttonSize={36}
+        size={isTablet ? 20 : 17}
+        buttonSize={isTablet ? 42 : 36}
         style={styles.cardHeartBtn}
       />
     </View>
   );
 });
 
-/* ── MEMOIZED 2-COLUMN CURATED ESSENTIALS CARD ── */
+/* ── MEMOIZED CURATED ESSENTIALS CARD ── */
 interface MemoizedCuratedEssentialCardProps {
   item: CuratedEssentialItem;
   isFav: boolean;
@@ -493,6 +511,8 @@ interface MemoizedCuratedEssentialCardProps {
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onShare?: (p: MallProduct) => void;
+  isTablet?: boolean;
+  mScale?: number;
 }
 
 const MemoizedCuratedEssentialCard = React.memo(({
@@ -502,6 +522,8 @@ const MemoizedCuratedEssentialCard = React.memo(({
   onHold,
   onToggleWishlist,
   onShare,
+  isTablet = false,
+  mScale = 1,
 }: MemoizedCuratedEssentialCardProps) => {
   // All items inside CuratedCategoryGroupSection (the colourful stripes) are colourful zoned products with 25% rewards
   const rewardPts = getCIPointsForPrice(item.price, 1, true);
@@ -512,6 +534,7 @@ const MemoizedCuratedEssentialCard = React.memo(({
       <HoldableCard
         style={[
           styles.cardContainer,
+          isTablet && { borderRadius: Math.round(24 * mScale) },
           {
             backgroundColor: '#FFFFFF',
             borderWidth: 0,
@@ -523,7 +546,16 @@ const MemoizedCuratedEssentialCard = React.memo(({
         onPress={() => onPress(item as any)}
         onHold={(origin) => onHold(item as any, origin)}
       >
-        <View style={styles.cardImageWrap}>
+        <View
+          style={[
+            styles.cardImageWrap,
+            isTablet && {
+              height: Math.round(170 * mScale),
+              borderTopLeftRadius: Math.round(24 * mScale),
+              borderTopRightRadius: Math.round(24 * mScale),
+            },
+          ]}
+        >
           <Image
             source={{ uri: item.image }}
             style={styles.cardImage}
@@ -532,31 +564,31 @@ const MemoizedCuratedEssentialCard = React.memo(({
             cachePolicy="memory-disk"
           />
           <View style={styles.discountBadge}>
-            <Text style={styles.discountBadgeText}>{discount}% REWARDS</Text>
+            <Text style={[styles.discountBadgeText, isTablet && { fontSize: 11.5 }]}>{discount}% REWARDS</Text>
           </View>
         </View>
 
-        <View style={[styles.cardInfoWrap, { backgroundColor: '#FFFFFF' }]}>
+        <View style={[styles.cardInfoWrap, isTablet && { paddingHorizontal: 15, paddingTop: 13, paddingBottom: 16 }, { backgroundColor: '#FFFFFF' }]}>
           <View style={styles.cardBrandRow}>
-            <Text style={styles.cardBrandText} numberOfLines={1}>
+            <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(11 * mScale) }]} numberOfLines={1}>
               {item.brand.toUpperCase()}
             </Text>
             <View style={styles.cardRatingWrap}>
-              <Text style={styles.cardStar}>★</Text>
-              <Text style={styles.cardRatingScore}>
+              <Text style={[styles.cardStar, isTablet && { fontSize: Math.round(12 * mScale) }]}>★</Text>
+              <Text style={[styles.cardRatingScore, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>
                 {item.rating ? item.rating.toFixed(1) : '4.9'}
               </Text>
             </View>
           </View>
 
-          <Text style={styles.cardTitle} numberOfLines={1}>
+          <Text style={[styles.cardTitle, isTablet && { fontSize: Math.round(14.5 * mScale), lineHeight: Math.round(19 * mScale) }]} numberOfLines={1}>
             {item.title}
           </Text>
 
           <View style={styles.cardPriceRow}>
-            <Text style={styles.cardPriceText}>₹{item.price.toLocaleString('en-IN')}</Text>
-            <View style={styles.cardPointsBadge}>
-              <Text style={styles.cardPointsBadgeText}>+{rewardPts}</Text>
+            <Text style={[styles.cardPriceText, isTablet && { fontSize: Math.round(16.5 * mScale) }]}>₹{item.price.toLocaleString('en-IN')}</Text>
+            <View style={[styles.cardPointsBadge, isTablet && { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }]}>
+              <Text style={[styles.cardPointsBadgeText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>+{rewardPts}</Text>
             </View>
           </View>
         </View>
@@ -565,8 +597,8 @@ const MemoizedCuratedEssentialCard = React.memo(({
       <AnimatedHeartButton
         isFav={isFav}
         onPress={() => onToggleWishlist(item.id)}
-        size={17}
-        buttonSize={36}
+        size={isTablet ? 20 : 17}
+        buttonSize={isTablet ? 42 : 36}
         style={styles.cardHeartBtn}
       />
     </View>
@@ -581,6 +613,8 @@ interface MemoizedTrendyPickCardProps {
   onHold: (p: MallProduct, origin: OriginLayout | null) => void;
   onToggleWishlist: (id: string) => void;
   onShare?: (p: MallProduct) => void;
+  isTablet?: boolean;
+  mScale?: number;
 }
 
 const MemoizedTrendyPickCard = React.memo(({
@@ -590,15 +624,20 @@ const MemoizedTrendyPickCard = React.memo(({
   onHold,
   onToggleWishlist,
   onShare,
+  isTablet = false,
+  mScale = 1,
 }: MemoizedTrendyPickCardProps) => {
   return (
     <View style={{ position: 'relative' }}>
       <HoldableCard
-        style={styles.trendyPickCard}
+        style={[
+          styles.trendyPickCard,
+          isTablet && { width: Math.round(156 * mScale), borderRadius: Math.round(22 * mScale) },
+        ]}
         onPress={() => onPress(item)}
         onHold={(origin) => onHold(item, origin)}
       >
-        <View style={styles.trendyPickImgWrap}>
+        <View style={[styles.trendyPickImgWrap, isTablet && { height: Math.round(140 * mScale) }]}>
           <Image
             source={{ uri: item.image }}
             style={styles.trendyPickImg}
@@ -607,17 +646,17 @@ const MemoizedTrendyPickCard = React.memo(({
             cachePolicy="memory-disk"
           />
         </View>
-        <View style={styles.trendyPickInfo}>
-          <Text style={styles.trendyPickBrand}>{item.brand}</Text>
-          <Text style={styles.trendyPickTitle} numberOfLines={1}>{item.title}</Text>
-          <Text style={styles.trendyPickPrice}>₹{item.price.toLocaleString('en-IN')}</Text>
+        <View style={[styles.trendyPickInfo, isTablet && { padding: 15, gap: 4 }]}>
+          <Text style={[styles.trendyPickBrand, isTablet && { fontSize: Math.round(10.5 * mScale) }]}>{item.brand}</Text>
+          <Text style={[styles.trendyPickTitle, isTablet && { fontSize: Math.round(13 * mScale) }]} numberOfLines={1}>{item.title}</Text>
+          <Text style={[styles.trendyPickPrice, isTablet && { fontSize: Math.round(15 * mScale) }]}>₹{item.price.toLocaleString('en-IN')}</Text>
         </View>
       </HoldableCard>
       <AnimatedHeartButton
         isFav={isFav}
         onPress={() => onToggleWishlist(item.id)}
-        size={15}
-        buttonSize={32}
+        size={isTablet ? 18 : 15}
+        buttonSize={isTablet ? 38 : 32}
         style={styles.cardHeartBtn}
       />
     </View>
@@ -1061,6 +1100,8 @@ interface CuratedCategoryGroupProps {
   onSectionLayout?: (themeKey: string, relativeY: number, height: number) => void;
   customTheme?: CategoryStripeTheme;
   customThemeKey?: string;
+  isTablet?: boolean;
+  mScale?: number;
 }
 
 const CuratedCategoryGroupSection = React.memo(({
@@ -1080,6 +1121,8 @@ const CuratedCategoryGroupSection = React.memo(({
   onSectionLayout,
   customTheme,
   customThemeKey,
+  isTablet = false,
+  mScale = 1,
 }: CuratedCategoryGroupProps) => {
   const sTitle = sectionTitle.toLowerCase();
   let themeKey = customThemeKey || 'beauty';
@@ -1152,7 +1195,7 @@ const CuratedCategoryGroupSection = React.memo(({
 
   return (
     <View
-      style={styles.curatedGroupSection}
+      style={[styles.curatedGroupSection, isTablet && { marginHorizontal: -28 }]}
       onLayout={(e) => {
         const { y, height } = e.nativeEvent.layout;
         onSectionLayout?.(themeKey, y, height);
@@ -1231,36 +1274,42 @@ const CuratedCategoryGroupSection = React.memo(({
       <View
         style={[
           styles.curatedProductsSection,
+          isTablet && { paddingHorizontal: 28, paddingTop: 22, paddingBottom: 32 },
           {
             backgroundColor: theme.productsBg,
           },
         ]}
       >
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>{essentialsTitle}</Text>
+          <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>{essentialsTitle}</Text>
           <TouchableOpacity activeOpacity={0.7} onPress={() => onCategoryPress(categoryId, undefined, theme.productsBg, true, brandNames)}>
-            <Text style={styles.viewAllBtn}>See All →</Text>
+            <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>See All →</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.gridContainer}>
-          {chunkProductsInPairs(essentials).map((pair, rowIndex) => (
-            <View key={`row-${rowIndex}`} style={styles.gridRow}>
-              {pair.map((item) => (
-                <MemoizedCuratedEssentialCard
-                  key={item.id}
-                  item={item}
-                  isFav={isFavorite(item.id)}
-                  onPress={() => onProductPress(item as any, theme.productsBg)}
-                  onHold={onProductHold}
-                  onToggleWishlist={onToggleWishlist}
-                  onShare={onProductShare}
-                />
-              ))}
-              {pair.length === 1 && (
-                <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
-              )}
-            </View>
-          ))}
+          {chunkProducts(essentials, isTablet ? 4 : 2).map((rowItems, rowIndex) => {
+            const cols = isTablet ? 4 : 2;
+            return (
+              <View key={`row-${rowIndex}`} style={[styles.gridRow, isTablet && { gap: 16, marginBottom: 18 }]}>
+                {rowItems.map((item) => (
+                  <MemoizedCuratedEssentialCard
+                    key={item.id}
+                    item={item}
+                    isFav={isFavorite(item.id)}
+                    onPress={() => onProductPress(item as any, theme.productsBg)}
+                    onHold={onProductHold}
+                    onToggleWishlist={onToggleWishlist}
+                    onShare={onProductShare}
+                    isTablet={isTablet}
+                    mScale={mScale}
+                  />
+                ))}
+                {Array.from({ length: Math.max(0, cols - rowItems.length) }).map((_, emptyIdx) => (
+                  <View key={`empty-${emptyIdx}`} style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
+                ))}
+              </View>
+            );
+          })}
         </View>
       </View>
     </View>
@@ -1273,6 +1322,8 @@ interface MallHeroBannerCarouselProps {
   appWidth: number;
   bannerAnimatedStyle: any;
   onCategoryPress: (id: string) => void;
+  isTablet?: boolean;
+  mScale?: number;
 }
 
 const MallHeroBannerCarousel = React.memo(({
@@ -1280,7 +1331,12 @@ const MallHeroBannerCarousel = React.memo(({
   appWidth,
   bannerAnimatedStyle,
   onCategoryPress,
+  isTablet = false,
+  mScale = 1,
 }: MallHeroBannerCarouselProps) => {
+  const horizPad = isTablet ? 28 : 16;
+  const computedSlideWidth = Math.max(appWidth - horizPad * 2, 280);
+  const bannerHeight = isTablet ? Math.round(230 * mScale) : 230;
   const [activeBanner, setActiveBanner] = useState(0);
   const activeBannerRef = useRef(0);
   const bannerScrollRef = useRef<ScrollView>(null);
@@ -1297,7 +1353,7 @@ const MallHeroBannerCarousel = React.memo(({
 
     bannerIntervalRef.current = setInterval(() => {
       if (isUserInteractingWithBannerRef.current) return;
-      const slideWidth = Math.max(appWidth - 32, 280);
+      const slideWidth = computedSlideWidth;
       const nextIdx = (activeBannerRef.current + 1) % BANNERS.length;
       bannerScrollRef.current?.scrollTo({
         x: nextIdx * slideWidth,
@@ -1305,7 +1361,7 @@ const MallHeroBannerCarousel = React.memo(({
       });
       setActiveBanner(nextIdx);
     }, 3600);
-  }, [isActive, appWidth]);
+  }, [isActive, computedSlideWidth]);
 
   useEffect(() => {
     startBannerAutoSlide();
@@ -1316,7 +1372,7 @@ const MallHeroBannerCarousel = React.memo(({
 
   return (
     <Reanimated.View style={bannerAnimatedStyle}>
-      <View style={styles.bannerContainer}>
+      <View style={[styles.bannerContainer, isTablet && { height: bannerHeight, borderRadius: Math.round(26 * mScale) }]}>
         <ScrollView
           ref={bannerScrollRef}
           horizontal
@@ -1334,7 +1390,7 @@ const MallHeroBannerCarousel = React.memo(({
             }, 2200);
           }}
           onMomentumScrollEnd={(e) => {
-            const slideWidth = Math.max(appWidth - 32, 280);
+            const slideWidth = computedSlideWidth;
             const page = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
             setActiveBanner(page);
             isUserInteractingWithBannerRef.current = false;
@@ -1344,7 +1400,7 @@ const MallHeroBannerCarousel = React.memo(({
           {BANNERS.map((banner) => (
             <TouchableOpacity
               key={banner.id}
-              style={[styles.bannerSlide, { width: appWidth - 32 }]}
+              style={[styles.bannerSlide, { width: computedSlideWidth, height: bannerHeight }, isTablet && { padding: Math.round(20 * mScale) }]}
               activeOpacity={0.94}
               onPress={() => onCategoryPress(banner.id)}
             >
@@ -1364,13 +1420,13 @@ const MallHeroBannerCarousel = React.memo(({
               />
 
               <View style={[styles.bannerBadge, { borderColor: banner.badgeBorderColor }]}>
-                <Text style={[styles.bannerBadgeText, { color: banner.badgeTextColor }]}>
+                <Text style={[styles.bannerBadgeText, isTablet && { fontSize: Math.round(10 * mScale) }, { color: banner.badgeTextColor }]}>
                   {banner.badge}
                 </Text>
               </View>
 
               <View style={styles.bannerContent}>
-                <Text style={styles.bannerTitle}>
+                <Text style={[styles.bannerTitle, isTablet && { fontSize: Math.round(26 * mScale), lineHeight: Math.round(30 * mScale) }]}>
                   {banner.title1}
                   {'\n'}
                   <Text style={{ color: banner.accentColor }}>{banner.titleAccent}</Text>
@@ -1378,15 +1434,19 @@ const MallHeroBannerCarousel = React.memo(({
 
                 <View style={styles.bannerBottomRow}>
                   <TouchableOpacity
-                    style={[styles.bannerCtaBtn, { backgroundColor: banner.ctaBgColor }]}
+                    style={[
+                      styles.bannerCtaBtn,
+                      isTablet && { height: Math.round(38 * mScale), paddingHorizontal: Math.round(18 * mScale), borderRadius: Math.round(19 * mScale) },
+                      { backgroundColor: banner.ctaBgColor },
+                    ]}
                     activeOpacity={0.85}
                     onPress={() => onCategoryPress(banner.id)}
                   >
-                    <Text style={[styles.bannerCtaText, { color: banner.ctaTextColor }]}>
+                    <Text style={[styles.bannerCtaText, isTablet && { fontSize: Math.round(12.5 * mScale) }, { color: banner.ctaTextColor }]}>
                       {banner.cta}
                     </Text>
                   </TouchableOpacity>
-                  <Text style={styles.bannerSubText}>{banner.sub}</Text>
+                  <Text style={[styles.bannerSubText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>{banner.sub}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -1399,8 +1459,7 @@ const MallHeroBannerCarousel = React.memo(({
               key={idx}
               activeOpacity={0.7}
               onPress={() => {
-                const slideWidth = Math.max(appWidth - 32, 280);
-                bannerScrollRef.current?.scrollTo({ x: idx * slideWidth, animated: true });
+                bannerScrollRef.current?.scrollTo({ x: idx * computedSlideWidth, animated: true });
                 setActiveBanner(idx);
                 startBannerAutoSlide();
               }}
@@ -1422,6 +1481,10 @@ const MallHeroBannerCarousel = React.memo(({
 
 export default function MallScreen({ onNavigate, onSelectTab, isActive = true, data }: MallScreenProps) {
   const { appWidth, appHeight } = useResponsiveLayout();
+  const isTablet = Math.min(appWidth, appHeight) >= 560;
+  const mScale = isTablet
+    ? Math.min(1.26, Math.max(1.16, Math.min(appWidth, appHeight) / 620))
+    : 1;
   const [search, setSearch] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
@@ -1792,12 +1855,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     }
   };
   const renderProductGrid = useCallback((items: MallProduct[]) => {
-    const pairs = chunkProductsInPairs(items);
+    const cols = isTablet ? 4 : 2;
+    const rows = chunkProducts(items, cols);
     return (
       <View style={styles.gridContainer}>
-        {pairs.map((pair, rowIndex) => (
-          <View key={`row-${rowIndex}`} style={styles.gridRow}>
-            {pair.map((p) => (
+        {rows.map((row, rowIndex) => (
+          <View key={`row-${rowIndex}`} style={[styles.gridRow, isTablet && { gap: 16, marginBottom: 18 }]}>
+            {row.map((p) => (
               <MemoizedMallProductCard
                 key={p.id}
                 product={p}
@@ -1806,16 +1870,18 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 onHold={handleProductHold}
                 onToggleWishlist={toggleWishlist}
                 onShare={handleProductShare}
+                isTablet={isTablet}
+                mScale={mScale}
               />
             ))}
-            {pair.length === 1 && (
-              <View style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
-            )}
+            {Array.from({ length: Math.max(0, cols - row.length) }).map((_, emptyIdx) => (
+              <View key={`empty-${emptyIdx}`} style={[styles.cardContainer, { opacity: 0 }]} pointerEvents="none" />
+            ))}
           </View>
         ))}
       </View>
     );
-  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare]);
+  }, [isFavorite, handleProductPress, handleProductHold, toggleWishlist, handleProductShare, isTablet, mScale]);
 
   const getLiveCategoryEssentials = useCallback(
     (catId: string, fallback: CuratedEssentialItem[], showcaseBrandNames?: string[]): CuratedEssentialItem[] => {
@@ -2160,25 +2226,37 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
         )}
 
         {/* ── 1. FIXED/STICKY HEADER + SEARCH BAR (Won't scroll with page content) ── */}
-        <View style={styles.fixedHeaderContainer}>
+        <View
+          style={[
+            styles.fixedHeaderContainer,
+            isTablet && { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 14 },
+          ]}
+        >
           <Reanimated.View style={headerAnimatedStyle}>
             {/* Header Bar */}
             <View style={styles.headerBar}>
               <View style={styles.headerTitleWrap}>
-                <Text style={styles.headerMainTitle}>Cikka Mall</Text>
-                <Text style={styles.headerSubTitle}>Credit Card Exclusive</Text>
+                <Text style={[styles.headerMainTitle, isTablet && { fontSize: Math.round(24 * mScale) }]}>Cikka Mall</Text>
+                <Text style={[styles.headerSubTitle, isTablet && { fontSize: Math.round(13 * mScale) }]}>Credit Card Exclusive</Text>
               </View>
 
-              <View style={styles.headerIconsRow}>
+              <View style={[styles.headerIconsRow, isTablet && { gap: 14 }]}>
                 {/* Wishlist Button (Outline Heart + Red Badge) */}
                 <TouchableOpacity
-                  style={styles.headerIconBtn}
+                  style={[
+                    styles.headerIconBtn,
+                    isTablet && {
+                      width: Math.round(42 * mScale),
+                      height: Math.round(42 * mScale),
+                      borderRadius: Math.round(21 * mScale),
+                    },
+                  ]}
                   activeOpacity={0.8}
                   onPress={handleWishlistPress}
                 >
                   <Svg
-                    width={21}
-                    height={21}
+                    width={isTablet ? Math.round(21 * mScale) : 21}
+                    height={isTablet ? Math.round(21 * mScale) : 21}
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="#1e293b"
@@ -2202,13 +2280,20 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
                 {/* Shopping Bag Button (Outline Bag + Purple Badge) */}
                 <TouchableOpacity
-                  style={styles.headerIconBtn}
+                  style={[
+                    styles.headerIconBtn,
+                    isTablet && {
+                      width: Math.round(42 * mScale),
+                      height: Math.round(42 * mScale),
+                      borderRadius: Math.round(21 * mScale),
+                    },
+                  ]}
                   activeOpacity={0.8}
                   onPress={handleCartPress}
                 >
                   <Svg
-                    width={21}
-                    height={21}
+                    width={isTablet ? Math.round(21 * mScale) : 21}
+                    height={isTablet ? Math.round(21 * mScale) : 21}
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="#1e293b"
@@ -2230,8 +2315,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             </View>
 
             {/* Search Bar with Filter Sliders & Smart Animated Ticker */}
-            <View style={[styles.searchBarOuter, { marginTop: 12 }]}>
-              <View style={styles.searchBarInner}>
+            <View style={[styles.searchBarOuter, { marginTop: isTablet ? 16 : 12 }]}>
+              <View
+                style={[
+                  styles.searchBarInner,
+                  isTablet && { height: Math.round(50 * mScale), borderRadius: 22, paddingHorizontal: 18 },
+                ]}
+              >
                 <View style={styles.searchBarLeftClickArea}>
                   <TouchableOpacity
                     activeOpacity={0.7}
@@ -2242,7 +2332,14 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                    <Svg
+                      width={isTablet ? Math.round(18 * mScale) : 18}
+                      height={isTablet ? Math.round(18 * mScale) : 18}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth={2.2}
+                    >
                       <Circle cx={11} cy={11} r={8} />
                       <Line x1="21" y1="21" x2="16.65" y2="16.65" />
                     </Svg>
@@ -2270,12 +2367,15 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         },
                       ]}
                     >
-                      <MallSmartSearchTicker isActive={isActive && !isSearchFocused && !search} />
+                      <MallSmartSearchTicker
+                        isActive={isActive && !isSearchFocused && !search}
+                        fontSize={isTablet ? Math.round(14 * mScale) : undefined}
+                      />
                     </Animated.View>
 
                     <TextInput
                       ref={searchInputRef}
-                      style={styles.searchInput}
+                      style={[styles.searchInput, isTablet && { fontSize: Math.round(14 * mScale) }]}
                       value={search}
                       onChangeText={(text) => {
                         setSearch(text);
@@ -2317,7 +2417,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     activeOpacity={0.7}
                   >
-                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
+                    <Svg width={isTablet ? 18 : 14} height={isTablet ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2}>
                       <Line x1="18" y1="6" x2="6" y2="18" />
                       <Line x1="6" y1="6" x2="18" y2="18" />
                     </Svg>
@@ -2328,14 +2428,15 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   ref={filterBtnRef}
                   style={[
                     styles.filterBtn,
+                    isTablet && { width: 38, height: 38 },
                     sortBy !== 'popularity' && styles.filterBtnActive,
                   ]}
                   activeOpacity={0.75}
                   onPress={toggleFilterDropdown}
                 >
                   <Svg
-                    width={16}
-                    height={16}
+                    width={isTablet ? Math.round(16 * mScale) : 16}
+                    height={isTablet ? Math.round(16 * mScale) : 16}
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke={sortBy !== 'popularity' ? '#7C3AED' : '#334155'}
@@ -2359,7 +2460,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
         <ScrollView
           style={styles.mainScrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isTablet && { paddingHorizontal: 28, paddingTop: 16, paddingBottom: 150, gap: 28 },
+          ]}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}
           bounces={false}
@@ -2383,7 +2487,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             >
               <View>
                 <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>
+                  <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>
                     {search.trim().length > 0
                       ? `${filteredProducts.length} ${filteredProducts.length === 1 ? 'PRODUCT' : 'PRODUCTS'} FOUND`
                       : `Sorted by: ${MALL_SORT_OPTIONS.find((s) => s.id === sortBy)?.label.toLowerCase()}`}
@@ -2394,7 +2498,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                       onPress={() => setSortBy('popularity')}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
-                      <Text style={styles.viewAllBtn}>Reset Filter ✕</Text>
+                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>Reset Filter ✕</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -2436,31 +2540,43 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 appWidth={appWidth}
                 bannerAnimatedStyle={bannerAnimatedStyle}
                 onCategoryPress={handleCategoryPress}
+                isTablet={isTablet}
+                mScale={mScale}
               />
 
               {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
               <Reanimated.View style={categoriesAnimatedStyle}>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionCategoryHeader}>CATEGORIES</Text>
+                    <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={styles.viewAllBtn}>View All →</Text>
+                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
                     </TouchableOpacity>
                   </View>
 
-                  <View style={styles.categoriesRow}>
+                  <View style={[styles.categoriesRow, isTablet && { gap: 14 }]}>
                     {CATEGORY_ITEMS.map((cat) => (
                       <TouchableOpacity
                         key={cat.id}
-                        style={styles.categoryPillCard}
+                        style={[
+                          styles.categoryPillCard,
+                          isTablet && { height: Math.round(180 * mScale), borderRadius: Math.round(24 * mScale) },
+                        ]}
                         activeOpacity={0.88}
                         onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
                       >
                         {/* Top Portion with Color & Labels */}
-                        <View style={[styles.categoryPillTop, { backgroundColor: cat.topBgColor }]}>
+                        <View
+                          style={[
+                            styles.categoryPillTop,
+                            isTablet && { height: Math.round(62 * mScale), paddingHorizontal: 12 },
+                            { backgroundColor: cat.topBgColor },
+                          ]}
+                        >
                           <Text
                             style={[
                               styles.categoryPillTitle,
+                              isTablet && { fontSize: Math.round(12 * mScale) },
                               cat.titleColor && { color: cat.titleColor },
                             ]}
                             numberOfLines={1}
@@ -2469,7 +2585,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                           >
                             {cat.label}
                           </Text>
-                          <Text style={styles.categoryPillDiscount}>
+                          <Text style={[styles.categoryPillDiscount, isTablet && { fontSize: Math.round(8.5 * mScale) }]}>
                             {cat.discount}
                           </Text>
                         </View>
@@ -2509,13 +2625,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 </View>
               </Reanimated.View>
 
-              {/* ── 4. FEATURED PRIVILEGES (2-Column Grid - Images 1 & 2) ── */}
+              {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 4 cols tablet/iPad) ── */}
               <Reanimated.View style={catalogAnimatedStyle}>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionTitle}>Featured Privileges</Text>
+                    <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Featured Privileges</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={styles.viewAllBtn}>View All →</Text>
+                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -2550,13 +2666,13 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               </Reanimated.View>
 
 
-              {/* ── 6. TRENDING 🔥 (2-Column Grid - Images 3 & 4) ── */}
+              {/* ── 6. TRENDING 🔥 (2 cols phone, 4 cols tablet/iPad) ── */}
               <Reanimated.View style={catalogAnimatedStyle}>
                 <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.sectionTitle}>Trending 🔥</Text>
+                    <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trending 🔥</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={styles.viewAllBtn}>View All →</Text>
+                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -2566,17 +2682,17 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
               {/* ── 7. TRENDY PICKS (Horizontal Carousel - Full Screen Width Bleed) ── */}
               <Reanimated.View style={catalogAnimatedStyle}>
-                <View style={styles.trendySectionWrap}>
-                  <View style={styles.trendyHeaderRow}>
-                    <Text style={styles.sectionTitle}>Trendy Picks</Text>
+                <View style={[styles.trendySectionWrap, isTablet && { marginHorizontal: -28 }]}>
+                  <View style={[styles.trendyHeaderRow, isTablet && { paddingHorizontal: 28 }]}>
+                    <Text style={[styles.sectionTitle, isTablet && { fontSize: Math.round(19 * mScale) }]}>Trendy Picks</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={styles.viewAllBtn}>Explore →</Text>
+                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>Explore →</Text>
                     </TouchableOpacity>
                   </View>
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.trendyPicksScrollContent}
+                    contentContainerStyle={[styles.trendyPicksScrollContent, isTablet && { paddingHorizontal: 28, gap: 16 }]}
                   >
                     {curatedMallFeed.trendyPickItems.map((item) => (
                       <MemoizedTrendyPickCard
@@ -2587,6 +2703,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onHold={handleProductHold}
                         onToggleWishlist={toggleWishlist}
                         onShare={handleProductShare}
+                        isTablet={isTablet}
+                        mScale={mScale}
                       />
                     ))}
                   </ScrollView>
@@ -2611,6 +2729,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onCategoryPress={handleCategoryPress}
                     isInView={Boolean(isActive && visibleFests.beauty)}
                     onSectionLayout={handleFestLayout}
+                    isTablet={isTablet}
+                    mScale={mScale}
                   />
 
                   {/* ── 9. CURATED CATEGORY 2: FASHION ── */}
@@ -2629,6 +2749,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onCategoryPress={handleCategoryPress}
                     isInView={Boolean(isActive && visibleFests.fashion)}
                     onSectionLayout={handleFestLayout}
+                    isTablet={isTablet}
+                    mScale={mScale}
                   />
 
                   {/* ── 10. CURATED CATEGORY 3: BAGS & ACCESSORIES ── */}
@@ -2647,6 +2769,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onCategoryPress={handleCategoryPress}
                     isInView={Boolean(isActive && visibleFests.bags)}
                     onSectionLayout={handleFestLayout}
+                    isTablet={isTablet}
+                    mScale={mScale}
                   />
 
                   {/* ── 11. CURATED CATEGORY 4: SHOESWEAR & SNEAKERS ── */}
@@ -2665,6 +2789,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onCategoryPress={handleCategoryPress}
                     isInView={Boolean(isActive && visibleFests.shoeswear)}
                     onSectionLayout={handleFestLayout}
+                    isTablet={isTablet}
+                    mScale={mScale}
                   />
 
                   {/* ── 12. CURATED CATEGORY 5: PERFUMES & FRAGRANCES ── */}
@@ -2683,6 +2809,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onCategoryPress={handleCategoryPress}
                     isInView={Boolean(isActive && visibleFests.perfumes)}
                     onSectionLayout={handleFestLayout}
+                    isTablet={isTablet}
+                    mScale={mScale}
                   />
 
                   {/* ── 13+. DYNAMIC SELLER-ADDED CATEGORIES (Created automatically below Perfumes) ── */}
@@ -2710,6 +2838,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onSectionLayout={handleFestLayout}
                         customTheme={group.theme}
                         customThemeKey={group.themeKey}
+                        isTablet={isTablet}
+                        mScale={mScale}
                       />
                     );
                   })}
