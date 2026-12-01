@@ -39,6 +39,7 @@ import {
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
@@ -168,6 +169,14 @@ export default function PayScreen({
     }
   }, [action]);
   const insets = useSafeAreaInsets();
+  const { width: appWidth, height: appHeight } = useWindowDimensions();
+  const isTablet = Math.min(appWidth, appHeight) >= 560;
+  const isCompactTabletHeight = isTablet && appHeight < 860;
+  const tScale = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(1.38, Math.max(1.25, Math.min(appWidth, appHeight) / 560))
+        : Math.min(1.55, Math.max(1.35, Math.min(appWidth, appHeight) / 520)))
+    : 1;
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 24) + 6;
 
   const { cards: globalCards, removeCard: removeGlobalCard } = useCards();
@@ -489,9 +498,10 @@ export default function PayScreen({
         <Animated.View
           style={[
             styles.blackSection,
+            isTablet && { paddingHorizontal: 36 },
             {
               paddingTop: topPadding,
-              height: 245 + topPadding,
+              height: Math.round(245 * tScale) + topPadding,
               opacity: headerOpacity,
               transform: [{ translateY: headerTranslateY }],
             },
@@ -545,6 +555,7 @@ export default function PayScreen({
           <Animated.View
             style={[
               styles.headerRow,
+              isTablet && { paddingTop: Math.round(12 * tScale) },
               {
                 opacity: headerOpacity,
                 transform: [
@@ -555,23 +566,51 @@ export default function PayScreen({
             ]}
           >
             <View style={styles.headerLeft}>
-              <View style={styles.titleRow}>
-                <Text style={styles.headerTitleText}>Cikka Pay</Text>
-                <View style={styles.purpleDot} />
+              <View style={[styles.titleRow, isTablet && { gap: Math.round(8 * tScale) }]}>
+                <Text style={[styles.headerTitleText, isTablet && { fontSize: Math.round(26 * tScale) }]}>Cikka Pay</Text>
+                <View
+                  style={[
+                    styles.purpleDot,
+                    isTablet && {
+                      width: Math.round(9 * tScale),
+                      height: Math.round(9 * tScale),
+                      borderRadius: Math.round(4.5 * tScale),
+                    },
+                  ]}
+                />
               </View>
-              <Text style={styles.cardsCountText}>Your Cards ({cards.length})</Text>
+              <Text style={[styles.cardsCountText, isTablet && { fontSize: Math.round(13.5 * tScale), marginTop: 4 }]}>
+                Your Cards ({cards.length})
+              </Text>
             </View>
 
             <TouchableOpacity
-              style={styles.addCardBtn}
+              style={[
+                styles.addCardBtn,
+                isTablet && {
+                  height: Math.round(38 * tScale),
+                  paddingHorizontal: Math.round(16 * tScale),
+                  borderRadius: Math.round(19 * tScale),
+                  gap: Math.round(6 * tScale),
+                },
+              ]}
               activeOpacity={0.85}
               onPress={() => onNavigate?.('add-card')}
             >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+              <Svg
+                width={isTablet ? Math.round(14 * tScale) : 14}
+                height={isTablet ? Math.round(14 * tScale) : 14}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#000000"
+                strokeWidth={2.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <Line x1="12" y1="5" x2="12" y2="19" />
                 <Line x1="5" y1="12" x2="19" y2="12" />
               </Svg>
-              <Text style={styles.addCardBtnText}>Add</Text>
+              <Text style={[styles.addCardBtnText, isTablet && { fontSize: Math.round(14 * tScale) }]}>Add</Text>
             </TouchableOpacity>
           </Animated.View>
 
@@ -580,6 +619,12 @@ export default function PayScreen({
             pointerEvents="box-none"
             style={[
               styles.deckAnimatedWrapper,
+              isTablet && {
+                left: -36,
+                right: -36,
+                bottom: -Math.round(56 * tScale),
+                height: Math.round(164 * tScale),
+              },
               {
                 opacity: deckOpacity,
                 transform: [
@@ -607,6 +652,11 @@ export default function PayScreen({
         <Animated.View
           style={[
             styles.whiteSheet,
+            isTablet && {
+              minHeight: Math.round(appHeight * 0.65),
+              borderTopLeftRadius: Math.min(60, Math.round(50 * tScale)),
+              borderTopRightRadius: Math.min(60, Math.round(50 * tScale)),
+            },
             {
               opacity: sheetOpacity,
               transform: [
@@ -615,12 +665,26 @@ export default function PayScreen({
             },
           ]}
         >
-          <View style={[styles.sheetContent, { paddingBottom: Math.max(insets.bottom + 155, 195) }]}>
+          <View
+            style={[
+              styles.sheetContent,
+              isTablet && {
+                paddingHorizontal: 36,
+                paddingTop: Math.round(82 * tScale),
+              },
+              { paddingBottom: Math.max(insets.bottom + (isTablet ? 190 : 155), isTablet ? 230 : 195) },
+            ]}
+          >
             {/* ── EXPANDED CARD FLIGHT CONTROLS (Slides up from downwards) ── */}
             <Animated.View
               pointerEvents={isExpanded ? 'auto' : 'none'}
               style={[
                 styles.expandedContainer,
+                isTablet && {
+                  top: Math.round(80 * tScale),
+                  left: 36,
+                  right: 36,
+                },
                 {
                   opacity: expandProgress.interpolate({
                     inputRange: [0, 0.25, 1],
@@ -656,6 +720,7 @@ export default function PayScreen({
               pointerEvents={isExpanded ? 'none' : 'auto'}
               style={[
                 styles.defaultContentWrap,
+                isTablet && { gap: Math.round(16 * tScale) },
                 {
                   opacity: expandProgress.interpolate({
                     inputRange: [0, 0.35],
@@ -667,7 +732,7 @@ export default function PayScreen({
             >
               {/* Refined Luxury Helper Instruction (Matches Image 1) */}
               <View style={styles.instructionWrap}>
-                <Text style={styles.instructionText}>
+                <Text style={[styles.instructionText, isTablet && { fontSize: Math.round(13 * tScale) }]}>
                   Tap on a card for detail &amp; action
                 </Text>
               </View>
@@ -676,6 +741,7 @@ export default function PayScreen({
               <Animated.View
                 style={[
                   styles.quickPayCard,
+                  isTablet && { borderRadius: Math.round(20 * tScale) },
                   {
                     opacity: item1Anim,
                     transform: [
@@ -690,22 +756,48 @@ export default function PayScreen({
                 ]}
               >
                 <TouchableOpacity
-                  style={styles.quickPayInner}
+                  style={[
+                    styles.quickPayInner,
+                    isTablet && {
+                      paddingHorizontal: Math.round(18 * tScale),
+                      paddingVertical: Math.round(14 * tScale),
+                    },
+                  ]}
                   activeOpacity={0.88}
                   onPress={handlePayBill}
                 >
                   <View style={styles.quickPayLeft}>
-                    <Text style={styles.quickPayTag}>
+                    <Text style={[styles.quickPayTag, isTablet && { fontSize: Math.round(10.5 * tScale) }]}>
                       UPCOMING · {currentCard?.dueText ? currentCard.dueText.toUpperCase() : 'DUE IN 4D'}
                     </Text>
-                    <View style={styles.quickPayAmountRow}>
-                      <Text style={styles.quickPayAmount}>{currentCard?.balance || '₹28,450'}</Text>
-                      <Text style={styles.quickPayBankName}>{currentCard?.name || 'HDFC Bank'}</Text>
+                    <View style={[styles.quickPayAmountRow, isTablet && { gap: Math.round(8 * tScale) }]}>
+                      <Text style={[styles.quickPayAmount, isTablet && { fontSize: Math.round(19 * tScale) }]}>{currentCard?.balance || '₹28,450'}</Text>
+                      <Text style={[styles.quickPayBankName, isTablet && { fontSize: Math.round(12.5 * tScale) }]}>{currentCard?.name || 'HDFC Bank'}</Text>
                     </View>
                   </View>
-                  <View style={styles.quickPayNowBtn} pointerEvents="none">
-                    <Text style={styles.quickPayNowBtnText}>Pay Now</Text>
-                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                  <View
+                    style={[
+                      styles.quickPayNowBtn,
+                      isTablet && {
+                        height: Math.round(36 * tScale),
+                        paddingHorizontal: Math.round(16 * tScale),
+                        borderRadius: Math.round(18 * tScale),
+                        gap: Math.round(5 * tScale),
+                      },
+                    ]}
+                    pointerEvents="none"
+                  >
+                    <Text style={[styles.quickPayNowBtnText, isTablet && { fontSize: Math.round(13 * tScale) }]}>Pay Now</Text>
+                    <Svg
+                      width={isTablet ? Math.round(12 * tScale) : 12}
+                      height={isTablet ? Math.round(12 * tScale) : 12}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={2.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <Polyline points="9 18 15 12 9 6" />
                     </Svg>
                   </View>
@@ -716,6 +808,7 @@ export default function PayScreen({
               <Animated.View
                 style={[
                   styles.segmentWrap,
+                  isTablet && { gap: Math.round(10 * tScale), marginTop: Math.round(14 * tScale) },
                   {
                     opacity: item2Anim,
                     transform: [
@@ -730,10 +823,13 @@ export default function PayScreen({
                 ]}
               >
                 <View style={styles.segmentHeaderRow}>
-                  <Text style={styles.segmentHeading}>SERVICES</Text>
+                  <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>SERVICES</Text>
                 </View>
-                <View style={styles.grid4}>
-                  {['electricity', 'loan-repayment', 'insurance', 'fastag'].map((id) => {
+                <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
+                  {(isTablet && !['electricity', 'loan-repayment', 'insurance', 'fastag'].some((id) => Boolean(selectedBillers[id]))
+                    ? ['electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
+                    : ['electricity', 'loan-repayment', 'insurance', 'fastag']
+                  ).map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
                     const selBiller = selectedBillers[id];
@@ -760,6 +856,9 @@ export default function PayScreen({
                           return (
                             <PayServiceTile
                               key={`biller-${id}-${selBiller.name}`}
+                              size={isTablet ? Math.round(58 * tScale) : 58}
+                              scale={tScale}
+                              columns={isTablet ? 5 : 4}
                               item={{
                                 id: `biller-${id}`,
                                 name: selBiller.shortName || selBiller.name,
@@ -784,6 +883,9 @@ export default function PayScreen({
                         })()}
                         <PayServiceTile
                           key={item.id}
+                          size={isTablet ? Math.round(58 * tScale) : 58}
+                          scale={tScale}
+                          columns={isTablet ? 5 : 4}
                           item={item}
                           onPress={() => handleServicePress(item.name, item.route, item.setuCategory)}
                         />
@@ -797,6 +899,7 @@ export default function PayScreen({
               <Animated.View
                 style={[
                   styles.segmentWrap,
+                  isTablet && { gap: Math.round(10 * tScale), marginTop: Math.round(14 * tScale) },
                   {
                     opacity: item3Anim,
                     transform: [
@@ -811,26 +914,41 @@ export default function PayScreen({
                 ]}
               >
                 <View style={styles.segmentHeaderRow}>
-                  <Text style={styles.segmentHeading}>OTT &amp; SUBSCRIPTIONS</Text>
+                  <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>OTT &amp; SUBSCRIPTIONS</Text>
                   <TouchableOpacity
                     activeOpacity={0.7}
                     onPress={() => onNavigate?.('pay-see-all', { category: 'ott-subscriptions' })}
                     style={styles.categoryArrowBtn}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg
+                      width={isTablet ? Math.round(18 * tScale) : 18}
+                      height={isTablet ? Math.round(18 * tScale) : 18}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#94a3b8"
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <Circle cx={12} cy={12} r={10} />
                       <Polyline points="10 8 14 12 10 16" />
                     </Svg>
                   </TouchableOpacity>
                 </View>
-                <View style={styles.grid4}>
-                  {['amazon-prime', 'jio-hotstar', 'sony-liv', 'zee-5'].map((id) => {
+                <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
+                  {(isTablet
+                    ? ['amazon-prime', 'jio-hotstar', 'sony-liv', 'zee-5', 'airtel-xstream-play']
+                    : ['amazon-prime', 'jio-hotstar', 'sony-liv', 'zee-5']
+                  ).map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
                     return (
                       <PayServiceTile
                         key={item.id}
+                        size={isTablet ? Math.round(58 * tScale) : 58}
+                        scale={tScale}
+                        columns={isTablet ? 5 : 4}
                         item={item}
                         onPress={() => handleServicePress(item.name, item.route, item.setuCategory, item.billerId)}
                       />
@@ -843,6 +961,7 @@ export default function PayScreen({
               <Animated.View
                 style={[
                   styles.segmentWrap,
+                  isTablet && { gap: Math.round(10 * tScale), marginTop: Math.round(14 * tScale) },
                   {
                     opacity: item4Anim,
                     transform: [
@@ -857,7 +976,7 @@ export default function PayScreen({
                 ]}
               >
                 <View style={styles.historyHeaderRow}>
-                  <Text style={styles.segmentHeading}>RECENT HISTORY</Text>
+                  <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>RECENT HISTORY</Text>
                   <TouchableOpacity
                     style={styles.seeMoreBtn}
                     activeOpacity={0.7}
@@ -869,18 +988,36 @@ export default function PayScreen({
                       }
                     }}
                   >
-                    <Text style={styles.seeMoreLink}>See More</Text>
-                    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                    <Text style={[styles.seeMoreLink, isTablet && { fontSize: Math.round(13 * tScale) }]}>See More</Text>
+                    <Svg
+                      width={isTablet ? Math.round(12 * tScale) : 12}
+                      height={isTablet ? Math.round(12 * tScale) : 12}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#7c3aed"
+                      strokeWidth={2.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <Polyline points="9 18 15 12 9 6" />
                     </Svg>
                   </TouchableOpacity>
                 </View>
 
                 {recentBillpayHistory.length === 0 ? (
-                  <View style={styles.historyCard}>
+                  <View
+                    style={[
+                      styles.historyCard,
+                      isTablet && {
+                        paddingHorizontal: Math.round(16 * tScale),
+                        paddingVertical: Math.round(14 * tScale),
+                        borderRadius: Math.round(22 * tScale),
+                      },
+                    ]}
+                  >
                     <View style={styles.historyCenter}>
-                      <Text style={styles.historyTitleText}>No recent bill payments</Text>
-                      <Text style={styles.historyDateText}>Payments you make on Cikka Pay will appear here</Text>
+                      <Text style={[styles.historyTitleText, isTablet && { fontSize: Math.round(14 * tScale) }]}>No recent bill payments</Text>
+                      <Text style={[styles.historyDateText, isTablet && { fontSize: Math.round(12 * tScale) }]}>Payments you make on Cikka Pay will appear here</Text>
                     </View>
                   </View>
                 ) : (
@@ -905,7 +1042,14 @@ export default function PayScreen({
                     return (
                       <TouchableOpacity
                         key={item.id}
-                        style={styles.historyCard}
+                        style={[
+                          styles.historyCard,
+                          isTablet && {
+                            paddingHorizontal: Math.round(16 * tScale),
+                            paddingVertical: Math.round(14 * tScale),
+                            borderRadius: Math.round(22 * tScale),
+                          },
+                        ]}
                         activeOpacity={0.8}
                         onPress={() =>
                           setSelectedTx({
@@ -921,29 +1065,39 @@ export default function PayScreen({
                           })
                         }
                       >
-                        <View style={styles.historyIconBox}>
+                        <View
+                          style={[
+                            styles.historyIconBox,
+                            isTablet && {
+                              width: Math.round(44 * tScale),
+                              height: Math.round(44 * tScale),
+                              borderRadius: Math.round(14 * tScale),
+                              marginRight: Math.round(12 * tScale),
+                            },
+                          ]}
+                        >
                           <Image
                             source={getBankOrBillerLogo(name, category)}
-                            style={{ width: 28, height: 28 }}
+                            style={{ width: isTablet ? Math.round(28 * tScale) : 28, height: isTablet ? Math.round(28 * tScale) : 28 }}
                             resizeMode="contain"
                           />
                         </View>
                         <View style={styles.historyCenter}>
-                          <Text style={styles.historyTitleText} numberOfLines={1}>{name}</Text>
-                          <Text style={styles.historyDateText}>
+                          <Text style={[styles.historyTitleText, isTablet && { fontSize: Math.round(14 * tScale) }]} numberOfLines={1}>{name}</Text>
+                          <Text style={[styles.historyDateText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
                             {[dateShort, category].filter(Boolean).join(' • ')}
                           </Text>
                         </View>
                         <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={styles.historyAmountText}>{amount}</Text>
+                          <Text style={[styles.historyAmountText, isTablet && { fontSize: Math.round(15.5 * tScale) }]}>{amount}</Text>
                           {isFailed && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
-                              <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                              <Svg width={isTablet ? Math.round(11 * tScale) : 11} height={isTablet ? Math.round(11 * tScale) : 11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                                 <Circle cx="12" cy="12" r="10" />
                                 <Line x1="15" y1="9" x2="9" y2="15" />
                                 <Line x1="9" y1="9" x2="15" y2="15" />
                               </Svg>
-                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#e11d48' }}>
+                              <Text style={{ fontSize: isTablet ? Math.round(11 * tScale) : 11, fontWeight: '700', color: '#e11d48' }}>
                                 Failed
                               </Text>
                             </View>
@@ -1009,23 +1163,23 @@ export default function PayScreen({
             />
           </TouchableWithoutFeedback>
 
-          <View style={styles.warningCardSheet}>
-            <View style={styles.warningIconCircle}>
-              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={[styles.warningCardSheet, isTablet && { maxWidth: 460, borderRadius: 34, padding: 32 }]}>
+            <View style={[styles.warningIconCircle, isTablet && { width: 76, height: 76, borderRadius: 38, marginBottom: 20 }]}>
+              <Svg width={isTablet ? 36 : 28} height={isTablet ? 36 : 28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                 <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                 <Line x1="12" y1="9" x2="12" y2="13" />
                 <Line x1="12" y1="17" x2="12.01" y2="17" />
               </Svg>
             </View>
 
-            <Text style={styles.warningSheetTitle}>Remove Card</Text>
-            <Text style={styles.warningSheetDesc}>
+            <Text style={[styles.warningSheetTitle, isTablet && { fontSize: 24, marginBottom: 10 }]}>Remove Card</Text>
+            <Text style={[styles.warningSheetDesc, isTablet && { fontSize: 17, lineHeight: 25 }]}>
               Your <Text style={{ fontWeight: '800', color: '#111827' }}>{cardToRemove?.name || 'Card'}</Text> card will be removed and you can add it further by adding the correct details.
             </Text>
 
-            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+            <View style={{ width: '100%', gap: isTablet ? 12 : 10, marginTop: isTablet ? 26 : 20 }}>
               <TouchableOpacity
-                style={styles.warningConfirmBtn}
+                style={[styles.warningConfirmBtn, isTablet && { height: 58, borderRadius: 18 }]}
                 activeOpacity={0.88}
                 onPress={async () => {
                   if (cardToRemove) {
@@ -1035,15 +1189,15 @@ export default function PayScreen({
                   }
                 }}
               >
-                <Text style={styles.warningConfirmBtnText}>OK, understand</Text>
+                <Text style={[styles.warningConfirmBtnText, isTablet && { fontSize: 18 }]}>OK, understand</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.warningCancelBtn}
+                style={[styles.warningCancelBtn, isTablet && { height: 54, borderRadius: 16 }]}
                 activeOpacity={0.7}
                 onPress={() => setCardToRemove(null)}
               >
-                <Text style={styles.warningCancelBtnText}>Cancel</Text>
+                <Text style={[styles.warningCancelBtnText, isTablet && { fontSize: 17 }]}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1066,20 +1220,20 @@ export default function PayScreen({
             />
           </TouchableWithoutFeedback>
 
-          <View style={styles.cardArtSheet}>
+          <View style={[styles.cardArtSheet, isTablet && { maxWidth: 560, borderRadius: 34, paddingHorizontal: 28, paddingBottom: 32 }]}>
             <View style={styles.sheetHandleBar} />
             <View style={styles.cardArtHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.cardArtTitle}>Card Art &amp; Themes</Text>
-                <Text style={styles.cardArtSubtitle}>
+                <Text style={[styles.cardArtTitle, isTablet && { fontSize: 22 }]}>Card Art &amp; Themes</Text>
+                <Text style={[styles.cardArtSubtitle, isTablet && { fontSize: 15, lineHeight: 22 }]}>
                   Personalize your luxury digital card surfaces with curated finishes.
                 </Text>
               </View>
               <TouchableOpacity
-                style={styles.cardArtCloseBtn}
+                style={[styles.cardArtCloseBtn, isTablet && { width: 40, height: 40, borderRadius: 20 }]}
                 onPress={() => setCardArtModalVisible(false)}
               >
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2}>
+                <Svg width={isTablet ? 22 : 18} height={isTablet ? 22 : 18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2}>
                   <Line x1="18" y1="6" x2="6" y2="18" />
                   <Line x1="6" y1="6" x2="18" y2="18" />
                 </Svg>
@@ -1148,14 +1302,14 @@ export default function PayScreen({
         animationType="fade"
         onRequestClose={() => setSelectedTx(null)}
       >
-        <View style={[styles.modalOverlay, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+        <View style={[styles.modalOverlay, isTablet && { paddingHorizontal: 36, alignItems: 'center', justifyContent: 'center' }, { paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
           <TouchableOpacity
             style={StyleSheet.absoluteFillObject}
             activeOpacity={1}
             onPress={() => setSelectedTx(null)}
           />
           {selectedTx && (
-            <View style={styles.receiptCard}>
+            <View style={[styles.receiptCard, isTablet && { maxWidth: 560, borderRadius: 38, padding: 30 }]}>
               <View style={styles.receiptTopHandle} />
               <View style={styles.receiptIconCircle}>
                 <Image

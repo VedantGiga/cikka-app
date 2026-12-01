@@ -12,7 +12,8 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '../CikkaComponents';
@@ -255,6 +256,9 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
+  const isCompactTabletHeight = isTablet && windowHeight < 850;
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
   const [rendered, setRendered] = useState(visible);
@@ -316,31 +320,53 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, isTablet && styles.overlayTablet]}>
         {/* Stationary Ambient Blur Backdrop descending across full screen */}
         <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
         <Animated.View
           style={[
             styles.sheet,
+            isTablet && [
+              styles.sheetTablet,
+              { maxWidth: Math.min(windowWidth - 72, 640) },
+            ],
             { transform: [{ translateY: sheetAnim }] },
           ]}
         >
           {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Select Bank Issuer</Text>
-              <Text style={styles.subtitle}>Select your credit card issuing bank</Text>
+          <View style={[styles.header, isTablet && styles.headerTablet]}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text
+                style={[
+                  styles.title,
+                  isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
+                ]}
+              >
+                Select Bank Issuer
+              </Text>
+              <Text
+                style={[
+                  styles.subtitle,
+                  isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
+                ]}
+              >
+                Select your credit card issuing bank
+              </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
-              <CikkaIcon name="X" size={18} color="#666" />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, isTablet && styles.closeBtnTablet]}
+              activeOpacity={0.7}
+            >
+              <CikkaIcon name="X" size={isTablet ? 22 : 18} color="#666" />
             </TouchableOpacity>
           </View>
 
           {/* Search */}
-          <View style={styles.searchBox}>
-            <CikkaIcon name="Search" size={16} color="#999" />
+          <View style={[styles.searchBox, isTablet && styles.searchBoxTablet]}>
+            <CikkaIcon name="Search" size={isTablet ? 19 : 16} color="#999" />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, isTablet && styles.searchInputTablet]}
               placeholder="Search bank..."
               placeholderTextColor="#999"
               value={search}
@@ -355,25 +381,31 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               return (
                 <TouchableOpacity
                   key={bank.id}
-                  style={[styles.bankItem, isSelected && styles.bankItemSelected]}
+                  style={[
+                    styles.bankItem,
+                    isTablet && styles.bankItemTablet,
+                    isSelected && styles.bankItemSelected,
+                  ]}
                   onPress={() => {
                     onSelectBank(bank);
                   }}
                   activeOpacity={0.7}
                 >
-                  <View style={styles.bankLeft}>
-                    <View style={styles.logoWrap}>
+                  <View style={[styles.bankLeft, isTablet && styles.bankLeftTablet]}>
+                    <View style={[styles.logoWrap, isTablet && styles.logoWrapTablet]}>
                       {bank.logoSource || BANK_IMAGE_MAP[bank.id] ? (
                         <Image
                           source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
-                          style={styles.bankLogoImg}
+                          style={[styles.bankLogoImg, isTablet && styles.bankLogoImgTablet]}
                           resizeMode="contain"
                         />
                       ) : (
-                        bank.logoComponent || <CikkaIcon name="CreditCard" size={24} color="#18181b" />
+                        bank.logoComponent || (
+                          <CikkaIcon name="CreditCard" size={isTablet ? 28 : 24} color="#18181b" />
+                        )
                       )}
                     </View>
-                    <Text style={styles.bankName} numberOfLines={1}>
+                    <Text style={[styles.bankName, isTablet && styles.bankNameTablet]} numberOfLines={1}>
                       {bank.name}
                     </Text>
                   </View>
@@ -381,10 +413,11 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
                   <View
                     style={[
                       styles.radioCircle,
+                      isTablet && styles.radioCircleTablet,
                       isSelected && { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
                     ]}
                   >
-                    {isSelected && <CikkaIcon name="Check" size={12} color="#fff" />}
+                    {isSelected && <CikkaIcon name="Check" size={isTablet ? 14 : 12} color="#fff" />}
                   </View>
                 </TouchableOpacity>
               );
@@ -394,11 +427,11 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
           {/* Done CTA Button with Android Nav Bar Safe Area Padding */}
           <View style={[styles.doneBtnWrap, { paddingBottom: bottomNavPadding }]}>
             <TouchableOpacity
-              style={styles.doneBtn}
+              style={[styles.doneBtn, isTablet && styles.doneBtnTablet]}
               onPress={onClose}
               activeOpacity={0.88}
             >
-              <Text style={styles.doneBtnText}>Done</Text>
+              <Text style={[styles.doneBtnText, isTablet && styles.doneBtnTextTablet]}>Done</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -542,5 +575,82 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#ffffff',
     letterSpacing: 0.2,
+  },
+  // Tablet / iPad responsive overrides (phones remain unchanged)
+  overlayTablet: {
+    paddingHorizontal: 36,
+  },
+  sheetTablet: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: 28,
+    paddingTop: 26,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+  },
+  headerTablet: {
+    paddingBottom: 18,
+  },
+  titleTablet: {
+    fontSize: 25,
+    letterSpacing: -0.5,
+  },
+  titleTabletCompact: {
+    fontSize: 22,
+    letterSpacing: -0.4,
+  },
+  subtitleTablet: {
+    fontSize: 15.5,
+    marginTop: 4,
+  },
+  subtitleTabletCompact: {
+    fontSize: 14.5,
+    marginTop: 3,
+  },
+  closeBtnTablet: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  searchBoxTablet: {
+    height: 52,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    marginVertical: 16,
+    gap: 10,
+  },
+  searchInputTablet: {
+    fontSize: 16.5,
+  },
+  bankItemTablet: {
+    paddingVertical: 15,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+  },
+  bankLeftTablet: {
+    gap: 16,
+  },
+  logoWrapTablet: {
+    width: 46,
+    height: 46,
+  },
+  bankLogoImgTablet: {
+    width: 42,
+    height: 42,
+  },
+  bankNameTablet: {
+    fontSize: 17,
+  },
+  radioCircleTablet: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  doneBtnTablet: {
+    height: 58,
+    borderRadius: 18,
+  },
+  doneBtnTextTablet: {
+    fontSize: 17,
   },
 });

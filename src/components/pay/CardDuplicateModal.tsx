@@ -14,6 +14,7 @@ import {
   TouchableWithoutFeedback,
   Vibration,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -42,6 +43,9 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
   buttonText,
   showErrorBadge = true,
 }) => {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Detect tablets/iPads by shortest viewport dimension so all phones remain untouched
+  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const cardSlideAnim = useRef(new Animated.Value(125)).current;
@@ -265,6 +269,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
         <Animated.View
           style={[
             styles.container,
+            isTablet && styles.containerTablet,
             {
               opacity: opacityAnim,
               transform: [{ scale: scaleAnim }],
@@ -275,6 +280,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
           <Animated.View
             style={[
               styles.topCardWrapper,
+              isTablet && styles.topCardWrapperTablet,
               {
                 opacity: cardOpacity,
                 transform: [
@@ -288,7 +294,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
               colors={cardBgColors}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.topCardGradient}
+              style={[styles.topCardGradient, isTablet && styles.topCardGradientTablet]}
             >
               {/* Metallic Sheen Sweep */}
               <Animated.View
@@ -311,30 +317,30 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
 
               {/* Row 1: Real Bank Logo + Bank Name + Contactless Wave */}
               <View style={styles.cardHeaderRow}>
-                <View style={styles.cardBankWrap}>
+                <View style={[styles.cardBankWrap, isTablet && styles.cardBankWrapTablet]}>
                   {bankLogo ? (
-                    <View style={styles.cardLogoBox}>
+                    <View style={[styles.cardLogoBox, isTablet && styles.cardLogoBoxTablet]}>
                       <Image
                         source={bankLogo}
-                        style={styles.cardBankLogoImg}
+                        style={[styles.cardBankLogoImg, isTablet && styles.cardBankLogoImgTablet]}
                         resizeMode="contain"
                       />
                     </View>
                   ) : null}
-                  <Text style={styles.cardBankName} numberOfLines={1}>
+                  <Text style={[styles.cardBankName, isTablet && styles.cardBankNameTablet]} numberOfLines={1}>
                     {bankTitle}
                   </Text>
                 </View>
 
                 {/* Contactless Waves */}
                 <Svg
-                  width={18}
-                  height={18}
+                  width={isTablet ? 24 : 18}
+                  height={isTablet ? 24 : 18}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="rgba(255,255,255,0.7)"
                   strokeWidth={2}
-                  style={showErrorBadge ? { marginRight: 6 } : undefined}
+                  style={showErrorBadge ? { marginRight: isTablet ? 10 : 6 } : undefined}
                 >
                   <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
                   <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
@@ -348,7 +354,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
                   colors={['#f5dfa3', '#d4af37', '#9c7810']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={styles.emvChip}
+                  style={[styles.emvChip, isTablet && styles.emvChipTablet]}
                 >
                   <View style={styles.chipInner}>
                     <View style={styles.chipLineH} />
@@ -360,8 +366,8 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
               </View>
 
               {/* Row 3: Embossed Monospace Card Digits */}
-              <View style={styles.cardNumberRow}>
-                <Text style={styles.cardNumberText}>
+              <View style={[styles.cardNumberRow, isTablet && styles.cardNumberRowTablet]}>
+                <Text style={[styles.cardNumberText, isTablet && styles.cardNumberTextTablet]}>
                   ••••  ••••  ••••  {cleanLast4 || '4616'}
                 </Text>
               </View>
@@ -372,6 +378,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
               <Animated.View
                 style={[
                   styles.cardErrorBadge,
+                  isTablet && styles.cardErrorBadgeTablet,
                   {
                     opacity: badgeOpacityAnim,
                     transform: [
@@ -385,6 +392,7 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
                 <Animated.View
                   style={[
                     styles.cardErrorBadgeInner,
+                    isTablet && styles.cardErrorBadgeInnerTablet,
                     {
                       transform: [{ translateY: badgeFloatAnim }],
                     },
@@ -394,11 +402,11 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
                     colors={['#FF453A', '#EF4444', '#B91C1C']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
-                    style={styles.cardErrorBadgeGradient}
+                    style={[styles.cardErrorBadgeGradient, isTablet && styles.cardErrorBadgeGradientTablet]}
                   >
                     <Svg
-                      width={20}
-                      height={20}
+                      width={isTablet ? 26 : 20}
+                      height={isTablet ? 26 : 20}
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="#FFFFFF"
@@ -416,20 +424,22 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
           </Animated.View>
 
           {/* 2. Pocket Envelope Backing Collar */}
-          <View style={styles.pocketCollar} />
+          <View style={[styles.pocketCollar, isTablet && styles.pocketCollarTablet]} />
 
           {/* 3. Front White Sheet Pocket */}
-          <View style={styles.whiteSheet}>
-            <Text style={styles.title}>{displayTitle}</Text>
-            <Text style={styles.subtitle}>{displaySubtitle}</Text>
+          <View style={[styles.whiteSheet, isTablet && styles.whiteSheetTablet]}>
+            <Text style={[styles.title, isTablet && styles.titleTablet]}>{displayTitle}</Text>
+            <Text style={[styles.subtitle, isTablet && styles.subtitleTablet]}>{displaySubtitle}</Text>
 
             {/* Greyish Black Action Button */}
             <TouchableOpacity
-              style={styles.darkActionBtn}
+              style={[styles.darkActionBtn, isTablet && styles.darkActionBtnTablet]}
               activeOpacity={0.85}
               onPress={onClose}
             >
-              <Text style={styles.darkActionBtnText}>{displayButtonText}</Text>
+              <Text style={[styles.darkActionBtnText, isTablet && styles.darkActionBtnTextTablet]}>
+                {displayButtonText}
+              </Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -682,6 +692,94 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: -0.2,
+  },
+  // Tablet / iPad responsive overrides (mobile styles above remain unchanged)
+  containerTablet: {
+    maxWidth: 440,
+  },
+  topCardWrapperTablet: {
+    width: 344,
+    height: 206,
+    borderRadius: 26,
+  },
+  topCardGradientTablet: {
+    borderRadius: 26,
+    padding: 22,
+  },
+  cardBankWrapTablet: {
+    gap: 11,
+  },
+  cardLogoBoxTablet: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+  },
+  cardBankLogoImgTablet: {
+    width: 26,
+    height: 26,
+  },
+  cardBankNameTablet: {
+    fontSize: 17,
+  },
+  emvChipTablet: {
+    width: 44,
+    height: 32,
+    borderRadius: 6,
+  },
+  cardNumberRowTablet: {
+    marginBottom: 52,
+  },
+  cardNumberTextTablet: {
+    fontSize: 18,
+    letterSpacing: 2.8,
+  },
+  cardErrorBadgeTablet: {
+    top: -20,
+    right: -20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+  },
+  cardErrorBadgeInnerTablet: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+  },
+  cardErrorBadgeGradientTablet: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 3,
+  },
+  pocketCollarTablet: {
+    height: 48,
+    marginTop: -34,
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+  },
+  whiteSheetTablet: {
+    borderRadius: 34,
+    marginTop: -40,
+    paddingTop: 38,
+    paddingBottom: 28,
+    paddingHorizontal: 28,
+  },
+  titleTablet: {
+    fontSize: 27,
+    lineHeight: 35,
+    marginBottom: 10,
+  },
+  subtitleTablet: {
+    fontSize: 18,
+    lineHeight: 26,
+    marginBottom: 30,
+  },
+  darkActionBtnTablet: {
+    height: 62,
+    borderRadius: 20,
+  },
+  darkActionBtnTextTablet: {
+    fontSize: 19,
   },
 });
 

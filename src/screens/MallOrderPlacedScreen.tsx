@@ -213,7 +213,14 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const btnOpacity = useRef(new Animated.Value(0)).current;
 
   // Merge in-memory placed order snapshot with route data to guarantee 100% data fidelity
-  const globalPlaced = getGlobalLastPlacedOrder();
+  // Only reuse the snapshot when it belongs to the order being shown, otherwise another order's
+  // details (e.g. its delivery address) leak into this one.
+  const rawGlobalPlaced = getGlobalLastPlacedOrder();
+  const requestedOrderId = data?.orderId || data?.highlightOrderId || data?.orderNumber;
+  const globalPlaced =
+    rawGlobalPlaced && (!requestedOrderId || String(rawGlobalPlaced.orderId || '') === String(requestedOrderId))
+      ? rawGlobalPlaced
+      : null;
   const effectiveData = { ...(globalPlaced || {}), ...(data || {}) };
 
   // Dynamic registered phone number from backend/props or AuthContext
@@ -241,7 +248,9 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     carrier: passedCarrier,
     current_status: 'Shipment Booked',
     current_status_code: 'INT',
-    awbno: effectiveData?.awbno || effectiveData?.awb || `order_${Date.now().toString().slice(-12)}`,
+    awbno: effectiveData?.awbno || effectiveData?.awb || null,
+    shipwayOrderId: effectiveData?.shipwayOrderId || displayOrderId,
+    shipwayShipmentId: effectiveData?.shipwayShipmentId || null,
     time: 'Awaiting Courier Pickup',
   });
 
@@ -269,7 +278,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
   useEffect(() => {
     if (displayOrderId) {
-      apiRequest<{ success: boolean; orders?: any[]; order?: any }>('/user-orders')
+      apiRequest<{ success: boolean; orders?: any[]; order?: any }>('/user/orders/my-orders?limit=25')
         .then((res) => {
           if (res?.orders && Array.isArray(res.orders)) {
             const match = res.orders.find(
@@ -277,6 +286,13 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
             );
             if (match) {
               setFetchedOrder(match);
+              setShipmentDetails((prev: any) => ({
+                ...prev,
+                awbno: prev?.awbno || match.trackingNumber || null,
+                shipwayOrderId: prev?.shipwayOrderId || match.shipwayOrderId || match.id,
+                shipwayShipmentId: prev?.shipwayShipmentId || match.shipwayShipmentId || null,
+                carrier: prev?.carrier || match.courier || passedCarrier,
+              }));
             }
           }
         })
@@ -403,12 +419,22 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     effectiveData?.price ||
     (orderAmount > 0 ? `₹${orderAmount.toLocaleString('en-IN')}` : (activeOrder?.price ? String(activeOrder.price) : ''));
 
+  // The address saved on the order in the database is authoritative; the profile address is
+  // not used because it may differ from the address chosen at checkout.
+  const orderAddressFromDb = activeOrder?.shippingAddress
+    ? [
+        activeOrder.shippingAddress,
+        activeOrder.pincode && !String(activeOrder.shippingAddress).includes(String(activeOrder.pincode))
+          ? activeOrder.pincode
+          : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
   const shippingAddress =
+    orderAddressFromDb ||
     effectiveData?.shippingAddress ||
     effectiveData?.address ||
-    activeOrder?.shippingAddress ||
-    (user as any)?.street ||
-    (user as any)?.address ||
     'Selected Delivery Address';
   const estimatedDelivery = effectiveData?.estimatedDelivery || effectiveData?.eta || 'Sun, 6 Sep; 08:00pm';
 
@@ -793,6 +819,19 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                   <Text style={styles.lightSummaryRowLabel}>Shipping Address</Text>
                   <Text style={styles.lightSummaryRowValue} numberOfLines={2}>
                     {shippingAddress}
+                  </Text>
+                </View>
+
+                <View style={styles.lightSummaryRow}>
+                  <Text style={styles.lightSummaryRowLabel}>Shipway Tracking / ID</Text>
+                  <Text style={styles.lightSummaryRowValue} numberOfLines={1}>
+                    {shipmentDetails?.awbno
+                      ? `AWB ${shipmentDetails.awbno}`
+                      : shipmentDetails?.shipwayShipmentId
+                        ? `SW-${shipmentDetails.shipwayShipmentId}`
+                        : shipmentDetails?.shipwayOrderId
+                          ? `#${shipmentDetails.shipwayOrderId}`
+                          : 'Awaiting AWB Allocation'}
                   </Text>
                 </View>
 

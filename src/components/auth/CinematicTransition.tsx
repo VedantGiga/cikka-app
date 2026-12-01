@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
+  useWindowDimensions,
   Animated,
   Easing,
   Vibration,
@@ -12,10 +12,7 @@ import {
 import { CikkaLogo } from './CikkaLogo';
 import { CikkaIcon } from '../CikkaComponents';
 
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
-const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
-const ORBIT_R = 125;
+const BASE_ORBIT_R = 125;
 
 export interface CinematicTransitionProps {
   userName?: string;
@@ -26,6 +23,18 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
   userName = 'Member',
   onComplete,
 }) => {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const screenWidth = Math.min(winWidth || 390, 440);
+  const screenHeight = Math.min(winHeight || 844, 900);
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const tabletScale = isTablet
+    ? Math.min(1.85, Math.max(1.48, Math.min(winWidth, winHeight) / 480))
+    : 1;
+  const orbitR = Math.round(BASE_ORBIT_R * tabletScale);
+  const clusterSize = Math.round(320 * tabletScale);
+  const tileSize = Math.round(92 * tabletScale);
+  const halfTile = tileSize / 2;
+
   const [phase, setPhase] = useState<'cinematic' | 'welcome' | 'docking'>('cinematic');
   const [logoVariant, setLogoVariant] = useState<'white' | 'purple'>('white');
 
@@ -41,7 +50,7 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
   const satScale = useRef(new Animated.Value(0.2)).current;
   const satOpacity = useRef(new Animated.Value(0)).current;
   const orbitAngle = useRef(new Animated.Value(0)).current; // 0 to 2*PI
-  const spiralRadius = useRef(new Animated.Value(ORBIT_R)).current;
+  const spiralRadius = useRef(new Animated.Value(orbitR)).current;
 
   // Welcome screen animations
   const welcomeOpacity = useRef(new Animated.Value(0)).current;
@@ -189,8 +198,8 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
       setPhase('docking');
 
       // Target offset from center to top-left greeting position
-      const targetDeltaX = -(SCREEN_WIDTH * 0.5) + 40;
-      const targetDeltaY = -(SCREEN_HEIGHT * 0.5) + 110;
+      const targetDeltaX = -(isTablet ? winWidth * 0.5 : screenWidth * 0.5) + 40;
+      const targetDeltaY = -(isTablet ? winHeight * 0.5 : screenHeight * 0.5) + 110;
 
       Animated.parallel([
         Animated.timing(surroundingTextOpacity, {
@@ -231,11 +240,16 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
   return (
     <Animated.View style={[styles.container, { opacity: stageOpacity }]}>
       {phase === 'cinematic' && (
-        <View style={styles.heroCluster}>
+        <View style={[styles.heroCluster, isTablet && { width: clusterSize, height: clusterSize }]}>
           {/* Halo burst */}
           <Animated.View
             style={[
               styles.halo,
+              isTablet && {
+                width: Math.round(180 * tabletScale),
+                height: Math.round(180 * tabletScale),
+                borderRadius: Math.round(90 * tabletScale),
+              },
               {
                 opacity: haloOpacity,
                 transform: [{ scale: haloScale }],
@@ -243,66 +257,143 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
             ]}
           />
 
-          {/* Central 144px Cikka Insignia */}
+          {/* Central 144px Cikka Insignia (scaled on tablets/iPads) */}
           <Animated.View style={{ transform: [{ scale: logoScale }] }}>
-            <CikkaLogo size={144} variant={logoVariant} />
+            <CikkaLogo size={Math.round(144 * tabletScale)} variant={logoVariant} />
           </Animated.View>
 
           {/* SATELLITE TILES (Driven with animated rotation and scale) */}
           <Animated.View
             style={[
               styles.satelliteTile,
-              styles.tilePay,
+              isTablet
+                ? {
+                    width: tileSize,
+                    height: tileSize,
+                    borderRadius: Math.round(24 * tabletScale),
+                    padding: Math.round(8 * tabletScale),
+                    top: clusterSize / 2 - orbitR - halfTile,
+                    left: clusterSize / 2 - halfTile,
+                  }
+                : styles.tilePay,
               {
                 opacity: satOpacity,
                 transform: [{ scale: satScale }],
               },
             ]}
           >
-            <View style={styles.iconCircle}>
-              <CikkaIcon name="CreditCard" size={20} color="#FFFFFF" />
+            <View
+              style={[
+                styles.iconCircle,
+                isTablet && {
+                  width: Math.round(32 * tabletScale),
+                  height: Math.round(32 * tabletScale),
+                  borderRadius: Math.round(12 * tabletScale),
+                  marginBottom: Math.round(4 * tabletScale),
+                },
+              ]}
+            >
+              <CikkaIcon name="CreditCard" size={Math.round(20 * tabletScale)} color="#FFFFFF" />
             </View>
-            <Text style={styles.tileTitle}>Cikka Pay</Text>
-            <Text style={styles.tileSubtitle}>INSTANT</Text>
+            <Text style={[styles.tileTitle, isTablet && { fontSize: Math.round(10.5 * tabletScale) }]}>
+              Cikka Pay
+            </Text>
+            <Text style={[styles.tileSubtitle, isTablet && { fontSize: Math.round(8 * tabletScale) }]}>
+              INSTANT
+            </Text>
           </Animated.View>
 
           <Animated.View
             style={[
               styles.satelliteTile,
-              styles.tileRewards,
+              isTablet
+                ? {
+                    width: tileSize,
+                    height: tileSize,
+                    borderRadius: Math.round(24 * tabletScale),
+                    padding: Math.round(8 * tabletScale),
+                    top: clusterSize / 2 + orbitR * 0.5 - halfTile,
+                    left: clusterSize / 2 + orbitR * 0.86 - halfTile,
+                  }
+                : styles.tileRewards,
               {
                 opacity: satOpacity,
                 transform: [{ scale: satScale }],
               },
             ]}
           >
-            <View style={styles.iconCircle}>
-              <CikkaIcon name="Sparkles" size={20} color="#FFFFFF" />
+            <View
+              style={[
+                styles.iconCircle,
+                isTablet && {
+                  width: Math.round(32 * tabletScale),
+                  height: Math.round(32 * tabletScale),
+                  borderRadius: Math.round(12 * tabletScale),
+                  marginBottom: Math.round(4 * tabletScale),
+                },
+              ]}
+            >
+              <CikkaIcon name="Sparkles" size={Math.round(20 * tabletScale)} color="#FFFFFF" />
             </View>
-            <Text style={styles.tileTitle}>Reward Store</Text>
-            <Text style={styles.tileSubtitle}>PERKS</Text>
+            <Text style={[styles.tileTitle, isTablet && { fontSize: Math.round(10.5 * tabletScale) }]}>
+              Reward Store
+            </Text>
+            <Text style={[styles.tileSubtitle, isTablet && { fontSize: Math.round(8 * tabletScale) }]}>
+              PERKS
+            </Text>
           </Animated.View>
 
           <Animated.View
             style={[
               styles.satelliteTile,
-              styles.tileMall,
+              isTablet
+                ? {
+                    width: tileSize,
+                    height: tileSize,
+                    borderRadius: Math.round(24 * tabletScale),
+                    padding: Math.round(8 * tabletScale),
+                    top: clusterSize / 2 + orbitR * 0.5 - halfTile,
+                    left: clusterSize / 2 - orbitR * 0.86 - halfTile,
+                  }
+                : styles.tileMall,
               {
                 opacity: satOpacity,
                 transform: [{ scale: satScale }],
               },
             ]}
           >
-            <View style={styles.iconCircle}>
-              <CikkaIcon name="ShoppingBag" size={20} color="#FFFFFF" />
+            <View
+              style={[
+                styles.iconCircle,
+                isTablet && {
+                  width: Math.round(32 * tabletScale),
+                  height: Math.round(32 * tabletScale),
+                  borderRadius: Math.round(12 * tabletScale),
+                  marginBottom: Math.round(4 * tabletScale),
+                },
+              ]}
+            >
+              <CikkaIcon name="ShoppingBag" size={Math.round(20 * tabletScale)} color="#FFFFFF" />
             </View>
-            <Text style={styles.tileTitle}>Cikka Mall</Text>
-            <Text style={styles.tileSubtitle}>CATEGORIES</Text>
+            <Text style={[styles.tileTitle, isTablet && { fontSize: Math.round(10.5 * tabletScale) }]}>
+              Cikka Mall
+            </Text>
+            <Text style={[styles.tileSubtitle, isTablet && { fontSize: Math.round(8 * tabletScale) }]}>
+              CATEGORIES
+            </Text>
           </Animated.View>
 
           {/* CIKKA Gradient Wordmark */}
-          <Animated.View style={[styles.wordmarkWrap, { opacity: wordmarkOpacity }]}>
-            <Text style={styles.wordmarkText}>CIKKA</Text>
+          <Animated.View
+            style={[
+              styles.wordmarkWrap,
+              isTablet && { bottom: Math.round(20 * tabletScale) },
+              { opacity: wordmarkOpacity },
+            ]}
+          >
+            <Text style={[styles.wordmarkText, isTablet && { fontSize: Math.round(21 * tabletScale) }]}>
+              CIKKA
+            </Text>
           </Animated.View>
         </View>
       )}
@@ -330,13 +421,19 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
               },
             ]}
           >
-            <Text style={styles.userName}>{userName},</Text>
+            <Text style={[styles.userName, isTablet && { fontSize: Math.round(30 * tabletScale) }]}>
+              {userName},
+            </Text>
           </Animated.View>
 
           {/* Supporting welcome texts (fade out on docking) */}
           <Animated.View style={{ opacity: surroundingTextOpacity, alignItems: 'center' }}>
-            <Text style={styles.welcomeTitle}>Welcome onboard on Cikka,</Text>
-            <Text style={styles.welcomeSubtitle}>Most rewarding credit card platform</Text>
+            <Text style={[styles.welcomeTitle, isTablet && { fontSize: Math.round(19 * tabletScale) }]}>
+              Welcome onboard on Cikka,
+            </Text>
+            <Text style={[styles.welcomeSubtitle, isTablet && { fontSize: Math.round(13 * tabletScale) }]}>
+              Most rewarding credit card platform
+            </Text>
           </Animated.View>
         </Animated.View>
       )}
@@ -384,16 +481,16 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   tilePay: {
-    top: 320 / 2 - ORBIT_R - 46,
+    top: 320 / 2 - BASE_ORBIT_R - 46,
     left: 320 / 2 - 46,
   },
   tileRewards: {
-    top: 320 / 2 + ORBIT_R * 0.5 - 46,
-    left: 320 / 2 + ORBIT_R * 0.86 - 46,
+    top: 320 / 2 + BASE_ORBIT_R * 0.5 - 46,
+    left: 320 / 2 + BASE_ORBIT_R * 0.86 - 46,
   },
   tileMall: {
-    top: 320 / 2 + ORBIT_R * 0.5 - 46,
-    left: 320 / 2 - ORBIT_R * 0.86 - 46,
+    top: 320 / 2 + BASE_ORBIT_R * 0.5 - 46,
+    left: 320 / 2 - BASE_ORBIT_R * 0.86 - 46,
   },
   iconCircle: {
     width: 32,

@@ -5,10 +5,9 @@ import {
   createBillpaySession,
   saveBillpayReceipt,
 } from '@/api/billpay';
-import {
-  SetuPaymentSuccessView,
-  type SetuPaymentSuccessData,
-} from '@/components/pay/SetuPaymentSuccessView';
+import { RewardRevealView } from '@/components/rewards/RewardRevealView';
+import { ciPointsToRupees } from '@/constants/rewards';
+import { type SetuPaymentSuccessData } from '@/components/pay/SetuPaymentSuccessView';
 import { getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
@@ -1755,7 +1754,13 @@ export function BillpayWebviewScreen({
     setFallbackNoBillerId(false);
   }, [billerId]);
   const [manualMode, setManualMode] = useState(false);
-  const [paymentSuccessData, setPaymentSuccessData] = useState<SetuPaymentSuccessData | null>(null);
+  const [pendingBillReward, setPendingBillReward] = useState<{
+    cashbackAmount: number;
+    ciPoints: number;
+    billerName: string;
+    amountPaid: number;
+  } | null>(null);
+  const [showRewardReveal, setShowRewardReveal] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [sessionNonce, setSessionNonce] = useState(0);
   const tabSeqRef = useRef(0);
@@ -2272,9 +2277,16 @@ export function BillpayWebviewScreen({
 
           setIsPreparingQR(false);
           setQrProxyError(null);
-          setPaymentSuccessData(p);
 
           const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
+          const earnedPoints = paidNum > 0 ? Math.max(6, Math.round(paidNum * 0.5)) : 60;
+          const earnedCashback = ciPointsToRupees(earnedPoints);
+          setPendingBillReward({
+            cashbackAmount: earnedCashback,
+            ciPoints: earnedPoints,
+            billerName: p.billerName || targetBankName || title,
+            amountPaid: paidNum,
+          });
           const catLower = String(p.category || setuCategory || '').toLowerCase();
           if (paidNum > 0 && (catLower.includes('credit card') || Boolean(cardId || last4))) {
             deductCardBalance(
@@ -2649,8 +2661,8 @@ export function BillpayWebviewScreen({
         )}
       </View>
 
-      {/* Floating navigation dock (hidden during direct Credit Card QR checkout so Make Payment button is unobstructed) */}
-      {!autoFetchToQR && (
+      {/* Floating navigation dock (hidden during direct Credit Card QR checkout or payment success) */}
+      {!autoFetchToQR && !pendingBillReward && (
         <View
           style={[
             styles.floatingNavWrapper,
@@ -2744,11 +2756,32 @@ export function BillpayWebviewScreen({
           </View>
         </View>
       )}
-      {paymentSuccessData && (
-        <SetuPaymentSuccessView
-          data={paymentSuccessData}
-          onDone={close}
-        />
+      {pendingBillReward && !showRewardReveal && (
+        <View
+          style={[
+            styles.exploreRewardsBar,
+            { paddingBottom: Math.max(insets.bottom + 12, 20) },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.exploreRewardsBtn}
+            activeOpacity={0.88}
+            onPress={() => setShowRewardReveal(true)}
+          >
+            <Text style={styles.exploreRewardsBtnText}>Explore Rewards →</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {showRewardReveal && pendingBillReward && (
+        <View style={StyleSheet.absoluteFill}>
+          <RewardRevealView
+            cashbackAmount={pendingBillReward.cashbackAmount}
+            ciPoints={pendingBillReward.ciPoints}
+            ctaLabel="Done"
+            onBack={close}
+            onContinue={close}
+          />
+        </View>
       )}
     </View>
   );
@@ -2918,6 +2951,37 @@ const styles = StyleSheet.create({
   tabLabelInactive: {
     color: 'rgba(255, 255, 255, 0.72)',
     fontWeight: '600',
+  },
+  exploreRewardsBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    zIndex: 120,
+  },
+  exploreRewardsBtn: {
+    width: '100%',
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  exploreRewardsBtnText: {
+    fontSize: 15.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.1,
   },
 });
 

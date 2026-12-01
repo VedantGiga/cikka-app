@@ -124,9 +124,15 @@ interface UserOrderItem {
   statusSubtext: string;
   rewardWithdrawn: boolean;
   courier: string;
+  trackingNumber?: string | null;
+  shipwayOrderId?: string | null;
+  shipwayShipmentId?: string | null;
+  shippingLabelUrl?: string | null;
   rating?: number;
   reviewText?: string;
   exchangeAddress?: string;
+  /** Delivery address saved on the order at checkout */
+  shippingAddress?: string | null;
   trackingHistory?: { step: string; date: string; done: boolean; current?: boolean }[];
   // Payment specific fields:
   paymentAmount?: string;
@@ -641,7 +647,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [cancelReason, setCancelReason] = useState('mistake');
   const [exchangeCause, setExchangeCause] = useState('SIZE');
   const [returnReason, setReturnReason] = useState('QUALITY');
-  const [customExchangeAddr, setCustomExchangeAddr] = useState('Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai');
+  const [customExchangeAddr, setCustomExchangeAddr] = useState('');
+  // Start pickup/replacement from the address the order was placed with at checkout
+  useEffect(() => {
+    setCustomExchangeAddr(selectedOrder?.shippingAddress || '');
+  }, [selectedOrder?.id, selectedOrder?.shippingAddress]);
   const [customAddressInput, setCustomAddressInput] = useState('');
   const [targetEmailStmt, setTargetEmailStmt] = useState(user?.email || '');
   const [alwaysSendEmail, setAlwaysSendEmail] = useState(true);
@@ -690,6 +700,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
           isLive: true,
           type: 'PRODUCT',
+          shippingAddress: o.shippingAddress
+            ? [
+                o.shippingAddress,
+                o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+            : null,
           title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
           brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
           variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
@@ -728,12 +746,18 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             withdrawnOrderIds.includes(String(o.orderNumber || ''))
           ),
           courier: cleanCourierDisplay(o.courier),
-          trackingHistory: [
-            { step: 'Order Confirmed', date: 'Confirmed', done: true },
-            { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
-            { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
-            { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
-          ],
+          trackingNumber: o.trackingNumber || null,
+          shipwayOrderId: o.shipwayOrderId || o.id || null,
+          shipwayShipmentId: o.shipwayShipmentId || null,
+          shippingLabelUrl: o.shippingLabelUrl || null,
+          trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
+            ? o.trackingHistory
+            : [
+                { step: 'Order Confirmed', date: 'Confirmed', done: true },
+                { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+                { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+                { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+              ],
         }));
         setUserOrders(liveOrders);
       }
@@ -3174,13 +3198,29 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <View style={styles.trackingShipmentAwbRow}>
-                  <Text style={styles.trackingShipmentAwbText}>{cleanCourierDisplay(selectedOrder.courier)}</Text>
+                  <Text style={styles.trackingShipmentAwbText}>
+                    {selectedOrder.trackingNumber
+                      ? `${cleanCourierDisplay(selectedOrder.courier)} • AWB ${selectedOrder.trackingNumber}`
+                      : selectedOrder.shipwayShipmentId
+                        ? `${cleanCourierDisplay(selectedOrder.courier)} • Shipway #${selectedOrder.shipwayShipmentId}`
+                        : `${cleanCourierDisplay(selectedOrder.courier)} • #${selectedOrder.shipwayOrderId || selectedOrder.id}`}
+                  </Text>
                   <TouchableOpacity
                     style={styles.trackingCopyAwbBtn}
                     activeOpacity={0.8}
-                    onPress={() => showToast('📋 AWB Tracking Number copied!')}
+                    onPress={() => {
+                      const trackVal =
+                        selectedOrder.trackingNumber ||
+                        selectedOrder.shipwayShipmentId ||
+                        selectedOrder.shipwayOrderId ||
+                        selectedOrder.id;
+                      copyToClipboard(String(trackVal));
+                      showToast(`📋 Copied ${trackVal}!`);
+                    }}
                   >
-                    <Text style={styles.trackingCopyAwbBtnText}>Copy AWB</Text>
+                    <Text style={styles.trackingCopyAwbBtnText}>
+                      {selectedOrder.trackingNumber ? 'Copy AWB' : 'Copy ID'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -3243,19 +3283,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 })}
               </View>
 
-              {/* Delivery Destination & OTP Card */}
+              {/* Delivery Destination Card */}
               <View style={styles.trackingDestinationCard}>
-                <Text style={styles.dialogCourierHeaderText}>DELIVERY DESTINATION &amp; OTP</Text>
+                <Text style={styles.dialogCourierHeaderText}>DELIVERY DESTINATION</Text>
                 <Text style={[styles.dialogCourierAddressText, { marginTop: 6 }]}>
-                  {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai'}
+                  {selectedOrder?.shippingAddress || 'Delivery address unavailable for this order'}
                 </Text>
-                <View style={styles.trackingOtpBadge}>
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </Svg>
-                  <Text style={styles.trackingOtpText}>Secure Delivery OTP: 4920</Text>
-                </View>
               </View>
             </ScrollView>
           )}
@@ -3459,7 +3492,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <Text style={styles.dialogCourierAddressText}>
-                  {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai'}
+                  {customExchangeAddr || selectedOrder?.shippingAddress || 'Tap Edit to choose a saved address'}
                 </Text>
                 <Text style={styles.dialogCourierNoteText}>
                   Replacement pick-up scheduled for tomorrow.
@@ -3595,7 +3628,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 </View>
 
                 <Text style={styles.dialogCourierAddressText}>
-                  {customExchangeAddr || 'Home: Flat 402, B Wing, Sky Tower, Bandra West, Mumbai'}
+                  {customExchangeAddr || selectedOrder?.shippingAddress || 'Tap Edit to choose a saved address'}
                 </Text>
                 <Text style={styles.dialogCourierNoteText}>
                   Full {selectedOrder.price} will be credited instantly upon pickup.
@@ -8146,24 +8179,6 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     padding: 16,
     marginBottom: 10,
-  },
-  trackingOtpBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    gap: 6,
-  },
-  trackingOtpText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#1d4ed8',
   },
   rateTagChip: {
     paddingHorizontal: 12,

@@ -4,18 +4,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   PanResponder,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface CardItem {
   id: string;
@@ -62,6 +60,20 @@ export function CikkaPayDeck3D({
   onDragStart,
   onDragEnd,
 }: CikkaPayDeck3DProps) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const isCompactTabletHeight = isTablet && winHeight < 860;
+  const tScale = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(1.38, Math.max(1.25, Math.min(winWidth, winHeight) / 560))
+        : Math.min(1.55, Math.max(1.35, Math.min(winWidth, winHeight) / 520)))
+    : 1;
+  const cardW = isTablet ? Math.round(CARD_W * tScale) : CARD_W;
+  const cardH = isTablet ? Math.round(CARD_H * tScale) : CARD_H;
+  const spacing = isTablet ? Math.round(SPACING * tScale) : SPACING;
+  const spacingRef = useRef(spacing);
+  spacingRef.current = spacing;
+
   // Use mutable refs so PanResponder callbacks ALWAYS see the latest state
   const currentIndexRef = useRef(currentIndex);
   currentIndexRef.current = currentIndex;
@@ -78,12 +90,12 @@ export function CikkaPayDeck3D({
   const [isDraggingState, setIsDraggingState] = useState(false);
 
   // Continuous carousel position:
-  // Card 0: 0, Card 1: -SPACING, Card 2: -2 * SPACING
-  const animX = useRef(new Animated.Value(-currentIndex * SPACING)).current;
+  // Card 0: 0, Card 1: -spacing, Card 2: -2 * spacing
+  const animX = useRef(new Animated.Value(-currentIndex * spacing)).current;
   const expandAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
   const flipAnim = useRef(new Animated.Value(isFlipped ? 1 : 0)).current;
 
-  // Sync animX if currentIndex changes externally or on card select
+  // Sync animX if currentIndex or spacing changes
   useEffect(() => {
     if (isDraggingRef.current) return;
     if (animatingToIndexRef.current === currentIndex) {
@@ -92,13 +104,13 @@ export function CikkaPayDeck3D({
     }
     animatingToIndexRef.current = null;
     Animated.spring(animX, {
-      toValue: -currentIndex * SPACING,
+      toValue: -currentIndex * spacing,
       damping: 24,
       stiffness: 240,
       mass: 0.8,
       useNativeDriver: true,
     }).start();
-  }, [currentIndex]);
+  }, [currentIndex, spacing]);
 
   useEffect(() => {
     Animated.spring(expandAnim, {
@@ -155,11 +167,12 @@ export function CikkaPayDeck3D({
           hasMovedRef.current = true;
         }
         const curIdx = currentIndexRef.current;
-        const currentTargetX = -curIdx * SPACING;
+        const activeSpacing = spacingRef.current;
+        const currentTargetX = -curIdx * activeSpacing;
         let newX = currentTargetX + gesture.dx;
 
         // Soft elastic edge friction if dragging beyond ends
-        const minX = -(cardsRef.current.length - 1) * SPACING;
+        const minX = -(cardsRef.current.length - 1) * activeSpacing;
         const maxX = 0;
         if (newX > maxX) {
           newX = maxX + (newX - maxX) * 0.28;
@@ -172,6 +185,7 @@ export function CikkaPayDeck3D({
         if (isExpandedRef.current || !isDraggingRef.current) return;
         const curIdx = currentIndexRef.current;
         const totalCards = cardsRef.current.length;
+        const activeSpacing = spacingRef.current;
         let nextIndex = curIdx;
 
         // Responsive fling threshold: > 28px drag or flick velocity (|vx| > 0.18)
@@ -182,8 +196,8 @@ export function CikkaPayDeck3D({
         }
 
         // Wide swipe multi-card jump
-        if (Math.abs(gesture.dx) > SPACING * 0.6) {
-          const cardsMoved = Math.round(-gesture.dx / SPACING);
+        if (Math.abs(gesture.dx) > activeSpacing * 0.6) {
+          const cardsMoved = Math.round(-gesture.dx / activeSpacing);
           nextIndex = Math.max(0, Math.min(totalCards - 1, curIdx + cardsMoved));
         }
 
@@ -193,7 +207,7 @@ export function CikkaPayDeck3D({
         onDragEnd?.();
 
         Animated.spring(animX, {
-          toValue: -nextIndex * SPACING,
+          toValue: -nextIndex * activeSpacing,
           damping: 24,
           stiffness: 240,
           mass: 0.8,
@@ -211,13 +225,14 @@ export function CikkaPayDeck3D({
       onPanResponderTerminate: () => {
         if (!isDraggingRef.current) return;
         const curIdx = currentIndexRef.current;
+        const activeSpacing = spacingRef.current;
         isDraggingRef.current = false;
         setIsDraggingState(false);
         animatingToIndexRef.current = curIdx;
         onDragEnd?.();
 
         Animated.spring(animX, {
-          toValue: -curIdx * SPACING,
+          toValue: -curIdx * activeSpacing,
           damping: 24,
           stiffness: 240,
           mass: 0.8,
@@ -257,14 +272,31 @@ export function CikkaPayDeck3D({
         colors={cardGradientColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.cardGradient}
+        style={[
+          styles.cardGradient,
+          isTablet && {
+            width: cardW,
+            height: cardH,
+            borderRadius: Math.round(22 * tScale),
+            padding: Math.round(16 * tScale),
+          },
+        ]}
       >
         {/* Row 1: Bank Name & Due Tag */}
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardNameText} numberOfLines={1}>
+          <Text
+            style={[
+              styles.cardNameText,
+              isTablet && {
+                fontSize: Math.round(12.5 * tScale),
+                maxWidth: Math.round(170 * tScale),
+              },
+            ]}
+            numberOfLines={1}
+          >
             {card.name.toUpperCase()}
           </Text>
-          <Text style={styles.dueTagText}>
+          <Text style={[styles.dueTagText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
             {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
           </Text>
         </View>
@@ -273,13 +305,15 @@ export function CikkaPayDeck3D({
         <View style={styles.cardBalanceWrap}>
           <View style={styles.cardBalanceRow}>
             <View>
-              <Text style={styles.totalDueLabel}>TOTAL DUE</Text>
-              <Text style={styles.balanceAmountText}>{card.balance || card.dueAmount || '₹0.00'}</Text>
+              <Text style={[styles.totalDueLabel, isTablet && { fontSize: Math.round(9.5 * tScale) }]}>TOTAL DUE</Text>
+              <Text style={[styles.balanceAmountText, isTablet && { fontSize: Math.round(25 * tScale) }]}>
+                {card.balance || card.dueAmount || '₹0.00'}
+              </Text>
             </View>
             {card.minDue && card.minDue !== '₹0.00' && card.minDue !== '₹0' && card.minDue !== '0' ? (
               <View style={styles.minDueWrap}>
-                <Text style={styles.minDueLabel}>MIN PAYABLE</Text>
-                <Text style={styles.minDueAmountText}>{card.minDue}</Text>
+                <Text style={[styles.minDueLabel, isTablet && { fontSize: Math.round(8.5 * tScale) }]}>MIN PAYABLE</Text>
+                <Text style={[styles.minDueAmountText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>{card.minDue}</Text>
               </View>
             ) : null}
           </View>
@@ -287,17 +321,17 @@ export function CikkaPayDeck3D({
 
         {/* Row 3: Number & Network Logo */}
         <View style={styles.cardFooterRow}>
-          <Text style={styles.cardNumberText}>
+          <Text style={[styles.cardNumberText, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
             •••• •••• •••• {card.last4}
           </Text>
           <View style={styles.networkLogoWrap}>
             {card.network === 'visa' ? (
-              <Svg width={28} height={16} viewBox="0 0 28 16">
+              <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
                 <Circle cx="8" cy="8" r="7" fill="#1434cb" opacity={0.9} />
                 <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.85} />
               </Svg>
             ) : (
-              <Svg width={28} height={16} viewBox="0 0 28 16">
+              <Svg width={isTablet ? Math.round(28 * tScale) : 28} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 28 16">
                 <Circle cx="8" cy="8" r="7" fill="#eb001b" opacity={0.95} />
                 <Circle cx="20" cy="8" r="7" fill="#f79e1b" opacity={0.9} />
               </Svg>
@@ -310,12 +344,13 @@ export function CikkaPayDeck3D({
 
   // Strictly 3 cards: indices 0, 1, 2
   // We map each card index i to its dynamic position:
-  // s_i = (animX + i * SPACING) / SPACING
+  // s_i = (animX + i * spacing) / spacing
   return (
     <View
       pointerEvents="auto"
       style={[
         styles.deckContainer,
+        isTablet && { height: cardH },
         Platform.OS === 'web' && ({
           cursor: isDraggingState ? 'grabbing' : 'pointer',
         } as any),
@@ -323,36 +358,36 @@ export function CikkaPayDeck3D({
       {...(!isExpanded ? panResponder.panHandlers : {})}
     >
       {cards.map((card, index) => {
-        const cardOffset = index * SPACING;
+        const cardOffset = index * spacing;
         const relativeX = Animated.add(animX, cardOffset);
 
         // 1:1 linear physical horizontal translation with zero distortion
         const translateX = relativeX;
 
-        // 3D Arc Angle: -SPACING -> +12deg, 0 -> 0deg, +SPACING -> -12deg
+        // 3D Arc Angle: -spacing -> +12deg, 0 -> 0deg, +spacing -> -12deg
         const rotateY = relativeX.interpolate({
-          inputRange: [-SPACING * 2, -SPACING, 0, SPACING, SPACING * 2],
+          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
           outputRange: ['18deg', '12deg', '0deg', '-12deg', '-18deg'],
         });
 
         // Scale: Center is 1.0, peeks are 0.88, beyond is 0.78
         const scale = relativeX.interpolate({
-          inputRange: [-SPACING * 2, -SPACING, 0, SPACING, SPACING * 2],
+          inputRange: [-spacing * 2, -spacing, 0, spacing, spacing * 2],
           outputRange: [0.78, 0.88, 1, 0.88, 0.78],
         });
 
-        // Opacity: Center is 1.0, peeks are 0.95, beyond fades gracefully
+        // Opacity: Keep center and adjacent left/right cards completely solid (1); fade only beyond
         const opacity = relativeX.interpolate({
           inputRange: [
-            -SPACING * 2.2,
-            -SPACING * 1.5,
-            -SPACING,
+            -spacing * 2.2,
+            -spacing * 1.6,
+            -spacing,
             0,
-            SPACING,
-            SPACING * 1.5,
-            SPACING * 2.2,
+            spacing,
+            spacing * 1.6,
+            spacing * 2.2,
           ],
-          outputRange: [0, 0.5, 0.95, 1, 0.95, 0.5, 0],
+          outputRange: [0, 0.7, 1, 1, 1, 0.7, 0],
         });
 
         const isCurrentCenter = index === currentIndex;
@@ -411,7 +446,7 @@ export function CikkaPayDeck3D({
         const expandTranslateX = !isCurrentCenter
           ? expandAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, index < currentIndex ? -360 : 360],
+            outputRange: [0, index < currentIndex ? -Math.round(360 * tScale) : Math.round(360 * tScale)],
             extrapolate: 'clamp',
           })
           : 0;
@@ -434,6 +469,7 @@ export function CikkaPayDeck3D({
             key={card.id || index}
             style={[
               styles.cardWrapper,
+              isTablet && { width: cardW, height: cardH, borderRadius: Math.round(22 * tScale) },
               isCurrentCenter && styles.centerCardWrapper,
               {
                 transform: [
@@ -477,16 +513,18 @@ export function CikkaPayDeck3D({
               }}
               style={[
                 styles.touchArea,
+                isTablet && { borderRadius: Math.round(22 * tScale) },
                 Platform.OS === 'web' && ({
                   cursor: isCurrentCenter ? 'pointer' : (isExpanded ? 'default' : 'pointer'),
                 } as any),
               ]}
             >
               {isCurrentCenter ? (
-                <View style={styles.flipContainer}>
+                <View style={[styles.flipContainer, isTablet && { width: cardW, height: cardH }]}>
                   <Animated.View
                     style={[
                       styles.flipFace,
+                      isTablet && { width: cardW, height: cardH },
                       {
                         transform: [
                           { perspective: 900 },
@@ -502,6 +540,7 @@ export function CikkaPayDeck3D({
                   <Animated.View
                     style={[
                       styles.flipFace,
+                      isTablet && { width: cardW, height: cardH },
                       styles.flipFaceBack,
                       {
                         transform: [
@@ -517,19 +556,28 @@ export function CikkaPayDeck3D({
                       colors={resolveBankGradient(card)}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
-                      style={[styles.cardGradient, styles.cardBackGradient]}
+                      style={[
+                        styles.cardGradient,
+                        styles.cardBackGradient,
+                        isTablet && {
+                          width: cardW,
+                          height: cardH,
+                          borderRadius: Math.round(22 * tScale),
+                          padding: Math.round(14 * tScale),
+                        },
+                      ]}
                     >
                       <View style={styles.cardBackBody}>
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={styles.cardBackLabel}>REGISTERED NUMBER</Text>
-                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>REGISTERED NUMBER</Text>
+                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.registeredNumber || defaultRegisteredNumber || '—'}
                             </Text>
                           </View>
                           <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                            <Text style={styles.cardBackLabel}>FULL NAME</Text>
-                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>FULL NAME</Text>
+                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.cardholder || '—'}
                             </Text>
                           </View>
@@ -537,14 +585,14 @@ export function CikkaPayDeck3D({
 
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={styles.cardBackLabel}>DUE DATE</Text>
-                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>DUE DATE</Text>
+                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.dueDate || card.dueText || '—'}
                             </Text>
                           </View>
                           <View style={[styles.cardBackCol, { alignItems: 'flex-end' }]}>
-                            <Text style={styles.cardBackLabel}>TOTAL DUE</Text>
-                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>TOTAL DUE</Text>
+                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.dueAmount || card.balance || '—'}
                             </Text>
                           </View>
@@ -552,8 +600,8 @@ export function CikkaPayDeck3D({
 
                         <View style={styles.cardBackRow}>
                           <View style={styles.cardBackCol}>
-                            <Text style={styles.cardBackLabel}>MINIMUM DUE</Text>
-                            <Text style={styles.cardBackMeta} numberOfLines={1}>
+                            <Text style={[styles.cardBackLabel, isTablet && { fontSize: Math.round(8 * tScale) }]}>MINIMUM DUE</Text>
+                            <Text style={[styles.cardBackMeta, isTablet && { fontSize: Math.round(11 * tScale) }]} numberOfLines={1}>
                               {card.minDue || '—'}
                             </Text>
                           </View>
