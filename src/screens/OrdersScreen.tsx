@@ -55,6 +55,8 @@ export interface OrderItem {
   trackingHistory?: TrackingStep[];
   rating?: number;
   canCancel?: boolean;
+  shippingAddress?: string | null;
+  pincode?: string | null;
   items?: Array<{
     id: string;
     productId: string;
@@ -554,6 +556,19 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
                 </TouchableOpacity>
               ) : null}
             </View>
+
+            {selectedOrderForTracking?.shippingAddress ? (
+              <View style={[styles.courierInfoCard, { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' }]}>
+                <Text style={styles.timelineStepDate}>DELIVERY ADDRESS</Text>
+                <Text style={[styles.courierName, { fontSize: 13, fontWeight: '600' }]}>
+                  {selectedOrderForTracking.shippingAddress}
+                  {selectedOrderForTracking.pincode &&
+                  !selectedOrderForTracking.shippingAddress.includes(selectedOrderForTracking.pincode)
+                    ? `, ${selectedOrderForTracking.pincode}`
+                    : ''}
+                </Text>
+              </View>
+            ) : null}
 
             {/* Stepper Timeline */}
             <View style={styles.timelineContainer}>
