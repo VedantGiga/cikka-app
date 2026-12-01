@@ -1491,21 +1491,21 @@ export default function HomeScreen({
                   }}
                 >
                   {/* Header Label: Your Total Due / Card Name (Centered above amount) */}
-                  <View style={[styles.duesHeaderRow, isTablet && { marginBottom: Math.round(2 * tScale) }]}>
+                  <View style={[styles.duesHeaderRow, isTablet && { marginBottom: Math.round(8 * tScale) }]}>
                     <Text style={[styles.duesLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]} numberOfLines={1}>
                       {(duesSlides[activeDueSlideIdx] || duesSlides[0]).label}
                     </Text>
                   </View>
 
                   {/* Line 1: Amount (Centered & Big) */}
-                  <View style={[styles.duesLine1, isTablet && { marginBottom: Math.round(6 * tScale) }]}>
+                  <View style={[styles.duesLine1, isTablet && { marginBottom: Math.round(8 * tScale) }]}>
                     <View style={styles.amountWrap}>
                       <Text
                         style={[
                           styles.duesAmount,
                           isTablet && {
-                            fontSize: Math.round(54 * tScale),
-                            lineHeight: Math.round(56 * tScale),
+                            fontSize: Math.round(60 * tScale),
+                            lineHeight: Math.round(64 * tScale),
                           },
                         ]}
                       >
@@ -1513,7 +1513,7 @@ export default function HomeScreen({
                         <Text
                           style={[
                             styles.duesAmountDecimal,
-                            isTablet && { fontSize: Math.round(31 * tScale) },
+                            isTablet && { fontSize: Math.round(35 * tScale) },
                           ]}
                         >
                           {(duesSlides[activeDueSlideIdx] || duesSlides[0]).decimal}
@@ -2956,13 +2956,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
+    marginBottom: 8,
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   duesLabel: {
     fontSize: 13.5,
@@ -2992,14 +2992,14 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   duesAmount: {
-    fontSize: 54,
+    fontSize: 60,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: -1.2,
-    lineHeight: 56,
+    letterSpacing: -1.3,
+    lineHeight: 64,
   },
   duesAmountDecimal: {
-    fontSize: 31,
+    fontSize: 35,
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.50)',
   },
