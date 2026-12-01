@@ -1350,16 +1350,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             </View>
           )}
 
-          {balanceError && effectiveCiPoints === null ? (
-            <View style={styles.errorAlertBanner}>
-              <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.errorAlertTitle}>CI Points balance unavailable</Text>
-                <Text style={styles.errorAlertSub}>{balanceError}</Text>
-              </View>
-            </View>
-          ) : null}
-
           {/* ─── EMERGING NOTCHED METALLIC RECEIPT TICKET ─── */}
           <View style={styles.ticketWrapper}>
             {/* Recessed Dispenser Slot */}
