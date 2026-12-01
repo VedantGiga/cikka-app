@@ -399,7 +399,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
 
                   {(quote.fees.platform_fee_total || quote.fees.platform_fee) > 0 ? (
                     <View style={styles.breakdownRow}>
-                      <Text style={styles.breakdownLabel}>Platform fee</Text>
+                      <Text style={styles.breakdownLabel}>Platform fee (incl. 18% GST)</Text>
                       <Text style={styles.breakdownValue}>+{formatRupees(quote.fees.platform_fee_total || quote.fees.platform_fee)}</Text>
                     </View>
                   ) : null}

@@ -167,6 +167,15 @@ export async function scheduleCardDueReminders(card: {
     },
   ];
 
+  configureForegroundNotificationHandler();
+  await ensureAndroidNotificationChannels();
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return;
+  } catch {
+    return;
+  }
+
   const now = Date.now();
   for (const item of offsets) {
     const triggerDate = new Date(card.dueYear, card.dueMonthIdx, card.dueDay - item.daysBefore, 10, 0, 0);
@@ -180,7 +189,10 @@ export async function scheduleCardDueReminders(card: {
           data: { screen: 'pay', cardId: card.id, type: 'BILL_DUE', daysBefore: item.daysBefore },
           ...(Platform.OS === 'android' ? { channelId: 'bills' } : {}),
         },
-        trigger: { date: triggerDate } as any,
+        trigger: {
+          type: (Notifications as any).SchedulableTriggerInputTypes?.DATE ?? 'date',
+          date: triggerDate,
+        } as any,
       });
     } catch {
       // Non-blocking

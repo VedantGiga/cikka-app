@@ -175,6 +175,9 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   }
 
   const expressFee = request.deliveryOption === 'express' ? 50 : 0;
+  const platformFee = 9.99;
+  const platformFeeGst = Math.round(platformFee * 0.18 * 100) / 100;
+  const platformFeeTotal = Math.round((platformFee + platformFeeGst) * 100) / 100;
   const userCashback = typeof request.availableCashback === 'number'
     ? Math.max(0, request.availableCashback)
     : 0;
@@ -186,7 +189,7 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
   const ciPointsDiscount = 0;
   const totalDiscount = cashbackDiscount + couponDiscount + ciPointsDiscount;
 
-  const total = Math.max(0, subtotal + expressFee - totalDiscount);
+  const total = Math.max(0, Math.round((subtotal + expressFee + platformFeeTotal - totalDiscount) * 100) / 100);
   const totalPaise = Math.round(total * 100);
 
   return {
@@ -207,9 +210,9 @@ export const computeFallbackQuote = (request: QuoteRequest): MallQuote => {
     },
     fees: {
       express_delivery_fee: expressFee,
-      platform_fee: 0,
-      platform_fee_gst: 0,
-      platform_fee_total: 0,
+      platform_fee: platformFee,
+      platform_fee_gst: platformFeeGst,
+      platform_fee_total: platformFeeTotal,
     },
     cashback_balance: userCashback,
     total,

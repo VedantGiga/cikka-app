@@ -80,7 +80,7 @@ export function findCikkaPaySlab(
   const total = Math.max(0, Number(amount) || 0);
   if (total <= 0) return null;
   const slabs = category === 'utility' ? UTILITY_BILL_SLABS : CREDIT_CARD_SLABS;
-  return slabs.find((s) => total >= s.minAmount && total <= s.maxAmount) || null;
+  return slabs.find((s) => total >= s.minAmount && total < s.maxAmount + 1) || null;
 }
 
 export function getCikkaPayEstimate(

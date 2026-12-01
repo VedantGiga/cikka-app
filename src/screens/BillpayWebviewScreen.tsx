@@ -6,11 +6,12 @@ import {
   saveBillpayReceipt,
 } from '@/api/billpay';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
-import { ciPointsToRupees } from '@/constants/rewards';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { type SetuPaymentSuccessData } from '@/components/pay/SetuPaymentSuccessView';
 import { getCardBillParams } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
+import { useWallet } from '@/context/WalletContext';
 import '@/utils/applyGlobalFont';
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
 import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
@@ -1735,6 +1736,7 @@ export function BillpayWebviewScreen({
   const router = useRouter();
   const { logout, user } = useAuth();
   const { deductCardBalance } = useCards();
+  const { refreshWallet } = useWallet();
   const webviewRef = useRef<WebView>(null);
   const canGoBackRef = useRef(false);
   const closedRef = useRef(false);
@@ -2279,16 +2281,21 @@ export function BillpayWebviewScreen({
           setQrProxyError(null);
 
           const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
-          const earnedPoints = paidNum > 0 ? Math.max(6, Math.round(paidNum * 0.5)) : 60;
-          const earnedCashback = ciPointsToRupees(earnedPoints);
+          const catStr = String(p.category || setuCategory || 'Bill Payment');
+          const catLower = catStr.toLowerCase();
+          const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
+          const fallbackReward =
+            paidNum > 0
+              ? calculateClientCikkaPayRewards(paidNum, isCreditCardPayment ? 'credit_card' : 'utility')
+              : { cashback: 0, ciPoints: 0 };
+
           setPendingBillReward({
-            cashbackAmount: earnedCashback,
-            ciPoints: earnedPoints,
+            cashbackAmount: fallbackReward.cashback,
+            ciPoints: fallbackReward.ciPoints,
             billerName: p.billerName || targetBankName || title,
             amountPaid: paidNum,
           });
-          const catLower = String(p.category || setuCategory || '').toLowerCase();
-          if (paidNum > 0 && (catLower.includes('credit card') || Boolean(cardId || last4))) {
+          if (paidNum > 0 && isCreditCardPayment) {
             deductCardBalance(
               {
                 cardId,
@@ -2304,7 +2311,7 @@ export function BillpayWebviewScreen({
               bbpsTxnId: p.bConnectTxnId || undefined,
               billerId: billerId || undefined,
               billerName: p.billerName || targetBankName || title,
-              category: p.category || setuCategory || 'Bill Payment',
+              category: catStr,
               amountPaid: paidNum,
               billAmount: paidNum,
               paidOn: p.completedAt || new Date().toISOString(),
@@ -2312,7 +2319,22 @@ export function BillpayWebviewScreen({
               paidVia: p.paidVia || 'UPI',
               mobileNumber: mobileNumber || user?.phone || undefined,
             })
-              .then(() => {
+              .then((saved) => {
+                if (
+                  saved?.rewards &&
+                  (saved.rewards.ciPointsEarned > 0 || saved.rewards.cashbackEarned > 0)
+                ) {
+                  setPendingBillReward((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          cashbackAmount: saved.rewards!.cashbackEarned,
+                          ciPoints: saved.rewards!.ciPointsEarned,
+                        }
+                      : prev
+                  );
+                }
+                refreshWallet().catch(() => { });
                 notifyBillpayClosed();
               })
               .catch(() => { });
@@ -2777,9 +2799,23 @@ export function BillpayWebviewScreen({
           <RewardRevealView
             cashbackAmount={pendingBillReward.cashbackAmount}
             ciPoints={pendingBillReward.ciPoints}
-            ctaLabel="Done"
+            ctaLabel="Explore Rewards Store →"
             onBack={close}
-            onContinue={close}
+            onContinue={() => {
+              if (closedRef.current) return;
+              closedRef.current = true;
+              notifyBillpayClosed();
+              refreshWallet().catch(() => {});
+              if (onNavigate) {
+                onNavigate('rewards', {
+                  unlockedCashback: pendingBillReward.cashbackAmount,
+                  unlockedCiPoints: pendingBillReward.ciPoints,
+                  source: 'setu-bbps-reward',
+                });
+              } else {
+                onClose?.();
+              }
+            }}
           />
         </View>
       )}
