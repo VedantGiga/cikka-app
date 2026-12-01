@@ -58,8 +58,8 @@ export default function OnboardingCardScreen({
   const isCompactTabletHeight = isTablet && windowHeight < 850;
   const cardWidth = isTablet
     ? (isCompactTabletHeight
-        ? Math.min(460, Math.round(windowWidth * 0.55))
-        : Math.min(560, Math.round(windowWidth * 0.72)))
+        ? Math.min(420, Math.round(windowWidth * 0.55))
+        : Math.min(480, Math.round(windowWidth * 0.68)))
     : Math.min(312, Math.min(windowWidth || 390, 440) - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
 
@@ -1464,7 +1464,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   submitBtnTablet: {
-    maxWidth: 480,
+    maxWidth: 560,
     alignSelf: 'center',
     height: 66,
     borderRadius: 22,
@@ -1472,7 +1472,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   submitBtnTabletCompact: {
-    maxWidth: 480,
+    maxWidth: 560,
     alignSelf: 'center',
     height: 60,
     borderRadius: 20,

@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Animated,
   Easing,
+  useWindowDimensions,
 } from 'react-native';
 import Svg, { Rect, Line, Path, Circle, Polyline } from 'react-native-svg';
 
@@ -35,6 +36,17 @@ export function CikkaPayFlightControls({
   onClose,
   progressAnim,
 }: CikkaPayFlightControlsProps) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const isCompactTabletHeight = isTablet && winHeight < 860;
+  const tScale = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(1.38, Math.max(1.25, Math.min(winWidth, winHeight) / 560))
+        : Math.min(1.55, Math.max(1.35, Math.min(winWidth, winHeight) / 520)))
+    : 1;
+  const squircleSize = Math.round(28 * tScale);
+  const rowIconSize = Math.round(15 * tScale);
+
   // Fluid fallback entrance animation if progressAnim is not passed
   const slideAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -98,15 +110,22 @@ export function CikkaPayFlightControls({
       >
         {/* Pay Bill Now (Dark Obsidian Pill) */}
         <TouchableOpacity
-          style={styles.payBillBtn}
+          style={[
+            styles.payBillBtn,
+            isTablet && {
+              height: Math.round(46 * tScale),
+              borderRadius: Math.round(23 * tScale),
+              gap: Math.round(8 * tScale),
+            },
+          ]}
           activeOpacity={0.88}
           onPress={onPayBill}
         >
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#d8b4fe" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <Svg width={Math.round(16 * tScale)} height={Math.round(16 * tScale)} viewBox="0 0 24 24" fill="none" stroke="#d8b4fe" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <Rect x="2" y="5" width="20" height="14" rx="3" />
             <Line x1="2" y1="10" x2="22" y2="10" />
           </Svg>
-          <Text style={styles.payBillBtnText}>Pay Bill Now</Text>
+          <Text style={[styles.payBillBtnText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Pay Bill Now</Text>
         </TouchableOpacity>
       </Animated.View>
 
@@ -114,6 +133,11 @@ export function CikkaPayFlightControls({
       <Animated.View
         style={[
           styles.actionListCard,
+          isTablet && {
+            borderRadius: Math.round(24 * tScale),
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+          },
           {
             transform: [{ translateY: listTranslateY }],
           },
@@ -121,45 +145,55 @@ export function CikkaPayFlightControls({
       >
         {/* 1. View Card Details */}
         <TouchableOpacity
-          style={styles.actionRow}
+          style={[
+            styles.actionRow,
+            isTablet && { paddingVertical: Math.round(10 * tScale), paddingHorizontal: 12, gap: Math.round(12 * tScale) },
+          ]}
           activeOpacity={0.7}
           onPress={onViewDetails}
         >
-          <View style={styles.iconSquircle}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={[styles.iconSquircle, isTablet && { width: squircleSize, height: squircleSize, borderRadius: Math.round(7 * tScale) }]}>
+            <Svg width={rowIconSize} height={rowIconSize} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Rect x="3" y="4" width="18" height="16" rx="3" />
               <Line x1="7" y1="9" x2="17" y2="9" />
               <Line x1="7" y1="13" x2="13" y2="13" />
             </Svg>
           </View>
-          <Text style={styles.actionLabel}>View Card Details</Text>
+          <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>View Card Details</Text>
         </TouchableOpacity>
 
         {/* 2. Statement */}
         <TouchableOpacity
-          style={styles.actionRow}
+          style={[
+            styles.actionRow,
+            isTablet && { paddingVertical: Math.round(10 * tScale), paddingHorizontal: 12, gap: Math.round(12 * tScale) },
+          ]}
           activeOpacity={0.7}
           onPress={onStatement}
         >
-          <View style={styles.iconSquircle}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={[styles.iconSquircle, isTablet && { width: squircleSize, height: squircleSize, borderRadius: Math.round(7 * tScale) }]}>
+            <Svg width={rowIconSize} height={rowIconSize} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <Polyline points="14 2 14 8 20 8" />
               <Line x1="16" y1="13" x2="8" y2="13" />
               <Line x1="16" y1="17" x2="8" y2="17" />
             </Svg>
           </View>
-          <Text style={styles.actionLabel}>Statement</Text>
+          <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Statement</Text>
         </TouchableOpacity>
 
         {/* 3. Add Art */}
         <TouchableOpacity
-          style={[styles.actionRow, (!canRemoveCard || !onRemoveCard) && styles.actionRowLast]}
+          style={[
+            styles.actionRow,
+            isTablet && { paddingVertical: Math.round(10 * tScale), paddingHorizontal: 12, gap: Math.round(12 * tScale) },
+            (!canRemoveCard || !onRemoveCard) && styles.actionRowLast,
+          ]}
           activeOpacity={0.7}
           onPress={onCardArt}
         >
-          <View style={styles.iconSquircle}>
-            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <View style={[styles.iconSquircle, isTablet && { width: squircleSize, height: squircleSize, borderRadius: Math.round(7 * tScale) }]}>
+            <Svg width={rowIconSize} height={rowIconSize} viewBox="0 0 24 24" fill="none" stroke="#7c3aed" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Circle cx="13.5" cy="6.5" r="1" fill="#7c3aed" />
               <Circle cx="17.5" cy="10.5" r="1" fill="#7c3aed" />
               <Circle cx="8.5" cy="7.5" r="1" fill="#7c3aed" />
@@ -167,23 +201,27 @@ export function CikkaPayFlightControls({
               <Path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.92 0 1.7-.72 1.7-1.65 0-.43-.17-.83-.44-1.14-.28-.31-.44-.71-.44-1.15 0-.93.75-1.68 1.68-1.68h1.99c3.08 0 5.51-2.43 5.51-5.51 0-4.97-4.48-8.87-10-8.87z" />
             </Svg>
           </View>
-          <Text style={styles.actionLabel}>Add Art</Text>
+          <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Add Art</Text>
         </TouchableOpacity>
 
         {/* 5. Remove Card (Hidden when only 1 card is saved in Cikka Pay) */}
         {canRemoveCard && onRemoveCard ? (
           <TouchableOpacity
-            style={[styles.actionRow, styles.actionRowLast]}
+            style={[
+              styles.actionRow,
+              isTablet && { paddingVertical: Math.round(10 * tScale), paddingHorizontal: 12, gap: Math.round(12 * tScale) },
+              styles.actionRowLast,
+            ]}
             activeOpacity={0.7}
             onPress={onRemoveCard}
           >
-            <View style={[styles.iconSquircle, styles.iconSquircleRed]}>
-              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <View style={[styles.iconSquircle, isTablet && { width: squircleSize, height: squircleSize, borderRadius: Math.round(7 * tScale) }, styles.iconSquircleRed]}>
+              <Svg width={rowIconSize} height={rowIconSize} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <Polyline points="3 6 5 6 21 6" />
                 <Path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
               </Svg>
             </View>
-            <Text style={[styles.actionLabel, styles.actionLabelRed]}>Remove Card</Text>
+            <Text style={[styles.actionLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }, styles.actionLabelRed]}>Remove Card</Text>
           </TouchableOpacity>
         ) : null}
       </Animated.View>

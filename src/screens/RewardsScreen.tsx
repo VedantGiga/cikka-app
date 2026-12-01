@@ -27,6 +27,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
@@ -73,19 +74,42 @@ interface RewardProductCardProps {
   onHold: (item: any, origin: OriginLayout | null) => void;
   onShare: (item: any) => void;
   index: number;
+  columns?: number;
+  isTablet?: boolean;
+  rScale?: number;
 }
 
-const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }: RewardProductCardProps) => {
-  const isLeft = index % 2 === 0;
+const RewardProductCard = React.memo(({
+  item,
+  onPress,
+  onHold,
+  onShare,
+  index,
+  columns = 2,
+  isTablet = false,
+  rScale = 1,
+}: RewardProductCardProps) => {
+  const isLeft = index % columns === 0;
+  const isRight = index % columns === columns - 1;
   return (
-    <View style={{ flex: 1, paddingLeft: isLeft ? 0 : 6, paddingRight: isLeft ? 6 : 0, marginBottom: 12 }}>
+    <View
+      style={{
+        flex: 1,
+        paddingLeft: columns === 2 ? (isLeft ? 0 : 6) : (isLeft ? 0 : 6),
+        paddingRight: columns === 2 ? (isLeft ? 6 : 0) : (isRight ? 0 : 6),
+        marginBottom: isTablet ? 16 : 12,
+      }}
+    >
       <View style={{ position: 'relative' }}>
         <HoldableCard
-          style={styles.referenceProductCard}
+          style={[
+            styles.referenceProductCard,
+            isTablet && { borderRadius: Math.round(20 * rScale) },
+          ]}
           onPress={() => onPress(item)}
           onHold={(origin) => onHold(item, origin)}
         >
-          <View style={styles.cardImageArea}>
+          <View style={[styles.cardImageArea, isTablet && { height: Math.round(150 * rScale) }]}>
             <Image
               source={{ uri: item.image }}
               style={StyleSheet.absoluteFillObject}
@@ -95,26 +119,26 @@ const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }:
             />
           </View>
 
-          <View style={styles.cardBottomMeta}>
+          <View style={[styles.cardBottomMeta, isTablet && { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16 }]}>
             <View style={styles.cardMetaTopRow}>
-              <Text style={styles.cardBrandText} numberOfLines={1}>{item.cat}</Text>
+              <Text style={[styles.cardBrandText, isTablet && { fontSize: Math.round(10 * rScale) }]} numberOfLines={1}>{item.cat}</Text>
               <View style={styles.cardRatingPill}>
-                <CikkaIcon name="Star" color="#FBBF24" size={11} />
-                <Text style={styles.cardRatingText}>{item.rating}</Text>
+                <CikkaIcon name="Star" color="#FBBF24" size={isTablet ? 13 : 11} />
+                <Text style={[styles.cardRatingText, isTablet && { fontSize: Math.round(10.5 * rScale) }]}>{item.rating}</Text>
               </View>
             </View>
 
-            <Text style={styles.cardTitleText} numberOfLines={1}>
+            <Text style={[styles.cardTitleText, isTablet && { fontSize: Math.round(13 * rScale), lineHeight: Math.round(18 * rScale) }]} numberOfLines={1}>
               {item.shortTitle || item.title}
             </Text>
 
             <View style={styles.cardPointsRow}>
               <Image
                 source={CI_COIN_IMAGE}
-                style={{ width: 13, height: 13, marginRight: 4 }}
+                style={{ width: isTablet ? 16 : 13, height: isTablet ? 16 : 13, marginRight: 5 }}
                 contentFit="contain"
               />
-              <Text style={styles.cardPointsText}>{item.pts}</Text>
+              <Text style={[styles.cardPointsText, isTablet && { fontSize: Math.round(13 * rScale) }]}>{item.pts}</Text>
             </View>
           </View>
         </HoldableCard>
@@ -124,6 +148,12 @@ const RewardProductCard = React.memo(({ item, onPress, onHold, onShare, index }:
 });
 
 export default function RewardsScreen({ onNavigate, data, isActive = true }: RewardsScreenProps) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const rScale = isTablet
+    ? Math.min(1.26, Math.max(1.16, Math.min(winWidth, winHeight) / 620))
+    : 1;
+  const productColumns = isTablet ? 5 : 2;
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
   const { cartItem, cartCount } = useRewardCart();
@@ -249,9 +279,12 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         onHold={handleHoldProduct}
         onShare={handleProductShare}
         index={index}
+        columns={productColumns}
+        isTablet={isTablet}
+        rScale={rScale}
       />
     ),
-    [handleProductPress, handleHoldProduct, handleProductShare]
+    [handleProductPress, handleHoldProduct, handleProductShare, productColumns, isTablet, rScale]
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
@@ -272,35 +305,43 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   return (
     <View style={styles.container}>
       {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
-      <View style={styles.stickyHeader}>
-        <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Reward Store</Text>
+      <View
+        style={[
+          styles.stickyHeader,
+          isTablet && { paddingHorizontal: 28, paddingTop: 52 },
+        ]}
+      >
+        <View style={[styles.headerRow, isTablet && { marginBottom: 18 }]}>
+          <Text style={[styles.headerTitle, isTablet && { fontSize: Math.round(24 * rScale) }]}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
             <TouchableOpacity
-              style={styles.balanceSummaryWrap}
+              style={[
+                styles.balanceSummaryWrap,
+                isTablet && { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+              ]}
               activeOpacity={0.8}
               onPress={() => onNavigate?.('wallet')}
             >
               <Image
                 source={CASHBACK_NOTE_IMAGE}
-                style={styles.headerCashbackIcon}
+                style={[styles.headerCashbackIcon, isTablet && { width: Math.round(22 * rScale), height: Math.round(11 * rScale) }]}
                 contentFit="contain"
               />
-              <Text style={styles.headerBalanceRupee}>₹ {Math.round(wallet.cashRupees)}</Text>
-              <Text style={styles.headerDot}>•</Text>
+              <Text style={[styles.headerBalanceRupee, isTablet && { fontSize: Math.round(13 * rScale) }]}>₹ {Math.round(wallet.cashRupees)}</Text>
+              <Text style={[styles.headerDot, isTablet && { fontSize: Math.round(13 * rScale) }]}>•</Text>
               <Image
                 source={CI_COIN_IMAGE}
-                style={styles.headerCoinIcon}
+                style={[styles.headerCoinIcon, isTablet && { width: Math.round(15 * rScale), height: Math.round(15 * rScale) }]}
                 contentFit="contain"
               />
-              <Text style={styles.headerBalancePoints}>{wallet.ciPoints.toLocaleString()}</Text>
+              <Text style={[styles.headerBalancePoints, isTablet && { fontSize: Math.round(13 * rScale) }]}>{wallet.ciPoints.toLocaleString()}</Text>
             </TouchableOpacity>
           </View>
         </View>
 
           {/* 2. Sleek Floating Segment Switcher (Coupons / Products) with C-Cart on the same horizontal line */}
-          <View style={styles.tabBarRow}>
-            <View style={styles.tabBar}>
+          <View style={[styles.tabBarRow, isTablet && { gap: 14, marginBottom: 14 }]}>
+            <View style={[styles.tabBar, isTablet && { height: Math.round(44 * rScale), padding: 4 }]}>
               <TouchableOpacity
                 style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
                 activeOpacity={0.85}
@@ -314,9 +355,9 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 <CikkaIcon
                   name="Gift"
                   color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-                  size={16}
+                  size={isTablet ? Math.round(16 * rScale) : 16}
                 />
-                <Text style={[styles.tabText, tab === 'coupons' && styles.tabTextActive]}>
+                <Text style={[styles.tabText, isTablet && { fontSize: Math.round(14 * rScale) }, tab === 'coupons' && styles.tabTextActive]}>
                   Coupons
                 </Text>
               </TouchableOpacity>
@@ -333,16 +374,23 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 <CikkaIcon
                   name="ShoppingBag"
                   color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
-                  size={16}
+                  size={isTablet ? Math.round(16 * rScale) : 16}
                 />
-                <Text style={[styles.tabText, tab === 'real' && styles.tabTextActive]}>
+                <Text style={[styles.tabText, isTablet && { fontSize: Math.round(14 * rScale) }, tab === 'real' && styles.tabTextActive]}>
                   Products
                 </Text>
               </TouchableOpacity>
             </View>
 
             <TouchableOpacity
-              style={styles.cartBtn}
+              style={[
+                styles.cartBtn,
+                isTablet && {
+                  width: Math.round(44 * rScale),
+                  height: Math.round(44 * rScale),
+                  borderRadius: Math.round(22 * rScale),
+                },
+              ]}
               activeOpacity={0.85}
               onPress={() =>
                 onNavigate?.(
@@ -351,7 +399,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 )
               }
             >
-              <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={17} />
+              <CikkaIcon name="ShoppingBag" color="#FFFFFF" size={isTablet ? Math.round(17 * rScale) : 17} />
               {cartCount > 0 && (
                 <View style={styles.cartBadge}>
                   <Text style={styles.cartBadgeText}>{cartCount}</Text>
@@ -360,7 +408,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             </TouchableOpacity>
           </View>
           {tab === 'real' && (
-            <View style={styles.searchWrap}>
+            <View style={[styles.searchWrap, isTablet && { height: Math.round(44 * rScale), borderRadius: 20, paddingHorizontal: 18 }]}>
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={() => {
@@ -371,7 +419,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                 style={styles.searchIconWrap}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <CikkaIcon name="Search" color="#94A3B8" size={18} />
+                <CikkaIcon name="Search" color="#94A3B8" size={isTablet ? Math.round(18 * rScale) : 18} />
               </TouchableOpacity>
 
               <Pressable
@@ -396,14 +444,14 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                     prefix="Redeem for "
                     items={REWARD_PRODUCTS_SEARCH_ITEMS}
                     isActive={isActive && tab === 'real' && !isSearchFocused && !search}
-                    prefixStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
-                    wordStyle={{ color: '#94A3B8', fontSize: 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                    prefixStyle={{ color: '#94A3B8', fontSize: isTablet ? Math.round(14 * rScale) : 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
+                    wordStyle={{ color: '#94A3B8', fontSize: isTablet ? Math.round(14 * rScale) : 14, fontFamily: 'Inter-Medium', fontWeight: '500' }}
                   />
                 </Animated.View>
 
                 <TextInput
                   ref={searchInputRef}
-                  style={styles.searchInput}
+                  style={[styles.searchInput, isTablet && { fontSize: Math.round(14 * rScale) }]}
                   value={search}
                   onChangeText={(text) => {
                     setSearch(text);
@@ -440,18 +488,34 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
 
           {/* 4. Horizontal Category Filter Chips */}
           {tab === 'real' && (
-            <View style={styles.categoriesBar}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoriesScroll}>
+            <View style={[styles.categoriesBar, isTablet && { marginHorizontal: -28, marginTop: 14, paddingBottom: 14 }]}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={[styles.categoriesScroll, isTablet && { paddingHorizontal: 28, gap: 10 }]}
+              >
                 {CATEGORIES.map((cat) => {
                   const isActiveCat = selectedCategory === cat;
                   return (
                     <TouchableOpacity
                       key={cat}
-                      style={[styles.catPill, isActiveCat && styles.catPillActive]}
+                      style={[
+                        styles.catPill,
+                        isTablet && { paddingHorizontal: 22, paddingVertical: 10 },
+                        isActiveCat && styles.catPillActive,
+                      ]}
                       activeOpacity={0.8}
                       onPress={() => setSelectedCategory(cat)}
                     >
-                      <Text style={[styles.catPillText, isActiveCat && styles.catPillTextActive]}>{cat}</Text>
+                      <Text
+                        style={[
+                          styles.catPillText,
+                          isTablet && { fontSize: Math.round(12.5 * rScale) },
+                          isActiveCat && styles.catPillTextActive,
+                        ]}
+                      >
+                        {cat}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -463,11 +527,16 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         {/* 5. Tab Content Body */}
         <View style={tab !== 'real' ? styles.tabHidden : styles.flashListContainer}>
             <FlashList
+              key={`rewards-products-${productColumns}`}
               data={filteredProducts}
               renderItem={renderProductItem}
               keyExtractor={keyExtractor}
-              numColumns={2}
-              contentContainerStyle={styles.flashListContent}
+              numColumns={productColumns}
+              contentContainerStyle={
+                isTablet
+                  ? { ...styles.flashListContent, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 130 }
+                  : styles.flashListContent
+              }
               showsVerticalScrollIndicator={false}
               refreshing={refreshing}
               onRefresh={refresh}
@@ -481,9 +550,9 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
                     onNavigate={onNavigate}
                     style={styles.adCarouselContainer}
                   />
-                  <View style={styles.trendingHeaderRow}>
-                    <Text style={styles.trendingTitle}>Trending Offers</Text>
-                    <Text style={styles.trendingSubtitle}>Most popular rewards to redeem</Text>
+                  <View style={[styles.trendingHeaderRow, isTablet && { marginBottom: 16, marginTop: 8 }]}>
+                    <Text style={[styles.trendingTitle, isTablet && { fontSize: Math.round(18 * rScale) }]}>Trending Offers</Text>
+                    <Text style={[styles.trendingSubtitle, isTablet && { fontSize: Math.round(12 * rScale), marginTop: 4 }]}>Most popular rewards to redeem</Text>
                   </View>
                 </View>
               }

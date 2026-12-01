@@ -16,6 +16,8 @@ interface PayServiceTileProps {
   item: PayServiceItem;
   onPress: () => void;
   size?: number;
+  scale?: number;
+  columns?: number;
   fallbackImageSource?: any;
 }
 
@@ -280,11 +282,12 @@ function getBillerInitials(name: string): string {
   return (words[0]?.[0] || 'BP').toUpperCase();
 }
 
-export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58, fallbackImageSource }) => {
+export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item, onPress, size = 58, scale = 1, columns = 4, fallbackImageSource }) => {
   const isTorrent = item.id === 'torrent-power';
   const isBiller = isTorrent || item.id.startsWith('biller-') || item.category === 'services';
   const squircleSize = isTorrent ? size - 3 : size;
-  const squircleRadius = isTorrent ? 21 : 22;
+  const squircleRadius = Math.round((isTorrent ? 21 : 22) * scale);
+  const columnWidth = columns > 0 && columns !== 4 ? (`${100 / columns}%` as const) : '25%';
   const [imgError, setImgError] = React.useState(false);
   const [fallbackError, setFallbackError] = React.useState(false);
 
@@ -309,7 +312,7 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
     <TouchableOpacity
       activeOpacity={0.78}
       onPress={onPress}
-      style={styles.container}
+      style={[styles.container, columns !== 4 && { width: columnWidth }]}
     >
       <View style={[styles.iconWrap, { width: size, height: size }]}>
         <View
@@ -355,7 +358,18 @@ export const PayServiceTile: React.FC<PayServiceTileProps> = React.memo(({ item,
           )}
         </View>
       </View>
-      <Text style={styles.label} numberOfLines={2}>
+      <Text
+        style={[
+          styles.label,
+          scale > 1 && {
+            fontSize: Math.round(11.5 * scale),
+            lineHeight: Math.round(14.5 * scale),
+            marginTop: Math.round(6 * scale),
+            maxWidth: Math.round(78 * scale),
+          },
+        ]}
+        numberOfLines={2}
+      >
         {displayLabel}
       </Text>
     </TouchableOpacity>

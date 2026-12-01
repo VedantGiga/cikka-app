@@ -6,22 +6,18 @@ import { ArrowRight, CreditCard } from 'lucide-react-native';
 import React, { useEffect, useRef } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Image,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   Vibration,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-
-const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
-const CARD_WIDTH = Math.min(WIN_WIDTH - 36, 356);
-const CARD_HEIGHT = Math.round(CARD_WIDTH * 0.628);
 
 export interface CardSuccessSplashProps {
   onComplete?: () => void;
@@ -30,6 +26,15 @@ export interface CardSuccessSplashProps {
 
 export default function CardSuccessSplash({ onComplete, registeredName }: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const isCompactTabletHeight = isTablet && winHeight < 850;
+  const cardWidth = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(440, Math.round(winWidth * 0.56))
+        : Math.min(500, Math.round(winWidth * 0.68)))
+    : Math.min(winWidth - 36, 356);
+  const cardHeight = Math.round(cardWidth * 0.628);
   const { cards } = useCards();
 
   // Find the newly linked card or fallback to standard sleek defaults
@@ -164,10 +169,10 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
   };
 
   // ── Interpolated Motion Values ──
-  // Card emerges from above top of screen (-WIN_HEIGHT * 0.48) to steady position (0)
+  // Card emerges from above top of screen (-winHeight * 0.48) to steady position (0)
   const cardTranslateY = entranceProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [-WIN_HEIGHT * 0.48, 0],
+    outputRange: [-winHeight * 0.48, 0],
   });
 
   const cardScale = entranceProgress.interpolate({
@@ -252,16 +257,16 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     if (net.includes('master')) {
       return (
         <View style={styles.mastercardWrap}>
-          <View style={[styles.mcCircle, { backgroundColor: '#EB001B', opacity: 0.95 }]} />
-          <View style={[styles.mcCircle, { backgroundColor: '#F79E1B', marginLeft: -8, opacity: 0.9 }]} />
+          <View style={[styles.mcCircle, isTablet && styles.mcCircleTablet, { backgroundColor: '#EB001B', opacity: 0.95 }]} />
+          <View style={[styles.mcCircle, isTablet && styles.mcCircleTablet, { backgroundColor: '#F79E1B', marginLeft: isTablet ? -11 : -8, opacity: 0.9 }]} />
         </View>
       );
     }
     if (net.includes('rupay')) {
       return (
         <View style={styles.rupayWrap}>
-          <Text style={styles.rupayText}>RuPay</Text>
-          <Svg width={10} height={10} viewBox="0 0 24 24" fill="none">
+          <Text style={[styles.rupayText, isTablet && styles.rupayTextTablet]}>RuPay</Text>
+          <Svg width={isTablet ? 14 : 10} height={isTablet ? 14 : 10} viewBox="0 0 24 24" fill="none">
             <Path d="M5 19L19 5M19 5H9M19 5V15" stroke="#10B981" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
         </View>
@@ -270,11 +275,11 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     if (net.includes('amex')) {
       return (
         <View style={styles.amexWrap}>
-          <Text style={styles.amexText}>AMEX</Text>
+          <Text style={[styles.amexText, isTablet && styles.amexTextTablet]}>AMEX</Text>
         </View>
       );
     }
-    return <Text style={styles.visaText}>VISA</Text>;
+    return <Text style={[styles.visaText, isTablet && styles.visaTextTablet]}>VISA</Text>;
   };
 
   const isFederal =
@@ -383,9 +388,10 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         <Animated.View
           style={[
             styles.cardStageWrapper,
+            isTablet && styles.cardStageWrapperTablet,
             {
-              width: CARD_WIDTH,
-              height: CARD_HEIGHT,
+              width: cardWidth,
+              height: cardHeight,
               opacity: cardOpacity,
               transform: [
                 { translateY: Animated.add(cardTranslateY, cardLivingFloatY) },
@@ -398,10 +404,12 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
           <Animated.View
             style={[
               styles.cardFace,
+              isTablet && styles.cardFaceTablet,
               styles.cardBack,
+              isTablet && styles.cardBackTablet,
               {
-                width: CARD_WIDTH,
-                height: CARD_HEIGHT,
+                width: cardWidth,
+                height: cardHeight,
                 opacity: backOpacity,
                 transform: [
                   { perspective: 1200 },
@@ -418,28 +426,28 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
             />
 
             {/* Magnetic Stripe */}
-            <View style={styles.magneticStripe} />
+            <View style={[styles.magneticStripe, isTablet && styles.magneticStripeTablet]} />
 
             {/* Signature Panel + CVV Box + Security Hologram */}
-            <View style={styles.backMiddleRow}>
-              <View style={styles.signaturePanel}>
+            <View style={[styles.backMiddleRow, isTablet && styles.backMiddleRowTablet]}>
+              <View style={[styles.signaturePanel, isTablet && styles.signaturePanelTablet]}>
                 <View style={styles.signaturePatternLines} />
               </View>
-              <View style={styles.cvvBox}>
-                <Text style={styles.cvvText}>•••</Text>
+              <View style={[styles.cvvBox, isTablet && styles.cvvBoxTablet]}>
+                <Text style={[styles.cvvText, isTablet && styles.cvvTextTablet]}>•••</Text>
               </View>
               <LinearGradient
                 colors={['#E5E7EB', '#9CA3AF', '#D1D5DB']}
-                style={styles.hologramBox}
+                style={[styles.hologramBox, isTablet && styles.hologramBoxTablet]}
               />
             </View>
 
             {/* Back Fine Print */}
-            <View style={styles.backFinePrintWrap}>
-              <Text style={styles.backFinePrint}>
+            <View style={[styles.backFinePrintWrap, isTablet && styles.backFinePrintWrapTablet]}>
+              <Text style={[styles.backFinePrint, isTablet && styles.backFinePrintTablet]}>
                 Authorized Signature • Not Transferable • Issued by {bankName}
               </Text>
-              <Text style={styles.backFinePrint}>
+              <Text style={[styles.backFinePrint, isTablet && styles.backFinePrintTablet]}>
                 For 24/7 Concierge &amp; Customer Assistance refer to official bank channels.
               </Text>
             </View>
@@ -449,10 +457,12 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
           <Animated.View
             style={[
               styles.cardFace,
+              isTablet && styles.cardFaceTablet,
               styles.cardFront,
+              isTablet && styles.cardFrontTablet,
               {
-                width: CARD_WIDTH,
-                height: CARD_HEIGHT,
+                width: cardWidth,
+                height: cardHeight,
                 opacity: frontOpacity,
                 transform: [
                   { perspective: 1200 },
@@ -473,23 +483,23 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 
             {/* Row 1: Bank Logo + Bank Name + Contactless Waves */}
             <View style={styles.cardHeaderRow}>
-              <View style={styles.cardBankWrap}>
+              <View style={[styles.cardBankWrap, isTablet && styles.cardBankWrapTablet]}>
                 {bankLogoSource ? (
-                  <View style={styles.cardBankLogoWrap}>
+                  <View style={[styles.cardBankLogoWrap, isTablet && styles.cardBankLogoWrapTablet]}>
                     <Image source={bankLogoSource} style={styles.cardBankLogoImg} resizeMode="contain" />
                   </View>
                 ) : (
-                  <View style={styles.cardBankIconFallback}>
-                    <CreditCard size={15} color="#FFFFFF" />
+                  <View style={[styles.cardBankIconFallback, isTablet && styles.cardBankLogoWrapTablet]}>
+                    <CreditCard size={isTablet ? 20 : 15} color="#FFFFFF" />
                   </View>
                 )}
-                <Text style={styles.cardBankTitle} numberOfLines={1}>
+                <Text style={[styles.cardBankTitle, isTablet && styles.cardBankTitleTablet]} numberOfLines={1}>
                   {bankName}
                 </Text>
               </View>
 
               {/* Contactless Wave Arcs */}
-              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={2}>
+              <Svg width={isTablet ? 24 : 18} height={isTablet ? 24 : 18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth={2}>
                 <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
                 <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
                 <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
@@ -502,7 +512,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
                 colors={['#F5DFA3', '#D4AF37', '#9C7810']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.emvChip}
+                style={[styles.emvChip, isTablet && styles.emvChipTablet]}
               >
                 <View style={styles.chipInner}>
                   <View style={styles.chipLineH} />
@@ -515,7 +525,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 
             {/* Row 3: Masked Card Number with Embossed Metallic Tracking */}
             <View style={styles.cardNumberRow}>
-              <Text style={styles.cardNumberText}>
+              <Text style={[styles.cardNumberText, isTablet && styles.cardNumberTextTablet]}>
                 •••• •••• •••• {last4}
               </Text>
             </View>
@@ -523,18 +533,18 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
             {/* Row 4: Cardholder Name + Expiry + Network Logo */}
             <View style={styles.cardFooterRow}>
               <View style={styles.cardMetaBlock}>
-                <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                <Text style={styles.cardMetaValue} numberOfLines={1}>
+                <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>CARDHOLDER</Text>
+                <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]} numberOfLines={1}>
                   {cardholderName}
                 </Text>
               </View>
 
               <View style={styles.cardMetaBlock}>
-                <Text style={styles.cardMetaLabel}>VALID THRU</Text>
-                <Text style={styles.cardMetaValue}>{expiry}</Text>
+                <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>VALID THRU</Text>
+                <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{expiry}</Text>
               </View>
 
-              <View style={styles.networkLogoContainer}>
+              <View style={[styles.networkLogoContainer, isTablet && styles.networkLogoContainerTablet]}>
                 {renderNetworkLogo()}
               </View>
             </View>
@@ -550,7 +560,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
               transform: [{ translateY: headlineTranslateY }],
             }}
           >
-            <Text style={styles.headline}>Card linked and added</Text>
+            <Text style={[styles.headline, isTablet && styles.headlineTablet]}>Card linked and added</Text>
           </Animated.View>
 
           {/* Step 2: "Your card is ready to earn CI Points." */}
@@ -560,7 +570,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
               transform: [{ translateY: subheadlineTranslateY }],
             }}
           >
-            <Text style={styles.subheadline}>
+            <Text style={[styles.subheadline, isTablet && styles.subheadlineTablet]}>
               Your card is ready to earn CI Points.
             </Text>
           </Animated.View>
@@ -572,7 +582,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         style={[
           styles.footerWrap,
           {
-            paddingBottom: Math.max(insets.bottom + 18, 36),
+            paddingBottom: Math.max(insets.bottom + 18, isTablet ? 44 : 36),
             opacity: buttonOpacity,
             transform: [
               { translateY: buttonTranslateY },
@@ -582,12 +592,12 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         ]}
       >
         <TouchableOpacity
-          style={styles.enterClubBtn}
+          style={[styles.enterClubBtn, isTablet && styles.enterClubBtnTablet]}
           onPress={handlePressComplete}
           activeOpacity={0.88}
         >
-          <Text style={styles.enterClubBtnText}>Enter Cikka Club</Text>
-          <ArrowRight size={18} color="#000000" strokeWidth={2.4} />
+          <Text style={[styles.enterClubBtnText, isTablet && styles.enterClubBtnTextTablet]}>Enter Cikka Club</Text>
+          <ArrowRight size={isTablet ? 22 : 18} color="#000000" strokeWidth={2.4} />
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -947,5 +957,113 @@ const styles = StyleSheet.create({
     fontSize: 15,
     letterSpacing: 0.1,
     includeFontPadding: false,
+  },
+  // Tablet / iPad only styles (leave phone screens unchanged)
+  cardStageWrapperTablet: {
+    marginBottom: 46,
+  },
+  cardFaceTablet: {
+    borderRadius: 26,
+  },
+  cardFrontTablet: {
+    paddingHorizontal: 30,
+    paddingVertical: 26,
+  },
+  cardBackTablet: {
+    paddingVertical: 26,
+  },
+  magneticStripeTablet: {
+    height: 54,
+  },
+  backMiddleRowTablet: {
+    paddingHorizontal: 28,
+    gap: 14,
+  },
+  signaturePanelTablet: {
+    height: 42,
+  },
+  cvvBoxTablet: {
+    width: 58,
+    height: 42,
+  },
+  cvvTextTablet: {
+    fontSize: 15,
+  },
+  hologramBoxTablet: {
+    width: 42,
+    height: 42,
+    borderRadius: 8,
+  },
+  backFinePrintWrapTablet: {
+    paddingHorizontal: 28,
+    gap: 4,
+  },
+  backFinePrintTablet: {
+    fontSize: 10,
+    lineHeight: 14,
+  },
+  cardBankWrapTablet: {
+    gap: 12,
+  },
+  cardBankLogoWrapTablet: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+  },
+  cardBankTitleTablet: {
+    fontSize: 20,
+  },
+  emvChipTablet: {
+    width: 52,
+    height: 38,
+    borderRadius: 8,
+    padding: 4,
+  },
+  cardNumberTextTablet: {
+    fontSize: 25,
+    letterSpacing: 4,
+  },
+  cardMetaLabelTablet: {
+    fontSize: 10.5,
+    letterSpacing: 1.1,
+    marginBottom: 4,
+  },
+  cardMetaValueTablet: {
+    fontSize: 16,
+  },
+  networkLogoContainerTablet: {
+    height: 30,
+  },
+  visaTextTablet: {
+    fontSize: 22,
+  },
+  mcCircleTablet: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  rupayTextTablet: {
+    fontSize: 17,
+  },
+  amexTextTablet: {
+    fontSize: 13,
+  },
+  headlineTablet: {
+    fontSize: 34,
+    marginBottom: 12,
+  },
+  subheadlineTablet: {
+    fontSize: 18.5,
+    maxWidth: 440,
+    lineHeight: 27,
+  },
+  enterClubBtnTablet: {
+    maxWidth: 480,
+    height: 62,
+    borderRadius: 18,
+    gap: 10,
+  },
+  enterClubBtnTextTablet: {
+    fontSize: 18,
   },
 });

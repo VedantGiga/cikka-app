@@ -173,12 +173,32 @@ function getInitials(name?: string) {
 }
 
 /* ── Notification Dot (Clean purple dot with dark ring, without expanding shadow animation) ── */
-const NotificationDot: React.FC<{ hasUnread: boolean }> = ({ hasUnread }) => {
+const NotificationDot: React.FC<{ hasUnread: boolean; scale?: number }> = ({ hasUnread, scale = 1 }) => {
   if (!hasUnread) return null;
 
   return (
-    <View style={styles.notifDotWrap} pointerEvents="none">
-      <View style={styles.purpleNotifDot} />
+    <View
+      style={[
+        styles.notifDotWrap,
+        scale > 1 && {
+          top: Math.round(3 * scale),
+          right: Math.round(3 * scale),
+          width: Math.round(9 * scale),
+          height: Math.round(9 * scale),
+        },
+      ]}
+      pointerEvents="none"
+    >
+      <View
+        style={[
+          styles.purpleNotifDot,
+          scale > 1 && {
+            width: Math.round(9 * scale),
+            height: Math.round(9 * scale),
+            borderRadius: Math.round(4.5 * scale),
+          },
+        ]}
+      />
     </View>
   );
 };
@@ -194,9 +214,24 @@ export default function HomeScreen({
   const insets = useSafeAreaInsets();
   const { appWidth, appHeight } = useResponsiveLayout();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
-  const cardWidth = Math.min(296, appWidth - 44);
+  const isTablet = Math.min(appWidth, appHeight) >= 560;
+  const isCompactTabletHeight = isTablet && appHeight < 860;
+  const tScale = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(1.38, Math.max(1.25, Math.min(appWidth, appHeight) / 560))
+        : Math.min(1.55, Math.max(1.35, Math.min(appWidth, appHeight) / 520)))
+    : 1;
+  const cardWidth = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(400, Math.round(appWidth * 0.52))
+        : Math.min(440, Math.round(appWidth * 0.60)))
+    : Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
-  const blackSectionHeight = Math.min(Math.max(Math.round(appHeight * 0.386), 316), 342);
+  const blackSectionHeight = isTablet
+    ? (isCompactTabletHeight
+        ? Math.min(Math.max(Math.round(appHeight * 0.40), 295), 350)
+        : Math.min(Math.max(Math.round(appHeight * 0.40), 400), 470))
+    : Math.min(Math.max(Math.round(appHeight * 0.386), 316), 342);
   const { user } = useAuth();
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
@@ -357,6 +392,56 @@ export default function HomeScreen({
     };
   }, [cards, nowTick]);
 
+  // Auto-rotating showcase slides: Slide 0 = Your Total Due, Slides 1..N = each linked card
+  const duesSlides = useMemo(() => {
+    const slides = [
+      {
+        key: 'total',
+        label: 'Your Total Due',
+        amountFormatted: duesInfo.amountFormatted,
+        decimal: duesInfo.decimal,
+      },
+    ];
+    if (cards && cards.length > 0) {
+      cards.forEach((card, idx) => {
+        const amt = parseDueAmount(card.dueAmount || card.balance || 0);
+        slides.push({
+          key: `card-${card.id || idx}-${card.last4 || idx}`,
+          label: card.name || (card.last4 ? `Card •••• ${card.last4}` : `Card ${idx + 1}`),
+          amountFormatted: Math.floor(amt).toLocaleString('en-IN'),
+          decimal: (amt % 1).toFixed(2).slice(1),
+        });
+      });
+    }
+    return slides;
+  }, [duesInfo.amountFormatted, duesInfo.decimal, cards]);
+
+  const [activeDueSlideIdx, setActiveDueSlideIdx] = useState(0);
+  const dueSlideAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (activeDueSlideIdx >= duesSlides.length) {
+      setActiveDueSlideIdx(0);
+    }
+  }, [activeDueSlideIdx, duesSlides.length]);
+
+  const switchDueSlide = (nextIdx: number) => {
+    if (nextIdx === activeDueSlideIdx || duesSlides.length <= 1) return;
+    dueSlideAnim.stopAnimation();
+    Animated.timing(dueSlideAnim, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(() => {
+      setActiveDueSlideIdx(nextIdx);
+      Animated.timing(dueSlideAnim, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
+
   // AutoPay & Saved Cards Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
   const [savedCardsDrawerVisible, setSavedCardsDrawerVisible] = useState(false);
@@ -386,6 +471,14 @@ export default function HomeScreen({
 
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
+
+  useEffect(() => {
+    if (!isActive || isAddCardMode || duesSlides.length <= 1) return;
+    const timer = setTimeout(() => {
+      switchDueSlide((activeDueSlideIdx + 1) % duesSlides.length);
+    }, 3200);
+    return () => clearTimeout(timer);
+  }, [isActive, isAddCardMode, duesSlides.length, activeDueSlideIdx]);
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
@@ -1095,6 +1188,10 @@ export default function HomeScreen({
         {...(Platform.OS === 'web' ? { id: 'home-black-section' } : {})}
         style={[
           styles.blackSection,
+          isTablet && {
+            paddingHorizontal: 36,
+            paddingBottom: Math.round(18 * tScale),
+          },
           {
             height: blackSectionHeight,
             paddingTop: topPadding,
@@ -1103,51 +1200,71 @@ export default function HomeScreen({
           },
         ]}
       >
-        {/* Exact luxury black-to-violet gradient matching reference image and Screens.html (#home-black-section) */}
+        {/* Vela plum-to-violet atmospheric background gradient matching reference image across all screen sizes */}
         <View
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: '#09090B',
-              ...(Platform.OS === 'web'
-                ? {
-                  backgroundImage:
-                    'radial-gradient(ellipse 80% 58% at 50% 20%, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.09) 32%, rgba(91, 33, 182, 0.03) 62%, rgba(9, 9, 11, 0.98) 88%), linear-gradient(180deg, #181028 0%, #140E22 32%, #09090B 85%)',
-                  backgroundRepeat: 'no-repeat',
-                  backgroundSize: '100% 100%',
-                }
-                : {}),
-            } as any,
+              backgroundColor: '#131019',
+            },
           ]}
           pointerEvents="none"
         >
-          {/* Linear vertical depth gradient */}
+          {/* Base vertical depth gradient (#18151D top -> #131019 bottom) */}
           <LinearGradient
-            colors={['#181028', '#140E22', '#0D0916', '#09090B']}
-            locations={[0, 0.32, 0.68, 1.0]}
+            colors={['#18151D', '#15121B', '#131019']}
+            locations={[0, 0.42, 1.0]}
             style={StyleSheet.absoluteFill}
           />
-          {/* Centered atmospheric radial violet glow matching reference image (#211637 peak at cy=20%) */}
-          {Platform.OS !== 'web' && (
+          {/* Dual layered atmospheric plum + violet aura overlay matching reference image */}
+          {Platform.OS === 'web' ? (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundImage:
+                    'radial-gradient(ellipse 68% 64% at 86% 54%, rgba(68, 36, 73, 0.65) 0%, rgba(54, 32, 75, 0.40) 38%, rgba(30, 22, 47, 0.14) 68%, rgba(19, 16, 25, 0) 92%), radial-gradient(ellipse 82% 78% at 72% 20%, rgba(66, 36, 62, 0.96) 0%, rgba(63, 33, 59, 0.74) 36%, rgba(44, 24, 45, 0.36) 66%, rgba(19, 16, 25, 0) 92%)',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundSize: '100% 100%',
+                } as any,
+              ]}
+            />
+          ) : (
             <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
               <Defs>
                 <RadialGradient
-                  id="homeAmbientVioletGlow"
-                  cx="50%"
+                  id="homePlumUpperGlow"
+                  cx="72%"
                   cy="20%"
-                  rx="80%"
-                  ry="58%"
-                  r="75%"
-                  fx="50%"
+                  rx="82%"
+                  ry="78%"
+                  r="80%"
+                  fx="72%"
                   fy="20%"
                 >
-                  <Stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.16} />
-                  <Stop offset="32%" stopColor="#7C3AED" stopOpacity={0.09} />
-                  <Stop offset="62%" stopColor="#5B21B6" stopOpacity={0.03} />
-                  <Stop offset="88%" stopColor="#09090B" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#42243E" stopOpacity={0.96} />
+                  <Stop offset="36%" stopColor="#3F213B" stopOpacity={0.74} />
+                  <Stop offset="66%" stopColor="#2C182D" stopOpacity={0.36} />
+                  <Stop offset="92%" stopColor="#131019" stopOpacity={0} />
+                </RadialGradient>
+                <RadialGradient
+                  id="homeVioletRightGlow"
+                  cx="86%"
+                  cy="54%"
+                  rx="68%"
+                  ry="64%"
+                  r="66%"
+                  fx="86%"
+                  fy="54%"
+                >
+                  <Stop offset="0%" stopColor="#442449" stopOpacity={0.65} />
+                  <Stop offset="38%" stopColor="#36204B" stopOpacity={0.40} />
+                  <Stop offset="68%" stopColor="#1E162F" stopOpacity={0.14} />
+                  <Stop offset="92%" stopColor="#131019" stopOpacity={0} />
                 </RadialGradient>
               </Defs>
-              <Rect width="100%" height="100%" fill="url(#homeAmbientVioletGlow)" />
+              <Rect width="100%" height="100%" fill="url(#homePlumUpperGlow)" />
+              <Rect width="100%" height="100%" fill="url(#homeVioletRightGlow)" />
             </Svg>
           )}
         </View>
@@ -1168,11 +1285,20 @@ export default function HomeScreen({
             pointerEvents={isAddCardMode ? 'none' : 'auto'}
           >
             {/* Header: Greeting & Name + 3 Top Right Action Buttons */}
-            <View style={styles.headerRow}>
+            <View
+              style={[
+                styles.headerRow,
+                isTablet && { paddingTop: Math.round(18 * tScale) },
+              ]}
+            >
               <View style={styles.greetingWrap}>
                 <Animated.Text
                   style={[
                     styles.greetingText,
+                    isTablet && {
+                      fontSize: Math.round(13.5 * tScale),
+                      marginBottom: Math.round(2 * tScale),
+                    },
                     fromWelcome && {
                       opacity: greetingOpacity,
                       transform: [{ translateY: greetingTranslateY }],
@@ -1181,13 +1307,24 @@ export default function HomeScreen({
                 >
                   {getGreeting()}
                 </Animated.Text>
-                <Text style={styles.userNameText}>{userName}</Text>
+                <Text
+                  style={[
+                    styles.userNameText,
+                    isTablet && {
+                      fontSize: Math.round(28 * tScale),
+                      lineHeight: Math.round(33 * tScale),
+                    },
+                  ]}
+                >
+                  {userName}
+                </Text>
               </View>
 
               {/* Top Right Action Pills */}
               <Animated.View
                 style={[
                   styles.topRightActions,
+                  isTablet && { gap: Math.round(9 * tScale) },
                   fromWelcome && {
                     opacity: topActionsOpacity,
                     transform: [{ translateX: topActionsTranslateX }],
@@ -1196,24 +1333,47 @@ export default function HomeScreen({
               >
                 {/* 1. Notification Bell Button (Dot stays until all notifications are marked read) */}
                 <TouchableOpacity
-                  style={styles.notifBtn}
+                  style={[
+                    styles.notifBtn,
+                    isTablet && {
+                      width: Math.round(40 * tScale),
+                      height: Math.round(40 * tScale),
+                      borderRadius: Math.round(15 * tScale),
+                    },
+                  ]}
                   onPress={() => {
                     onNavigate?.('notifications');
                   }}
                   activeOpacity={0.75}
                   accessibilityLabel="Notifications"
                 >
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg
+                    width={isTablet ? Math.round(20 * tScale) : 20}
+                    height={isTablet ? Math.round(20 * tScale) : 20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                     <Path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </Svg>
                   {/* Purple Notification Dot with dark ring on top-right */}
-                  <NotificationDot hasUnread={hasUnreadNotifs} />
+                  <NotificationDot hasUnread={hasUnreadNotifs} scale={tScale} />
                 </TouchableOpacity>
 
                 {/* 2. Rewards Wallet Button (Dot only on update) */}
                 <TouchableOpacity
-                  style={styles.walletBtn}
+                  style={[
+                    styles.walletBtn,
+                    isTablet && {
+                      width: Math.round(40 * tScale),
+                      height: Math.round(40 * tScale),
+                      borderRadius: Math.round(15 * tScale),
+                    },
+                  ]}
                   onPress={async () => {
                     setHasWalletUpdate(false);
                     try {
@@ -1226,18 +1386,34 @@ export default function HomeScreen({
                   activeOpacity={0.75}
                   accessibilityLabel="Rewards Wallet"
                 >
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg
+                    width={isTablet ? Math.round(20 * tScale) : 20}
+                    height={isTablet ? Math.round(20 * tScale) : 20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={1.85}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <Rect x="2" y="5" width="20" height="14" rx="3.5" />
                     <Line x1="2" y1="10" x2="22" y2="10" />
                     <Circle cx="16" cy="14" r="1.5" fill="#ffffff" />
                   </Svg>
                   {/* Purple Notification Dot with dark ring on top-right */}
-                  <NotificationDot hasUnread={hasWalletUpdate} />
+                  <NotificationDot hasUnread={hasWalletUpdate} scale={tScale} />
                 </TouchableOpacity>
 
                 {/* 3. Profile Avatar */}
                 <TouchableOpacity
-                  style={styles.profileAvatarBtn}
+                  style={[
+                    styles.profileAvatarBtn,
+                    isTablet && {
+                      width: Math.round(40 * tScale),
+                      height: Math.round(40 * tScale),
+                      borderRadius: Math.round(20 * tScale),
+                    },
+                  ]}
                   onPress={() => onNavigate?.('profile')}
                   activeOpacity={0.75}
                   accessibilityLabel="Profile"
@@ -1245,14 +1421,31 @@ export default function HomeScreen({
                   {activeProfilePic ? (
                     <Image
                       source={{ uri: activeProfilePic }}
-                      style={styles.profileAvatarImg}
+                      style={[
+                        styles.profileAvatarImg,
+                        isTablet && {
+                          width: Math.round(36 * tScale),
+                          height: Math.round(36 * tScale),
+                          borderRadius: Math.round(18 * tScale),
+                        },
+                      ]}
                       contentFit="cover"
                       cachePolicy="memory-disk"
                       transition={150}
                     />
                   ) : (
-                    <View style={[styles.profileAvatarImg, { backgroundColor: '#09090b', alignItems: 'center', justifyContent: 'center' }]}>
-                      <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }}>
+                    <View
+                      style={[
+                        styles.profileAvatarImg,
+                        isTablet && {
+                          width: Math.round(36 * tScale),
+                          height: Math.round(36 * tScale),
+                          borderRadius: Math.round(18 * tScale),
+                        },
+                        { backgroundColor: '#09090b', alignItems: 'center', justifyContent: 'center' },
+                      ]}
+                    >
+                      <Text style={{ color: '#ffffff', fontSize: isTablet ? Math.round(13 * tScale) : 13, fontWeight: '700' }}>
                         {getInitials(user?.name || userName)}
                       </Text>
                     </View>
@@ -1274,39 +1467,125 @@ export default function HomeScreen({
                 },
               ]}
             >
-              {/* Dues Info (Header & Amount) matching Screens.html */}
-              <View style={styles.duesInfoBlock}>
-                {/* Line 1: Header */}
-                <View style={styles.duesLine1}>
-                  <Text style={styles.duesLabel}>TOTAL DUES</Text>
-                </View>
-
-                {/* Line 2: Amount (Left) & Due countdown (Right) */}
-                <View style={styles.duesLine2}>
-                  <View style={styles.amountWrap}>
-                    <Text style={styles.duesAmount}>
-                      ₹{duesInfo.amountFormatted}<Text style={styles.duesAmountDecimal}>{duesInfo.decimal}</Text>
+              {/* Dues Info (Auto-Rotating Carousel: Your Total Due + Linked Cards with Indicator Dots) */}
+              <View
+                style={[
+                  styles.duesInfoBlock,
+                  isTablet && {
+                    marginBottom: Math.round(8 * tScale),
+                    transform: [{ translateY: -Math.round(16 * tScale) }],
+                  },
+                ]}
+              >
+                <Animated.View
+                  style={{
+                    opacity: dueSlideAnim,
+                    transform: [
+                      {
+                        translateY: dueSlideAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [6, 0],
+                        }),
+                      },
+                    ],
+                  }}
+                >
+                  {/* Header Label: Your Total Due / Card Name (Centered above amount) */}
+                  <View style={[styles.duesHeaderRow, isTablet && { marginBottom: Math.round(2 * tScale) }]}>
+                    <Text style={[styles.duesLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]} numberOfLines={1}>
+                      {(duesSlides[activeDueSlideIdx] || duesSlides[0]).label}
                     </Text>
                   </View>
-                  {duesInfo.hasDues && (
-                    <View style={styles.dueCountdownRow}>
-                      <View style={styles.purplePulseDot} />
-                      <Text style={styles.dueCountdownText}>{duesInfo.dueText}</Text>
+
+                  {/* Line 1: Amount (Centered & Big) */}
+                  <View style={[styles.duesLine1, isTablet && { marginBottom: Math.round(6 * tScale) }]}>
+                    <View style={styles.amountWrap}>
+                      <Text
+                        style={[
+                          styles.duesAmount,
+                          isTablet && {
+                            fontSize: Math.round(54 * tScale),
+                            lineHeight: Math.round(56 * tScale),
+                          },
+                        ]}
+                      >
+                        ₹{(duesSlides[activeDueSlideIdx] || duesSlides[0]).amountFormatted}
+                        <Text
+                          style={[
+                            styles.duesAmountDecimal,
+                            isTablet && { fontSize: Math.round(31 * tScale) },
+                          ]}
+                        >
+                          {(duesSlides[activeDueSlideIdx] || duesSlides[0]).decimal}
+                        </Text>
+                      </Text>
                     </View>
-                  )}
-                </View>
+                  </View>
+                </Animated.View>
+
+                {/* Line 2: Auto-rotating Carousel Pagination Dots */}
+                {duesSlides.length > 1 && (
+                  <View
+                    style={[
+                      styles.duesDotsRow,
+                      isTablet && { gap: Math.round(6 * tScale), marginBottom: Math.round(4 * tScale) },
+                    ]}
+                  >
+                    {duesSlides.map((slide, idx) => {
+                      const isDotActive = idx === activeDueSlideIdx;
+                      return (
+                        <TouchableOpacity
+                          key={slide.key}
+                          onPress={() => switchDueSlide(idx)}
+                          activeOpacity={0.8}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          style={[
+                            styles.duesDot,
+                            isTablet && {
+                              width: Math.round(6 * tScale),
+                              height: Math.round(6 * tScale),
+                              borderRadius: Math.round(3 * tScale),
+                            },
+                            isDotActive && styles.duesDotActive,
+                            isDotActive && isTablet && {
+                              width: Math.round(18 * tScale),
+                              height: Math.round(6 * tScale),
+                              borderRadius: Math.round(3 * tScale),
+                            },
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+                )}
               </View>
 
               {/* Line 3: Pay Now, Cards */}
-              <View style={styles.actionPillsRow}>
+              <View style={[styles.actionPillsRow, isTablet && { gap: Math.round(10 * tScale), marginTop: Math.round(8 * tScale) }]}>
                 {/* 1. Pay Now (Solid White Pill CTA) */}
                 <TouchableOpacity
-                  style={styles.payNowBtn}
+                  style={[
+                    styles.payNowBtn,
+                    isTablet && {
+                      height: Math.round(44 * tScale),
+                      borderRadius: Math.round(22 * tScale),
+                      gap: Math.round(7 * tScale),
+                    },
+                  ]}
                   activeOpacity={0.88}
                   onPress={() => onNavigate?.('pay')}
                 >
-                  <Text style={styles.payNowBtnText}>Pay Now</Text>
-                  <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                  <Text style={[styles.payNowBtnText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Pay Now</Text>
+                  <Svg
+                    width={isTablet ? Math.round(16 * tScale) : 16}
+                    height={isTablet ? Math.round(16 * tScale) : 16}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#000000"
+                    strokeWidth={2.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <Line x1="5" y1="12" x2="19" y2="12" />
                     <Polyline points="12 5 19 12 12 19" />
                   </Svg>
@@ -1314,16 +1593,32 @@ export default function HomeScreen({
 
                 {/* 2. Cards */}
                 <TouchableOpacity
-                  style={styles.cardsBtn}
+                  style={[
+                    styles.cardsBtn,
+                    isTablet && {
+                      height: Math.round(44 * tScale),
+                      borderRadius: Math.round(22 * tScale),
+                      gap: Math.round(7 * tScale),
+                    },
+                  ]}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
                 >
-                  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg
+                    width={isTablet ? Math.round(15 * tScale) : 15}
+                    height={isTablet ? Math.round(15 * tScale) : 15}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={2.0}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <Rect x="2" y="7" width="18" height="13" rx="2.5" />
                     <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
                     <Line x1="2" y1="12" x2="20" y2="12" />
                   </Svg>
-                  <Text style={styles.cardsBtnText}>Cards</Text>
+                  <Text style={[styles.cardsBtnText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Cards</Text>
                 </TouchableOpacity>
               </View>
             </Animated.View>
@@ -1359,7 +1654,7 @@ export default function HomeScreen({
                   },
                 ]}
               >
-                <Text style={styles.addCardStageTitle}>Link Credit Card</Text>
+                <Text style={[styles.addCardStageTitle, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Link Credit Card</Text>
               </Animated.View>
 
               {/* Centered Live ID-1 Credit Card (1.586 : 1 Ratio) matching #live-card-preview-container */}
@@ -1376,6 +1671,10 @@ export default function HomeScreen({
                   <Animated.View
                     style={[
                       styles.liveCardPreview,
+                      isTablet && {
+                        borderRadius: Math.round(18 * tScale),
+                        padding: Math.round(16 * tScale),
+                      },
                       {
                         width: cardWidth,
                         height: cardHeight,
@@ -1408,19 +1707,41 @@ export default function HomeScreen({
 
                     {/* Card Row 1: Dynamic Bank Logo & Contactless Wave */}
                     <View style={styles.cardRow1}>
-                      <View style={styles.cardBankWrap}>
-                        <View style={styles.cardLogoBox}>
+                      <View style={[styles.cardBankWrap, isTablet && { gap: Math.round(8 * tScale) }]}>
+                        <View
+                          style={[
+                            styles.cardLogoBox,
+                            isTablet && {
+                              width: Math.round(32 * tScale),
+                              height: Math.round(32 * tScale),
+                              borderRadius: Math.round(8 * tScale),
+                            },
+                          ]}
+                        >
                           <Image
                             source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                            style={styles.cardBankLogoImg}
+                            style={[
+                              styles.cardBankLogoImg,
+                              isTablet && {
+                                width: Math.round(26 * tScale),
+                                height: Math.round(26 * tScale),
+                              },
+                            ]}
                             contentFit="contain"
                           />
                         </View>
-                        <Text style={styles.cardBankName} numberOfLines={1}>
+                        <Text style={[styles.cardBankName, isTablet && { fontSize: Math.round(13 * tScale) }]} numberOfLines={1}>
                           {selectedBank.name}
                         </Text>
                       </View>
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={2}>
+                      <Svg
+                        width={isTablet ? Math.round(18 * tScale) : 18}
+                        height={isTablet ? Math.round(18 * tScale) : 18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.65)"
+                        strokeWidth={2}
+                      >
                         <Path d="M8.5 16.5a5 5 0 0 1 0-9" strokeLinecap="round" />
                         <Path d="M12 19a8.5 8.5 0 0 1 0-14" strokeLinecap="round" />
                         <Path d="M15.5 21.5a12 12 0 0 1 0-19" strokeLinecap="round" />
@@ -1433,7 +1754,14 @@ export default function HomeScreen({
                         colors={['#f5dfa3', '#d4af37', '#9c7810']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
-                        style={styles.emvChip}
+                        style={[
+                          styles.emvChip,
+                          isTablet && {
+                            width: Math.round(34 * tScale),
+                            height: Math.round(25 * tScale),
+                            borderRadius: Math.round(5 * tScale),
+                          },
+                        ]}
                       >
                         <View style={styles.chipInner}>
                           <View style={styles.chipLineH} />
@@ -1446,7 +1774,12 @@ export default function HomeScreen({
 
                     {/* Card Row 3: Embossed Monospace Card Number */}
                     <View style={styles.cardNumberRow}>
-                      <Text style={styles.cardNumberText}>
+                      <Text
+                        style={[
+                          styles.cardNumberText,
+                          isTablet && { fontSize: Math.round(15 * tScale), letterSpacing: 3.5 },
+                        ]}
+                      >
                         •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
                       </Text>
                     </View>
@@ -1454,15 +1787,15 @@ export default function HomeScreen({
                     {/* Card Row 4: Cardholder, Expiry & Network Brand Badge */}
                     <View style={styles.cardRow4}>
                       <View>
-                        <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
-                        <Text style={styles.cardMetaValue}>{cardholder || 'CIKKA MEMBER'}</Text>
+                        <Text style={[styles.cardMetaLabel, isTablet && { fontSize: Math.round(7.5 * tScale) }]}>CARDHOLDER</Text>
+                        <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{cardholder || 'CIKKA MEMBER'}</Text>
                       </View>
                       <View style={{ alignItems: 'center' }}>
-                        <Text style={styles.cardMetaLabel}>EXPIRES</Text>
-                        <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
+                        <Text style={[styles.cardMetaLabel, isTablet && { fontSize: Math.round(7.5 * tScale) }]}>EXPIRES</Text>
+                        <Text style={[styles.cardMetaValue, isTablet && { fontSize: Math.round(11 * tScale) }]}>{expiry || '12/28'}</Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.cardNetworkText}>{selectedBank.network.toUpperCase()}</Text>
+                        <Text style={[styles.cardNetworkText, isTablet && { fontSize: Math.round(13 * tScale) }]}>{selectedBank.network.toUpperCase()}</Text>
                       </View>
                     </View>
                   </Animated.View>
@@ -1476,6 +1809,10 @@ export default function HomeScreen({
       <Animated.View
         style={[
           styles.whiteSheet,
+          isTablet && {
+            borderTopLeftRadius: Math.round(36 * tScale),
+            borderTopRightRadius: Math.round(36 * tScale),
+          },
           {
             opacity: fromWelcome ? sheetWelcomeOpacity : sheetOpacity,
             transform: [
@@ -1496,6 +1833,11 @@ export default function HomeScreen({
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
+            isTablet && {
+              paddingHorizontal: 36,
+              paddingTop: Math.round(18 * tScale),
+              paddingBottom: Math.round(115 * tScale),
+            },
             isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 180 },
           ]}
           showsVerticalScrollIndicator={false}
@@ -1527,21 +1869,46 @@ export default function HomeScreen({
                 pointerEvents={isAddCardMode ? 'none' : 'auto'}
               >
                 {/* Section Heading: EXPLORE */}
-                <View style={styles.sectionHeadingRow}>
-                  <Text style={styles.sectionHeadingText}>EXPLORE</Text>
+                <View style={[styles.sectionHeadingRow, isTablet && { marginBottom: Math.round(10 * tScale) }]}>
+                  <Text style={[styles.sectionHeadingText, isTablet && { fontSize: Math.round(11 * tScale) }]}>EXPLORE</Text>
                 </View>
 
                 {/* 3 Explore Service Cards */}
-                <View style={styles.serviceStack}>
+                <View style={[styles.serviceStack, isTablet && { gap: Math.round(12 * tScale) }]}>
                   {/* 1. Cikka Pay */}
                   <TouchableOpacity
-                    style={styles.serviceCard}
+                    style={[
+                      styles.serviceCard,
+                      isTablet && {
+                        minHeight: Math.round(84 * tScale),
+                        paddingVertical: Math.round(18 * tScale),
+                        paddingHorizontal: Math.round(16 * tScale),
+                        borderRadius: Math.round(22 * tScale),
+                      },
+                    ]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('pay')}
                   >
-                    <View style={styles.serviceLeft}>
-                      <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+                    <View style={[styles.serviceLeft, isTablet && { gap: Math.round(12 * tScale) }]}>
+                      <View
+                        style={[
+                          styles.serviceIconBox,
+                          isTablet && {
+                            width: Math.round(36 * tScale),
+                            height: Math.round(36 * tScale),
+                          },
+                        ]}
+                      >
+                        <Svg
+                          width={isTablet ? Math.round(24 * tScale) : 24}
+                          height={isTablet ? Math.round(24 * tScale) : 24}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#363442"
+                          strokeWidth={1.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
                           <Rect x="2" y="5" width="20" height="14" rx="2.5" />
                           <Line x1="2" y1="10" x2="22" y2="10" />
                           <Circle cx="6.5" cy="14.5" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
@@ -1550,12 +1917,40 @@ export default function HomeScreen({
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
-                        <Text style={styles.serviceTitle}>Cikka Pay</Text>
-                        <Text style={styles.serviceSub}>Pay bills &amp; earn rewards</Text>
+                        <Text style={[styles.serviceTitle, isTablet && { fontSize: Math.round(16 * tScale) }]}>Cikka Pay</Text>
+                        <Text
+                          style={[
+                            styles.serviceSub,
+                            isTablet && {
+                              fontSize: Math.round(12.5 * tScale),
+                              lineHeight: Math.round(16 * tScale),
+                              marginTop: Math.round(2 * tScale),
+                            },
+                          ]}
+                        >
+                          Pay bills &amp; earn rewards
+                        </Text>
                       </View>
                     </View>
-                    <View style={styles.serviceChevronBox}>
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                    <View
+                      style={[
+                        styles.serviceChevronBox,
+                        isTablet && {
+                          width: Math.round(32 * tScale),
+                          height: Math.round(32 * tScale),
+                        },
+                      ]}
+                    >
+                      <Svg
+                        width={isTablet ? Math.round(18 * tScale) : 18}
+                        height={isTablet ? Math.round(18 * tScale) : 18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#363442"
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1563,25 +1958,78 @@ export default function HomeScreen({
 
                   {/* 2. Cikka Mall */}
                   <TouchableOpacity
-                    style={styles.serviceCard}
+                    style={[
+                      styles.serviceCard,
+                      isTablet && {
+                        minHeight: Math.round(84 * tScale),
+                        paddingVertical: Math.round(18 * tScale),
+                        paddingHorizontal: Math.round(16 * tScale),
+                        borderRadius: Math.round(22 * tScale),
+                      },
+                    ]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('mall')}
                   >
-                    <View style={styles.serviceLeft}>
-                      <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+                    <View style={[styles.serviceLeft, isTablet && { gap: Math.round(12 * tScale) }]}>
+                      <View
+                        style={[
+                          styles.serviceIconBox,
+                          isTablet && {
+                            width: Math.round(36 * tScale),
+                            height: Math.round(36 * tScale),
+                          },
+                        ]}
+                      >
+                        <Svg
+                          width={isTablet ? Math.round(24 * tScale) : 24}
+                          height={isTablet ? Math.round(24 * tScale) : 24}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#363442"
+                          strokeWidth={1.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
                           <Path d="M6 8h12l1.5 12H4.5L6 8z" />
                           <Path d="M9 10V6a3 3 0 0 1 6 0v4" />
                           <Circle cx="12" cy="14" r="1.3" stroke="#363442" strokeWidth={1.2} fill="none" />
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
-                        <Text style={styles.serviceTitle}>Cikka Mall</Text>
-                        <Text style={styles.serviceSub}>Exclusive deals for you</Text>
+                        <Text style={[styles.serviceTitle, isTablet && { fontSize: Math.round(16 * tScale) }]}>Cikka Mall</Text>
+                        <Text
+                          style={[
+                            styles.serviceSub,
+                            isTablet && {
+                              fontSize: Math.round(12.5 * tScale),
+                              lineHeight: Math.round(16 * tScale),
+                              marginTop: Math.round(2 * tScale),
+                            },
+                          ]}
+                        >
+                          Exclusive deals for you
+                        </Text>
                       </View>
                     </View>
-                    <View style={styles.serviceChevronBox}>
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                    <View
+                      style={[
+                        styles.serviceChevronBox,
+                        isTablet && {
+                          width: Math.round(32 * tScale),
+                          height: Math.round(32 * tScale),
+                        },
+                      ]}
+                    >
+                      <Svg
+                        width={isTablet ? Math.round(18 * tScale) : 18}
+                        height={isTablet ? Math.round(18 * tScale) : 18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#363442"
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1589,13 +2037,38 @@ export default function HomeScreen({
 
                   {/* 3. Rewards Store */}
                   <TouchableOpacity
-                    style={styles.serviceCard}
+                    style={[
+                      styles.serviceCard,
+                      isTablet && {
+                        minHeight: Math.round(84 * tScale),
+                        paddingVertical: Math.round(18 * tScale),
+                        paddingHorizontal: Math.round(16 * tScale),
+                        borderRadius: Math.round(22 * tScale),
+                      },
+                    ]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('rewards')}
                   >
-                    <View style={styles.serviceLeft}>
-                      <View style={styles.serviceIconBox}>
-                        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+                    <View style={[styles.serviceLeft, isTablet && { gap: Math.round(12 * tScale) }]}>
+                      <View
+                        style={[
+                          styles.serviceIconBox,
+                          isTablet && {
+                            width: Math.round(36 * tScale),
+                            height: Math.round(36 * tScale),
+                          },
+                        ]}
+                      >
+                        <Svg
+                          width={isTablet ? Math.round(24 * tScale) : 24}
+                          height={isTablet ? Math.round(24 * tScale) : 24}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#363442"
+                          strokeWidth={1.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
                           <Polyline points="20 12 20 22 4 22 4 12" />
                           <Rect x="2" y="7" width="20" height="5" rx="1" />
                           <Line x1="12" y1="22" x2="12" y2="7" />
@@ -1604,12 +2077,40 @@ export default function HomeScreen({
                         </Svg>
                       </View>
                       <View style={styles.serviceTextWrap}>
-                        <Text style={styles.serviceTitle}>Rewards Store</Text>
-                        <Text style={styles.serviceSub}>Redeem your CI points</Text>
+                        <Text style={[styles.serviceTitle, isTablet && { fontSize: Math.round(16 * tScale) }]}>Rewards Store</Text>
+                        <Text
+                          style={[
+                            styles.serviceSub,
+                            isTablet && {
+                              fontSize: Math.round(12.5 * tScale),
+                              lineHeight: Math.round(16 * tScale),
+                              marginTop: Math.round(2 * tScale),
+                            },
+                          ]}
+                        >
+                          Redeem your CI points
+                        </Text>
                       </View>
                     </View>
-                    <View style={styles.serviceChevronBox}>
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#363442" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                    <View
+                      style={[
+                        styles.serviceChevronBox,
+                        isTablet && {
+                          width: Math.round(32 * tScale),
+                          height: Math.round(32 * tScale),
+                        },
+                      ]}
+                    >
+                      <Svg
+                        width={isTablet ? Math.round(18 * tScale) : 18}
+                        height={isTablet ? Math.round(18 * tScale) : 18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#363442"
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <Polyline points="9 18 15 12 9 6" />
                       </Svg>
                     </View>
@@ -1618,15 +2119,32 @@ export default function HomeScreen({
 
                 {/* Dedicated "+ Add New Card" CTA Button */}
                 <TouchableOpacity
-                  style={styles.addCardBtn}
+                  style={[
+                    styles.addCardBtn,
+                    isTablet && {
+                      height: Math.round(56 * tScale),
+                      borderRadius: Math.round(20 * tScale),
+                      gap: Math.round(8 * tScale),
+                      marginTop: Math.round(12 * tScale),
+                    },
+                  ]}
                   onPress={openAddCard}
                   activeOpacity={0.88}
                 >
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Svg
+                    width={isTablet ? Math.round(18 * tScale) : 18}
+                    height={isTablet ? Math.round(18 * tScale) : 18}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <Line x1="12" y1="5" x2="12" y2="19" />
                     <Line x1="5" y1="12" x2="19" y2="12" />
                   </Svg>
-                  <Text style={styles.addCardBtnText}>Add New Card</Text>
+                  <Text style={[styles.addCardBtnText, isTablet && { fontSize: Math.round(15 * tScale) }]}>Add New Card</Text>
                 </TouchableOpacity>
               </Animated.View>
             )}
@@ -1656,18 +2174,34 @@ export default function HomeScreen({
                 </View>
 
                 {/* Header: Card Credentials + Close 'X' button */}
-                <View style={styles.addCardHeaderBar}>
+                <View style={[styles.addCardHeaderBar, isTablet && { marginBottom: Math.round(16 * tScale) }]}>
                   <View style={{ flex: 1 }} {...dragPanResponder.panHandlers}>
-                    <Text style={styles.addCardHeaderTitle}>Card Credentials</Text>
-                    <Text style={styles.addCardHeaderSub}>Used solely to manage your cards, due reminders, and bill payments</Text>
+                    <Text style={[styles.addCardHeaderTitle, isTablet && { fontSize: Math.round(16 * tScale) }]}>Card Credentials</Text>
+                    <Text style={[styles.addCardHeaderSub, isTablet && { fontSize: Math.round(11 * tScale), marginTop: 4 }]}>Used solely to manage your cards, due reminders, and bill payments</Text>
                   </View>
                   <TouchableOpacity
                     onPress={closeAddCard}
-                    style={styles.addCardCloseBtn}
+                    style={[
+                      styles.addCardCloseBtn,
+                      isTablet && {
+                        width: Math.round(32 * tScale),
+                        height: Math.round(32 * tScale),
+                        borderRadius: Math.round(16 * tScale),
+                      },
+                    ]}
                     activeOpacity={0.75}
                     hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   >
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                    <Svg
+                      width={isTablet ? Math.round(18 * tScale) : 18}
+                      height={isTablet ? Math.round(18 * tScale) : 18}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <Line x1="18" y1="6" x2="6" y2="18" />
                       <Line x1="6" y1="6" x2="18" y2="18" />
                     </Svg>
@@ -1675,26 +2209,48 @@ export default function HomeScreen({
                 </View>
 
                 {/* 1. Bank Issuer Selector */}
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>SELECT BANK ISSUER</Text>
+                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
+                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>SELECT BANK ISSUER</Text>
                   <TouchableOpacity
-                    style={styles.bankPickerBtn}
+                    style={[
+                      styles.bankPickerBtn,
+                      isTablet && {
+                        height: Math.round(50 * tScale),
+                        borderRadius: Math.round(16 * tScale),
+                        paddingHorizontal: 18,
+                      },
+                    ]}
                     activeOpacity={0.8}
                     onPress={() => setShowBankPicker(true)}
                   >
                     <View style={styles.bankPickerLeft}>
-                      <View style={styles.bankPickerLogoBox}>
+                      <View
+                        style={[
+                          styles.bankPickerLogoBox,
+                          isTablet && {
+                            width: Math.round(32 * tScale),
+                            height: Math.round(32 * tScale),
+                            borderRadius: Math.round(8 * tScale),
+                          },
+                        ]}
+                      >
                         <Image
                           source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                          style={styles.formBankLogoImg}
+                          style={[
+                            styles.formBankLogoImg,
+                            isTablet && {
+                              width: Math.round(26 * tScale),
+                              height: Math.round(26 * tScale),
+                            },
+                          ]}
                           contentFit="contain"
                         />
                       </View>
-                      <Text style={styles.bankPickerName}>{selectedBank.name}</Text>
+                      <Text style={[styles.bankPickerName, isTablet && { fontSize: Math.round(14 * tScale) }]}>{selectedBank.name}</Text>
                     </View>
                     <View style={styles.bankPickerRight}>
-                      <Text style={styles.bankPickerChangeText}>Change</Text>
-                      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
+                      <Text style={[styles.bankPickerChangeText, isTablet && { fontSize: Math.round(12 * tScale) }]}>Change</Text>
+                      <Svg width={isTablet ? Math.round(16 * tScale) : 16} height={isTablet ? Math.round(16 * tScale) : 16} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2}>
                         <Polyline points="6 9 12 15 18 9" />
                       </Svg>
                     </View>
@@ -1702,12 +2258,21 @@ export default function HomeScreen({
                 </View>
 
                 {/* 2. Registered Mobile (For BBPS Due Fetch) */}
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
-                  <View style={styles.phoneInputWrap}>
-                    <Text style={styles.phonePrefixText}>+91</Text>
+                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
+                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
+                  <View
+                    style={[
+                      styles.phoneInputWrap,
+                      isTablet && {
+                        height: Math.round(50 * tScale),
+                        borderRadius: Math.round(16 * tScale),
+                        paddingHorizontal: 18,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.phonePrefixText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>+91</Text>
                     <TextInput
-                      style={styles.phoneTextInput}
+                      style={[styles.phoneTextInput, isTablet && { fontSize: Math.round(15 * tScale) }]}
                       value={resolvedPhone}
                       onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
                       keyboardType="phone-pad"
@@ -1720,12 +2285,21 @@ export default function HomeScreen({
                 </View>
 
                 {/* 3. Last 4 Digits of Card */}
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>LAST 4 DIGITS OF CARD</Text>
-                  <View style={styles.last4InputWrap}>
-                    <Text style={styles.maskedDigitsPrefix}>•••• •••• ••••</Text>
+                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
+                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>LAST 4 DIGITS OF CARD</Text>
+                  <View
+                    style={[
+                      styles.last4InputWrap,
+                      isTablet && {
+                        height: Math.round(50 * tScale),
+                        borderRadius: Math.round(16 * tScale),
+                        paddingHorizontal: 18,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.maskedDigitsPrefix, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>•••• •••• ••••</Text>
                     <TextInput
-                      style={styles.last4TextInput}
+                      style={[styles.last4TextInput, isTablet && { fontSize: Math.round(15.5 * tScale) }]}
                       value={last4}
                       onChangeText={(val) => setLast4(val.replace(/\D/g, '').slice(0, 4))}
                       keyboardType="number-pad"
@@ -1739,7 +2313,14 @@ export default function HomeScreen({
 
                 {/* 4. CTA Button: Link Card & Fetch Bills */}
                 <TouchableOpacity
-                  style={styles.submitCardBtn}
+                  style={[
+                    styles.submitCardBtn,
+                    isTablet && {
+                      height: Math.round(52 * tScale),
+                      borderRadius: Math.round(18 * tScale),
+                      marginTop: Math.round(8 * tScale),
+                    },
+                  ]}
                   onPress={handleLinkCardSubmit}
                   activeOpacity={0.88}
                   disabled={isFetchingBill}
@@ -1747,12 +2328,21 @@ export default function HomeScreen({
                   {isFetchingBill ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <ActivityIndicator size="small" color="#ffffff" />
-                      <Text style={styles.submitCardBtnText}>Fetching Bill from Bank...</Text>
+                      <Text style={[styles.submitCardBtnText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Fetching Bill from Bank...</Text>
                     </View>
                   ) : (
                     <>
-                      <Text style={styles.submitCardBtnText}>Link Card &amp; Fetch Bills</Text>
-                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Text style={[styles.submitCardBtnText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>Link Card &amp; Fetch Bills</Text>
+                      <Svg
+                        width={isTablet ? Math.round(18 * tScale) : 18}
+                        height={isTablet ? Math.round(18 * tScale) : 18}
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <Line x1="5" y1="12" x2="19" y2="12" />
                         <Polyline points="12 5 19 12 12 19" />
                       </Svg>
@@ -1844,12 +2434,12 @@ export default function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#09090B',
+    backgroundColor: '#131019',
   },
-  /* ── TOP SECTION: LUXURY OBSIDIAN PORTION (38% VIEWPORT) ── */
+  /* ── TOP SECTION: LUXURY PLUM-VIOLET PORTION (38% VIEWPORT) ── */
   blackSection: {
     width: '100%',
-    backgroundColor: '#09090B',
+    backgroundColor: '#131019',
     paddingHorizontal: 20,
     paddingBottom: 18,
     position: 'relative',
@@ -2359,40 +2949,57 @@ const styles = StyleSheet.create({
   },
   duesInfoBlock: {
     marginTop: 0,
-    marginBottom: 12,
-    transform: [{ translateY: -15 }],
+    marginBottom: 8,
+    transform: [{ translateY: -16 }],
+  },
+  duesHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
   },
   duesLine1: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    justifyContent: 'center',
     marginBottom: 6,
   },
   duesLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.55)',
-    letterSpacing: 0.8,
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.58)',
+    letterSpacing: 0.1,
   },
-  duesLine2: {
+  duesDotsRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  duesDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.30)',
+  },
+  duesDotActive: {
+    width: 18,
+    backgroundColor: '#ffffff',
   },
   amountWrap: {
     flexDirection: 'row',
     alignItems: 'baseline',
   },
   duesAmount: {
-    fontSize: 40,
+    fontSize: 54,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: -1,
-    lineHeight: 44,
+    letterSpacing: -1.2,
+    lineHeight: 56,
   },
   duesAmountDecimal: {
-    fontSize: 24,
+    fontSize: 31,
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.50)',
   },
@@ -2412,9 +3019,10 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   dueCountdownText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '500',
-    color: '#ddd6fe',
+    color: 'rgba(255, 255, 255, 0.55)',
+    letterSpacing: 0.2,
   },
   linkedCardsLinkText: {
     fontSize: 12.5,

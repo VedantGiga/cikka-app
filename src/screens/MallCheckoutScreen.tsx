@@ -1162,6 +1162,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   // Android hardware back button / navigation gesture handling
   useEffect(() => {
     const handleHardwareBack = () => {
+      if (rewardRevealData) {
+        setRewardRevealData(null);
+        onNavigate?.('mall-order-placed', rewardRevealData.payload);
+        return true;
+      }
       if (cardSheetVisible) {
         closeCardSheet();
         return true;
@@ -1183,7 +1188,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     const backSub = BackHandler.addEventListener('hardwareBackPress', handleHardwareBack);
     return () => backSub.remove();
-  }, [cardSheetVisible, addressSheetVisible, cardVerifyModalVisible, otpModalVisible]);
+  }, [rewardRevealData, cardSheetVisible, addressSheetVisible, cardVerifyModalVisible, otpModalVisible]);
 
   // Header back navigation handler
   const handleHeaderBack = () => {
@@ -2231,9 +2236,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <RewardRevealView
         cashbackAmount={cashbackAmount}
         ciPoints={ciPoints}
-        ctaLabel="Continue to Order →"
+        orderId={payload?.orderId}
+        ctaLabel="Ok thanks"
         onBack={handleContinueToOrder}
         onContinue={handleContinueToOrder}
+        onOpenRewardStore={() => {
+          setRewardRevealData(null);
+          onNavigate?.('rewards');
+        }}
       />
     );
   }
