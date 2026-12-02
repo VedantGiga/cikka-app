@@ -2360,6 +2360,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
         ciPoints={ciPoints}
         orderId={payload?.orderId}
         ctaLabel="Ok thanks"
+        statusLabel="Purchase successful"
         onBack={handleContinueToOrder}
         onContinue={handleContinueToOrder}
         onOpenRewardStore={() => {

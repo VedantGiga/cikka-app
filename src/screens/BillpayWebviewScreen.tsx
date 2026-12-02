@@ -2800,6 +2800,7 @@ export function BillpayWebviewScreen({
             cashbackAmount={pendingBillReward.cashbackAmount}
             ciPoints={pendingBillReward.ciPoints}
             ctaLabel="Explore Rewards Store →"
+            statusLabel="Payment successful"
             onBack={close}
             onContinue={() => {
               if (closedRef.current) return;

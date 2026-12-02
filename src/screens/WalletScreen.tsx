@@ -130,11 +130,11 @@ function PointsRadialGradientBg() {
           fx="50%"
           fy="38%"
         >
-          <Stop offset="0%" stopColor="#D8B4FE" stopOpacity={0.55} />
-          <Stop offset="25%" stopColor="#A855F7" stopOpacity={0.36} />
-          <Stop offset="55%" stopColor="#7E22CE" stopOpacity={0.16} />
-          <Stop offset="80%" stopColor="#581C87" stopOpacity={0.04} />
-          <Stop offset="100%" stopColor="#0b0314" stopOpacity={0} />
+          <Stop offset="0%" stopColor="#A855F7" stopOpacity={0.24} />
+          <Stop offset="28%" stopColor="#7E22CE" stopOpacity={0.16} />
+          <Stop offset="58%" stopColor="#581C87" stopOpacity={0.08} />
+          <Stop offset="82%" stopColor="#3B0764" stopOpacity={0.02} />
+          <Stop offset="100%" stopColor="#090310" stopOpacity={0} />
         </RadialGradient>
 
         {/* Top-Right Violet Corner Bloom */}
@@ -145,9 +145,9 @@ function PointsRadialGradientBg() {
           rx="70%"
           ry="65%"
         >
-          <Stop offset="0%" stopColor="#C084FC" stopOpacity={0.38} />
-          <Stop offset="50%" stopColor="#9333EA" stopOpacity={0.12} />
-          <Stop offset="100%" stopColor="#0b0314" stopOpacity={0} />
+          <Stop offset="0%" stopColor="#9333EA" stopOpacity={0.18} />
+          <Stop offset="50%" stopColor="#6B21A8" stopOpacity={0.06} />
+          <Stop offset="100%" stopColor="#090310" stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Rect width="100%" height="100%" fill="url(#pointsCenterGlow)" />
@@ -807,7 +807,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               pointerEvents="none"
             >
               <LinearGradient
-                colors={['#2e104d', '#1a082e', '#0b0314']}
+                colors={['#1f0b36', '#130622', '#090310']}
                 locations={[0, 0.45, 1]}
                 style={StyleSheet.absoluteFill}
               />
