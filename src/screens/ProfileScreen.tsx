@@ -702,11 +702,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           type: 'PRODUCT',
           shippingAddress: o.shippingAddress
             ? [
-                o.shippingAddress,
-                o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
-              ]
-                .filter(Boolean)
-                .join(', ')
+              o.shippingAddress,
+              o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
+            ]
+              .filter(Boolean)
+              .join(', ')
             : null,
           title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
           brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
@@ -753,11 +753,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
             ? o.trackingHistory
             : [
-                { step: 'Order Confirmed', date: 'Confirmed', done: true },
-                { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
-                { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
-                { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
-              ],
+              { step: 'Order Confirmed', date: 'Confirmed', done: true },
+              { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+              { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+              { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+            ],
         }));
         setUserOrders(liveOrders);
       }
