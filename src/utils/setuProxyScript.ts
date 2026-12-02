@@ -279,8 +279,8 @@ export function buildSetuProxyScript({
         notifyCikka({
           billAmount: '0.00',
           minDue: '0.00',
-          dueDate: new Date().toISOString(),
-          customerName: (data && (data.customerName || (data.data && data.data.customerName))) || 'CIKKA MEMBER',
+          dueDate: '',
+          customerName: (data && (data.customerName || (data.data && data.data.customerName))) || '',
         });
         return;
       }
@@ -310,8 +310,8 @@ export function buildSetuProxyScript({
         notifyCikka({
           billAmount: '0.00',
           minDue: '0.00',
-          dueDate: new Date().toISOString(),
-          customerName: target.customerName || 'CIKKA MEMBER',
+          dueDate: '',
+          customerName: target.customerName || '',
         });
         return;
       }
@@ -627,6 +627,20 @@ export function buildSetuProxyScript({
         lowerBody.includes('no bill available') ||
         lowerBody.includes('no data available');
 
+      var extractCustomerName = function() {
+        var nameNodes = Array.from(document.querySelectorAll('div, span, p, td, th, dt, dd, label'));
+        for (var nni = 0; nni < nameNodes.length; nni++) {
+          var nt = (nameNodes[nni].innerText || '').trim();
+          if (/^Customer\s*name$/i.test(nt)) {
+            var nNext = nameNodes[nni].nextElementSibling;
+            if (nNext && nNext.innerText) return nNext.innerText.trim();
+          }
+        }
+        var cleanBodyForName = bodyText.replace(/[\r\n\t]+/g, ' ');
+        var mName = cleanBodyForName.match(/Customer\s*name\s*[:\s]+([A-Za-z.\s]+?)(?:Bill\s*number|Due\s*date|Bill\s*date|Other\s*details|No\s*bill|Total\s*Due|$)/i);
+        return (mName && mName[1]) ? mName[1].trim() : '';
+      };
+
       if (hasNoBillData && !hasExplicitNoDue) {
         if (window.__cikkaNoDataSeenUrl !== currentUrl) {
           window.__cikkaNoDataSeenUrl = currentUrl;
@@ -639,8 +653,8 @@ export function buildSetuProxyScript({
           notifyCikka({
             billAmount: '0.00',
             minDue: '0.00',
-            dueDate: new Date().toISOString(),
-            customerName: 'CIKKA MEMBER',
+            dueDate: '',
+            customerName: extractCustomerName(),
           });
           return;
         }
@@ -651,8 +665,8 @@ export function buildSetuProxyScript({
           notifyCikka({
             billAmount: '0.00',
             minDue: '0.00',
-            dueDate: new Date().toISOString(),
-            customerName: 'CIKKA MEMBER',
+            dueDate: '',
+            customerName: extractCustomerName(),
           });
         } else {
           notifyError('NO_BILL_DUE', 'No bills due for this card.');

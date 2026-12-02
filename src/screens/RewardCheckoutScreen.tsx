@@ -508,25 +508,22 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   };
 
   /** Shipping + reward fields shared by pay-with-card and initiate-redemption. */
-  const buildRedemptionBody = () => {
-    const combinedName = `${inputFirstName} ${inputLastName}`.trim();
-    return {
-      productId: rewardProductId,
-      ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
-      ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
-      // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
-      pointsRequired: ptsRequired,
-      is_express: deliveryOption === 'express',
-      delivery_option: deliveryOption,
-      customer_name: combinedName || activeAddress?.name || panName || 'Customer',
-      customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
-      customer_email: inputEmail.trim() || userEmail,
-      delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
-      pincode: inputPincode.trim() || currentPincode || '',
-      city: inputCity.trim() || activeAddress?.city || '',
-      state: (activeAddress as any)?.state || '',
-    };
-  };
+  const buildRedemptionBody = () => ({
+    productId: rewardProductId,
+    ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+    ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
+    // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
+    pointsRequired: ptsRequired,
+    is_express: deliveryOption === 'express',
+    delivery_option: deliveryOption,
+    customer_name: activeAddress?.name || panName || 'Customer',
+    customer_phone: activeAddress?.phone || welcomePhone || '',
+    customer_email: userEmail,
+    delivery_address: activeAddress?.fullAddr || '',
+    pincode: currentPincode || '',
+    city: activeAddress?.city || '',
+    state: (activeAddress as any)?.state || '',
+  });
 
   /** Redemption errors (409 price moved, 400 INSUFFICIENT_POINTS, 404 product gone, 401). */
   const handleRedemptionError = (err: unknown) => {

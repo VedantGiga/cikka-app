@@ -740,9 +740,8 @@ export default function HomeScreen({
 
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
-    let parsedDueDate = new Date();
-    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-    let dueText = 'in 25 days';
+    let parsedDueDate: Date | null = null;
+    let dueText = 'No dues';
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -759,6 +758,8 @@ export default function HomeScreen({
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
+      } else if (!isNaN(numAmt) && numAmt === 0) {
+        formattedDue = '₹0.00';
       } else if (cleanAmt) {
         formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
       }
@@ -778,6 +779,8 @@ export default function HomeScreen({
             minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
             maximumFractionDigits: 2,
           })}`;
+        } else if (!isNaN(numMin) && numMin === 0) {
+          formattedMinDue = '₹0.00';
         } else if (cleanMin) {
           formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
         }
@@ -792,7 +795,9 @@ export default function HomeScreen({
           const target = new Date(d);
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays > 1) {
+          if (numAmt === 0) {
+            dueText = 'No dues';
+          } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
             dueText = 'Due tomorrow';
@@ -804,6 +809,10 @@ export default function HomeScreen({
         } else {
           dueText = billData.dueDate;
         }
+      } else if (!isNaN(numAmt) && numAmt > 0) {
+        parsedDueDate = new Date();
+        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+        dueText = 'in 25 days';
       }
     }
 
@@ -819,11 +828,13 @@ export default function HomeScreen({
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
         minDue: formattedMinDue,
-        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueDate: parsedDueDate
+          ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+          : '',
         dueText,
-        dueDay: parsedDueDate.getDate(),
-        dueMonthIdx: parsedDueDate.getMonth(),
-        dueYear: parsedDueDate.getFullYear(),
+        dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
+        dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
+        dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
       });
     } catch (e: any) {
@@ -917,6 +928,10 @@ export default function HomeScreen({
   };
 
   const handleCardFetchError = (reason?: string) => {
+    if (reason && /no.?bill.?due|no.?bills.?due|no.?outstanding|already.?paid|zero.?due|no.?amount.?due/i.test(reason)) {
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
+      return;
+    }
     console.warn('[HomeScreen] Card fetch failed / card does not exist:', reason);
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);

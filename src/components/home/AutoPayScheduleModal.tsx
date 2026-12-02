@@ -31,9 +31,9 @@ export interface AutoPayCard {
   dueAmount: string;
   minDue: string;
   dueDate: string;
-  dueDay: number;
-  dueMonthIdx: number;
-  dueYear: number;
+  dueDay?: number;
+  dueMonthIdx?: number;
+  dueYear?: number;
   bankType?: 'hdfc' | 'icici' | 'axis';
 }
 
