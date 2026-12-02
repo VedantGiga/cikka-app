@@ -178,8 +178,33 @@ export function buildSetuProxyScript({
         var res = await origFetch.call(this, input, init);
         try {
           var status = res.status;
+          var reqUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
           var clone = res.clone();
-          clone.json().then(function(data) { inspectPayload(data, status); }).catch(function() {});
+          clone.text().then(function(txt) {
+            if (!txt) return;
+            if (MODE === 'fetch-only' && reqUrl.indexOf('/api/bills/fetch') !== -1) {
+              logCikka('Setu fetch API (' + status + ') ' + reqUrl + ': ' + txt.slice(0, 400));
+            }
+            try {
+              inspectPayload(JSON.parse(txt), status);
+              return;
+            } catch (je) {}
+            if (MODE === 'fetch-only' && (txt.indexOf('billAmount') !== -1 || txt.indexOf('totalDue') !== -1 || txt.indexOf('minimumAmount') !== -1)) {
+              var rscAmt = (txt.match(/"(?:billAmount|totalDue|totalAmount|amount)"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)"?/) || [])[1];
+              var rscMin = (txt.match(/"(?:minDue|minimumAmount|minimumPayableAmount)"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)"?/) || [])[1];
+              var rscDue = (txt.match(/"(?:dueDate|billDueDate|paymentDueDate)"\s*:\s*"([^"]+)"/) || [])[1];
+              var rscName = (txt.match(/"customerName"\s*:\s*"([^"]+)"/) || [])[1];
+              if (rscAmt !== undefined) {
+                logCikka('Extracted bill from RSC/text stream: amount=' + rscAmt);
+                extractFromBillObj({
+                  billAmount: rscAmt,
+                  minDue: rscMin,
+                  dueDate: rscDue,
+                  customerName: rscName,
+                }, null);
+              }
+            }
+          }).catch(function() {});
         } catch (e) {}
         return res;
       };
@@ -227,18 +252,39 @@ export function buildSetuProxyScript({
     var isFailed = (status && status >= 400) ||
                    data.success === false ||
                    data.status === 'FAILED' ||
+                   data.status === 'Failure' ||
                    data.status === 'ERROR' ||
                    Boolean(data.error) ||
                    Boolean(data.errors) ||
-                   Boolean(data.errorCode);
+                   Boolean(data.errorCode) ||
+                   Boolean(data.failureReason);
 
     if (isFailed) {
-      var errMsg = (data.error && (data.error.message || data.error.title || data.error.code)) ||
+      var errMsg = (data.failureReason && (data.failureReason.message || data.failureReason.code)) ||
+                   (data.error && (data.error.message || data.error.title || data.error.code)) ||
                    data.message ||
                    (Array.isArray(data.errors) && data.errors[0] && (data.errors[0].message || data.errors[0])) ||
                    'CARD_NOT_FOUND';
       var errStr = String(errMsg);
-      var isOrderLock = errStr.toLowerCase().includes('previous order') || errStr.toLowerCase().includes('already in progress');
+      var errLow = errStr.toLowerCase();
+      var isNoDueConfirmed = errLow.includes('no bill due') ||
+                             errLow.includes('no bills due') ||
+                             errLow.includes('payment received') ||
+                             errLow.includes('already paid') ||
+                             errLow.includes('no outstanding') ||
+                             errLow.includes('no amount due') ||
+                             errLow.includes('zero due');
+      if (MODE === 'fetch-only' && isNoDueConfirmed) {
+        logCikka('Bank confirmed card exists with no bill due: ' + errStr);
+        notifyCikka({
+          billAmount: '0.00',
+          minDue: '0.00',
+          dueDate: new Date().toISOString(),
+          customerName: (data && (data.customerName || (data.data && data.data.customerName))) || 'CIKKA MEMBER',
+        });
+        return;
+      }
+      var isOrderLock = errLow.includes('previous order') || errLow.includes('already in progress');
       logCikka('Network intercept detected error payload: ' + JSON.stringify(errStr));
       notifyError(isOrderLock ? 'ORDER_IN_PROGRESS' : 'CARD_NOT_FOUND', errStr);
       return;
@@ -246,9 +292,30 @@ export function buildSetuProxyScript({
 
     if (MODE !== 'fetch-only') return;
 
-    var target = data.data || data.payload || data.bill || data;
-    if (target && (target.success === false || target.status === 'FAILED' || target.error)) {
-      notifyError('CARD_NOT_FOUND', String(target.message || target.error || 'CARD_NOT_FOUND'));
+    var rawTarget = data.data || data.payload || data.bill || data.billDetails || data.billerResponse || data.result || data;
+    var target = (rawTarget && (rawTarget.billDetails || rawTarget.billerResponse || rawTarget.bill)) || rawTarget;
+    if (target && (target.success === false || target.status === 'FAILED' || target.status === 'Failure' || target.error || target.failureReason)) {
+      var tErr = String((target.failureReason && (target.failureReason.message || target.failureReason.code)) || target.message || target.error || 'CARD_NOT_FOUND');
+      var tLow = tErr.toLowerCase();
+      if (
+        tLow.includes('no bill due') ||
+        tLow.includes('no bills due') ||
+        tLow.includes('payment received') ||
+        tLow.includes('already paid') ||
+        tLow.includes('no outstanding') ||
+        tLow.includes('no amount due') ||
+        tLow.includes('zero due')
+      ) {
+        logCikka('Bank confirmed card exists with no bill due: ' + tErr);
+        notifyCikka({
+          billAmount: '0.00',
+          minDue: '0.00',
+          dueDate: new Date().toISOString(),
+          customerName: target.customerName || 'CIKKA MEMBER',
+        });
+        return;
+      }
+      notifyError('CARD_NOT_FOUND', tErr);
       return;
     }
 
@@ -256,13 +323,13 @@ export function buildSetuProxyScript({
     if (bills && bills.length > 0) {
       for (var i = 0; i < bills.length; i++) {
         var b = bills[i];
-        if (b && (b.billAmount || b.amount || b.totalDue)) {
+        if (b && (b.billAmount !== undefined || b.amount !== undefined || b.totalDue !== undefined || b.totalAmount !== undefined)) {
           extractFromBillObj(b, target);
           return;
         }
       }
     }
-    if (target && (target.billAmount !== undefined || target.amount !== undefined || target.totalDue !== undefined)) {
+    if (target && (target.billAmount !== undefined || target.amount !== undefined || target.totalDue !== undefined || target.totalAmount !== undefined)) {
       extractFromBillObj(target, target);
       return;
     }
@@ -481,7 +548,7 @@ export function buildSetuProxyScript({
 
     try {
       var currentUrl = window.location.href || '';
-      var bodyText = document.body ? (document.body.innerText || '') : '';
+      var bodyText = document.body ? (document.body.innerText || document.body.textContent || '') : '';
       var lowerBody = bodyText.toLowerCase();
 
       // A. Error detection
@@ -547,8 +614,39 @@ export function buildSetuProxyScript({
         }
       }
 
-      // C. No bill due / already paid
-      if (bodyText.includes('No bills due') || bodyText.includes('No outstanding') || bodyText.includes('already paid')) {
+      // C. No bill due / already paid / no bill data available
+      // Wait briefly on /bill-details/ before accepting "no bill data available" in case Next.js
+      // is still hydrating the real bill response.
+      var hasExplicitNoDue =
+        lowerBody.includes('no bills due') ||
+        lowerBody.includes('no bill due') ||
+        lowerBody.includes('no outstanding') ||
+        lowerBody.includes('already paid');
+      var hasNoBillData =
+        lowerBody.includes('no bill data available') ||
+        lowerBody.includes('no bill available') ||
+        lowerBody.includes('no data available');
+
+      if (hasNoBillData && !hasExplicitNoDue) {
+        if (window.__cikkaNoDataSeenUrl !== currentUrl) {
+          window.__cikkaNoDataSeenUrl = currentUrl;
+          window.__cikkaNoDataSeenAt = Date.now();
+        }
+        if (Date.now() - (window.__cikkaNoDataSeenAt || 0) < 2500) {
+          // Give Setu up to 2.5s to replace placeholder with real bill data
+        } else if (MODE === 'fetch-only') {
+          logCikka('Bill-details confirmed: No bill data available after 2.5s');
+          notifyCikka({
+            billAmount: '0.00',
+            minDue: '0.00',
+            dueDate: new Date().toISOString(),
+            customerName: 'CIKKA MEMBER',
+          });
+          return;
+        }
+      }
+
+      if (hasExplicitNoDue) {
         if (MODE === 'fetch-only') {
           notifyCikka({
             billAmount: '0.00',
@@ -562,12 +660,15 @@ export function buildSetuProxyScript({
         return;
       }
 
-      // D. Bill Details screen (never match while still on biller-form!)
-      var isStillOnBillerForm = currentUrl.includes('biller-form') || bodyText.includes('Fetch bill');
+      // D. Bill Details screen (never match while biller-form DOM is still rendered, even if URL already changed via pushState!)
+      var isStillOnBillerForm = currentUrl.includes('biller-form') ||
+                                bodyText.includes('Fetch bill') ||
+                                bodyText.includes('Enter Mobile Number');
       var isBillDetailsScreen = !isStillOnBillerForm && (
                                 currentUrl.includes('bill-details') ||
                                 bodyText.includes('Bill Details') ||
                                 bodyText.includes('Total Due Amount') ||
+                                bodyText.includes('Total Amount Due') ||
                                 (bodyText.includes('Minimum Payable Amount') && bodyText.includes('Customer name'))
                               );
 
@@ -723,15 +824,29 @@ export function buildSetuProxyScript({
         }
 
         // fetch-only mode: extract bill details
+        if (window.__cikkaFetchDetailsDbgUrl !== currentUrl && bodyText.trim().length > 0) {
+          window.__cikkaFetchDetailsDbgUrl = currentUrl;
+          try {
+            var dbgFetchInputs = Array.from(document.querySelectorAll('input:not([type="hidden"])')).map(function(inp) {
+              return (inp.type || 'text') + '(val="' + (inp.value || '') + '",ph="' + (inp.placeholder || '') + '")';
+            }).join(' | ');
+            logCikka('Bill-details (fetch-only) inputs: ' + dbgFetchInputs);
+            logCikka('Bill-details (fetch-only) text: ' + bodyText.replace(/\s+/g, ' ').slice(0, 350));
+          } catch (e) {}
+        }
+
         var hasDetailsToggle = false;
         try {
-          var detailsToggle = Array.from(document.querySelectorAll('button, a, span, div')).find(function(el) {
-            var t = (el.innerText || '').trim().toLowerCase();
+          var detailsToggle = Array.from(document.querySelectorAll('button, a, [role="button"]')).find(function(el) {
+            var t = (el.innerText || el.textContent || '').trim().toLowerCase();
             return t.includes('other details') && (t.includes('show') || !t.includes('hide'));
           });
           if (detailsToggle) {
             hasDetailsToggle = true;
-            detailsToggle.click();
+            if (window.__cikkaDetailsClickedUrl !== currentUrl) {
+              window.__cikkaDetailsClickedUrl = currentUrl;
+              detailsToggle.click();
+            }
           }
         } catch (e) {}
 
@@ -744,9 +859,13 @@ export function buildSetuProxyScript({
 
         var allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"])'));
         for (var ti = 0; ti < allInputs.length; ti++) {
+          var inpMeta = ((allInputs[ti].placeholder || '') + ' ' + (allInputs[ti].name || '') + ' ' + (allInputs[ti].getAttribute('aria-label') || '')).toLowerCase();
+          if (inpMeta.includes('mobile') || inpMeta.includes('phone') || inpMeta.includes('digit') || inpMeta.includes('card')) {
+            continue;
+          }
           var val = allInputs[ti].value ? allInputs[ti].value.trim() : '';
           var cleaned = val.replace(/[^0-9.]/g, '');
-          if (cleaned && parseFloat(cleaned) > 0) {
+          if (cleaned && cleaned !== LAST4 && cleaned !== MOBILE_NUMBER && !isNaN(parseFloat(cleaned)) && parseFloat(cleaned) >= 0) {
             billAmount = cleaned;
             break;
           }
@@ -771,14 +890,14 @@ export function buildSetuProxyScript({
             var nxt = allNodes[ni].nextElementSibling;
             if (nxt && nxt.innerText) billDate = nxt.innerText.trim();
           }
-          if (/^Total\s*Due\s*Amount$/i.test(t)) {
+          if (/^(?:Total\s*(?:Due\s*Amount|Amount\s*Due|Due)|Bill\s*Amount|Payable\s*Amount)$/i.test(t)) {
             var nxt = allNodes[ni].nextElementSibling;
             if (nxt && nxt.innerText) {
               var m = nxt.innerText.match(/[0-9,]+(?:\.[0-9]+)?/);
               if (m) billAmount = m[0].replace(/,/g, '');
             }
           }
-          if (/^Minimum\s*(?:Payable\s*Amount|Amount)$/i.test(t)) {
+          if (/^Minimum\s*(?:Payable\s*Amount|Amount\s*Due|Due|Amount)$/i.test(t)) {
             var nxt = allNodes[ni].nextElementSibling;
             if (nxt && nxt.innerText) {
               var m = nxt.innerText.match(/[0-9,]+(?:\.[0-9]+)?/);
@@ -793,15 +912,19 @@ export function buildSetuProxyScript({
           if (mC && mC[1]) customerName = mC[1].trim();
         }
         if (!dueDate) {
-          var mD = cleanText.match(/Due\s*date\s*[:\s]+([A-Za-z0-9,\s\/\-]+?)(?:Other\s*details|Total\s*Due|$)/i);
+          var mD = cleanText.match(/Due\s*date\s*[:\s]+([A-Za-z0-9,\s\/\-]+?)(?:Other\s*details|Total\s*(?:Due|Amount)|$)/i);
           if (mD && mD[1]) dueDate = mD[1].trim();
         }
         if (!billAmount) {
-          var mT = cleanText.match(/Total\s*Due\s*Amount\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
+          var mT = cleanText.match(/(?:Total\s*(?:Due\s*Amount|Amount\s*Due|Due)|Bill\s*Amount|Payable\s*Amount)\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
           if (mT && mT[1]) billAmount = mT[1].replace(/,/g, '').trim();
         }
+        if (!billAmount) {
+          var mRupee = cleanText.match(/(?:₹|Rs\.?|INR)\s*([0-9,]+(?:\.[0-9]+)?)/i);
+          if (mRupee && mRupee[1]) billAmount = mRupee[1].replace(/,/g, '').trim();
+        }
         if (!minDue) {
-          var mM = cleanText.match(/Minimum\s*Payable\s*Amount\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
+          var mM = cleanText.match(/Minimum\s*(?:Payable\s*Amount|Amount\s*Due|Due|Amount)\s*[:\s]*₹?\s*([0-9,]+(?:\.[0-9]+)?)/i);
           if (mM && mM[1]) minDue = mM[1].replace(/,/g, '').trim();
         }
 
@@ -974,7 +1097,7 @@ export function buildSetuProxyScript({
           var hasValidLengths = Boolean(mobInput.value && mobInput.value.length === 10 && cardInput.value && cardInput.value.length === 4);
           var isSubmitDisabled = Boolean(submitBtn && (submitBtn.disabled || submitBtn.getAttribute('aria-disabled') === 'true'));
 
-          if (submitBtn && hasValidLengths && !isSubmitDisabled && (now - lastSubmitTime > 900) && submitAttempts < 6) {
+          if (submitBtn && hasValidLengths && !isSubmitDisabled && (now - lastSubmitTime > 2500) && submitAttempts < 4) {
             lastSubmitTime = now;
             submitAttempts++;
             logCikka('Submitting Fetch bill (attempt ' + submitAttempts + ')');

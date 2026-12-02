@@ -572,7 +572,7 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
   last4 = '',
   onSuccess,
   onError,
-  timeoutMs = 10000,
+  timeoutMs = 25000,
 }) => {
   const isResolvedRef = useRef(false);
   const timeoutRef = useRef<any>(null);

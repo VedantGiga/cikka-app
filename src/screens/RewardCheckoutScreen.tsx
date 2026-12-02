@@ -819,6 +819,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     return {
       productId: rewardProductId,
       ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+      ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
       // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
       pointsRequired: ptsRequired,
       is_express: deliveryOption === 'express',
@@ -829,6 +830,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
       pincode: inputPincode.trim() || currentPincode || '',
       city: inputCity.trim() || activeAddress?.city || '',
+      state: (activeAddress as any)?.state || '',
     };
   };
 

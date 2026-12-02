@@ -478,14 +478,14 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         console.log('[AddCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: give Setu up to 10s to verify and fetch
+        // Safety fallback timer: give Setu up to 28s to verify and fetch (HeadlessSetu timeout is 25s)
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[AddCard] Proxy session timeout after 10s - card could not be verified');
+            console.warn('[AddCard] Proxy session timeout after 28s - card could not be verified');
             handleCardFetchError('TIMEOUT');
           }
-        }, 10000);
+        }, 28000);
       } else {
         handleCardFetchError('NO_SESSION');
       }
@@ -858,7 +858,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={10000}
+        timeoutMs={25000}
         onSuccess={(data) => finishCardAddition(data)}
         onError={(err) => handleCardFetchError(err)}
       />
