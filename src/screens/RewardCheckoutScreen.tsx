@@ -1,61 +1,38 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-  Animated,
-  Modal,
-  TextInput,
-  Keyboard,
-  Dimensions,
-  Easing,
-  PanResponder,
-  Platform,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
-import { Image } from 'expo-image';
-import Reanimated, {
-  Extrapolation,
-  interpolate,
-  Easing as ReanimatedEasing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { apiRequest, isApiError } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { RazorpayModal, RazorpayCheckoutResult } from '@/components/RazorpayModal';
+import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
+import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
-import { useAddress } from '@/context/AddressContext';
-import { useCards } from '@/context/CardContext';
-import { useNotifications } from '@/context/NotificationContext';
-import { useRewardCart } from '@/context/RewardCartContext';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiRequest, isApiError } from '@/api/client';
+import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
 import {
   describePaymentError,
   PAYMENT_CONFIRMING_MESSAGE,
   RazorpayOrderInfo,
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
-import { isDbProductId, resolveVariantId } from '@/services/mallPricing';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  calculatePointsPurchasingPower,
-  NORMAL_SELLER_COMMISSION_RATE,
-  SPECIAL_SELLER_COMMISSION_RATE,
-} from '@/constants/rewards';
-import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
-import { getBankOrBillerLogo } from '@/constants/billerLogos';
-import Svg, { Path, Rect, Circle, Line, Polyline } from 'react-native-svg';
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line } from 'react-native-svg';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddressItem {
   id?: string;
@@ -109,45 +86,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // ── DELIVERY SPEED (Standard FREE vs Express 2-Day ₹50) ──
   const [deliveryOption, setDeliveryOption] = useState<'standard' | 'express'>('standard');
-  const [isContactExpanded, setIsContactExpanded] = useState<boolean>(false);
 
-  // ── SAVED TOKENIZED CREDIT CARDS & 3DS FLOW (Synced with Cikka Pay CardContext) ──
-  const { cards: walletCards, recordCardPurchase } = useCards();
-  const [backendCards, setBackendCards] = useState<CardItem[]>([]);
+  // ── SAVED TOKENIZED CREDIT CARDS & 3DS FLOW ──
+  const [cardsList, setCardsList] = useState<CardItem[]>([]);
   const [selectedCardIdx, setSelectedCardIdx] = useState<number>(0);
-
-  const cardsList: CardItem[] = React.useMemo(() => {
-    return (walletCards || []).map((wc) => {
-      const cleanLast4 = (wc.last4 || '').replace(/\D/g, '').slice(-4);
-      const cleanBank = (wc.bankName || wc.name || '').toLowerCase().trim();
-      const firstToken = cleanBank.split(/\s+/)[0] || '';
-      const matchedBackend = backendCards.find((bc) => {
-        const bcLast4 = (bc.last || '').replace(/\D/g, '').slice(-4);
-        const bcBank = (bc.bankName || bc.name || '').toLowerCase().trim();
-        return (
-          bcLast4 === cleanLast4 &&
-          (bcBank === cleanBank || (firstToken.length >= 3 && bcBank.includes(firstToken)))
-        );
-      });
-      return {
-        id: matchedBackend?.id || wc.id,
-        razorpayTokenId: matchedBackend?.razorpayTokenId,
-        name: wc.bankName || wc.name || 'Card',
-        bankName: wc.bankName || wc.name || 'Card',
-        last: cleanLast4,
-        cardNetwork: (wc.network || matchedBackend?.cardNetwork || 'VISA').toUpperCase(),
-        dueText: 'Credit card',
-      };
-    });
-  }, [walletCards, backendCards]);
-
-  useEffect(() => {
-    setSelectedCardIdx((prev) => {
-      if (cardsList.length === 0) return -1;
-      if (prev >= 0 && prev < cardsList.length) return prev;
-      return 0;
-    });
-  }, [cardsList.length]);
   const [cardSheetVisible, setCardSheetVisible] = useState(false);
   const [otpModalVisible, setOtpModalVisible] = useState(false);
   const [otp, setOtp] = useState(['4', '8', '2', '9', '1', '0']);
@@ -159,9 +101,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
-  const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
-  const { refreshNotifications, addNotification } = useNotifications();
-  const { cartItem, clearCart } = useRewardCart();
+  const { refreshWallet } = useWallet();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -220,172 +160,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const addressSheetAnim = useRef(new Animated.Value(600)).current;
 
-  // Keyboard avoidance & synchronized upper hero shrink + auto-scroll
+  // Keyboard avoidance
   const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
   const [currentKeyboardHeight, setCurrentKeyboardHeight] = useState(0);
-  const currentKeyboardHeightRef = useRef(0);
-  const checkoutScrollRef = useRef<ScrollView>(null);
-  const currentScrollYRef = useRef(0);
-  const activeFieldKeyRef = useRef<string | null>(null);
-  const formFieldRefs = useRef<Record<string, View | null>>({});
-  const scrollFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const addressSheetVisibleRef = useRef(false);
-  const otpModalVisibleRef = useRef(false);
-
-  useEffect(() => {
-    addressSheetVisibleRef.current = addressSheetVisible;
-  }, [addressSheetVisible]);
-
-  useEffect(() => {
-    otpModalVisibleRef.current = otpModalVisible;
-  }, [otpModalVisible]);
-
-  const heroExpandedHeight = Math.round(SCREEN_HEIGHT * 0.4);
-  const heroCompactHeight = 62;
-  const keyboardProgressSV = useSharedValue(0);
-
-  const heroAnimatedStyle = useAnimatedStyle(() => ({
-    height: interpolate(
-      keyboardProgressSV.value,
-      [0, 1],
-      [heroExpandedHeight, heroCompactHeight],
-      Extrapolation.CLAMP
-    ),
-  }));
-
-  const orbsAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(keyboardProgressSV.value, [0, 0.35], [1, 0], Extrapolation.CLAMP),
-    transform: [
-      { translateY: interpolate(keyboardProgressSV.value, [0, 1], [0, 16], Extrapolation.CLAMP) },
-      { scale: interpolate(keyboardProgressSV.value, [0, 0.45], [1, 0.9], Extrapolation.CLAMP) },
-    ],
-  }));
-
-  const bottomBarAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(keyboardProgressSV.value, [0, 0.3], [1, 0], Extrapolation.CLAMP),
-    transform: [
-      { translateY: interpolate(keyboardProgressSV.value, [0, 0.5], [0, 76], Extrapolation.CLAMP) },
-    ],
-  }));
-
-  // Slide-to-Pay state & PanResponder
-  const SLIDER_THUMB_SIZE = 46;
-  const SLIDER_TRACK_PADDING = 5;
-  const [sliderTrackWidth, setSliderTrackWidth] = useState(
-    Math.max(260, SCREEN_WIDTH - 48)
-  );
-  const slideX = useRef(new Animated.Value(0)).current;
-  const maxDrag = Math.max(0, sliderTrackWidth - (SLIDER_THUMB_SIZE + SLIDER_TRACK_PADDING * 2));
-  const maxDragRef = useRef(maxDrag);
-  maxDragRef.current = maxDrag;
-
-  const resetSlider = React.useCallback(() => {
-    slideX.stopAnimation();
-    Animated.spring(slideX, {
-      toValue: 0,
-      friction: 8,
-      tension: 110,
-      useNativeDriver: true,
-    }).start();
-  }, [slideX]);
-
-  const canSlideRef = useRef(false);
-  const startRedemptionRef = useRef<() => void>(() => { });
-
-  const slidePanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => canSlideRef.current,
-        onStartShouldSetPanResponderCapture: () => canSlideRef.current,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          canSlideRef.current && (Math.abs(gesture.dx) > 1 || Math.abs(gesture.vx) > 0.05),
-        onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          canSlideRef.current && Math.abs(gesture.dx) > 1,
-        onPanResponderGrant: () => {
-          slideX.stopAnimation();
-        },
-        onPanResponderMove: (_, gesture) => {
-          const limit = maxDragRef.current;
-          if (limit <= 0) return;
-          const nextX = Math.max(0, Math.min(limit, gesture.dx));
-          slideX.setValue(nextX);
-        },
-        onPanResponderRelease: (_, gesture) => {
-          const limit = maxDragRef.current;
-          if (limit <= 0) return;
-          if (gesture.dx >= limit * 0.7) {
-            Animated.timing(slideX, {
-              toValue: limit,
-              duration: 110,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            }).start(() => {
-              startRedemptionRef.current();
-            });
-          } else {
-            Animated.spring(slideX, {
-              toValue: 0,
-              friction: 8,
-              tension: 110,
-              useNativeDriver: true,
-            }).start();
-          }
-        },
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderTerminate: () => {
-          slideX.stopAnimation();
-          Animated.spring(slideX, {
-            toValue: 0,
-            friction: 8,
-            tension: 110,
-            useNativeDriver: true,
-          }).start();
-        },
-        onShouldBlockNativeResponder: () => true,
-      }),
-    [slideX]
-  );
-
-  const scrollFocusedFieldIntoView = React.useCallback((fieldKey?: string, kbHeightOverride?: number, delayMs = 240) => {
-    const key = fieldKey ?? activeFieldKeyRef.current;
-    if (!key || addressSheetVisibleRef.current || otpModalVisibleRef.current) return;
-    if (scrollFocusTimerRef.current) {
-      clearTimeout(scrollFocusTimerRef.current);
-    }
-    scrollFocusTimerRef.current = setTimeout(() => {
-      scrollFocusTimerRef.current = null;
-      const kbH = kbHeightOverride ?? currentKeyboardHeightRef.current;
-      const targetView = formFieldRefs.current[key];
-      if (!targetView?.measureInWindow || kbH <= 0) return;
-
-      targetView.measureInWindow((_x, y, _w, h) => {
-        const keyboardTopY = SCREEN_HEIGHT - kbH;
-        const maxVisibleBottom = keyboardTopY - 26;
-        const minVisibleTop = insets.top + 14 + heroCompactHeight + 24;
-
-        if (y + h > maxVisibleBottom) {
-          const delta = y + h - maxVisibleBottom;
-          checkoutScrollRef.current?.scrollTo({
-            y: Math.max(0, currentScrollYRef.current + delta),
-            animated: true,
-          });
-        } else if (y < minVisibleTop) {
-          const delta = minVisibleTop - y;
-          checkoutScrollRef.current?.scrollTo({
-            y: Math.max(0, currentScrollYRef.current - delta),
-            animated: true,
-          });
-        }
-      });
-    }, delayMs);
-  }, [insets.top]);
-
-  const handleFieldFocus = (fieldKey: string) => {
-    activeFieldKeyRef.current = fieldKey;
-    if (currentKeyboardHeightRef.current > 0) {
-      scrollFocusedFieldIntoView(fieldKey, currentKeyboardHeightRef.current, 120);
-    }
-  };
 
   // New address form fields
   const [addrFormName, setAddrFormName] = useState(panName);
@@ -407,13 +184,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
   }, [panName, welcomePhone]);
 
-  // Keyboard listeners: shrink main hero cleanly & scroll focused field above keyboard (and shift modals)
+  // Keyboard listeners for Bottom Sheet Shift
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
       (e) => {
         const h = e.endCoordinates.height;
-        currentKeyboardHeightRef.current = h;
         setCurrentKeyboardHeight(h);
         const shiftAmount = -Math.max(0, h - (Platform.OS === 'ios' ? 24 : 16));
         if (Platform.OS === 'android') {
@@ -426,26 +202,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             easing: Easing.out(Easing.quad),
           }).start();
         }
-
-        if (!addressSheetVisibleRef.current && !otpModalVisibleRef.current) {
-          keyboardProgressSV.value = withTiming(1, {
-            duration: Platform.OS === 'ios' ? (e?.duration || 220) : 210,
-            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-          });
-          scrollFocusedFieldIntoView(undefined, h, 240);
-        }
       }
     );
 
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
       (e) => {
-        currentKeyboardHeightRef.current = 0;
-        activeFieldKeyRef.current = null;
-        if (scrollFocusTimerRef.current) {
-          clearTimeout(scrollFocusTimerRef.current);
-          scrollFocusTimerRef.current = null;
-        }
         setCurrentKeyboardHeight(0);
         Animated.timing(keyboardShiftAnim, {
           toValue: 0,
@@ -453,20 +215,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           useNativeDriver: true,
           easing: Easing.out(Easing.quad),
         }).start();
-
-        keyboardProgressSV.value = withTiming(0, {
-          duration: Platform.OS === 'ios' ? (e?.duration || 220) : 200,
-          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
-        });
       }
     );
 
     return () => {
       showSub.remove();
       hideSub.remove();
-      if (scrollFocusTimerRef.current) clearTimeout(scrollFocusTimerRef.current);
     };
-  }, [keyboardProgressSV, keyboardShiftAnim, scrollFocusedFieldIntoView]);
+  }, []);
 
   // ── Dynamic User Addresses are driven directly by AddressContext (connected with Profile Saved Addresses) ──
 
@@ -494,8 +250,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   useEffect(() => {
     fetchBalance();
-    refreshWallet().catch(() => { });
-  }, [fetchBalance, refreshWallet, user?.id]);
+  }, [fetchBalance, user?.id]);
 
   // ── Fetch Tokenized Saved Cards ──
   useEffect(() => {
@@ -515,7 +270,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               cardNetwork: (c.cardNetwork || '').toUpperCase(),
               dueText: 'Saved with Razorpay',
             }));
-          setBackendCards(mapped);
+          setCardsList(mapped);
         }
       } catch (err: any) {
         console.warn(`[Rewards Saved Cards Fetch Notice] ${err.message}`);
@@ -543,43 +298,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       : null;
 
   const currentPincode = activeAddress?.pincode || '';
-
-  // Contact Information Form Fields (Matching Screenshot 1)
-  const [inputEmail, setInputEmail] = useState(userEmail);
-  const [inputFirstName, setInputFirstName] = useState('');
-  const [inputLastName, setInputLastName] = useState('');
-  const [inputPhone, setInputPhone] = useState(welcomePhone);
-  const [inputAddress, setInputAddress] = useState('');
-  const [inputCity, setInputCity] = useState('');
-  const [inputPincode, setInputPincode] = useState('');
-
-  useEffect(() => {
-    if (userEmail) {
-      setInputEmail((prev) => (!prev || prev === 'customer@cikka.club' ? userEmail : prev));
-    }
-  }, [userEmail]);
-
-  useEffect(() => {
-    if (activeAddress) {
-      const cleanName = (activeAddress.name || panName || 'Member').replace(/^(Home|Office|Other)\s*·\s*/i, '').trim();
-      const parts = cleanName.split(' ');
-      setInputFirstName(parts[0] || '');
-      setInputLastName(parts.slice(1).join(' ') || '');
-      setInputPhone(activeAddress.phone || welcomePhone || '');
-      setInputAddress(activeAddress.fullAddr || '');
-      setInputCity(activeAddress.city || '');
-      setInputPincode(activeAddress.pincode || '');
-    } else {
-      if (panName) {
-        const parts = panName.trim().split(' ');
-        setInputFirstName((prev) => (!prev ? parts[0] || '' : prev));
-        setInputLastName((prev) => (!prev ? parts.slice(1).join(' ') || '' : prev));
-      }
-      if (welcomePhone) {
-        setInputPhone((prev) => (!prev ? welcomePhone : prev));
-      }
-    }
-  }, [activeAddress, panName, welcomePhone]);
 
   const openAddressSheet = () => {
     if (addressesList.length === 0) {
@@ -698,25 +416,19 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     icon: 'Headphones',
   };
 
-  let hasCheckoutItem = false;
   if (data?.item) {
     if (typeof data.item === 'object') {
       item = { ...item, ...data.item };
-      hasCheckoutItem = true;
     } else if (typeof data.item === 'string') {
       try {
         const parsed = JSON.parse(data.item);
         if (parsed && typeof parsed === 'object') {
           item = { ...item, ...parsed };
-          hasCheckoutItem = true;
         }
       } catch (e) {
         // Safe fallback
       }
     }
-  } else if (cartItem) {
-    item = { ...item, ...cartItem };
-    hasCheckoutItem = true;
   }
 
   // Only rewards backed by an ACTIVE database product can be redeemed (no demo catalogue ids).
@@ -728,28 +440,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   );
   const rewardAvailable = !!rewardProductId && !productUnavailable;
 
-  // Display values; canonical ratio: 6 CI Points = ₹1 with seller commission discount factor.
-  const commRate = (item as any)?.isSpecialSeller
-    ? SPECIAL_SELLER_COMMISSION_RATE
-    : (item as any)?.commissionRate || NORMAL_SELLER_COMMISSION_RATE;
+  // Display values; the server prices the reward (points = round(price), 1 CI Point = ₹1).
   const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
   const ptsRequired = serverPoints ?? rawPtsNum;
-  const productValue =
-    serverValue ??
-    (Number(data?.mrpValue) ||
-      Number((item as any)?.mrpPrice) ||
-      Number((item as any)?.price) ||
-      (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
-  const effectiveCiPoints =
-    userCiPoints !== null
-      ? Math.min(userCiPoints, wallet.ciPoints)
-      : balanceError
-        ? null
-        : !loadingPoints && !isWalletLoading
-          ? wallet.ciPoints
-          : null;
-  const hasSufficientPoints =
-    effectiveCiPoints !== null && effectiveCiPoints >= ptsRequired;
+  const productValue = serverValue ?? (Number(data?.mrpValue) || Number(item.ptsNum) || 0);
+  const hasSufficientPoints = userCiPoints === null ? true : userCiPoints >= ptsRequired;
 
   // Fee shown before the order exists (server constants: ₹9.99 + 18% GST, +₹50 express);
   // the amount charged is the Razorpay order the backend creates.
@@ -801,7 +496,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   };
 
   const closeOtpModal = () => {
-    resetSlider();
     Animated.timing(otpSheetAnim, {
       toValue: 600,
       duration: 200,
@@ -814,23 +508,22 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   };
 
   /** Shipping + reward fields shared by pay-with-card and initiate-redemption. */
-  const buildRedemptionBody = () => {
-    const combinedName = `${inputFirstName} ${inputLastName}`.trim();
-    return {
-      productId: rewardProductId,
-      ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
-      // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
-      pointsRequired: ptsRequired,
-      is_express: deliveryOption === 'express',
-      delivery_option: deliveryOption,
-      customer_name: combinedName || activeAddress?.name || panName || 'Customer',
-      customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
-      customer_email: inputEmail.trim() || userEmail,
-      delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
-      pincode: inputPincode.trim() || currentPincode || '',
-      city: inputCity.trim() || activeAddress?.city || '',
-    };
-  };
+  const buildRedemptionBody = () => ({
+    productId: rewardProductId,
+    ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+    ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
+    // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
+    pointsRequired: ptsRequired,
+    is_express: deliveryOption === 'express',
+    delivery_option: deliveryOption,
+    customer_name: activeAddress?.name || panName || 'Customer',
+    customer_phone: activeAddress?.phone || welcomePhone || '',
+    customer_email: userEmail,
+    delivery_address: activeAddress?.fullAddr || '',
+    pincode: currentPincode || '',
+    city: activeAddress?.city || '',
+    state: (activeAddress as any)?.state || '',
+  });
 
   /** Redemption errors (409 price moved, 400 INSUFFICIENT_POINTS, 404 product gone, 401). */
   const handleRedemptionError = (err: unknown) => {
@@ -902,26 +595,21 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setErrorMsg('');
     if (!rewardAvailable) {
       setErrorMsg('This reward is not available to redeem right now.');
-      resetSlider();
       return;
     }
-    if (effectiveCiPoints === null) {
+    if (userCiPoints === null) {
       setErrorMsg(balanceError || 'Checking your CI Points balance…');
       if (!loadingPoints) fetchBalance();
-      resetSlider();
       return;
     }
     if (!hasSufficientPoints) {
-      setErrorMsg(`You need ${(ptsRequired - effectiveCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
-      resetSlider();
+      setErrorMsg(`You need ${(ptsRequired - userCiPoints).toLocaleString('en-IN')} more CI Points to redeem this reward.`);
       return;
     }
-    const effectiveAddress = inputAddress.trim() || activeAddress?.fullAddr || '';
-    if (!effectiveAddress) {
-      setErrorMsg('Please enter or select a delivery address to receive your reward.');
+    if (!activeAddress || !activeAddress.fullAddr) {
+      setErrorMsg('Please add or select a delivery address to receive your reward.');
       setShowNewAddressForm(true);
       openAddressSheet();
-      resetSlider();
       return;
     }
 
@@ -950,9 +638,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             ...buildRedemptionBody(),
             card_id: selectedCard.id,
             token_id: selectedCard.razorpayTokenId,
-            bank_name: selectedCard.bankName,
-            card_network: selectedCard.cardNetwork,
-            last4: selectedCard.last,
           }),
         });
         if (typeof res.points_required === 'number') setServerPoints(res.points_required);
@@ -978,14 +663,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       await openFeeCheckout('Razorpay Checkout');
     } catch (err: any) {
       handleRedemptionError(err);
-      resetSlider();
     } finally {
       setRedeeming(false);
     }
   };
-
-  canSlideRef.current = !redeeming && hasSufficientPoints && rewardAvailable && currentKeyboardHeight <= 0;
-  startRedemptionRef.current = handleStartRedemption;
 
   const handleVerifyBankOtp = async (otpOverride?: string) => {
     if (!transactionSession) return;
@@ -1015,12 +696,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           product_name: item.title,
           product_value: productValue,
           points_burned: ptsRequired,
-          customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
-          customer_email: inputEmail.trim() || userEmail,
-          customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
-          delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
-          pincode: inputPincode.trim() || currentPincode || '',
-          city: inputCity.trim() || activeAddress?.city || '',
+          customer_name: activeAddress?.name || panName || 'Customer',
+          customer_email: userEmail,
+          customer_phone: activeAddress?.phone || welcomePhone || '',
+          delivery_address: activeAddress?.fullAddr || '',
+          pincode: currentPincode || '',
+          city: activeAddress?.city || '',
           pickup_pincode: '122008',
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
@@ -1033,45 +714,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         setInfoMsg('');
         closeOtpModal();
         refreshWallet();
-        refreshNotifications?.().catch(() => { });
-        const usedCard = cardsList[selectedCardIdx];
-        if (usedCard) {
-          void recordCardPurchase(
-            {
-              id: usedCard.id,
-              bankName: transactionSession.bank_name || usedCard.bankName,
-              last4: transactionSession.card_last4 || usedCard.last,
-            },
-            grandTotalPayable
-          );
-        }
-        const rewardOrderNum = res.order_id || transactionSession.order_id;
-        const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
-        const rewardTitle = item?.title || 'Rewards Store Item';
-        addNotification({
-          category: 'orders',
-          type: 'ORDER_PLACED',
-          title: rewardTitle,
-          desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
-          actionText: 'Track Order',
-          actionScreen: 'orders',
-          actionParams: { highlightOrderId: rewardOrderNum, orderNumber: rewardOrderNum },
-          metadata: {
-            orderNumber: rewardOrderNum,
-            productTitle: rewardTitle,
-            ...(rewardImg ? { imageUrl: rewardImg } : {}),
-          },
-        });
-        clearCart().catch(() => { });
         onNavigate?.('reward-order-placed', {
           step: 'order-placed',
           orderId: res.order_id || transactionSession.order_id,
           redemptionId: res.redemption_id,
           paymentId: res.customer_payment_id || transactionSession.payment_id,
-          awb: (res as any).awb || null,
-          shipwayOrderId: (res as any).shipway_order_id || res.order_id || transactionSession.order_id,
-          shipwayShipmentId: (res as any).shipway_shipment_id || null,
-          labelUrl: (res as any).label_url || null,
           carrier: deliveryOption === 'express' ? '36-Hr Priority Air Express' : (res.courier || 'Standard Express Delivery'),
           address: activeAddress?.fullAddr,
           total: `₹${grandTotalPayable.toFixed(2)} (${deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ${ptsRequired.toLocaleString('en-IN')} Pts Burned`,
@@ -1093,55 +740,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     setCheckoutOrder(null);
     setRedeeming(false);
     refreshWallet();
-    refreshNotifications?.().catch(() => { });
-    clearCart().catch(() => { });
-
-    const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
-    if (usedCard?.last) {
-      requestCardRefetch({
-        last4: usedCard.last,
-        bankName: usedCard.bankName || usedCard.name,
-        reason: 'REWARD_REDEMPTION',
-      });
-    }
 
     const rwData = result.rawResponse || {};
     const finalOrderId = rwData.order_id || result.order_id;
-    const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
-    if (usedCard) {
-      void recordCardPurchase(
-        { id: usedCard.id, bankName: usedCard.bankName, last4: usedCard.last },
-        feePaid
-      );
-    }
-    const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
-    const rewardTitle = item?.title || 'Rewards Store Item';
-    addNotification({
-      category: 'orders',
-      type: 'ORDER_PLACED',
-      title: rewardTitle,
-      desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
-      actionText: 'Track Order',
-      actionScreen: 'orders',
-      actionParams: { highlightOrderId: finalOrderId, orderNumber: finalOrderId },
-      metadata: {
-        orderNumber: finalOrderId,
-        productTitle: rewardTitle,
-        ...(rewardImg ? { imageUrl: rewardImg } : {}),
-      },
-    });
     // While the backend is still placing it (202 processing), there is no redemption id yet.
     const finalRedemptionId = rwData.redemption_id;
+    const feePaid = Number(rwData.customer_fee_paid) || (checkoutOrder ? checkoutOrder.amount / 100 : grandTotalPayable);
 
     onNavigate?.('reward-order-placed', {
       step: 'order-placed',
       orderId: finalOrderId,
       redemptionId: finalRedemptionId,
       paymentId: result.payment_id,
-      awb: rwData.awb || null,
-      shipwayOrderId: rwData.shipway_order_id || finalOrderId,
-      shipwayShipmentId: rwData.shipway_shipment_id || null,
-      labelUrl: rwData.label_url || null,
       carrier: rwData.courier || 'Standard Express Delivery',
       address: activeAddress?.fullAddr || (activeAddress?.flatNo ? `${activeAddress.flatNo}, ${activeAddress.street || ''}, ${activeAddress.city || ''}` : ''),
       total: `₹${feePaid.toFixed(2)} (${feePaid > platformFeeTotal ? '₹11.79 Platform + ₹50 Express' : 'Platform Fee'}) · ₹${productValue} Product FREE via CI Points`,
@@ -1153,7 +763,6 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const handlePaymentFailure = (errorMessage: string, error?: unknown) => {
     setCheckoutOrder(null);
     setRedeeming(false);
-    resetSlider();
     if (error && isApiError(error) && !error.body?.refunded) {
       handleRedemptionError(error);
       return;
@@ -1164,608 +773,322 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     fetchBalance();
   };
 
-  const itemImageUri = (item as any)?.image || (item as any)?.images?.[0] || (item as any)?.thumbnail || '';
-  const heroCategoryLabel = String((item as any)?.cat || (item as any)?.category || 'REWARD')
-    .replace(/PREMIUM\s+/i, '')
-    .split(/\s+/)[0]
-    .slice(0, 12)
-    .toUpperCase();
-  const rawColorVal =
-    (item as any)?.selectedColor ||
-    (item as any)?.colors?.[0]?.name ||
-    (typeof (item as any)?.colors?.[0] === 'string' ? (item as any).colors[0] : '');
-  const resolvedProductColor = String(rawColorVal || 'Classic').trim();
-  const rawSizeVal =
-    (item as any)?.selectedSize ||
-    (Array.isArray((item as any)?.sizes) ? (item as any).sizes[0] : '');
-  const resolvedProductSize = String(rawSizeVal || 'Standard').trim();
-  const recipientFullName = `${inputFirstName} ${inputLastName}`.trim() || panName || 'Member';
-  const hasAddressText = Boolean((inputAddress || activeAddress?.fullAddr || '').trim());
-
-  if (!hasCheckoutItem) {
-    return (
-      <View style={styles.container}>
-        <LinearGradient colors={['#090A0B', '#0B0C0E', '#08090A']} style={StyleSheet.absoluteFill} />
-
-        <TouchableOpacity
-          style={[styles.floatingBackBtn, { top: insets.top + 26 }]}
-          onPress={onBack}
-          activeOpacity={0.78}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <CikkaIcon name="ChevronLeft" color="#FFFFFF" size={20} />
-        </TouchableOpacity>
-
-        <View style={styles.emptyCartWrap}>
-          <View style={styles.emptyCartIconCircle}>
-            <CikkaIcon name="ShoppingBag" size={34} color="#C084FC" />
-          </View>
-          <Text style={styles.emptyCartTitle}>Your C-Cart is empty</Text>
-          <Text style={styles.emptyCartSub}>
-            Select a product from the Reward Store to redeem with your CI Points.
-          </Text>
-          <TouchableOpacity
-            style={styles.emptyCartBtn}
-            onPress={() => (onBack ? onBack() : onNavigate?.('rewards'))}
-            activeOpacity={0.88}
-          >
-            <LinearGradient
-              colors={['#B67EF8', '#9855EC', '#7C3AED']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.emptyCartBtnGradient}
-            >
-              <Text style={styles.emptyCartBtnText}>Explore Reward Store</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <View style={styles.container}>
-      {/* Deep Charcoal Obsidian Surface */}
-      <LinearGradient colors={['#090A0B', '#0B0C0E', '#08090A']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#170F2B', '#090510', '#060309']} style={StyleSheet.absoluteFill} />
 
-      {/* Top-Left Floating Back Button */}
-      <TouchableOpacity
-        style={[styles.floatingBackBtn, { top: insets.top + 26 }]}
-        onPress={onBack}
-        activeOpacity={0.78}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-      >
-        <CikkaIcon name="ChevronLeft" color="#FFFFFF" size={20} />
-      </TouchableOpacity>
-
-      {/* ─── FIXED UNSCROLLABLE TOP HERO SHOWCASE (Shrinks smoothly when keyboard opens) ─── */}
-      <View style={[styles.fixedHeroWrap, { paddingTop: insets.top + 14 }]}>
-        <Reanimated.View style={[styles.heroCard, heroAnimatedStyle]}>
-          <LinearGradient
-            colors={['#E5E7EB', '#D4D7DD', '#B8BCC4']}
-            start={{ x: 0.2, y: 0 }}
-            end={{ x: 0.8, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-
-          {itemImageUri ? (
-            <Image
-              source={{ uri: itemImageUri }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
-          ) : (
-            <View style={[StyleSheet.absoluteFill, styles.heroFallbackBg]}>
-              <CikkaIcon name={(item as any)?.icon || 'Package'} size={54} color="#374151" />
-            </View>
-          )}
-
-          {/* 4 Frosted Circular Product Detail Pills at bottom of Hero Image */}
-          <Reanimated.View style={[styles.orbsRow, orbsAnimatedStyle]}>
-            {[
-              { label: 'Category', value: heroCategoryLabel, minScale: 0.7 },
-              { label: 'Color', value: resolvedProductColor, minScale: 0.68 },
-              { label: 'Size', value: resolvedProductSize, minScale: 0.7 },
-              { label: 'Value', value: `₹${productValue.toLocaleString('en-IN')}`, minScale: 0.7 },
-            ].map((orb) => (
-              <View
-                key={orb.label}
-                style={[
-                  styles.frostedOrb,
-                  Platform.OS === 'android' && styles.frostedOrbAndroid,
-                ]}
-              >
-                {Platform.OS === 'web' ? (
-                  <View
-                    style={[
-                      StyleSheet.absoluteFill,
-                      {
-                        backdropFilter: 'blur(12px)',
-                        WebkitBackdropFilter: 'blur(12px)',
-                      } as any,
-                    ]}
-                    pointerEvents="none"
-                  />
-                ) : Platform.OS === 'ios' ? (
-                  <BlurView
-                    intensity={22}
-                    tint="default"
-                    style={StyleSheet.absoluteFill}
-                    pointerEvents="none"
-                  />
-                ) : null}
-                <Text style={styles.orbLabel}>{orb.label}</Text>
-                <Text
-                  style={styles.orbValue}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={orb.minScale}
-                >
-                  {orb.value}
-                </Text>
-              </View>
-            ))}
-          </Reanimated.View>
-        </Reanimated.View>
+      {/* TOP HEADER */}
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.7}>
+          <CikkaIcon name="ArrowLeft" color="#fff" size={18} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Redeem Reward</Text>
       </View>
 
-      {/* ─── SCROLLABLE LOWER CHECKOUT SHEET ─── */}
-      <ScrollView
-        ref={checkoutScrollRef}
-        style={styles.checkoutScroll}
-        scrollEventThrottle={16}
-        onScroll={(e) => {
-          currentScrollYRef.current = e.nativeEvent.contentOffset.y;
-        }}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingBottom:
-              currentKeyboardHeight > 0
-                ? currentKeyboardHeight + 36
-                : Math.max(insets.bottom + 112, Platform.OS === 'android' ? 132 : 118),
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* ORDER SUMMARY */}
+        <Text style={styles.sectionLabel}>ORDER SUMMARY</Text>
+        <View style={styles.orderSummaryCard}>
+          <View style={styles.productThumbBox}>
+            <CikkaIcon name={item.icon || 'Package'} size={32} color="#A78BFA" />
+          </View>
+          <View style={styles.productInfoArea}>
+            <Text style={styles.brandText}>{item.cat || 'CIKKA REWARDS PARTNER'}</Text>
+            <Text style={styles.productTitleText} numberOfLines={1}>
+              {item.title}
+            </Text>
+            <View style={styles.ptsRow}>
+              <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
+              <Text style={styles.ptsText}>{item.pts || '1,000 pts'}</Text>
+              <Text style={styles.mrpText}>(₹{productValue.toLocaleString('en-IN')} Value)</Text>
+            </View>
+          </View>
+        </View>
 
-        {/* ─── MAIN DARK SHEET CONTAINER (Image 1 Rounded Charcoal Panel) ─── */}
-        <View style={styles.darkSheet}>
-          <LinearGradient
-            colors={['#17181B', '#121316', '#0F1012']}
-            style={StyleSheet.absoluteFill}
-          />
+        {/* CIKKA CORPORATE FUNDING BADGE */}
+        <View style={styles.fundingBadgeCard}>
+          <View style={styles.fundingDot} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fundingTitle}>100% Cikka Corporate Funded</Text>
+            <Text style={styles.fundingSub}>
+              Cikka purchases this physical item directly from the verified merchant partner using corporate funds on your behalf.
+            </Text>
+          </View>
+        </View>
 
-          {/* Centered Header Title: Total & Pay */}
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Total &amp; Pay</Text>
+        {/* REWARD NOT AVAILABLE (demo item or product withdrawn) */}
+        {!rewardAvailable && (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>Not available to redeem</Text>
+              <Text style={styles.errorAlertSub}>
+                {productUnavailable
+                  ? 'This reward is no longer available. Please choose another one from the Reward Store.'
+                  : 'This item is a preview and cannot be redeemed. Please choose a product from the Reward Store.'}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* BALANCE COULD NOT BE LOADED (e.g. signed out) */}
+        {balanceError && userCiPoints === null ? (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>CI Points balance unavailable</Text>
+              <Text style={styles.errorAlertSub}>{balanceError}</Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* INSUFFICIENT POINTS ALERT BANNER */}
+        {userCiPoints !== null && !hasSufficientPoints && (
+          <View style={styles.errorAlertBanner}>
+            <CikkaIcon name="AlertCircle" size={20} color="#EF4444" />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.errorAlertTitle}>Not enough CI Points</Text>
+              <Text style={styles.errorAlertSub}>
+                Your balance: {userCiPoints.toLocaleString('en-IN')} pts • Required: {ptsRequired.toLocaleString('en-IN')} pts (Shortfall: {(ptsRequired - userCiPoints).toLocaleString('en-IN')} pts)
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* POINTS & PAYMENT BREAKDOWN CARD */}
+        <LinearGradient
+          colors={['#1E1433', '#120B20']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.pointsCard}
+        >
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>Product Value (Gross MRP)</Text>
+            <Text style={styles.breakdownVal}>₹{productValue.toLocaleString('en-IN')}</Text>
           </View>
 
-          {/* Alert Banners */}
-          {!rewardAvailable && (
-            <View style={styles.errorAlertBanner}>
-              <CikkaIcon name="AlertCircle" size={18} color="#EF4444" />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.errorAlertTitle}>Not available to redeem</Text>
-                <Text style={styles.errorAlertSub}>
-                  {productUnavailable
-                    ? 'This reward is no longer available. Please choose another one from the Reward Store.'
-                    : 'This item is a preview and cannot be redeemed. Please choose a product from the Reward Store.'}
-                </Text>
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>CI Points Redeemed</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <CikkaIcon name="Sparkles" color="#8B5CF6" size={14} />
+              <Text style={styles.breakdownPtsVal}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
+            </View>
+          </View>
+
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>Product Cash Price</Text>
+            <Text style={styles.freeGreenVal}>₹0 – 100% FREE</Text>
+          </View>
+
+          <View style={styles.dividerLine} />
+
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>Customer Platform Fee</Text>
+            <Text style={styles.breakdownVal}>₹9.99</Text>
+          </View>
+
+          <View style={styles.breakdownRow}>
+            <Text style={styles.breakdownLabel}>GST on Platform Fee (18%)</Text>
+            <Text style={styles.breakdownVal}>₹1.80</Text>
+          </View>
+
+          {deliveryOption === 'express' && (
+            <View style={styles.breakdownRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.breakdownLabel}>Express 2-Day Delivery</Text>
+                <View style={styles.twoDayPill}>
+                  <Text style={styles.twoDayPillText}>AIR PRIORITY</Text>
+                </View>
               </View>
+              <Text style={styles.breakdownVal}>+₹50.00</Text>
             </View>
           )}
 
-          {/* ─── EMERGING NOTCHED METALLIC RECEIPT TICKET ─── */}
-          <View style={styles.ticketWrapper}>
-            {/* Recessed Dispenser Slot */}
-            <View style={styles.ticketDispenserSlot} />
-
-            {/* Receipt Paper emerging downward from slot */}
-            <View style={styles.ticketCard}>
-              <LinearGradient
-                colors={['#282A2E', '#1F2124', '#18191C']}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-
-              {/* Top slot emergence inner shadow */}
-              <LinearGradient
-                colors={['rgba(0,0,0,0.72)', 'rgba(0,0,0,0)']}
-                style={styles.ticketTopInnerShadow}
-                pointerEvents="none"
-              />
-
-              <View style={styles.ticketBody}>
-                {/* Line 1: Reward Item */}
-                <View style={styles.ticketItemRow}>
-                  <View style={styles.ticketItemLeft}>
-                    <Text style={styles.ticketItemName} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.ticketItemQty}> ×1</Text>
-                  </View>
-                  <Text style={styles.ticketItemAmount}>
-                    ₹{productValue.toLocaleString('en-IN')}
-                  </Text>
-                </View>
-
-                {/* Line 2: CI Points Redeemed */}
-                <View style={styles.ticketItemRow}>
-                  <Text style={styles.ticketLineLabel}>CI Points Redeemed</Text>
-                  <Text style={styles.ticketLineGreen}>
-                    -{ptsRequired.toLocaleString('en-IN')} pts
-                  </Text>
-                </View>
-
-                {/* Line 3: Product Cash Price */}
-                <View style={styles.ticketItemRow}>
-                  <Text style={styles.ticketLineLabel}>Product Cash Price</Text>
-                  <Text style={styles.ticketLineGreen}>100% FREE</Text>
-                </View>
-
-                {/* Line 4: Taxes & Processing Fee */}
-                <View style={styles.ticketItemRow}>
-                  <Text style={styles.ticketLineLabel}>Taxes &amp; Platform Fee</Text>
-                  <Text style={styles.ticketItemAmount}>₹{platformFeeTotal.toFixed(2)}</Text>
-                </View>
-
-                {/* Line 5: Express Fee (if selected) */}
-                {deliveryOption === 'express' && (
-                  <View style={styles.ticketItemRow}>
-                    <Text style={styles.ticketLineLabel}>Express 2-Day Delivery</Text>
-                    <Text style={styles.ticketItemAmount}>₹{expressDeliveryFee.toFixed(2)}</Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Notched Dashed Tear Divider */}
-              <View style={styles.ticketNotchRow}>
-                <View style={styles.ticketNotchLeft} />
-                <View style={styles.ticketDashLine}>
-                  {Array.from({ length: 24 }).map((_, idx) => (
-                    <View key={idx} style={styles.ticketDashSeg} />
-                  ))}
-                </View>
-                <View style={styles.ticketNotchRight} />
-              </View>
-
-              {/* Total Footer inside Ticket */}
-              <View style={styles.ticketTotalRow}>
-                <Text style={styles.ticketTotalLabel}>Total</Text>
-                <Text style={styles.ticketTotalValue}>₹{grandTotalPayable.toFixed(2)}</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* ─── CAPSULE TOGGLE ROW: EXPRESS 2-DAY DELIVERY (Mirrors Image 1 'Use Points' Switch Pill) ─── */}
-          <TouchableOpacity
-            style={styles.capsuleRow}
-            activeOpacity={0.85}
-            onPress={() =>
-              setDeliveryOption((prev) => (prev === 'standard' ? 'express' : 'standard'))
-            }
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.capsuleTitle}>Express 2-Day Delivery</Text>
-              <Text style={styles.capsuleSub}>
-                {deliveryOption === 'express'
-                  ? 'Guaranteed 2-day air dispatch active'
-                  : 'Standard 3–5 day delivery is FREE'}
+          <View style={styles.breakdownRowGrand}>
+            <View>
+              <Text style={styles.payableLabel}>Total Amount Payable</Text>
+              <Text style={styles.payableSub}>
+                {deliveryOption === 'express' ? '₹11.79 Platform + ₹50 Express' : 'Direct Cikka S2S Payment'}
               </Text>
             </View>
-            <Text style={styles.capsuleRightHint}>
-              {deliveryOption === 'express' ? '+₹50' : 'FREE'}
-            </Text>
-            <View
-              style={[
-                styles.greenSwitchTrack,
-                deliveryOption === 'express' && styles.greenSwitchTrackActive,
-              ]}
-            >
-              <View
-                style={[
-                  styles.greenSwitchThumb,
-                  deliveryOption === 'express' && styles.greenSwitchThumbActive,
-                ]}
-              />
+            <Text style={styles.payableVal}>₹{grandTotalPayable.toFixed(2)}</Text>
+          </View>
+        </LinearGradient>
+
+        {/* DELIVERY SPEED */}
+        <Text style={styles.sectionLabel}>DELIVERY SPEED</Text>
+        <View style={styles.deliverySpeedRow}>
+          {/* Standard Delivery */}
+          <TouchableOpacity
+            style={[
+              styles.deliveryOptionCard,
+              deliveryOption === 'standard' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+            ]}
+            onPress={() => setDeliveryOption('standard')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.optionRadioOuter}>
+              {deliveryOption === 'standard' && <View style={styles.optionRadioInner} />}
+            </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.optionTitle}>Standard Delivery</Text>
+                <Text style={styles.optionFreeBadge}>FREE</Text>
+              </View>
+              <Text style={styles.optionSubtitle}>Estimated delivery: 3–5 Business Days</Text>
             </View>
           </TouchableOpacity>
 
-          {/* ─── DELIVERY & CONTACT CAPSULE (Expandable + Saved Addresses Trigger) ─── */}
-          <View style={styles.capsuleSectionCard}>
-            <View style={styles.contactCapsuleTop}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={styles.capsuleTitle}>
-                  Deliver to {recipientFullName}
-                </Text>
-                <Text style={styles.capsuleSub} numberOfLines={hasAddressText ? 2 : 1}>
-                  {hasAddressText
-                    ? inputAddress || activeAddress?.fullAddr
-                    : 'Tap the edit icon to add shipping address & details'}
-                </Text>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                {addressesList.length > 0 && (
-                  <TouchableOpacity
-                    onPress={openAddressSheet}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  >
-                    <Text style={styles.changeTextBtn}>Change</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  onPress={() => setIsContactExpanded((prev) => !prev)}
-                  activeOpacity={0.75}
-                  style={styles.pencilIconBtn}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  accessibilityLabel={isContactExpanded ? 'Finish editing address' : 'Edit delivery details'}
-                >
-                  {isContactExpanded ? (
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                      <Polyline points="20 6 9 17 4 12" />
-                    </Svg>
-                  ) : (
-                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#E5E7EB" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                    </Svg>
-                  )}
-                </TouchableOpacity>
-              </View>
+          {/* Express 2-Day Delivery */}
+          <TouchableOpacity
+            style={[
+              styles.deliveryOptionCard,
+              deliveryOption === 'express' ? styles.deliveryOptionActive : styles.deliveryOptionInactive,
+            ]}
+            onPress={() => setDeliveryOption('express')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.optionRadioOuter}>
+              {deliveryOption === 'express' && <View style={styles.optionRadioInner} />}
             </View>
-
-            {(isContactExpanded || !hasAddressText) && (
-              <View style={styles.contactExpandedBody}>
-                <View style={styles.hairlineDivider} />
-                <View style={styles.contactFormContainer}>
-                  <View
-                    ref={(el) => { formFieldRefs.current.email = el; }}
-                    style={styles.inputWrap}
-                  >
-                    <Text style={styles.inputFloatingLabel}>Your email</Text>
-                    <TextInput
-                      style={styles.underlineInput}
-                      value={inputEmail}
-                      onChangeText={setInputEmail}
-                      onFocus={() => handleFieldFocus('email')}
-                      placeholder="Your email"
-                      placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
-                  </View>
-
-                  <View
-                    ref={(el) => { formFieldRefs.current.phone = el; }}
-                    style={styles.inputWrap}
-                  >
-                    <Text style={styles.inputFloatingLabel}>Contact number</Text>
-                    <TextInput
-                      style={styles.underlineInput}
-                      value={inputPhone}
-                      onChangeText={setInputPhone}
-                      onFocus={() => handleFieldFocus('phone')}
-                      placeholder="Contact number"
-                      placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                      keyboardType="phone-pad"
-                    />
-                  </View>
-
-                  <View style={styles.twoColRow}>
-                    <View
-                      ref={(el) => { formFieldRefs.current.firstName = el; }}
-                      style={[styles.inputWrap, { flex: 1, marginRight: 14 }]}
-                    >
-                      <Text style={styles.inputFloatingLabel}>First name</Text>
-                      <TextInput
-                        style={styles.underlineInput}
-                        value={inputFirstName}
-                        onChangeText={setInputFirstName}
-                        onFocus={() => handleFieldFocus('firstName')}
-                        placeholder="First name"
-                        placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                      />
-                    </View>
-                    <View
-                      ref={(el) => { formFieldRefs.current.lastName = el; }}
-                      style={[styles.inputWrap, { flex: 1 }]}
-                    >
-                      <Text style={styles.inputFloatingLabel}>Last name</Text>
-                      <TextInput
-                        style={styles.underlineInput}
-                        value={inputLastName}
-                        onChangeText={setInputLastName}
-                        onFocus={() => handleFieldFocus('lastName')}
-                        placeholder="Last name"
-                        placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                      />
-                    </View>
-                  </View>
-
-                  <View
-                    ref={(el) => { formFieldRefs.current.address = el; }}
-                    style={styles.inputWrap}
-                  >
-                    <Text style={styles.inputFloatingLabel}>Address</Text>
-                    <TextInput
-                      style={styles.underlineInput}
-                      value={inputAddress}
-                      onChangeText={setInputAddress}
-                      onFocus={() => handleFieldFocus('address')}
-                      placeholder="Flat, house no., building, street"
-                      placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                    />
-                  </View>
-
-                  <View style={styles.twoColRow}>
-                    <View
-                      ref={(el) => { formFieldRefs.current.city = el; }}
-                      style={[styles.inputWrap, { flex: 1, marginRight: 14 }]}
-                    >
-                      <Text style={styles.inputFloatingLabel}>City</Text>
-                      <TextInput
-                        style={styles.underlineInput}
-                        value={inputCity}
-                        onChangeText={setInputCity}
-                        onFocus={() => handleFieldFocus('city')}
-                        placeholder="City"
-                        placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                      />
-                    </View>
-                    <View
-                      ref={(el) => { formFieldRefs.current.pincode = el; }}
-                      style={[styles.inputWrap, { flex: 1 }]}
-                    >
-                      <Text style={styles.inputFloatingLabel}>Zip/post code</Text>
-                      <TextInput
-                        style={styles.underlineInput}
-                        value={inputPincode}
-                        onChangeText={setInputPincode}
-                        onFocus={() => handleFieldFocus('pincode')}
-                        placeholder="Zip/post code"
-                        placeholderTextColor="rgba(255, 255, 255, 0.25)"
-                        keyboardType="numeric"
-                      />
-                    </View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={styles.optionTitle}>Express 2-Day</Text>
+                  <View style={styles.twoDayBadge}>
+                    <Text style={styles.twoDayBadgeText}>2 DAYS</Text>
                   </View>
                 </View>
+                <Text style={styles.optionPriceBadge}>+₹50.00</Text>
               </View>
-            )}
+              <Text style={styles.optionSubtitle}>Guaranteed delivery within 2 days</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* DELIVERY ADDRESS */}
+        <Text style={styles.sectionLabel}>DELIVERY ADDRESS</Text>
+        <View style={styles.deliveryAddressCard}>
+          <View style={styles.addressHeaderRow}>
+            <View style={styles.locationPinBox}>
+              <CikkaIcon name="MapPin" color="#A78BFA" size={16} />
+            </View>
+            <Text style={styles.addressTitle}>
+              {activeAddress ? (activeAddress.name || 'Home Delivery') : 'Delivery Location'}
+            </Text>
+            {activeAddress ? (
+              <TouchableOpacity activeOpacity={0.7} onPress={openAddressSheet}>
+                <Text style={styles.changeBtnText}>Change</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
-          {/* ─── PAYMENT METHOD CAPSULE ─── */}
-          <View style={styles.capsuleRow}>
-            {cardsList[selectedCardIdx] ? (
-              <View style={styles.bankLogoBox}>
-                <Image
-                  source={getBankOrBillerLogo(cardsList[selectedCardIdx].bankName, 'card')}
-                  style={styles.bankLogoImg}
-                  contentFit="contain"
-                />
+          {activeAddress ? (
+            <View style={{ marginTop: 8 }}>
+              <Text style={styles.addressText}>{activeAddress.fullAddr}</Text>
+              {(activeAddress.phone || welcomePhone) ? (
+                <Text style={styles.addressPhoneText}>
+                  Contact: {(() => {
+                    const digits = String(activeAddress.phone || welcomePhone || '').replace(/\D/g, '').slice(-10);
+                    return digits ? `+91 ${digits}` : `+91 ${activeAddress.phone || welcomePhone}`;
+                  })()}
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => {
+                setShowNewAddressForm(true);
+                openAddressSheet();
+              }}
+              activeOpacity={0.8}
+              style={styles.addAddressPromptBtn}
+            >
+              <View style={styles.addPromptIconWrap}>
+                <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" strokeWidth={2.5}>
+                  <Line x1="12" y1="5" x2="12" y2="19" />
+                  <Line x1="5" y1="12" x2="19" y2="12" />
+                </Svg>
               </View>
-            ) : (
-              <View style={styles.paymentMethodIconWrap}>
-                <CikkaIcon name="CreditCard" color="#C084FC" size={17} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.addAddressPromptTitle}>Add Delivery Address</Text>
+                <Text style={styles.addAddressPromptSub}>
+                  {panName ? `Deliver reward to ${panName}` : 'Add your home or office address to receive this reward'}
+                </Text>
               </View>
-            )}
-            <View style={{ flex: 1, marginHorizontal: 12 }}>
-              <Text style={styles.capsuleTitle} numberOfLines={1}>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* PAYMENT METHOD: SAVED TOKENIZED CREDIT CARD */}
+        <Text style={styles.sectionLabel}>PAYMENT METHOD</Text>
+        <View style={styles.cardSelectCard}>
+          <View style={styles.cardSelectHeader}>
+            <View style={styles.cardIconBox}>
+              <CikkaIcon name="CreditCard" color="#A78BFA" size={18} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.cardSelectTitle}>
                 {cardsList[selectedCardIdx]
-                  ? `${cardsList[selectedCardIdx].bankName} •••• ${cardsList[selectedCardIdx].last}`
-                  : 'Razorpay Secure Checkout'}
+                  ? `${cardsList[selectedCardIdx].bankName} Credit Card`
+                  : 'Tokenized Credit Card'}
               </Text>
-              <Text style={styles.capsuleSub} numberOfLines={1}>
+              <Text style={styles.cardSelectSub}>
                 {cardsList[selectedCardIdx]
-                  ? 'RBI Tokenized Card · Fee Checkout'
-                  : 'UPI, Cards & NetBanking supported'}
+                  ? `•••• •••• •••• ${cardsList[selectedCardIdx].last} · RBI CoF Tokenized`
+                  : 'Pay Platform Fee directly via saved card'}
               </Text>
             </View>
             {cardsList.length > 1 && (
-              <TouchableOpacity
-                onPress={openCardSheet}
-                activeOpacity={0.7}
-                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              >
-                <Text style={styles.changeTextBtn}>Change</Text>
+              <TouchableOpacity onPress={openCardSheet} activeOpacity={0.7}>
+                <Text style={styles.changeBtnText}>Change</Text>
               </TouchableOpacity>
             )}
           </View>
-
-          {errorMsg ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
-            </View>
-          ) : null}
         </View>
+
+        {/* ERROR MESSAGE IF ANY */}
+        {errorMsg ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
-      {/* ─── FLOATING LAVENDER PURPLE SLIDE-TO-PAY BAR (Hides smoothly while typing) ─── */}
-      <Reanimated.View
-        style={[
-          styles.bottomFloatingBar,
-          { paddingBottom: Math.max(insets.bottom + 14, Platform.OS === 'android' ? 24 : 20) },
-          bottomBarAnimatedStyle,
-        ]}
-        pointerEvents={currentKeyboardHeight > 0 ? 'none' : 'auto'}
-      >
-        <View
-          style={[
-            styles.sliderTrackWrap,
-            (!hasSufficientPoints || !rewardAvailable) && styles.paymentBtnDisabled,
-          ]}
-          onLayout={(e) => {
-            const w = e.nativeEvent.layout.width;
-            if (w > 0) setSliderTrackWidth(w);
-          }}
+      {/* STICKY BOTTOM ACTION BUTTON (RESPONSIVE TO ANDROID NAV BAR) */}
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom + 12, Platform.OS === 'android' ? 36 : 22) }]}>
+        <TouchableOpacity
+          style={[styles.confirmBtnWrap, (!hasSufficientPoints || !rewardAvailable) && styles.confirmBtnDisabled]}
+          onPress={handleStartRedemption}
+          disabled={redeeming || !hasSufficientPoints || !rewardAvailable}
+          activeOpacity={0.85}
         >
           <LinearGradient
-            colors={['#B67EF8', '#9855EC', '#7C3AED']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={styles.sliderTrackGradient}
+            colors={!hasSufficientPoints || !rewardAvailable ? ['#475569', '#334155'] : ['#7C3AED', '#4F46E5']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.confirmBtnGradient}
           >
-            {/* Centered Guide Label (fades smoothly while dragging) */}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.sliderLabelWrap,
-                {
-                  opacity: slideX.interpolate({
-                    inputRange: [0, Math.max(1, maxDrag * 0.55)],
-                    outputRange: [1, 0],
-                    extrapolate: 'clamp',
-                  }),
-                },
-              ]}
-            >
-              <Text style={styles.sliderLabelText} numberOfLines={1}>
-                {!rewardAvailable
-                  ? 'Not available to redeem'
-                  : !hasSufficientPoints
-                    ? balanceError && effectiveCiPoints === null
-                      ? 'CI Points unavailable'
-                      : effectiveCiPoints === null
-                        ? 'Checking CI Points…'
-                        : 'Not enough CI Points'
-                    : `Slide to Pay ₹${grandTotalPayable.toFixed(2)}`}
-              </Text>
-            </Animated.View>
-
-            {/* Draggable Sliding Knob (Locked visually & non-draggable until enough CI Points) */}
-            <Animated.View
-              style={[
-                styles.sliderThumb,
-                {
-                  transform: [{ translateX: slideX }],
-                },
-              ]}
-              {...slidePanResponder.panHandlers}
-            >
-              {redeeming ? (
-                <ActivityIndicator color="#7C3AED" size="small" />
-              ) : (
-                <Svg
-                  width={19}
-                  height={19}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#7C3AED"
-                  strokeWidth={2.7}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <Line x1="5" y1="12" x2="19" y2="12" />
-                  <Polyline points="12 5 19 12 12 19" />
-                </Svg>
-              )}
-            </Animated.View>
+            {redeeming ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : !rewardAvailable || !hasSufficientPoints ? (
+              <>
+                <Text style={styles.confirmBtnTextDisabled}>
+                  {!rewardAvailable ? 'Not available to redeem' : 'Not enough CI Points'}
+                </Text>
+                <CikkaIcon name="AlertCircle" color="#94A3B8" size={18} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.confirmBtnText}>
+                  Pay Platform Fee (₹{grandTotalPayable.toFixed(2)}) & Redeem
+                </Text>
+                <CikkaIcon name="CheckCircle2" color="#fff" size={18} />
+              </>
+            )}
           </LinearGradient>
-        </View>
-      </Reanimated.View>
+        </TouchableOpacity>
+      </View>
 
       {/* ── ADDRESS SELECTOR & ADD ADDRESS BOTTOM SHEET MODAL ── */}
       <Modal
@@ -1773,12 +1096,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
-        navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
       >
         <CikkaBlurBackdrop
           blurIntensity={Platform.OS === 'ios' ? 25 : 18}
-          darkness="rgba(5, 8, 6, 0.65)"
+          darkness="rgba(10, 8, 20, 0.45)"
           style={styles.sheetOverlay}
           onPress={closeAddressSheet}
         />
@@ -1873,7 +1195,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       activeOpacity={0.7}
                     >
-                      <Text style={{ fontSize: 13, color: '#C4B5FD', fontWeight: '600' }}>Back to list</Text>
+                      <Text style={{ fontSize: 13, color: '#7c3aed', fontWeight: '600' }}>Back to list</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1915,7 +1237,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 />
                 <View style={styles.inputRow}>
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    style={[styles.sheetInput, { flex: 1 }]}
                     placeholder="PIN Code"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     keyboardType="numeric"
@@ -1923,7 +1245,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                     onChangeText={setPincode}
                   />
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
+                    style={[styles.sheetInput, { flex: 1 }]}
                     placeholder="City"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     value={city}
@@ -1945,9 +1267,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
                 <TouchableOpacity style={styles.sheetSaveBtn} onPress={handleSaveAddress} activeOpacity={0.88}>
                   <LinearGradient
-                    colors={['#B67EF8', '#9855EC', '#7C3AED']}
-                    start={{ x: 0.5, y: 0 }}
-                    end={{ x: 0.5, y: 1 }}
+                    colors={['#7c3aed', '#6d28d9']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
                     style={styles.sheetSaveBtnGradient}
                   >
                     <Text style={styles.sheetSaveBtnText}>Save and Deliver Here</Text>
@@ -1965,12 +1287,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         transparent={true}
         animationType="fade"
         statusBarTranslucent
-        navigationBarTranslucent={true}
         onRequestClose={closeCardSheet}
       >
         <CikkaBlurBackdrop
           blurIntensity={Platform.OS === 'ios' ? 25 : 18}
-          darkness="rgba(5, 8, 6, 0.65)"
+          darkness="rgba(10, 8, 20, 0.45)"
           style={styles.sheetOverlay}
           onPress={closeCardSheet}
         />
@@ -2005,12 +1326,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                   }}
                   activeOpacity={0.8}
                 >
-                  <View style={styles.bankLogoBox}>
-                    <Image
-                      source={getBankOrBillerLogo(card.bankName, 'card')}
-                      style={styles.bankLogoImg}
-                      contentFit="contain"
-                    />
+                  <View style={styles.cardItemIconWrap}>
+                    <CikkaIcon name="CreditCard" size={20} color={isSelected ? '#8B5CF6' : '#94A3B8'} />
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={styles.cardItemTitle}>{card.bankName} Credit Card</Text>
@@ -2026,198 +1343,153 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         </Animated.View>
       </Modal>
 
-      {/* ── BANK 3DS SECURE OTP MODAL (White Sheet Parity with Cikka Mall Checkout) ── */}
+      {/* ── BANK 3DS SECURE OTP MODAL ── */}
       <Modal
         visible={otpModalVisible}
         transparent={true}
         animationType="fade"
         statusBarTranslucent
-        navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}
       >
-        <CikkaBlurBackdrop onPress={closeOtpModal} />
-        <View style={styles.otpModalBackdropWrap} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.otpModalSheet,
-              {
-                paddingBottom: Math.max(
-                  Platform.OS === 'ios' ? 36 : 24,
-                  insets.bottom + 14
-                ),
-                transform: [
-                  { translateY: Animated.add(otpSheetAnim, keyboardShiftAnim) },
-                ],
-              },
-            ]}
+        <CikkaBlurBackdrop
+          blurIntensity={Platform.OS === 'ios' ? 30 : 20}
+          darkness="rgba(5, 3, 10, 0.6)"
+          style={styles.sheetOverlay}
+          onPress={closeOtpModal}
+        />
+        <Animated.View
+          style={[
+            styles.otpModalContainer,
+            {
+              transform: [
+                { translateY: Animated.add(otpSheetAnim, keyboardShiftAnim) },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.otpHeader}>
+            <View style={styles.otpBankBadge}>
+              <CikkaIcon name="ShieldCheck" size={16} color="#10B981" />
+              <Text style={styles.otpBankTitle}>
+                {transactionSession?.bank_name || 'Bank'} 3D Secure
+              </Text>
+            </View>
+            <TouchableOpacity onPress={closeOtpModal} style={styles.closeBtn}>
+              <CikkaIcon name="X" color="#fff" size={20} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.otpSubtitle}>
+            Enter 6-digit authentication code sent to linked mobile ending with •••• {transactionSession?.phone_last4 || ''}
+          </Text>
+
+          <View style={styles.otpAmountPill}>
+            <View>
+              <Text style={styles.otpPayableNote}>Redemption Processing Amount</Text>
+              <Text style={styles.otpAmountText}>₹{Number(transactionSession?.amount ?? grandTotalPayable).toFixed(2)}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.otpPointsBurnText}>CI Points Burned</Text>
+              <Text style={styles.otpPointsBurnVal}>-{ptsRequired.toLocaleString('en-IN')} pts</Text>
+            </View>
+          </View>
+
+          {/* OTP Input Boxes */}
+          <View style={styles.otpInputRow}>
+            {otp.map((digit, i) => (
+              <TextInput
+                key={i}
+                ref={(el) => { otpInputs.current[i] = el; }}
+                style={[styles.otpBox, digit ? styles.otpBoxFilled : null]}
+                value={digit}
+                underlineColorAndroid="transparent"
+                onChangeText={(val) => {
+                  const cleaned = val.replace(/[^0-9]/g, '');
+                  if (cleaned.length > 1) {
+                    const chars = cleaned.slice(0, 6).split('');
+                    const nextArr = [...otp];
+                    for (let k = 0; k < 6; k++) {
+                      if (chars[k]) nextArr[k] = chars[k];
+                    }
+                    setOtp(nextArr);
+                    if (nextArr.every((d) => d && d.trim() !== '')) {
+                      Keyboard.dismiss();
+                      setTimeout(() => {
+                        handleVerifyBankOtp(nextArr.join(''));
+                      }, 120);
+                    } else {
+                      const nextIdx = Math.min(chars.length, 5);
+                      otpInputs.current[nextIdx]?.focus();
+                    }
+                    return;
+                  }
+
+                  const newOtp = [...otp];
+                  newOtp[i] = cleaned ? cleaned[cleaned.length - 1] : '';
+                  setOtp(newOtp);
+                  if (cleaned && i < 5) {
+                    otpInputs.current[i + 1]?.focus();
+                  }
+                  if (cleaned && newOtp.every((d) => d && d.trim() !== '')) {
+                    Keyboard.dismiss();
+                    setTimeout(() => {
+                      handleVerifyBankOtp(newOtp.join(''));
+                    }, 120);
+                  }
+                }}
+                onKeyPress={({ nativeEvent }) => {
+                  if (nativeEvent.key === 'Backspace' && !otp[i] && i > 0) {
+                    otpInputs.current[i - 1]?.focus();
+                  }
+                }}
+                keyboardType="number-pad"
+                maxLength={1}
+                selectTextOnFocus
+                autoFocus={i === 0}
+              />
+            ))}
+          </View>
+
+          {/* Resend timer */}
+          <View style={styles.resendRow}>
+            <Text style={styles.resendNote}>Didn't receive SMS?</Text>
+            <TouchableOpacity disabled={resendTimer > 0} onPress={() => setResendTimer(30)}>
+              <Text style={[styles.resendAction, resendTimer > 0 && styles.resendDisabled]}>
+                {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {infoMsg || errorMsg ? (
+            <Text style={[styles.errorText, { marginVertical: 6, textAlign: 'center' }, infoMsg && !errorMsg ? { color: '#A78BFA' } : null]}>
+              {infoMsg && !errorMsg ? infoMsg : errorMsg}
+            </Text>
+          ) : null}
+
+          {/* Verify & Authorize Button */}
+          <TouchableOpacity
+            style={styles.verifyOtpBtn}
+            onPress={() => handleVerifyBankOtp()}
+            disabled={redeeming}
+            activeOpacity={0.88}
           >
-            {/* Solid white bottom skirt extending below so no gap shows when lifted */}
-            <View style={styles.otpSheetBottomSkirt} pointerEvents="none" />
-            <View style={styles.otpSheetHandle} />
-
-            <ScrollView
-              style={{ maxHeight: maxModalContentHeight }}
-              contentContainerStyle={{ paddingBottom: 12 }}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-              overScrollMode="never"
+            <LinearGradient
+              colors={['#7C3AED', '#4F46E5']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.verifyOtpBtnGradient}
             >
-              {/* Header with Bank Logo, NetSafe™ Badge & Close Button */}
-              <View style={styles.otpModalHeader}>
-                <View style={styles.otpAuthBadge}>
-                  <Image
-                    source={getBankOrBillerLogo(
-                      transactionSession?.bank_name || cardsList[selectedCardIdx]?.bankName || 'HDFC Bank',
-                      'card'
-                    )}
-                    style={styles.otpBankLogoImg}
-                    contentFit="contain"
-                  />
-                  <View>
-                    <Text style={styles.otpAuthBadgeText}>
-                      {transactionSession?.bank_name || cardsList[selectedCardIdx]?.bankName || 'Bank'} NetSafe™
-                    </Text>
-                    <Text style={styles.otpSubBadgeText}>3D Secure 2.0 Challenge</Text>
-                  </View>
-                </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={styles.rbiBadge}>
-                    <View style={styles.rbiDot} />
-                    <Text style={styles.rbiText}>RBI Verified</Text>
-                  </View>
-                  <TouchableOpacity onPress={closeOtpModal} activeOpacity={0.7} style={styles.otpCloseBtn}>
-                    <Text style={styles.otpCloseBtnText}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Centered Instruction Details */}
-              <View style={styles.otpInfoWrap}>
-                <Text style={styles.otpMainTitle}>Enter Security OTP</Text>
-                <Text style={styles.otpSubtitle}>
-                  OTP sent by {transactionSession?.bank_name || cardsList[selectedCardIdx]?.bankName || 'Bank'} to registered mobile ending in •••• {transactionSession?.phone_last4 || ''}
-                </Text>
-                <Text style={styles.otpPayingAmount}>
-                  Paying ₹{Number(transactionSession?.amount ?? grandTotalPayable).toFixed(2)} on{' '}
-                  {transactionSession?.bank_name || cardsList[selectedCardIdx]?.bankName || 'Bank'} (••••{' '}
-                  {transactionSession?.card_last4 || cardsList[selectedCardIdx]?.last || ''})
-                </Text>
-              </View>
-
-              {/* 6 OTP Boxes */}
-              <View style={styles.otpBoxesRow}>
-                {otp.map((digit, i) => (
-                  <TextInput
-                    key={i}
-                    ref={(el) => { otpInputs.current[i] = el; }}
-                    style={styles.otpInputBox}
-                    value={digit}
-                    underlineColorAndroid="transparent"
-                    selectionColor="#7c3aed"
-                    onChangeText={(val) => {
-                      const cleaned = val.replace(/[^0-9]/g, '');
-                      if (cleaned.length > 1) {
-                        const chars = cleaned.slice(0, 6).split('');
-                        const nextArr = [...otp];
-                        for (let k = 0; k < 6; k++) {
-                          if (chars[k]) nextArr[k] = chars[k];
-                        }
-                        setOtp(nextArr);
-                        if (nextArr.every((d) => d && d.trim() !== '')) {
-                          Keyboard.dismiss();
-                          setTimeout(() => {
-                            handleVerifyBankOtp(nextArr.join(''));
-                          }, 120);
-                        } else {
-                          const nextIdx = Math.min(chars.length, 5);
-                          otpInputs.current[nextIdx]?.focus();
-                        }
-                        return;
-                      }
-
-                      const newOtp = [...otp];
-                      newOtp[i] = cleaned ? cleaned[cleaned.length - 1] : '';
-                      setOtp(newOtp);
-                      if (cleaned && i < 5) {
-                        otpInputs.current[i + 1]?.focus();
-                      }
-                      if (cleaned && newOtp.every((d) => d && d.trim() !== '')) {
-                        Keyboard.dismiss();
-                        setTimeout(() => {
-                          handleVerifyBankOtp(newOtp.join(''));
-                        }, 120);
-                      }
-                    }}
-                    onKeyPress={({ nativeEvent }) => {
-                      if (nativeEvent.key === 'Backspace' && !otp[i] && i > 0) {
-                        otpInputs.current[i - 1]?.focus();
-                      }
-                    }}
-                    keyboardType="number-pad"
-                    maxLength={1}
-                  />
-                ))}
-              </View>
-
-              {/* Auto-fill and Resend Row */}
-              <View style={styles.otpHelperRow}>
-                <Text style={styles.otpHelperLeft}>Auto-filling bank OTP...</Text>
-                <TouchableOpacity
-                  onPress={() => setResendTimer(24)}
-                  disabled={resendTimer > 0}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.otpHelperRight}>
-                    {resendTimer > 0 ? `Resend OTP (${resendTimer}s)` : 'Resend OTP'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Inline Status / Error Message */}
-              {errorMsg ? (
-                <Text style={[styles.errorText, { marginVertical: 6 }]}>{errorMsg}</Text>
-              ) : null}
-              {infoMsg && !errorMsg ? (
-                <Text style={[styles.errorText, { marginVertical: 6, color: '#7c3aed' }]}>{infoMsg}</Text>
-              ) : null}
-
-              {/* Solid Black Authorize Button */}
-              <TouchableOpacity
-                style={[styles.authorizeBtn, redeeming && styles.authorizeBtnDisabled]}
-                onPress={() => handleVerifyBankOtp()}
-                disabled={redeeming}
-                activeOpacity={0.88}
-              >
-                {redeeming ? (
-                  <ActivityIndicator color="#ffffff" size="small" />
-                ) : (
-                  <>
-                    <Text style={styles.authorizeBtnText}>
-                      Authorize & Pay ₹{Number(transactionSession?.amount ?? grandTotalPayable).toFixed(2)}
-                    </Text>
-                    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                      <Line x1="5" y1="12" x2="19" y2="12" />
-                      <Polyline points="12 5 19 12 12 19" />
-                    </Svg>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              {/* Compliance Footer */}
-              <View style={styles.otpFooterRow}>
-                <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="3" y="11" width="18" height="11" rx="2" />
-                  <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </Svg>
-                <Text style={styles.otpFooterNotice}>
-                  Verified by VISA • Mastercard Identity Check • 256-Bit Encrypted
-                </Text>
-              </View>
-            </ScrollView>
-          </Animated.View>
-        </View>
+              {redeeming ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.verifyOtpBtnText}>Authorize & Confirm Order</Text>
+                  <CikkaIcon name="Lock" color="#fff" size={16} />
+                </>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
       </Modal>
 
       {/* Razorpay Checkout for the platform fee (native SDK, WebView fallback, or web) */}
@@ -2231,20 +1503,17 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         userPhone={activeAddress?.phone || welcomePhone || ''}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
-          customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
-          customer_email: inputEmail.trim() || userEmail,
-          customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
-          delivery_address: inputAddress.trim() || activeAddress?.fullAddr || '',
-          pincode: inputPincode.trim() || currentPincode || '',
-          city: inputCity.trim() || activeAddress?.city || '',
+          customer_name: activeAddress?.name || panName || 'Customer',
+          customer_email: userEmail,
+          customer_phone: activeAddress?.phone || welcomePhone || '',
+          delivery_address: activeAddress?.fullAddr || '',
+          pincode: currentPincode || '',
+          city: activeAddress?.city || '',
           carrier_name: deliveryOption === 'express' ? '36-Hr Priority Air Express' : 'Standard Express Delivery',
           is_express: deliveryOption === 'express',
           delivery_option: deliveryOption,
         }}
-        onClose={() => {
-          setCheckoutOrder(null);
-          resetSlider();
-        }}
+        onClose={() => setCheckoutOrder(null)}
         onSuccess={handlePaymentSuccess}
         onFailure={handlePaymentFailure}
       />
@@ -2253,525 +1522,210 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090A0B' },
+  container: { flex: 1, backgroundColor: '#060309' },
 
-  emptyCartWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  emptyCartIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: 'rgba(168, 85, 247, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(192, 132, 252, 0.34)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
-  },
-  emptyCartTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  emptyCartSub: {
-    fontSize: 13.5,
-    color: 'rgba(255, 255, 255, 0.56)',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-    maxWidth: 280,
-  },
-  emptyCartBtn: {
-    borderRadius: 26,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(216, 180, 254, 0.38)',
-  },
-  emptyCartBtnGradient: {
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyCartBtnText: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-
-  fixedHeroWrap: {
-    paddingHorizontal: 14,
-  },
-  checkoutScroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 14,
-  },
-
-  /* ── Top Product Image Hero Showcase (40% Screen Height) ── */
-  heroCard: {
-    width: '100%',
-    borderRadius: 34,
-    overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    justifyContent: 'flex-end',
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  heroFallbackBg: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orbsRow: {
+  header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 52,
+    paddingBottom: 16,
   },
-  frostedOrb: {
-    flex: 1,
-    aspectRatio: 1,
-    maxWidth: 82,
-    borderRadius: 41,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(20, 22, 26, 0.34)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.34)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  frostedOrbAndroid: {
-    backgroundColor: 'rgba(24, 26, 30, 0.56)',
-  },
-  orbLabel: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.84)',
-    marginBottom: 2,
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  orbValue: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    textShadowColor: 'rgba(0, 0, 0, 0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
-
-  /* ── Dark Rounded Main Panel ── */
-  darkSheet: {
-    width: '100%',
-    borderRadius: 30,
-    overflow: 'hidden',
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  floatingBackBtn: {
-    position: 'absolute',
-    left: 26,
+  backBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(20, 22, 26, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    zIndex: 30,
   },
-  header: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  headerTitle: {
-    fontSize: 19,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
-  },
+  headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
 
-  /* ── Ticket Slot & Emerging Notched Receipt ── */
-  ticketWrapper: {
-    marginBottom: 14,
-  },
-  ticketDispenserSlot: {
-    height: 11,
-    marginHorizontal: 4,
-    borderRadius: 6,
-    backgroundColor: '#050607',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-  },
-  ticketCard: {
-    marginHorizontal: 10,
-    marginTop: -6,
-    borderRadius: 18,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-  ticketTopInnerShadow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 16,
-    zIndex: 2,
-  },
-  ticketBody: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 10,
-    gap: 8,
-  },
-  ticketItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  ticketItemLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  ticketItemName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    flexShrink: 1,
-  },
-  ticketItemQty: {
-    fontSize: 12.5,
-    color: 'rgba(255, 255, 255, 0.45)',
-    fontWeight: '500',
-  },
-  ticketLineLabel: {
-    fontSize: 13.5,
-    color: 'rgba(255, 255, 255, 0.62)',
-    fontWeight: '500',
-  },
-  ticketItemAmount: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  ticketLineGreen: {
-    fontSize: 13.5,
-    color: '#C084FC',
-    fontWeight: '600',
-  },
-  ticketNotchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 18,
-    marginVertical: 2,
-  },
-  ticketNotchLeft: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    marginLeft: -10,
-    backgroundColor: '#131417',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  ticketNotchRight: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    marginRight: -10,
-    backgroundColor: '#131417',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  ticketDashLine: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-  },
-  ticketDashSeg: {
-    width: 5,
-    height: 1.2,
-    borderRadius: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  ticketTotalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 6,
-    paddingBottom: 16,
-  },
-  ticketTotalLabel: {
-    fontSize: 17.5,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  ticketTotalValue: {
-    fontSize: 18.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 120 },
 
-  /* ── Sleek Dark Capsules Below Ticket (Use Points Toggle / Contact / Card) ── */
-  capsuleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1C1D21',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.4)',
+    letterSpacing: 1.2,
+    marginTop: 12,
     marginBottom: 10,
   },
-  capsuleSectionCard: {
-    backgroundColor: '#1C1D21',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    marginBottom: 10,
-  },
-  contactCapsuleTop: {
+
+  orderSummaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  capsuleTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  capsuleSub: {
-    fontSize: 11.5,
-    color: 'rgba(255, 255, 255, 0.5)',
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  capsuleRightHint: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.72)',
-    marginRight: 10,
-  },
-  greenSwitchTrack: {
-    width: 44,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    padding: 3,
-    justifyContent: 'center',
-  },
-  greenSwitchTrackActive: {
-    backgroundColor: '#A855F7',
-  },
-  greenSwitchThumb: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-  },
-  greenSwitchThumbActive: {
-    alignSelf: 'flex-end',
-  },
-  greenPillChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: 'rgba(168, 85, 247, 0.15)',
+    backgroundColor: '#110D1B',
+    borderRadius: 20,
+    padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(192, 132, 252, 0.35)',
+    borderColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 14,
   },
-  greenPillChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#C4B5FD',
-  },
-  changeTextBtn: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#C4B5FD',
-  },
-  pencilIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  productThumbBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    backgroundColor: 'rgba(124, 58, 237, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 16,
   },
-  contactExpandedBody: {
-    marginTop: 4,
-  },
-  hairlineDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    marginVertical: 12,
-  },
-  contactFormContainer: {
-    gap: 12,
+  productInfoArea: { flex: 1 },
+  brandText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.4)',
+    letterSpacing: 1,
     marginBottom: 4,
   },
-  inputWrap: {
-    marginBottom: 2,
+  productTitleText: { fontSize: 17, fontWeight: '800', color: '#fff', marginBottom: 6 },
+  ptsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ptsText: { fontSize: 15, fontWeight: '800', color: '#8B5CF6' },
+  mrpText: { fontSize: 12, color: 'rgba(255,255,255,0.4)', fontWeight: '600' },
+
+  fundingBadgeCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(124, 58, 237, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.25)',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    gap: 10,
   },
-  inputFloatingLabel: {
-    fontSize: 11.5,
-    color: 'rgba(255, 255, 255, 0.45)',
-    marginBottom: 2,
-    fontWeight: '500',
+  fundingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8B5CF6',
+    marginTop: 5,
   },
-  underlineInput: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.15)',
+  fundingTitle: { fontSize: 13, fontWeight: '800', color: '#C4B5FD', marginBottom: 2 },
+  fundingSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.6)', lineHeight: 16 },
+
+  pointsCard: {
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.25)',
+    marginBottom: 20,
+    gap: 12,
   },
-  twoColRow: {
+  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  breakdownLabel: { fontSize: 13.5, fontWeight: '600', color: 'rgba(255,255,255,0.8)' },
+  breakdownPtsVal: { fontSize: 14.5, fontWeight: '800', color: '#8B5CF6' },
+  breakdownVal: { fontSize: 14.5, fontWeight: '700', color: '#fff' },
+  freeGreenVal: { fontSize: 14.5, fontWeight: '800', color: '#10B981' },
+
+  dividerLine: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    marginVertical: 4,
+  },
+
+  breakdownRowGrand: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+  },
+  payableLabel: { fontSize: 15, fontWeight: '800', color: '#fff' },
+  payableSub: { fontSize: 10.5, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
+  payableVal: { fontSize: 18, fontWeight: '900', color: '#8B5CF6' },
+
+  deliveryAddressCard: {
+    backgroundColor: '#110D1B',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 16,
+  },
+  addressHeaderRow: { flexDirection: 'row', alignItems: 'center' },
+  locationPinBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  addressTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: '#fff' },
+  changeBtnText: { fontSize: 13, fontWeight: '700', color: '#8B5CF6' },
+  addressText: { fontSize: 12.5, color: 'rgba(255,255,255,0.6)', marginTop: 4, lineHeight: 18 },
+  addressPhoneText: { fontSize: 11.5, color: '#A78BFA', marginTop: 4, fontWeight: '600' },
+
+  addAddressPromptBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(139, 92, 246, 0.08)',
+    borderWidth: 0,
+    borderColor: 'rgba(139, 92, 246, 0.25)',
+    borderStyle: 'dashed',
+    marginTop: 12,
   },
-  paymentMethodIconWrap: {
+  addPromptIconWrap: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: 'rgba(168, 85, 247, 0.14)',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bankLogoBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
+  addAddressPromptTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#A78BFA',
   },
-  bankLogoImg: {
-    width: 34,
-    height: 34,
+  addAddressPromptSub: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 2,
   },
 
-  /* ── Error & Alert Banners ── */
-  errorAlertBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 12,
-  },
-  errorAlertTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#EF4444',
-    marginBottom: 2,
-  },
-  errorAlertSub: {
-    fontSize: 11.5,
-    color: '#FCA5A5',
-    lineHeight: 15,
-  },
   errorBox: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.3)',
-    marginTop: 6,
+    marginBottom: 16,
   },
   errorText: { color: '#F87171', fontSize: 13, textAlign: 'center', fontWeight: '600' },
 
-  /* ── Floating Bottom Bar (Lavender Purple Slide-to-Pay Track) ── */
-  bottomFloatingBar: {
+  bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 24,
-    paddingTop: 10,
-    backgroundColor: 'rgba(9, 10, 11, 0.94)',
+    backgroundColor: '#060309',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
+    borderTopColor: 'rgba(255,255,255,0.05)',
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 34,
   },
-  sliderTrackWrap: {
-    width: '100%',
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(216, 180, 254, 0.38)',
-  },
-  sliderTrackGradient: {
+  confirmBtnWrap: { width: '100%', borderRadius: 16, overflow: 'hidden' },
+  confirmBtnGradient: {
     height: 56,
     width: '100%',
-    padding: 5,
-    justifyContent: 'center',
-    position: 'relative',
-    borderRadius: 27,
-  },
-  sliderLabelWrap: {
-    position: 'absolute',
-    left: 56,
-    right: 20,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+    borderRadius: 16,
   },
-  sliderLabelText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.2,
-  },
-  sliderThumb: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  paymentBtnDisabled: {
-    opacity: 0.45,
-  },
-  paymentBtnTextDisabled: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#CBD5E1',
-  },
+  confirmBtnText: { fontSize: 15, fontWeight: '800', color: '#fff', includeFontPadding: false },
 
   // Bottom Sheet Modal Styles
   sheetOverlay: {
@@ -2784,11 +1738,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#131517',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: '#120B20',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(255,255,255,0.1)',
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
@@ -2826,14 +1780,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 2,
+    padding: 14,
+    borderRadius: 14,
   },
   addrItemActive: {
-    backgroundColor: 'transparent',
+    borderWidth: 2,
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
   },
   addrItemInactive: {
-    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#18102B',
   },
   addrItemName: {
     fontSize: 13.5,
@@ -2848,7 +1806,7 @@ const styles = StyleSheet.create({
   },
   addrItemPhone: {
     fontSize: 11,
-    color: '#C4B5FD',
+    color: '#A78BFA',
     marginTop: 4,
     fontWeight: '600',
   },
@@ -2856,14 +1814,14 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderWidth: 0,
+    borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioCircleActive: {
     borderColor: 'transparent',
-    backgroundColor: '#A855F7',
+    backgroundColor: '#8B5CF6',
   },
   radioDot: {
     width: 7,
@@ -2873,17 +1831,18 @@ const styles = StyleSheet.create({
   },
   addAddressToggleBtn: {
     paddingVertical: 14,
-    borderRadius: 16,
-    backgroundColor: '#1C1D21',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(139, 92, 246, 0.4)',
+    backgroundColor: 'rgba(139, 92, 246, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   addAddressToggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#C4B5FD',
   },
   sheetForm: {
     gap: 10,
@@ -2897,18 +1856,17 @@ const styles = StyleSheet.create({
   },
   sheetInput: {
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 14,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 13,
     color: '#fff',
-    backgroundColor: '#1C1D21',
+    backgroundColor: '#1B132E',
   },
   inputRow: {
     flexDirection: 'row',
     gap: 10,
-    width: '100%',
   },
   consentRow: {
     flexDirection: 'row',
@@ -2921,14 +1879,14 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderWidth: 0,
+    borderColor: 'rgba(255,255,255,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1C1D21',
+    backgroundColor: '#18102B',
   },
   checkboxActive: {
-    backgroundColor: '#A855F7',
+    backgroundColor: '#8B5CF6',
     borderColor: 'transparent',
   },
   checkmark: {
@@ -2943,11 +1901,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   sheetSaveBtn: {
-    borderRadius: 26,
+    borderRadius: 14,
     overflow: 'hidden',
     marginTop: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(216, 180, 254, 0.36)',
   },
   sheetSaveBtnGradient: {
     paddingVertical: 14,
@@ -2955,22 +1911,181 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetSaveBtnText: {
-    fontSize: 14.5,
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#fff',
+  },
+
+  /* ── Error Banner ── */
+  errorAlertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+  },
+  errorAlertTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#EF4444',
+    marginBottom: 2,
+  },
+  errorAlertSub: {
+    fontSize: 11,
+    color: '#FCA5A5',
+    lineHeight: 15,
+  },
+
+  /* ── Delivery Speed Selection ── */
+  deliverySpeedRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  deliveryOptionCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: '#110D1B',
+  },
+  deliveryOptionActive: {
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+  },
+  deliveryOptionInactive: {
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  optionRadioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionRadioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8B5CF6',
+  },
+  optionTitle: {
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#fff',
+  },
+  optionSubtitle: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 3,
+  },
+  optionFreeBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#10B981',
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  optionPriceBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#A78BFA',
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  twoDayBadge: {
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  twoDayBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#000',
+    letterSpacing: 0.5,
+  },
+  twoDayPill: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  twoDayPillText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#F59E0B',
+    letterSpacing: 0.5,
+  },
+
+  /* ── Payment Method Saved Card ── */
+  cardSelectCard: {
+    backgroundColor: '#110D1B',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    marginBottom: 16,
+  },
+  cardSelectHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  cardIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardSelectTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  cardSelectSub: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 2,
+  },
+  confirmBtnDisabled: {
+    opacity: 0.7,
+  },
+  confirmBtnTextDisabled: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#CBD5E1',
+    marginRight: 6,
   },
 
   /* ── Card Picker Modal Items ── */
   cardItemCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    paddingVertical: 12,
-    paddingHorizontal: 2,
-    marginBottom: 8,
+    backgroundColor: '#140D24',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 10,
   },
   cardItemActive: {
-    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(139, 92, 246, 0.1)',
   },
   cardItemIconWrap: {
     width: 38,
@@ -3000,197 +2115,139 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cardRadioOuterActive: {
-    borderColor: '#A855F7',
+    borderColor: 'transparent',
   },
 
-  /* ── 3DS Bank OTP Modal (White Sheet Parity with Cikka Mall Checkout) ── */
-  otpModalBackdropWrap: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  otpModalSheet: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    paddingTop: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 20,
-  },
-  otpSheetBottomSkirt: {
+  /* ── 3DS Bank OTP Modal ── */
+  otpModalContainer: {
     position: 'absolute',
-    bottom: -SCREEN_HEIGHT,
+    bottom: 0,
     left: 0,
     right: 0,
-    height: SCREEN_HEIGHT,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#0F091D',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.3)',
+    paddingHorizontal: 22,
+    paddingTop: 20,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 28,
   },
-  otpSheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#cbd5e1',
-    alignSelf: 'center',
-    marginBottom: 10,
-  },
-  otpModalHeader: {
+  otpHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    paddingBottom: 14,
-    marginBottom: 14,
-  },
-  otpAuthBadge: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    marginBottom: 12,
   },
-  otpBankLogoImg: {
-    width: 32,
-    height: 32,
-    borderRadius: 7,
-  },
-  otpAuthBadgeText: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#09090b',
-    letterSpacing: -0.2,
-  },
-  otpSubBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#7c3aed',
-  },
-  rbiBadge: {
+  otpBankBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
   },
-  rbiDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
-  },
-  rbiText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  otpCloseBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  otpCloseBtnText: {
+  otpBankTitle: {
     fontSize: 13,
-    color: '#64748b',
-    fontWeight: '700',
-  },
-  otpInfoWrap: {
-    alignItems: 'center',
-    gap: 4,
-    paddingTop: 4,
-  },
-  otpMainTitle: {
-    fontSize: 19,
-    fontWeight: '900',
-    color: '#09090b',
-    letterSpacing: -0.3,
+    fontWeight: '800',
+    color: '#10B981',
   },
   otpSubtitle: {
     fontSize: 12,
-    fontWeight: '500',
-    color: '#64748b',
-    marginTop: 2,
-    textAlign: 'center',
-    paddingHorizontal: 8,
+    color: 'rgba(255, 255, 255, 0.65)',
+    lineHeight: 18,
+    marginBottom: 16,
   },
-  otpPayingAmount: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#7c3aed',
-    marginTop: 4,
-  },
-  otpBoxesRow: {
+  otpAmountPill: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 12,
-  },
-  otpInputBox: {
-    flex: 1,
-    minWidth: 0,
-    maxWidth: 44,
-    height: 52,
-    paddingHorizontal: 0,
-    borderRadius: 14,
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: '#f1f5f9',
-    textAlign: 'center',
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#09090b',
-    outlineStyle: 'none' as any,
-    outlineWidth: 0,
-  },
-  otpHelperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  otpHelperLeft: {
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: '#94a3b8',
-  },
-  otpHelperRight: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#7c3aed',
-  },
-  authorizeBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: '#09090b',
-    marginTop: 12,
+    backgroundColor: '#18102B',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
-  authorizeBtnDisabled: {
-    opacity: 0.6,
+  otpPayableNote: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontWeight: '600',
   },
-  authorizeBtnText: {
+  otpAmountText: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#fff',
+    marginTop: 2,
+  },
+  otpPointsBurnText: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    fontWeight: '600',
+  },
+  otpPointsBurnVal: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#8B5CF6',
+    marginTop: 2,
   },
-  otpFooterRow: {
+  otpInputRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 16,
+  },
+  otpBox: {
+    flex: 1,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: '#160E28',
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  otpBoxFilled: {
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+  },
+  resendRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 22,
+  },
+  resendNote: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.5)',
+  },
+  resendAction: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#A78BFA',
+  },
+  resendDisabled: {
+    color: 'rgba(255, 255, 255, 0.3)',
+  },
+  verifyOtpBtn: {
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  verifyOtpBtnGradient: {
+    paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingTop: 12,
+    gap: 8,
   },
-  otpFooterNotice: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#64748b',
-    textAlign: 'center',
+  verifyOtpBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
   },
   closeBtn: {
     width: 36,
@@ -3208,6 +2265,6 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#A855F7',
+    backgroundColor: '#8B5CF6',
   },
 });

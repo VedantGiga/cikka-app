@@ -46,7 +46,11 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
       dueAmount: '₹0.00',
       balance: '₹0.00',
       minDue: '₹0.00',
+      dueDate: '',
       dueText: 'No dues pending',
+      dueDay: undefined,
+      dueMonthIdx: undefined,
+      dueYear: undefined,
     };
   }
   if (res.status !== 'SUCCESS' || !res.billAmount) return null;
@@ -78,8 +82,7 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
     }
   }
 
-  let parsedDueDate = new Date();
-  parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+  let parsedDueDate: Date | null = null;
   let dueText = numAmt === 0 ? 'No dues pending' : 'in 25 days';
 
   if (res.dueDate) {
@@ -97,6 +100,9 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
       else if (diffDays === 0) dueText = 'Due today';
       else dueText = `${Math.abs(diffDays)} days overdue`;
     }
+  } else if (numAmt > 0) {
+    parsedDueDate = new Date();
+    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
   }
 
   return {
@@ -104,11 +110,13 @@ export function formatBillResponseToCardUpdates(res: FetchCardBillResponse): Par
     dueAmount: formattedDue,
     balance: formattedDue,
     minDue: formattedMinDue,
-    dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    dueDate: parsedDueDate
+      ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '',
     dueText,
-    dueDay: parsedDueDate.getDate(),
-    dueMonthIdx: parsedDueDate.getMonth(),
-    dueYear: parsedDueDate.getFullYear(),
+    dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
+    dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
+    dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
   };
 }
 

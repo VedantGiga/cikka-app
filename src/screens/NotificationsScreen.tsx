@@ -9,6 +9,7 @@ import {
 import '@/utils/applyGlobalFont';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { resolveNotificationTarget } from '@/utils/notificationRouting';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -382,7 +383,15 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+
+      {/* Full-bleed soft lavender-to-mist backdrop matching PaymentHistoryScreen */}
+      <LinearGradient
+        colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+        locations={[0, 0.2, 0.42, 0.72]}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
 
       {/* ── Crisp Porcelain Top Header ── */}
       <View
@@ -579,7 +588,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                   return (
                     <React.Fragment key={item.id}>
                       <TouchableOpacity
-                        style={[styles.rowCard, !item.read && styles.rowCardUnread]}
+                        style={styles.rowCard}
                         activeOpacity={0.75}
                         onPress={() => handleNotificationPress(item)}
                       >
@@ -590,12 +599,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                         <View style={styles.rowMainCol}>
                           <View style={styles.rowTopLine}>
                             <View style={styles.rowTitleWrap}>
-                              {!item.read && <View style={styles.rowUnreadDot} />}
                               <Text
-                                style={[
-                                  styles.rowTitle,
-                                  !item.read && styles.rowTitleUnread,
-                                ]}
+                                style={styles.rowTitle}
                                 numberOfLines={1}
                               >
                                 {item.title}
@@ -612,11 +617,6 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
                           <View style={styles.rowActionLine}>
                             <View style={styles.rowTagRow}>
-                              {!item.read && (
-                                <View style={styles.newTagBadge}>
-                                  <Text style={styles.newTagText}>NEW</Text>
-                                </View>
-                              )}
                               <Text style={styles.rowCatText}>
                                 {getCategoryLabel(normalizeCategory(item))}
                               </Text>
@@ -730,12 +730,11 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F3F6',
   },
   headerBar: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     zIndex: 10,
   },
   headerTopRow: {

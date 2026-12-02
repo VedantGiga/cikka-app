@@ -357,17 +357,6 @@ export default function HomeScreen({
     const now = new Date(nowTick);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    if (total <= 0) {
-      return {
-        totalAmount: 0,
-        amountFormatted: '0',
-        decimal: '.00',
-        dueText: 'No dues pending',
-        earliestCard: null,
-        hasDues: false,
-      };
-    }
-
     const cardsWithDues = cards.filter((c) => parseDueAmount(c.dueAmount || c.balance || 0) > 0);
     const candidateCards = cardsWithDues.length > 0 ? cardsWithDues : cards;
     const mapped = candidateCards.map((card) => {
@@ -378,7 +367,7 @@ export default function HomeScreen({
       };
     });
 
-    // Pick the card with the nearest due date (earliest target timestamp)
+    // Pick the card with the nearest due date (earliest target timestamp across all linked cards)
     mapped.sort((a, b) => a.target.getTime() - b.target.getTime());
     const earliest = mapped[0];
 
@@ -391,56 +380,6 @@ export default function HomeScreen({
       hasDues: true,
     };
   }, [cards, nowTick]);
-
-  // Auto-rotating showcase slides: Slide 0 = Your Total Due, Slides 1..N = each linked card
-  const duesSlides = useMemo(() => {
-    const slides = [
-      {
-        key: 'total',
-        label: 'Your Total Due',
-        amountFormatted: duesInfo.amountFormatted,
-        decimal: duesInfo.decimal,
-      },
-    ];
-    if (cards && cards.length > 0) {
-      cards.forEach((card, idx) => {
-        const amt = parseDueAmount(card.dueAmount || card.balance || 0);
-        slides.push({
-          key: `card-${card.id || idx}-${card.last4 || idx}`,
-          label: card.name || (card.last4 ? `Card •••• ${card.last4}` : `Card ${idx + 1}`),
-          amountFormatted: Math.floor(amt).toLocaleString('en-IN'),
-          decimal: (amt % 1).toFixed(2).slice(1),
-        });
-      });
-    }
-    return slides;
-  }, [duesInfo.amountFormatted, duesInfo.decimal, cards]);
-
-  const [activeDueSlideIdx, setActiveDueSlideIdx] = useState(0);
-  const dueSlideAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (activeDueSlideIdx >= duesSlides.length) {
-      setActiveDueSlideIdx(0);
-    }
-  }, [activeDueSlideIdx, duesSlides.length]);
-
-  const switchDueSlide = (nextIdx: number) => {
-    if (nextIdx === activeDueSlideIdx || duesSlides.length <= 1) return;
-    dueSlideAnim.stopAnimation();
-    Animated.timing(dueSlideAnim, {
-      toValue: 0,
-      duration: 140,
-      useNativeDriver: true,
-    }).start(() => {
-      setActiveDueSlideIdx(nextIdx);
-      Animated.timing(dueSlideAnim, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }).start();
-    });
-  };
 
   // AutoPay & Saved Cards Modal State
   const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
@@ -471,14 +410,6 @@ export default function HomeScreen({
 
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
-
-  useEffect(() => {
-    if (!isActive || isAddCardMode || duesSlides.length <= 1) return;
-    const timer = setTimeout(() => {
-      switchDueSlide((activeDueSlideIdx + 1) % duesSlides.length);
-    }, 3200);
-    return () => clearTimeout(timer);
-  }, [isActive, isAddCardMode, duesSlides.length, activeDueSlideIdx]);
   const [isAddCardMounted, setIsAddCardMounted] = useState(false);
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [showBankPicker, setShowBankPicker] = useState(false);
@@ -809,9 +740,8 @@ export default function HomeScreen({
 
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
-    let parsedDueDate = new Date();
-    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-    let dueText = 'in 25 days';
+    let parsedDueDate: Date | null = null;
+    let dueText = 'No dues';
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -828,6 +758,8 @@ export default function HomeScreen({
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
+      } else if (!isNaN(numAmt) && numAmt === 0) {
+        formattedDue = '₹0.00';
       } else if (cleanAmt) {
         formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
       }
@@ -847,6 +779,8 @@ export default function HomeScreen({
             minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
             maximumFractionDigits: 2,
           })}`;
+        } else if (!isNaN(numMin) && numMin === 0) {
+          formattedMinDue = '₹0.00';
         } else if (cleanMin) {
           formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
         }
@@ -861,7 +795,9 @@ export default function HomeScreen({
           const target = new Date(d);
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays > 1) {
+          if (numAmt === 0) {
+            dueText = 'No dues';
+          } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
             dueText = 'Due tomorrow';
@@ -873,6 +809,10 @@ export default function HomeScreen({
         } else {
           dueText = billData.dueDate;
         }
+      } else if (!isNaN(numAmt) && numAmt > 0) {
+        parsedDueDate = new Date();
+        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+        dueText = 'in 25 days';
       }
     }
 
@@ -888,11 +828,13 @@ export default function HomeScreen({
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
         minDue: formattedMinDue,
-        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueDate: parsedDueDate
+          ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+          : '',
         dueText,
-        dueDay: parsedDueDate.getDate(),
-        dueMonthIdx: parsedDueDate.getMonth(),
-        dueYear: parsedDueDate.getFullYear(),
+        dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
+        dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
+        dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
       });
     } catch (e: any) {
@@ -986,6 +928,10 @@ export default function HomeScreen({
   };
 
   const handleCardFetchError = (reason?: string) => {
+    if (reason && /no.?bill.?due|no.?bills.?due|no.?outstanding|already.?paid|zero.?due|no.?amount.?due/i.test(reason)) {
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
+      return;
+    }
     console.warn('[HomeScreen] Card fetch failed / card does not exist:', reason);
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);
@@ -1200,30 +1146,30 @@ export default function HomeScreen({
           },
         ]}
       >
-        {/* Vela plum-to-violet atmospheric background gradient matching reference image across all screen sizes */}
+        {/* Obsidian bottom-left to vivid purple-orchid top-right atmospheric background matching reference across all screens */}
         <View
           style={[
             StyleSheet.absoluteFill,
             {
-              backgroundColor: '#131019',
+              backgroundColor: '#08070B',
             },
           ]}
           pointerEvents="none"
         >
-          {/* Base vertical depth gradient (#18151D top -> #131019 bottom) */}
+          {/* Base obsidian depth gradient (#0D0914 top -> #08070B bottom) */}
           <LinearGradient
-            colors={['#18151D', '#15121B', '#131019']}
-            locations={[0, 0.42, 1.0]}
+            colors={['#0D0914', '#09070E', '#08070B']}
+            locations={[0, 0.45, 1.0]}
             style={StyleSheet.absoluteFill}
           />
-          {/* Dual layered atmospheric plum + violet aura overlay matching reference image */}
+          {/* Vivid top-right purple-orchid diagonal glow + mid-right violet wash */}
           {Platform.OS === 'web' ? (
             <View
               style={[
                 StyleSheet.absoluteFill,
                 {
                   backgroundImage:
-                    'radial-gradient(ellipse 68% 64% at 86% 54%, rgba(68, 36, 73, 0.65) 0%, rgba(54, 32, 75, 0.40) 38%, rgba(30, 22, 47, 0.14) 68%, rgba(19, 16, 25, 0) 92%), radial-gradient(ellipse 82% 78% at 72% 20%, rgba(66, 36, 62, 0.96) 0%, rgba(63, 33, 59, 0.74) 36%, rgba(44, 24, 45, 0.36) 66%, rgba(19, 16, 25, 0) 92%)',
+                    'radial-gradient(ellipse 65% 58% at 92% 48%, rgba(126, 34, 206, 0.34) 0%, rgba(76, 29, 149, 0.14) 50%, rgba(8, 7, 11, 0) 85%), radial-gradient(ellipse 88% 82% at 88% 12%, rgba(168, 85, 247, 0.72) 0%, rgba(139, 92, 246, 0.45) 32%, rgba(91, 33, 182, 0.22) 58%, rgba(8, 7, 11, 0) 85%)',
                   backgroundRepeat: 'no-repeat',
                   backgroundSize: '100% 100%',
                 } as any,
@@ -1234,33 +1180,32 @@ export default function HomeScreen({
               <Defs>
                 <RadialGradient
                   id="homePlumUpperGlow"
-                  cx="72%"
-                  cy="20%"
-                  rx="82%"
-                  ry="78%"
-                  r="80%"
-                  fx="72%"
-                  fy="20%"
+                  cx="88%"
+                  cy="12%"
+                  rx="88%"
+                  ry="82%"
+                  r="85%"
+                  fx="88%"
+                  fy="12%"
                 >
-                  <Stop offset="0%" stopColor="#42243E" stopOpacity={0.96} />
-                  <Stop offset="36%" stopColor="#3F213B" stopOpacity={0.74} />
-                  <Stop offset="66%" stopColor="#2C182D" stopOpacity={0.36} />
-                  <Stop offset="92%" stopColor="#131019" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#A855F7" stopOpacity={0.72} />
+                  <Stop offset="32%" stopColor="#8B5CF6" stopOpacity={0.45} />
+                  <Stop offset="58%" stopColor="#5B21B6" stopOpacity={0.22} />
+                  <Stop offset="85%" stopColor="#08070B" stopOpacity={0} />
                 </RadialGradient>
                 <RadialGradient
                   id="homeVioletRightGlow"
-                  cx="86%"
-                  cy="54%"
-                  rx="68%"
-                  ry="64%"
-                  r="66%"
-                  fx="86%"
-                  fy="54%"
+                  cx="92%"
+                  cy="48%"
+                  rx="65%"
+                  ry="58%"
+                  r="62%"
+                  fx="92%"
+                  fy="48%"
                 >
-                  <Stop offset="0%" stopColor="#442449" stopOpacity={0.65} />
-                  <Stop offset="38%" stopColor="#36204B" stopOpacity={0.40} />
-                  <Stop offset="68%" stopColor="#1E162F" stopOpacity={0.14} />
-                  <Stop offset="92%" stopColor="#131019" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#7E22CE" stopOpacity={0.34} />
+                  <Stop offset="50%" stopColor="#4C1D95" stopOpacity={0.14} />
+                  <Stop offset="85%" stopColor="#08070B" stopOpacity={0} />
                 </RadialGradient>
               </Defs>
               <Rect width="100%" height="100%" fill="url(#homePlumUpperGlow)" />
@@ -1467,158 +1412,209 @@ export default function HomeScreen({
                 },
               ]}
             >
-              {/* Dues Info (Auto-Rotating Carousel: Your Total Due + Linked Cards with Indicator Dots) */}
+              {/* Dues Info (Your Total Due Above, Big Centered Amount, Earliest Card Due Countdown Below) */}
               <View
                 style={[
                   styles.duesInfoBlock,
                   isTablet && {
                     marginBottom: Math.round(8 * tScale),
-                    transform: [{ translateY: -Math.round(16 * tScale) }],
+                    transform: [{ translateY: -Math.round(4 * tScale) }],
                   },
                 ]}
               >
-                <Animated.View
-                  style={{
-                    opacity: dueSlideAnim,
-                    transform: [
-                      {
-                        translateY: dueSlideAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [6, 0],
-                        }),
-                      },
-                    ],
-                  }}
-                >
-                  {/* Header Label: Your Total Due / Card Name (Centered above amount) */}
-                  <View style={[styles.duesHeaderRow, isTablet && { marginBottom: Math.round(2 * tScale) }]}>
-                    <Text style={[styles.duesLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]} numberOfLines={1}>
-                      {(duesSlides[activeDueSlideIdx] || duesSlides[0]).label}
-                    </Text>
-                  </View>
+                {/* Header Label: Your Total Due (Centered above amount) */}
+                <View style={[styles.duesHeaderRow, isTablet && { marginBottom: Math.round(8 * tScale) }]}>
+                  <Text style={[styles.duesLabel, isTablet && { fontSize: Math.round(13.5 * tScale) }]} numberOfLines={1}>
+                    Your Total Due
+                  </Text>
+                </View>
 
-                  {/* Line 1: Amount (Centered & Big) */}
-                  <View style={[styles.duesLine1, isTablet && { marginBottom: Math.round(6 * tScale) }]}>
-                    <View style={styles.amountWrap}>
+                {/* Line 1: Amount (Centered & Big) */}
+                <View style={[styles.duesLine1, isTablet && { marginBottom: Math.round(8 * tScale) }]}>
+                  <View style={styles.amountWrap}>
+                    <Text
+                      style={[
+                        styles.duesAmount,
+                        isTablet && {
+                          fontSize: Math.round(44 * tScale),
+                          lineHeight: Math.round(48 * tScale),
+                        },
+                      ]}
+                    >
+                      ₹{duesInfo.amountFormatted}
                       <Text
                         style={[
-                          styles.duesAmount,
-                          isTablet && {
-                            fontSize: Math.round(54 * tScale),
-                            lineHeight: Math.round(56 * tScale),
-                          },
+                          styles.duesAmountDecimal,
+                          isTablet && { fontSize: Math.round(26 * tScale) },
                         ]}
                       >
-                        ₹{(duesSlides[activeDueSlideIdx] || duesSlides[0]).amountFormatted}
-                        <Text
-                          style={[
-                            styles.duesAmountDecimal,
-                            isTablet && { fontSize: Math.round(31 * tScale) },
-                          ]}
-                        >
-                          {(duesSlides[activeDueSlideIdx] || duesSlides[0]).decimal}
-                        </Text>
+                        {duesInfo.decimal}
                       </Text>
-                    </View>
+                    </Text>
                   </View>
-                </Animated.View>
+                </View>
 
-                {/* Line 2: Auto-rotating Carousel Pagination Dots */}
-                {duesSlides.length > 1 && (
-                  <View
+                {/* Line 2: Earliest Due Countdown across all linked cards */}
+                <View
+                  style={[
+                    styles.duesDotsRow,
+                    isTablet && { gap: Math.round(6 * tScale), marginBottom: Math.round(4 * tScale) },
+                  ]}
+                >
+                  {duesInfo.hasDues && (
+                    <View
+                      style={[
+                        styles.purplePulseDot,
+                        isTablet && {
+                          width: Math.round(6 * tScale),
+                          height: Math.round(6 * tScale),
+                          borderRadius: Math.round(3 * tScale),
+                        },
+                      ]}
+                    />
+                  )}
+                  <Text
                     style={[
-                      styles.duesDotsRow,
-                      isTablet && { gap: Math.round(6 * tScale), marginBottom: Math.round(4 * tScale) },
+                      styles.dueCountdownText,
+                      isTablet && { fontSize: Math.round(12 * tScale) },
                     ]}
+                    numberOfLines={1}
                   >
-                    {duesSlides.map((slide, idx) => {
-                      const isDotActive = idx === activeDueSlideIdx;
-                      return (
-                        <TouchableOpacity
-                          key={slide.key}
-                          onPress={() => switchDueSlide(idx)}
-                          activeOpacity={0.8}
-                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          style={[
-                            styles.duesDot,
-                            isTablet && {
-                              width: Math.round(6 * tScale),
-                              height: Math.round(6 * tScale),
-                              borderRadius: Math.round(3 * tScale),
-                            },
-                            isDotActive && styles.duesDotActive,
-                            isDotActive && isTablet && {
-                              width: Math.round(18 * tScale),
-                              height: Math.round(6 * tScale),
-                              borderRadius: Math.round(3 * tScale),
-                            },
-                          ]}
-                        />
-                      );
-                    })}
-                  </View>
-                )}
+                    {duesInfo.dueText}
+                  </Text>
+                </View>
               </View>
 
-              {/* Line 3: Pay Now, Cards */}
-              <View style={[styles.actionPillsRow, isTablet && { gap: Math.round(10 * tScale), marginTop: Math.round(8 * tScale) }]}>
-                {/* 1. Pay Now (Solid White Pill CTA) */}
+              {/* Line 3: 4 Translucent Squircle Action Buttons (Pay Now, Cards, History, Statements) */}
+              <View style={[styles.actionPillsRow, isTablet && { gap: Math.round(14 * tScale), marginTop: Math.round(4 * tScale) }]}>
+                {/* 1. Pay Now */}
                 <TouchableOpacity
-                  style={[
-                    styles.payNowBtn,
-                    isTablet && {
-                      height: Math.round(44 * tScale),
-                      borderRadius: Math.round(22 * tScale),
-                      gap: Math.round(7 * tScale),
-                    },
-                  ]}
-                  activeOpacity={0.88}
+                  style={styles.actionTileWrap}
+                  activeOpacity={0.85}
                   onPress={() => onNavigate?.('pay')}
                 >
-                  <Text style={[styles.payNowBtnText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Pay Now</Text>
-                  <Svg
-                    width={isTablet ? Math.round(16 * tScale) : 16}
-                    height={isTablet ? Math.round(16 * tScale) : 16}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#000000"
-                    strokeWidth={2.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  <View
+                    style={[
+                      styles.actionSquircleBox,
+                      isTablet && {
+                        height: Math.round(56 * tScale),
+                        borderRadius: Math.round(18 * tScale),
+                      },
+                    ]}
                   >
-                    <Line x1="5" y1="12" x2="19" y2="12" />
-                    <Polyline points="12 5 19 12 12 19" />
-                  </Svg>
+                    <Svg
+                      width={isTablet ? Math.round(21 * tScale) : 21}
+                      height={isTablet ? Math.round(21 * tScale) : 21}
+                      viewBox="0 0 24 24"
+                      fill="#ffffff"
+                    >
+                      <Path d="M21.44 2.56a1.1 1.1 0 0 0-1.15-.25L2.76 8.92a1.1 1.1 0 0 0-.08 2.02l6.97 3.19 3.19 6.97a1.1 1.1 0 0 0 2.02-.08l6.61-17.53a1.1 1.1 0 0 0-.03-.93z" />
+                    </Svg>
+                  </View>
+                  <Text style={[styles.actionTileLabel, isTablet && { fontSize: Math.round(12 * tScale) }]} numberOfLines={1}>
+                    Pay Now
+                  </Text>
                 </TouchableOpacity>
 
                 {/* 2. Cards */}
                 <TouchableOpacity
-                  style={[
-                    styles.cardsBtn,
-                    isTablet && {
-                      height: Math.round(44 * tScale),
-                      borderRadius: Math.round(22 * tScale),
-                      gap: Math.round(7 * tScale),
-                    },
-                  ]}
+                  style={styles.actionTileWrap}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
                 >
-                  <Svg
-                    width={isTablet ? Math.round(15 * tScale) : 15}
-                    height={isTablet ? Math.round(15 * tScale) : 15}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={2.0}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  <View
+                    style={[
+                      styles.actionSquircleBox,
+                      isTablet && {
+                        height: Math.round(56 * tScale),
+                        borderRadius: Math.round(18 * tScale),
+                      },
+                    ]}
                   >
-                    <Rect x="2" y="7" width="18" height="13" rx="2.5" />
-                    <Path d="M6 4h14a2 2 0 0 1 2 2v10" />
-                    <Line x1="2" y1="12" x2="20" y2="12" />
-                  </Svg>
-                  <Text style={[styles.cardsBtnText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>Cards</Text>
+                    <Svg
+                      width={isTablet ? Math.round(21 * tScale) : 21}
+                      height={isTablet ? Math.round(21 * tScale) : 21}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <Rect x="2" y="5" width="20" height="14" rx="3" fill="#ffffff" />
+                      <Rect x="2" y="9" width="20" height="2.4" fill="#1b1726" />
+                      <Rect x="5" y="14" width="5" height="2" rx="1" fill="#1b1726" />
+                    </Svg>
+                  </View>
+                  <Text style={[styles.actionTileLabel, isTablet && { fontSize: Math.round(12 * tScale) }]} numberOfLines={1}>
+                    Cards
+                  </Text>
+                </TouchableOpacity>
+
+                {/* 3. History */}
+                <TouchableOpacity
+                  style={styles.actionTileWrap}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('payment-history', { from: 'home' })}
+                >
+                  <View
+                    style={[
+                      styles.actionSquircleBox,
+                      isTablet && {
+                        height: Math.round(56 * tScale),
+                        borderRadius: Math.round(18 * tScale),
+                      },
+                    ]}
+                  >
+                    <Svg
+                      width={isTablet ? Math.round(21 * tScale) : 21}
+                      height={isTablet ? Math.round(21 * tScale) : 21}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <Circle cx="12" cy="12" r="9.5" fill="#ffffff" />
+                      <Polyline
+                        points="12 7.5 12 12.2 15.4 14"
+                        stroke="#1b1726"
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  </View>
+                  <Text style={[styles.actionTileLabel, isTablet && { fontSize: Math.round(12 * tScale) }]} numberOfLines={1}>
+                    History
+                  </Text>
+                </TouchableOpacity>
+
+                {/* 4. Statements */}
+                <TouchableOpacity
+                  style={styles.actionTileWrap}
+                  activeOpacity={0.85}
+                  onPress={() => onNavigate?.('statements')}
+                >
+                  <View
+                    style={[
+                      styles.actionSquircleBox,
+                      isTablet && {
+                        height: Math.round(56 * tScale),
+                        borderRadius: Math.round(18 * tScale),
+                      },
+                    ]}
+                  >
+                    <Svg
+                      width={isTablet ? Math.round(21 * tScale) : 21}
+                      height={isTablet ? Math.round(21 * tScale) : 21}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <Path
+                        d="M6 2.5h8.5L19.5 7.5V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5z"
+                        fill="#ffffff"
+                      />
+                      <Line x1="8" y1="11.5" x2="16" y2="11.5" stroke="#1b1726" strokeWidth={2} strokeLinecap="round" />
+                      <Line x1="8" y1="15.5" x2="14" y2="15.5" stroke="#1b1726" strokeWidth={2} strokeLinecap="round" />
+                    </Svg>
+                  </View>
+                  <Text style={[styles.actionTileLabel, isTablet && { fontSize: Math.round(12 * tScale) }]} numberOfLines={1}>
+                    Statements
+                  </Text>
                 </TouchableOpacity>
               </View>
             </Animated.View>
@@ -2434,12 +2430,12 @@ export default function HomeScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#131019',
+    backgroundColor: '#08070B',
   },
-  /* ── TOP SECTION: LUXURY PLUM-VIOLET PORTION (38% VIEWPORT) ── */
+  /* ── TOP SECTION: LUXURY OBSIDIAN-ORCHID PORTION (38% VIEWPORT) ── */
   blackSection: {
     width: '100%',
-    backgroundColor: '#131019',
+    backgroundColor: '#08070B',
     paddingHorizontal: 20,
     paddingBottom: 18,
     position: 'relative',
@@ -2881,10 +2877,25 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    ...(Platform.OS === 'web'
+      ? ({
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(0, 0, 0, 0.16)',
+      } as any)
+      : {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.16,
+        shadowRadius: 8,
+        elevation: 2,
+      }),
   },
   notifDotWrap: {
     position: 'absolute',
@@ -2907,10 +2918,25 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    ...(Platform.OS === 'web'
+      ? ({
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(0, 0, 0, 0.16)',
+      } as any)
+      : {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.16,
+        shadowRadius: 8,
+        elevation: 2,
+      }),
   },
   activeBoxBorder: {
     borderColor: '#c084fc',
@@ -2950,19 +2976,19 @@ const styles = StyleSheet.create({
   duesInfoBlock: {
     marginTop: 0,
     marginBottom: 8,
-    transform: [{ translateY: -16 }],
+    transform: [{ translateY: -4 }],
   },
   duesHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
+    marginBottom: 8,
   },
   duesLine1: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   duesLabel: {
     fontSize: 13.5,
@@ -2992,15 +3018,15 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   duesAmount: {
-    fontSize: 54,
-    fontWeight: '800',
+    fontSize: 44,
+    fontWeight: '500',
     color: '#ffffff',
-    letterSpacing: -1.2,
-    lineHeight: 56,
+    letterSpacing: -1.0,
+    lineHeight: 48,
   },
   duesAmountDecimal: {
-    fontSize: 31,
-    fontWeight: '500',
+    fontSize: 26,
+    fontWeight: '400',
     color: 'rgba(255, 255, 255, 0.50)',
   },
   dueCountdownRow: {
@@ -3029,12 +3055,33 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.50)',
   },
-  /* Action Pills */
+  /* Action Squircles */
   actionPillsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 8,
-    transform: [{ translateY: -8 }],
+    gap: 12,
+    marginTop: 6,
+    transform: [{ translateY: 4 }],
+  },
+  actionTileWrap: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  actionSquircleBox: {
+    width: '100%',
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionTileLabel: {
+    marginTop: 6,
+    fontSize: 12,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
+    textAlign: 'center',
   },
   payNowBtn: {
     flex: 1.15,

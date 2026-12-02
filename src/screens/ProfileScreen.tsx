@@ -589,8 +589,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       phone: a.phone || '',
       flatNo: a.flatNo || a.houseNo || '',
       street: a.street || '',
-      city: a.city || 'Mumbai',
-      state: a.state || 'Maharashtra',
+      city: a.city || '',
+      state: a.state || '',
       pincode: a.pincode || '',
     }));
   }, [savedAddressesRaw]);

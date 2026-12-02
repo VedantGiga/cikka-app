@@ -55,7 +55,7 @@ import Svg, {
   Stop
 } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
-import PaymentHistoryScreen from './PaymentHistoryScreen';
+import PaymentHistoryScreen, { PAYMENT_HISTORY_DATA } from './PaymentHistoryScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -125,6 +125,56 @@ export default function PayScreen({
   // Selected Service Billers (Electricity, Loan Repayment, Insurance)
   const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
   const [recentBillpayHistory, setRecentBillpayHistory] = useState<BillpayHistoryItem[]>([]);
+
+  const displayedRecentHistory = React.useMemo(() => {
+    if (recentBillpayHistory.length > 0) {
+      return recentBillpayHistory.map((item) => {
+        const name = item.billerName || item.category || 'Bill Payment';
+        const category = item.category || 'Bill Payment';
+        const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
+        const amount = Number.isFinite(amtNum)
+          ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : '₹—';
+        const dateShort = formatReceiptDateShort(item.paidOn, item.createdAt);
+        const dateFull = formatReceiptDateTime(item.paidOn, item.createdAt);
+        const isFailed = item.status === 'FAILED';
+        const statusLabel =
+          item.status === 'SUCCESS'
+            ? 'Completed'
+            : item.status === 'FAILED'
+              ? 'Failed'
+              : item.status === 'PENDING'
+                ? 'Pending'
+                : 'Refunded';
+        return {
+          id: item.id,
+          name,
+          category,
+          amount,
+          dateDisplay: [dateShort, category].filter(Boolean).join(' • '),
+          dateFull,
+          isFailed,
+          statusLabel,
+          paymentMethod: 'UPI',
+          referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
+        };
+      });
+    }
+    return PAYMENT_HISTORY_DATA.flatMap((g) => g.transactions)
+      .slice(0, 3)
+      .map((tx) => ({
+        id: tx.id,
+        name: tx.name,
+        category: tx.category,
+        amount: tx.amount,
+        dateDisplay: tx.dateStr,
+        dateFull: tx.dateStr,
+        isFailed: tx.status === 'Failed',
+        statusLabel: tx.status === 'Successful' ? 'Completed' : tx.status,
+        paymentMethod: tx.paymentMethod || 'UPI',
+        referenceId: tx.referenceId || '—',
+      }));
+  }, [recentBillpayHistory]);
 
   useEffect(() => {
     const loadRecent = () => {
@@ -826,9 +876,9 @@ export default function PayScreen({
                   <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>SERVICES</Text>
                 </View>
                 <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
-                  {(isTablet && !['electricity', 'loan-repayment', 'insurance', 'fastag'].some((id) => Boolean(selectedBillers[id]))
-                    ? ['electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
-                    : ['electricity', 'loan-repayment', 'insurance', 'fastag']
+                  {(isTablet && !['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag'].some((id) => Boolean(selectedBillers[id]))
+                    ? ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
+                    : ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag']
                   ).map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;
@@ -1004,109 +1054,77 @@ export default function PayScreen({
                   </TouchableOpacity>
                 </View>
 
-                {recentBillpayHistory.length === 0 ? (
-                  <View
+                {displayedRecentHistory.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
                     style={[
                       styles.historyCard,
                       isTablet && {
-                        paddingHorizontal: Math.round(16 * tScale),
-                        paddingVertical: Math.round(14 * tScale),
-                        borderRadius: Math.round(22 * tScale),
+                        paddingHorizontal: Math.round(14 * tScale),
+                        paddingVertical: Math.round(13 * tScale),
+                        borderRadius: Math.round(20 * tScale),
+                        marginBottom: Math.round(10 * tScale),
                       },
                     ]}
+                    activeOpacity={0.82}
+                    onPress={() =>
+                      setSelectedTx({
+                        id: item.id,
+                        name: item.name,
+                        amount: item.amount,
+                        dateStr: item.dateFull,
+                        category: item.category,
+                        paymentMethod: item.paymentMethod,
+                        status: item.statusLabel,
+                        referenceId: item.referenceId,
+                        pointsEarned: 0,
+                      })
+                    }
                   >
-                    <View style={styles.historyCenter}>
-                      <Text style={[styles.historyTitleText, isTablet && { fontSize: Math.round(14 * tScale) }]}>No recent bill payments</Text>
-                      <Text style={[styles.historyDateText, isTablet && { fontSize: Math.round(12 * tScale) }]}>Payments you make on Cikka Pay will appear here</Text>
+                    <View
+                      style={[
+                        styles.historyIconBox,
+                        isTablet && {
+                          width: Math.round(44 * tScale),
+                          height: Math.round(44 * tScale),
+                          marginRight: Math.round(12 * tScale),
+                        },
+                      ]}
+                    >
+                      <Image
+                        source={getBankOrBillerLogo(item.name, item.category)}
+                        style={{ width: isTablet ? Math.round(38 * tScale) : 36, height: isTablet ? Math.round(38 * tScale) : 36 }}
+                        resizeMode="contain"
+                      />
                     </View>
-                  </View>
-                ) : (
-                  recentBillpayHistory.map((item) => {
-                    const name = item.billerName || item.category || 'Bill Payment';
-                    const category = item.category || 'Bill Payment';
-                    const amtNum = parseFloat(String(item.amountPaid ?? item.billAmount ?? '0'));
-                    const amount = Number.isFinite(amtNum)
-                      ? `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : '₹—';
-                    const dateShort = formatReceiptDateShort(item.paidOn, item.createdAt);
-                    const dateFull = formatReceiptDateTime(item.paidOn, item.createdAt);
-                    const isFailed = item.status === 'FAILED';
-                    const statusLabel =
-                      item.status === 'SUCCESS'
-                        ? 'Completed'
-                        : item.status === 'FAILED'
-                          ? 'Failed'
-                          : item.status === 'PENDING'
-                            ? 'Pending'
-                            : 'Refunded';
-                    return (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={[
-                          styles.historyCard,
-                          isTablet && {
-                            paddingHorizontal: Math.round(16 * tScale),
-                            paddingVertical: Math.round(14 * tScale),
-                            borderRadius: Math.round(22 * tScale),
-                          },
-                        ]}
-                        activeOpacity={0.8}
-                        onPress={() =>
-                          setSelectedTx({
-                            id: item.id,
-                            name,
-                            amount,
-                            dateStr: dateFull,
-                            category,
-                            paymentMethod: 'UPI',
-                            status: statusLabel,
-                            referenceId: item.bbpsTxnId || item.refId || item.setuOrderId || '—',
-                            pointsEarned: 0,
-                          })
-                        }
-                      >
-                        <View
-                          style={[
-                            styles.historyIconBox,
-                            isTablet && {
-                              width: Math.round(44 * tScale),
-                              height: Math.round(44 * tScale),
-                              borderRadius: Math.round(14 * tScale),
-                              marginRight: Math.round(12 * tScale),
-                            },
-                          ]}
-                        >
-                          <Image
-                            source={getBankOrBillerLogo(name, category)}
-                            style={{ width: isTablet ? Math.round(28 * tScale) : 28, height: isTablet ? Math.round(28 * tScale) : 28 }}
-                            resizeMode="contain"
-                          />
-                        </View>
-                        <View style={styles.historyCenter}>
-                          <Text style={[styles.historyTitleText, isTablet && { fontSize: Math.round(14 * tScale) }]} numberOfLines={1}>{name}</Text>
-                          <Text style={[styles.historyDateText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
-                            {[dateShort, category].filter(Boolean).join(' • ')}
+                    <View style={styles.historyCenter}>
+                      <Text style={[styles.historyTitleText, isTablet && { fontSize: Math.round(14 * tScale) }]} numberOfLines={1}>{item.name}</Text>
+                      <Text style={[styles.historyDateText, isTablet && { fontSize: Math.round(12 * tScale) }]} numberOfLines={1}>
+                        {item.dateDisplay}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={[styles.historyAmountText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>{item.amount}</Text>
+                        <Svg width={isTablet ? Math.round(15 * tScale) : 15} height={isTablet ? Math.round(15 * tScale) : 15} viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <Polyline points="9 18 15 12 9 6" />
+                        </Svg>
+                      </View>
+                      {item.isFailed && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                          <Svg width={isTablet ? Math.round(11 * tScale) : 11} height={isTablet ? Math.round(11 * tScale) : 11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                            <Circle cx="12" cy="12" r="10" />
+                            <Line x1="15" y1="9" x2="9" y2="15" />
+                            <Line x1="9" y1="9" x2="15" y2="15" />
+                          </Svg>
+                          <Text style={{ fontSize: isTablet ? Math.round(11 * tScale) : 11, fontWeight: '700', color: '#e11d48' }}>
+                            Failed
                           </Text>
                         </View>
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={[styles.historyAmountText, isTablet && { fontSize: Math.round(15.5 * tScale) }]}>{amount}</Text>
-                          {isFailed && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
-                              <Svg width={isTablet ? Math.round(11 * tScale) : 11} height={isTablet ? Math.round(11 * tScale) : 11} viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                                <Circle cx="12" cy="12" r="10" />
-                                <Line x1="15" y1="9" x2="9" y2="15" />
-                                <Line x1="9" y1="9" x2="15" y2="15" />
-                              </Svg>
-                              <Text style={{ fontSize: isTablet ? Math.round(11 * tScale) : 11, fontWeight: '700', color: '#e11d48' }}>
-                                Failed
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })
-                )}
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                ))}
               </Animated.View>
             </Animated.View>
           </View>
@@ -1834,45 +1852,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 20,
     backgroundColor: '#ffffff',
     borderWidth: 1.2,
-    borderColor: '#e8edf6',
-    marginBottom: 8,
+    borderColor: '#e2e8f0',
+    marginBottom: 10,
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
   },
   historyIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
+    width: 42,
+    height: 42,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
   historyCenter: {
     flex: 1,
-    gap: 3,
+    gap: 2,
+    paddingRight: 10,
   },
   historyTitleText: {
     fontSize: 14,
-    fontWeight: '800',
-    color: '#000000',
-    letterSpacing: -0.2,
+    fontWeight: '700',
+    color: '#111827',
   },
   historyDateText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: '#6b7a90',
+    fontWeight: '400',
+    color: '#6B7280',
   },
   historyAmountText: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#000000',
-    letterSpacing: -0.3,
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#09090b',
   },
 
   /* Payment History Subpage Styles */
