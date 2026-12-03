@@ -1,8 +1,13 @@
-/**
- * Self-contained HTML/CSS/SVG for the Referrals & Earn popup animation,
- * preserved verbatim from frame-matched-motion (InviteArtwork + invite-sheet).
- */
-export function buildReferralInviteHtml(referralCode: string): string {
+import React, { useMemo } from 'react';
+import { Platform, StyleSheet } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+
+interface ReferralInviteContentProps {
+  referralCode: string;
+  onAction: (rawData: string) => void;
+}
+
+function buildReferralInviteHtml(referralCode: string): string {
   const safeCode = referralCode.replace(/[<>&"']/g, '');
 
   return `<!DOCTYPE html>
@@ -21,10 +26,10 @@ export function buildReferralInviteHtml(referralCode: string): string {
       --invite-copy: #a1a1aa;
       --invite-row: #212124;
       --invite-dim: rgba(0, 0, 0, 0.62);
-      --invite-blue: #4669f2;
-      --invite-violet: #6f64ee;
-      --invite-pink: #be86f6;
-      --invite-emboss: rgba(255, 255, 255, 0.045);
+      --invite-blue: #3456c9;
+      --invite-violet: #3b2fa8;
+      --invite-pink: #6a3ba8;
+      --invite-emboss: rgba(255, 255, 255, 0.035);
       --invite-shadow: rgba(0, 0, 0, 0.45);
     }
 
@@ -100,40 +105,43 @@ export function buildReferralInviteHtml(referralCode: string): string {
     .ticket-float {
       transform-box: fill-box;
       transform-origin: center;
-      animation: ticket-drift 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      animation: ticket-drift 4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+      will-change: transform;
     }
 
     .glass-card-layer {
       position: absolute;
-      top: 9%;
-      right: 10%;
-      width: 45%;
+      top: 6%;
+      right: 7%;
+      width: 50%;
       aspect-ratio: 1 / 1;
-      border-radius: 26%;
+      border-radius: 28%;
       background: linear-gradient(
         145deg,
-        rgba(255, 255, 255, 0.14) 0%,
-        rgba(255, 255, 255, 0.05) 48%,
-        rgba(255, 255, 255, 0.09) 100%
+        rgba(86, 86, 94, 0.20) 0%,
+        rgba(58, 58, 66, 0.18) 50%,
+        rgba(38, 38, 44, 0.28) 100%
       );
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
       box-shadow:
-        0 20px 32px rgba(0, 0, 0, 0.45),
-        inset 0 1px 1.5px rgba(255, 255, 255, 0.28),
-        inset 0 -1px 1px rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(10px) saturate(145%);
-      -webkit-backdrop-filter: blur(10px) saturate(145%);
+        0 22px 34px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 3.5px rgba(255, 255, 255, 0.08),
+        inset 0 2px 4px rgba(255, 255, 255, 0.32),
+        inset 0 -2px 5px rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(2.5px) saturate(140%) brightness(1.32);
+      -webkit-backdrop-filter: blur(2.5px) saturate(140%) brightness(1.32);
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: glass-drift 4.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      animation: glass-drift 4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
       pointer-events: none;
       will-change: transform;
     }
 
     .glass-card-layer svg {
-      width: 34%;
-      height: 34%;
+      width: 36%;
+      height: 36%;
+      filter: drop-shadow(0 0 14px rgba(155, 110, 255, 0.48));
     }
 
     .ticket-body {
@@ -141,50 +149,6 @@ export function buildReferralInviteHtml(referralCode: string): string {
     }
 
     .ticket-emboss { pointer-events: none; }
-
-    .ticket-seal {
-      fill: rgba(255, 255, 255, 0.07);
-    }
-
-    .ticket-seal-outline {
-      fill: none;
-      stroke: rgba(255, 255, 255, 0.09);
-      stroke-width: 1.1px;
-    }
-
-    .glass-float {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: glass-drift 4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-    }
-
-    .glass-tile {
-      stroke: var(--invite-glass-edge);
-      stroke-width: 1.4px;
-      filter: drop-shadow(0 18px 23px var(--invite-shadow));
-    }
-
-    .glass-highlight {
-      opacity: 0.82;
-    }
-
-    .glass-edge {
-      fill: none;
-      stroke: oklch(0.99 0.005 285 / 17%);
-      stroke-width: 1px;
-    }
-
-    .ticket-glyph {
-      fill: none;
-      stroke: oklch(0.99 0.004 285);
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      stroke-width: 5px;
-    }
-
-    .ticket-glyph-dot {
-      fill: oklch(0.99 0.004 285);
-    }
 
     .invite-description {
       width: 100%;
@@ -256,19 +220,19 @@ export function buildReferralInviteHtml(referralCode: string): string {
 
     @keyframes ticket-drift {
       0%, 100% {
-        transform: translate(0px, 0px) rotate(0deg);
+        transform: translate(6px, -6px) rotate(1.5deg);
       }
       50% {
-        transform: translate(6px, -8px) rotate(2.5deg);
+        transform: translate(-10px, 10px) rotate(-4deg);
       }
     }
 
     @keyframes glass-drift {
       0%, 100% {
-        transform: translate3d(-14px, 8px, 0) rotateZ(4deg) rotateX(4deg) rotateY(-6deg);
+        transform: translate3d(-18px, 12px, 0) rotateZ(2deg) rotateX(4deg) rotateY(-6deg);
       }
       50% {
-        transform: translate3d(10px, -10px, 0) rotateZ(9deg) rotateX(-4deg) rotateY(6deg);
+        transform: translate3d(16px, -14px, 0) rotateZ(10deg) rotateX(-5deg) rotateY(7deg);
       }
     }
 
@@ -298,16 +262,6 @@ export function buildReferralInviteHtml(referralCode: string): string {
             <stop offset="55%" stop-color="var(--invite-violet)" />
             <stop offset="100%" stop-color="var(--invite-pink)" />
           </linearGradient>
-          <linearGradient id="cikka-glass-gradient" x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0%" stop-color="var(--invite-glass)" />
-            <stop offset="45%" stop-color="oklch(0.57 0.008 285 / 30%)" />
-            <stop offset="100%" stop-color="oklch(0.34 0.008 285 / 43%)" />
-          </linearGradient>
-          <linearGradient id="cikka-glass-shine" x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0%" stop-color="oklch(0.99 0.005 285 / 22%)" />
-            <stop offset="43%" stop-color="oklch(0.99 0.005 285 / 3%)" />
-            <stop offset="100%" stop-color="oklch(0.99 0.005 285 / 0%)" />
-          </linearGradient>
           <pattern
             height="42"
             id="cikka-emboss-pattern"
@@ -334,53 +288,68 @@ export function buildReferralInviteHtml(referralCode: string): string {
               </g>
             </g>
           </pattern>
-          <clipPath id="cikka-ticket-clip">
-            <path d="M 39 21 H 111 C 112 38 137 38 138 21 H 203 C 216 21 224 29 224 42 V 111 C 207 112 207 136 224 137 V 190 C 224 203 216 211 203 211 H 139 C 137 194 112 194 111 211 H 39 C 26 211 18 203 18 190 V 43 C 18 30 26 21 39 21 Z" />
-          </clipPath>
+          <linearGradient id="cikka-logo-wing" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="35%" stop-color="#f4f0fa" />
+            <stop offset="70%" stop-color="#e2d7f2" />
+            <stop offset="100%" stop-color="#cfbde9" />
+          </linearGradient>
+          <linearGradient id="cikka-logo-body" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#e9d5ff" />
+            <stop offset="50%" stop-color="#ddd6fe" />
+            <stop offset="100%" stop-color="#bda4e1" />
+          </linearGradient>
+          <linearGradient id="cikka-logo-dot" x1="20%" y1="20%" x2="80%" y2="80%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="100%" stop-color="#ddd6fe" />
+          </linearGradient>
         </defs>
 
         <g class="ticket-float">
-          <g transform="translate(24 92) rotate(-5 120 115)">
-            <path class="ticket-body" d="M 39 21 H 111 C 112 38 137 38 138 21 H 203 C 216 21 224 29 224 42 V 111 C 207 112 207 136 224 137 V 190 C 224 203 216 211 203 211 H 139 C 137 194 112 194 111 211 H 39 C 26 211 18 203 18 190 V 43 C 18 30 26 21 39 21 Z" fill="url(#cikka-ticket-gradient)" />
-            <path class="ticket-emboss" d="M 39 21 H 111 C 112 38 137 38 138 21 H 203 C 216 21 224 29 224 42 V 111 C 207 112 207 136 224 137 V 190 C 224 203 216 211 203 211 H 139 C 137 194 112 194 111 211 H 39 C 26 211 18 203 18 190 V 43 C 18 30 26 21 39 21 Z" fill="url(#cikka-emboss-pattern)" />
-            <g clip-path="url(#cikka-ticket-clip)">
-              <g class="ticket-seal" transform="translate(99 105)">
-                <circle cx="0" cy="0" r="8" />
-                <circle cx="15" cy="0" r="8" />
-                <circle cx="30" cy="0" r="8" />
-                <circle cx="7.5" cy="13" r="8" />
-                <circle cx="22.5" cy="13" r="8" />
-                <circle cx="15" cy="26" r="8" />
-              </g>
-              <path
-                class="ticket-seal-outline"
-                d="M 39 43 C 81 57 84 78 120 86 C 151 94 174 111 205 106 M 30 161 C 72 146 99 154 129 168 C 159 181 188 176 215 160"
-              />
+          <g transform="translate(20 88) rotate(-8 120 115)">
+            <path
+              class="ticket-body"
+              d="M 52 21 H 126 C 127 36 149 36 150 21 H 190 C 210 21 224 35 224 55 V 177 C 224 197 210 211 190 211 H 150 C 149 196 127 196 126 211 H 52 C 32 211 18 197 18 177 V 55 C 18 35 32 21 52 21 Z"
+              fill="url(#cikka-ticket-gradient)"
+              stroke="rgba(255, 255, 255, 0.14)"
+              stroke-width="0.8"
+            />
+            <path
+              class="ticket-emboss"
+              d="M 52 21 H 126 C 127 36 149 36 150 21 H 190 C 210 21 224 35 224 55 V 177 C 224 197 210 211 190 211 H 150 C 149 196 127 196 126 211 H 52 C 32 211 18 197 18 177 V 55 C 18 35 32 21 52 21 Z"
+              fill="url(#cikka-emboss-pattern)"
+            />
+            <g transform="translate(53 48) scale(0.27)" style="filter: drop-shadow(0 3px 10px rgba(10, 6, 32, 0.55));">
+              <polygon points="285,106 413,106 289,241 223,241 223,173" fill="url(#cikka-logo-wing)" />
+              <polygon points="89,242 222,242 299,319 299,385 232,385" fill="url(#cikka-logo-body)" />
+              <circle cx="166" cy="192" r="28.5" fill="url(#cikka-logo-dot)" />
             </g>
           </g>
-        </g>
-
         </g>
       </svg>
       <div class="glass-card-layer" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="wa-glass-fill" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="rgba(255, 255, 255, 0.95)" />
+              <stop offset="50%" stop-color="rgba(255, 255, 255, 0.72)" />
+              <stop offset="100%" stop-color="rgba(235, 230, 255, 0.48)" />
+            </linearGradient>
+          </defs>
           <path
-            d="M4 5.5h16v4a2.5 2.5 0 0 0 0 5v4H4v-4a2.5 2.5 0 0 0 0-5v-4Z"
-            stroke="oklch(0.99 0.004 285)"
-            stroke-width="1.8"
-            stroke-linejoin="round"
+            d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2ZM12.04 20.15C10.56 20.15 9.11 19.76 7.85 19.01L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 14.99 3.8 13.47 3.8 11.91C3.8 7.37 7.5 3.67 12.04 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15ZM16.56 14.37C16.31 14.25 15.09 13.65 14.86 13.56C14.63 13.48 14.47 13.44 14.3 13.68C14.14 13.93 13.65 14.5 13.5 14.67C13.35 14.83 13.2 14.85 12.95 14.73C12.7 14.6 11.91 14.34 10.97 13.5C10.24 12.85 9.74 12.05 9.6 11.8C9.45 11.55 9.58 11.42 9.71 11.3C9.82 11.18 9.96 11 10.08 10.86C10.2 10.72 10.25 10.62 10.33 10.45C10.41 10.29 10.37 10.15 10.31 10.02C10.25 9.9 9.76 8.7 9.56 8.2C9.36 7.72 9.16 7.78 9.01 7.78L8.54 7.77C8.38 7.77 8.11 7.83 7.88 8.08C7.66 8.33 7.02 8.93 7.02 10.15C7.02 11.37 7.91 12.54 8.03 12.71C8.16 12.87 9.78 15.37 12.26 16.44C12.85 16.7 13.31 16.85 13.67 16.97C14.26 17.15 14.8 17.13 15.22 17.06C15.7 16.99 16.69 16.46 16.9 15.88C17.1 15.3 17.1 14.81 17.04 14.71C16.98 14.6 16.81 14.5 16.56 14.37Z"
+            fill="url(#wa-glass-fill)"
+            stroke="rgba(255, 255, 255, 0.9)"
+            stroke-width="0.35"
           />
-          <circle cx="14" cy="9" r="0.9" fill="oklch(0.99 0.004 285)" />
-          <circle cx="14" cy="12" r="0.9" fill="oklch(0.99 0.004 285)" />
-          <circle cx="14" cy="15" r="0.9" fill="oklch(0.99 0.004 285)" />
         </svg>
       </div>
     </div>
     <p class="invite-description">
-      Share your VIP code with friends. You both earn 500 CI Points on their first bill pay.
+      Share your referral code with friends. You earn 300 CI Points on their first bill pay/shop.
     </p>
     <div class="invite-count-row">
-      <span>Your VIP Code</span>
+      <span>Your Referral Code</span>
       <strong>${safeCode}</strong>
     </div>
     <div class="invite-actions">
@@ -406,3 +375,47 @@ export function buildReferralInviteHtml(referralCode: string): string {
 </body>
 </html>`;
 }
+
+export const ReferralInviteContent: React.FC<ReferralInviteContentProps> = ({
+  referralCode,
+  onAction,
+}) => {
+  const html = useMemo(() => buildReferralInviteHtml(referralCode), [referralCode]);
+
+  if (Platform.OS === 'web') {
+    return (
+      <iframe
+        srcDoc={html}
+        title="Refer & Earn"
+        style={{
+          width: '100%',
+          height: '100%',
+          border: 'none',
+          backgroundColor: 'transparent',
+          borderRadius: 30,
+        }}
+      />
+    );
+  }
+
+  return (
+    <WebView
+      originWhitelist={['*']}
+      source={{ html }}
+      onMessage={(event: WebViewMessageEvent) => onAction(event.nativeEvent.data)}
+      style={styles.webview}
+      scrollEnabled={false}
+      bounces={false}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
+      androidLayerType="hardware"
+    />
+  );
+};
+
+const styles = StyleSheet.create({
+  webview: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+});

@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  BackHandler,
   Dimensions,
+  Easing,
   Modal,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { buildReferralInviteHtml } from '../constants/referralInviteHtml';
+import { ReferralInviteContent } from './ReferralInviteContent';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -27,7 +29,58 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onCopyInvite,
   onShare,
 }) => {
-  const html = useMemo(() => buildReferralInviteHtml(referralCode), [referralCode]);
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const [rendered, setRendered] = useState(visible);
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      sheetAnim.setValue(SCREEN_HEIGHT || 750);
+      backdropAnim.setValue(0);
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(sheetAnim, {
+          toValue: 0,
+          damping: 28,
+          stiffness: 240,
+          mass: 0.85,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (rendered) {
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetAnim, {
+          toValue: SCREEN_HEIGHT || 750,
+          duration: 220,
+          easing: Easing.bezier(0.32, 0, 0.67, 0),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setRendered(false);
+      });
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
 
   const handleAction = (rawData: string) => {
     try {
@@ -55,59 +108,59 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
     return () => window.removeEventListener('message', onWindowMessage);
   }, [visible, onCopyInvite, onShare, onClose]);
 
+  if (!visible && !rendered) return null;
+
   const sheetHeight = Math.min(SCREEN_HEIGHT * 0.72, 590);
 
   return (
     <Modal
-      visible={visible}
+      visible={visible || rendered}
       transparent
-      animationType="fade"
+      animationType="none"
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        <Pressable style={styles.dismissArea} onPress={onClose} />
-        <View style={[styles.sheetContainer, { height: sheetHeight }]}>
-          {Platform.OS === 'web' ? (
-            <iframe
-              srcDoc={html}
-              title="Refer & Earn"
-              style={{
-                width: '100%',
-                height: '100%',
-                border: 'none',
-                backgroundColor: 'transparent',
-                borderRadius: 30,
-              }}
-            />
-          ) : (
-            <WebView
-              originWhitelist={['*']}
-              source={{ html }}
-              onMessage={(event: WebViewMessageEvent) =>
-                handleAction(event.nativeEvent.data)
-              }
-              style={styles.webview}
-              scrollEnabled={false}
-              bounces={false}
-              showsVerticalScrollIndicator={false}
-              showsHorizontalScrollIndicator={false}
-              androidLayerType="hardware"
-            />
-          )}
-        </View>
+      <View style={styles.root}>
+        <Animated.View
+          style={[
+            styles.backdrop,
+            {
+              opacity: backdropAnim,
+            },
+          ]}
+        >
+          <Pressable style={styles.dismissArea} onPress={onClose} />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.sheetContainer,
+            {
+              height: sheetHeight,
+              transform: [{ translateY: sheetAnim }],
+            },
+          ]}
+        >
+          <ReferralInviteContent
+            referralCode={referralCode}
+            onAction={handleAction}
+          />
+        </Animated.View>
       </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
+  root: {
     flex: 1,
-    backgroundColor: 'rgba(5, 5, 8, 0.62)',
     justifyContent: 'flex-end',
     paddingHorizontal: 9,
     paddingBottom: 9,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(5, 5, 8, 0.62)',
   },
   dismissArea: {
     flex: 1,
@@ -118,10 +171,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     borderRadius: 30,
     overflow: 'hidden',
-    backgroundColor: 'transparent',
-  },
-  webview: {
-    flex: 1,
     backgroundColor: 'transparent',
   },
 });

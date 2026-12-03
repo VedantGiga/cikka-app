@@ -1610,62 +1610,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
   };
 
-  const handleShareReferral = async (type: 'whatsapp' | 'native') => {
-    const code = referralCode;
-    const referralId = user?.id ? `CK-${user.id.slice(-6).toUpperCase()}` : 'CK-994821';
-    const sharePayload = buildReferralShareMessage(code);
-    const text = `${sharePayload.message}\nReferral ID: ${referralId}`;
-
+  const handleShareReferral = async () => {
     setSharingReferral(true);
     try {
-      let uri: string | null = null;
-      if (referralShotRef.current) {
-        try {
-          await new Promise((r) => setTimeout(r, 100));
-          uri = await captureRef(referralShotRef, {
-            format: 'png',
-            quality: 1.0,
-            result: 'tmpfile',
-          });
-        } catch (e) {
-          console.warn('[Referral] captureRef failed:', e);
-        }
-      }
-
-      // Always copy invitation text to clipboard so it is ready to paste anywhere
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(text);
-        }
-      } catch (_) { }
-
-      // On iOS: Share.share natively embeds BOTH the PNG image and the message caption
-      if (Platform.OS === 'ios' && uri) {
-        await Share.share({
-          message: text,
-          url: uri,
-          title: `Join me on Cikka with VIP Code ${code}`,
-        });
-        return;
-      }
-
-      // On Android / All platforms: Share the VIP Pass PNG image with the companion text
-      if (uri && (await Sharing.isAvailableAsync())) {
-        showToast('✓ Sharing VIP Pass with invitation text...');
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: text,
-          UTI: 'public.png',
-        });
-        return;
-      }
-
-      // Fallback only if image capture is unavailable
-      await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
-    } catch (_e) {
-      try {
-        await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
-      } catch { }
+      const { message } = buildReferralShareMessage(referralCode);
+      await Share.share({
+        message,
+        ...(Platform.OS === 'ios' ? { url: referralInviteUrl } : {}),
+      });
+    } catch {
+      await copyToClipboard(referralInviteUrl);
+      showToast('🔗 Invite link copied to clipboard!');
     } finally {
       setSharingReferral(false);
     }
@@ -1950,7 +1905,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </View>
               <View style={styles.menuRight}>
                 <View style={styles.earnBadge}>
-                  <Text style={styles.earnBadgeText}>Earn 500 Points</Text>
+                  <Text style={styles.earnBadgeText}>Earn 300 Points</Text>
                 </View>
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="9 18 15 12 9 6" />
@@ -3843,7 +3798,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           referralCode={referralCode}
           onClose={() => setActiveDrawer('none')}
           onCopyInvite={handleCopyReferralLink}
-          onShare={() => handleShareReferral('native')}
+          onShare={handleShareReferral}
         />
 
         {/* ── LUXURY REFERRAL INVITE CARD VIEWSHOT CANVAS (Offscreen for PNG generation) ── */}
@@ -3904,7 +3859,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             {/* Minimal Benefit Pill - No Metal Card Access */}
             <View style={styles.refCanvasBenefitsRow}>
               <Text style={styles.refCanvasBenefitTag}>• ₹50 Instant Credit</Text>
-              <Text style={styles.refCanvasBenefitTag}>• 500 CI Points</Text>
+              <Text style={styles.refCanvasBenefitTag}>• 300 CI Points</Text>
             </View>
 
             {/* Footer Link */}
