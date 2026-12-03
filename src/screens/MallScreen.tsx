@@ -1,48 +1,3 @@
-import '@/utils/applyGlobalFont';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  Pressable,
-  ScrollView,
-  TextInput,
-  Keyboard,
-  Dimensions,
-  Animated,
-  Platform,
-  StatusBar,
-  Modal,
-  Share,
-  ActivityIndicator,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
-  LayoutChangeEvent,
-  Vibration,
-  Easing,
-  InteractionManager,
-  RefreshControl,
-} from 'react-native';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
-import Svg, { Path, Line, Circle, Polyline, Rect } from 'react-native-svg';
-import Reanimated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  withSpring,
-  withDelay,
-  withRepeat,
-  withSequence,
-  cancelAnimation,
-  Easing as ReanimatedEasing,
-} from 'react-native-reanimated';
-import { useResponsive } from '../hooks/useResponsive';
-import { useNavScrollHandlers } from '../context/NavVisibilityContext';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { AnimatedHeartButton } from '@/components/mall/AnimatedHeartButton';
 import { HoldableCard } from '@/components/mall/HoldableCard';
 import MallShareModal from '@/components/mall/MallShareModal';
@@ -51,7 +6,44 @@ import { ProductHoldPreviewModal, type OriginLayout } from '@/components/mall/Pr
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useMallProducts } from '@/hooks/useMallProducts';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import '@/utils/applyGlobalFont';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
+  LayoutChangeEvent,
+  Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View
+} from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming
+} from 'react-native-reanimated';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+import { useResponsive } from '../hooks/useResponsive';
 
 import {
   BAG_BRANDS,
@@ -78,8 +70,7 @@ import {
   TRENDY_PICKS,
   getCIPointsForPrice,
   getProductDiscount,
-  isSpecialSellerProduct,
-  optimizeImageUrl,
+  isSpecialSellerProduct
 } from '@/data/mallCatalog';
 
 export {
@@ -1466,13 +1457,13 @@ const MallHeroBannerCarousel = React.memo(({
       false
     );
 
-    // Every 5s: scooter moves forward in a straight line off-screen -> big smoke cloud pops open with sponsors -> resets smoothly
+    // Every 5s: scooter moves forward in a straight line off-screen -> after it exits, sponsors appear -> resets smoothly
     scooterExitX.value = withRepeat(
       withSequence(
         withTiming(0, { duration: 5000, easing: ReanimatedEasing.linear }),
-        withTiming(260, { duration: 850, easing: ReanimatedEasing.in(ReanimatedEasing.cubic) }),
-        withTiming(-110, { duration: 0 }),
-        withTiming(-110, { duration: 3850, easing: ReanimatedEasing.linear }),
+        withTiming(280, { duration: 900, easing: ReanimatedEasing.in(ReanimatedEasing.cubic) }),
+        withTiming(-120, { duration: 0 }),
+        withTiming(-120, { duration: 4450, easing: ReanimatedEasing.linear }),
         withTiming(0, { duration: 700, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) })
       ),
       -1,
@@ -1483,7 +1474,7 @@ const MallHeroBannerCarousel = React.memo(({
       withSequence(
         withTiming(1, { duration: 5550, easing: ReanimatedEasing.linear }),
         withTiming(0, { duration: 300, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withTiming(0, { duration: 3850, easing: ReanimatedEasing.linear }),
+        withTiming(0, { duration: 4500, easing: ReanimatedEasing.linear }),
         withTiming(1, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
         withTiming(1, { duration: 250, easing: ReanimatedEasing.linear })
       ),
@@ -1493,12 +1484,11 @@ const MallHeroBannerCarousel = React.memo(({
 
     bigCloudScale.value = withRepeat(
       withSequence(
-        withTiming(0.25, { duration: 5200, easing: ReanimatedEasing.linear }),
-        withTiming(1.06, { duration: 550, easing: ReanimatedEasing.out(ReanimatedEasing.back(1.3)) }),
-        withTiming(1.0, { duration: 250, easing: ReanimatedEasing.inOut(ReanimatedEasing.quad) }),
-        withTiming(1.0, { duration: 3400, easing: ReanimatedEasing.linear }),
-        withTiming(0.85, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
-        withTiming(0.25, { duration: 550, easing: ReanimatedEasing.linear })
+        withTiming(0.75, { duration: 6050, easing: ReanimatedEasing.linear }),
+        withTiming(1.0, { duration: 500, easing: ReanimatedEasing.out(ReanimatedEasing.back(1.2)) }),
+        withTiming(1.0, { duration: 3300, easing: ReanimatedEasing.linear }),
+        withTiming(0.88, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+        withTiming(0.75, { duration: 700, easing: ReanimatedEasing.linear })
       ),
       -1,
       false
@@ -1506,11 +1496,11 @@ const MallHeroBannerCarousel = React.memo(({
 
     bigCloudOpacity.value = withRepeat(
       withSequence(
-        withTiming(0, { duration: 5200, easing: ReanimatedEasing.linear }),
+        withTiming(0, { duration: 6050, easing: ReanimatedEasing.linear }),
         withTiming(1, { duration: 450, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
-        withTiming(1, { duration: 3750, easing: ReanimatedEasing.linear }),
+        withTiming(1, { duration: 3350, easing: ReanimatedEasing.linear }),
         withTiming(0, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
-        withTiming(0, { duration: 500, easing: ReanimatedEasing.linear })
+        withTiming(0, { duration: 700, easing: ReanimatedEasing.linear })
       ),
       -1,
       false
@@ -1609,10 +1599,10 @@ const MallHeroBannerCarousel = React.memo(({
           <Text
             style={[
               styles.festiveEyebrow,
-              isTablet && { fontSize: Math.round(11.5 * mScale) },
+              isTablet && { fontSize: Math.round(12.5 * mScale) },
             ]}
           >
-            CHRISTMAS AT CIKKA
+            Christmas at Cikka
           </Text>
           <Text
             style={[
@@ -2848,83 +2838,83 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
                 <Reanimated.View style={[categoriesAnimatedStyle, { marginTop: isTablet ? 14 : 10 }]}>
                   <View style={styles.sectionWrap}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
-                    <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
-                      <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={[styles.categoriesRow, isTablet && { gap: 14 }]}>
-                    {CATEGORY_ITEMS.map((cat) => (
-                      <TouchableOpacity
-                        key={cat.id}
-                        style={[
-                          styles.categoryPillCard,
-                          isTablet && { height: Math.round(180 * mScale), borderRadius: Math.round(24 * mScale) },
-                        ]}
-                        activeOpacity={0.88}
-                        onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
-                      >
-                        {/* Top Portion with Color & Labels */}
-                        <View
-                          style={[
-                            styles.categoryPillTop,
-                            isTablet && { height: Math.round(62 * mScale), paddingHorizontal: 12 },
-                            { backgroundColor: cat.topBgColor },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.categoryPillTitle,
-                              isTablet && { fontSize: Math.round(12 * mScale) },
-                              cat.titleColor && { color: cat.titleColor },
-                            ]}
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            minimumFontScale={0.8}
-                          >
-                            {cat.label}
-                          </Text>
-                          <Text style={[styles.categoryPillDiscount, isTablet && { fontSize: Math.round(8.5 * mScale) }]}>
-                            {cat.discount}
-                          </Text>
-                        </View>
-
-                        {/* Bottom Portion with Image (or Split for Fashion) */}
-                        <View style={styles.categoryPillBottom}>
-                          {cat.isSplit ? (
-                            <View style={styles.splitCategoryImages}>
-                              <Image
-                                source={{ uri: cat.splitLeftImage }}
-                                style={styles.splitImgLeft}
-                                contentFit="cover"
-                                transition={150}
-                                cachePolicy="memory-disk"
-                              />
-                              <Image
-                                source={{ uri: cat.splitRightImage }}
-                                style={styles.splitImgRight}
-                                contentFit="cover"
-                                transition={150}
-                                cachePolicy="memory-disk"
-                              />
-                            </View>
-                          ) : (
-                            <Image
-                              source={{ uri: cat.bottomImage }}
-                              style={styles.categorySingleImg}
-                              contentFit="cover"
-                              transition={150}
-                              cachePolicy="memory-disk"
-                            />
-                          )}
-                        </View>
+                    <View style={styles.sectionHeaderRow}>
+                      <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
+                      <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                        <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
                       </TouchableOpacity>
-                    ))}
+                    </View>
+
+                    <View style={[styles.categoriesRow, isTablet && { gap: 14 }]}>
+                      {CATEGORY_ITEMS.map((cat) => (
+                        <TouchableOpacity
+                          key={cat.id}
+                          style={[
+                            styles.categoryPillCard,
+                            isTablet && { height: Math.round(180 * mScale), borderRadius: Math.round(24 * mScale) },
+                          ]}
+                          activeOpacity={0.88}
+                          onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
+                        >
+                          {/* Top Portion with Color & Labels */}
+                          <View
+                            style={[
+                              styles.categoryPillTop,
+                              isTablet && { height: Math.round(62 * mScale), paddingHorizontal: 12 },
+                              { backgroundColor: cat.topBgColor },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.categoryPillTitle,
+                                isTablet && { fontSize: Math.round(12 * mScale) },
+                                cat.titleColor && { color: cat.titleColor },
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.8}
+                            >
+                              {cat.label}
+                            </Text>
+                            <Text style={[styles.categoryPillDiscount, isTablet && { fontSize: Math.round(8.5 * mScale) }]}>
+                              {cat.discount}
+                            </Text>
+                          </View>
+
+                          {/* Bottom Portion with Image (or Split for Fashion) */}
+                          <View style={styles.categoryPillBottom}>
+                            {cat.isSplit ? (
+                              <View style={styles.splitCategoryImages}>
+                                <Image
+                                  source={{ uri: cat.splitLeftImage }}
+                                  style={styles.splitImgLeft}
+                                  contentFit="cover"
+                                  transition={150}
+                                  cachePolicy="memory-disk"
+                                />
+                                <Image
+                                  source={{ uri: cat.splitRightImage }}
+                                  style={styles.splitImgRight}
+                                  contentFit="cover"
+                                  transition={150}
+                                  cachePolicy="memory-disk"
+                                />
+                              </View>
+                            ) : (
+                              <Image
+                                source={{ uri: cat.bottomImage }}
+                                style={styles.categorySingleImg}
+                                contentFit="cover"
+                                transition={150}
+                                cachePolicy="memory-disk"
+                              />
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   </View>
-                </View>
-              </Reanimated.View>
+                </Reanimated.View>
               </View>
 
               {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 4 cols tablet/iPad) ── */}
@@ -3295,15 +3285,15 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   festiveEyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#7C3AED',
-    letterSpacing: 0.4,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#5E5278',
+    letterSpacing: -0.1,
     marginBottom: 4,
   },
   festiveHeadline: {
     fontSize: 21,
-    fontWeight: '900',
+    fontWeight: '800',
     color: '#240A4C',
     lineHeight: 25,
     letterSpacing: -0.5,
