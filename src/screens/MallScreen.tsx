@@ -35,6 +35,9 @@ import Reanimated, {
   withTiming,
   withSpring,
   withDelay,
+  withRepeat,
+  withSequence,
+  cancelAnimation,
   Easing as ReanimatedEasing,
 } from 'react-native-reanimated';
 import { useResponsive } from '../hooks/useResponsive';
@@ -1326,155 +1329,405 @@ interface MallHeroBannerCarouselProps {
   mScale?: number;
 }
 
+const CHRISTMAS_SANTA_SCOOTER = require('../../assets/images/cikka-christmas-santa-scooter.png');
+const SPONSOR_APPLE_LOGO = require('../../assets/images/brands/apple.png');
+const SPONSOR_DYSON_LOGO = require('../../assets/images/brands/dyson.png');
+
+const DUST_PARTICLE_COUNT = 18;
+const DUST_PHASES = Array.from({ length: DUST_PARTICLE_COUNT }, (_, i) => i / DUST_PARTICLE_COUNT);
+
+const ScooterSmokePuff = React.memo(({
+  masterProgress,
+  phase,
+  size,
+  bottom,
+  leftOffset = 18,
+  spreadY = 0,
+}: {
+  masterProgress: { value: number };
+  phase: number;
+  size: number;
+  bottom: number;
+  leftOffset?: number;
+  spreadY?: number;
+}) => {
+  const puffStyle = useAnimatedStyle(() => {
+    const raw = masterProgress.value + phase;
+    const p = raw >= 1 ? raw - Math.floor(raw) : raw;
+    const translateX = 4 - p * 86;
+    const translateY = -p * (9 + spreadY);
+    const scale = 1.0 - p * 0.45;
+    const opacity =
+      p < 0.08
+        ? (p / 0.08) * 0.88
+        : p < 0.65
+          ? 0.88 - ((p - 0.08) / 0.57) * 0.43
+          : Math.max(0, ((1 - p) / 0.35) * 0.45);
+
+    return {
+      opacity,
+      transform: [{ translateX }, { translateY }, { scale }],
+    };
+  });
+
+  const dotMain = Math.max(3, Math.round(size * 0.3));
+  const dotMid = Math.max(2, Math.round(size * 0.2));
+  const dotTiny = 2;
+
+  return (
+    <Reanimated.View
+      pointerEvents="none"
+      style={[
+        {
+          position: 'absolute',
+          left: leftOffset,
+          bottom,
+        },
+        puffStyle,
+      ]}
+    >
+      <View
+        style={{
+          width: dotMain,
+          height: dotMain,
+          borderRadius: dotMain / 2,
+          backgroundColor: 'rgba(15, 23, 42, 0.78)',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: -3,
+          left: 4,
+          width: dotMid,
+          height: dotMid,
+          borderRadius: dotMid / 2,
+          backgroundColor: 'rgba(24, 24, 27, 0.68)',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: -2,
+          left: -4,
+          width: dotTiny,
+          height: dotTiny,
+          borderRadius: 1,
+          backgroundColor: 'rgba(39, 39, 42, 0.58)',
+        }}
+      />
+    </Reanimated.View>
+  );
+});
+
 const MallHeroBannerCarousel = React.memo(({
   isActive,
-  appWidth,
   bannerAnimatedStyle,
   onCategoryPress,
   isTablet = false,
   mScale = 1,
 }: MallHeroBannerCarouselProps) => {
-  const horizPad = isTablet ? 28 : 16;
-  const computedSlideWidth = Math.max(appWidth - horizPad * 2, 280);
-  const bannerHeight = isTablet ? Math.round(230 * mScale) : 230;
-  const [activeBanner, setActiveBanner] = useState(0);
-  const activeBannerRef = useRef(0);
-  const bannerScrollRef = useRef<ScrollView>(null);
-  const isUserInteractingWithBannerRef = useRef(false);
-  const bannerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const bannerHeight = isTablet ? Math.round(166 * mScale) : 148;
+  const santaSize = isTablet ? Math.round(162 * mScale) : 142;
+
+  const windTrailAnim = useRef(new Animated.Value(0)).current;
+
+  const scooterExitX = useSharedValue(0);
+  const scooterExitOpacity = useSharedValue(1);
+  const bigCloudScale = useSharedValue(0.2);
+  const bigCloudOpacity = useSharedValue(0);
+  const dustMasterProgress = useSharedValue(0);
 
   useEffect(() => {
-    activeBannerRef.current = activeBanner;
-  }, [activeBanner]);
+    if (!isActive) {
+      windTrailAnim.stopAnimation();
+      cancelAnimation(scooterExitX);
+      cancelAnimation(scooterExitOpacity);
+      cancelAnimation(bigCloudScale);
+      cancelAnimation(bigCloudOpacity);
+      cancelAnimation(dustMasterProgress);
+      scooterExitX.value = 0;
+      scooterExitOpacity.value = 1;
+      bigCloudScale.value = 0.2;
+      bigCloudOpacity.value = 0;
+      dustMasterProgress.value = 0;
+      return;
+    }
 
-  const startBannerAutoSlide = useCallback(() => {
-    if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
-    if (!isActive) return;
+    scooterExitX.value = 0;
+    scooterExitOpacity.value = 1;
+    bigCloudScale.value = 0.2;
+    bigCloudOpacity.value = 0;
+    dustMasterProgress.value = 0;
 
-    bannerIntervalRef.current = setInterval(() => {
-      if (isUserInteractingWithBannerRef.current) return;
-      const slideWidth = computedSlideWidth;
-      const nextIdx = (activeBannerRef.current + 1) % BANNERS.length;
-      bannerScrollRef.current?.scrollTo({
-        x: nextIdx * slideWidth,
-        animated: true,
-      });
-      setActiveBanner(nextIdx);
-    }, 3600);
-  }, [isActive, computedSlideWidth]);
+    dustMasterProgress.value = withRepeat(
+      withTiming(1, { duration: 950, easing: ReanimatedEasing.linear }),
+      -1,
+      false
+    );
 
-  useEffect(() => {
-    startBannerAutoSlide();
+    // Every 5s: scooter moves forward in a straight line off-screen -> big smoke cloud pops open with sponsors -> resets smoothly
+    scooterExitX.value = withRepeat(
+      withSequence(
+        withTiming(0, { duration: 5000, easing: ReanimatedEasing.linear }),
+        withTiming(260, { duration: 850, easing: ReanimatedEasing.in(ReanimatedEasing.cubic) }),
+        withTiming(-110, { duration: 0 }),
+        withTiming(-110, { duration: 3850, easing: ReanimatedEasing.linear }),
+        withTiming(0, { duration: 700, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) })
+      ),
+      -1,
+      false
+    );
+
+    scooterExitOpacity.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 5550, easing: ReanimatedEasing.linear }),
+        withTiming(0, { duration: 300, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+        withTiming(0, { duration: 3850, easing: ReanimatedEasing.linear }),
+        withTiming(1, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+        withTiming(1, { duration: 250, easing: ReanimatedEasing.linear })
+      ),
+      -1,
+      false
+    );
+
+    bigCloudScale.value = withRepeat(
+      withSequence(
+        withTiming(0.25, { duration: 5200, easing: ReanimatedEasing.linear }),
+        withTiming(1.06, { duration: 550, easing: ReanimatedEasing.out(ReanimatedEasing.back(1.3)) }),
+        withTiming(1.0, { duration: 250, easing: ReanimatedEasing.inOut(ReanimatedEasing.quad) }),
+        withTiming(1.0, { duration: 3400, easing: ReanimatedEasing.linear }),
+        withTiming(0.85, { duration: 450, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+        withTiming(0.25, { duration: 550, easing: ReanimatedEasing.linear })
+      ),
+      -1,
+      false
+    );
+
+    bigCloudOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0, { duration: 5200, easing: ReanimatedEasing.linear }),
+        withTiming(1, { duration: 450, easing: ReanimatedEasing.out(ReanimatedEasing.quad) }),
+        withTiming(1, { duration: 3750, easing: ReanimatedEasing.linear }),
+        withTiming(0, { duration: 500, easing: ReanimatedEasing.in(ReanimatedEasing.quad) }),
+        withTiming(0, { duration: 500, easing: ReanimatedEasing.linear })
+      ),
+      -1,
+      false
+    );
+
+    const windLoop = Animated.loop(
+      Animated.timing(windTrailAnim, {
+        toValue: 1,
+        duration: 950,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    windLoop.start();
+
     return () => {
-      if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
+      windLoop.stop();
+      cancelAnimation(scooterExitX);
+      cancelAnimation(scooterExitOpacity);
+      cancelAnimation(bigCloudScale);
+      cancelAnimation(bigCloudOpacity);
+      cancelAnimation(dustMasterProgress);
     };
-  }, [startBannerAutoSlide]);
+  }, [isActive, windTrailAnim, scooterExitX, scooterExitOpacity, bigCloudScale, bigCloudOpacity, dustMasterProgress]);
+
+  const scooterExitStyle = useAnimatedStyle(() => ({
+    opacity: scooterExitOpacity.value,
+    transform: [{ translateX: scooterExitX.value }],
+  }));
+
+  const bigCloudStyle = useAnimatedStyle(() => ({
+    opacity: bigCloudOpacity.value,
+    transform: [{ scale: bigCloudScale.value }],
+  }));
+
+  const windTranslateX = windTrailAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [6, -24],
+  });
+  const windOpacity = windTrailAnim.interpolate({
+    inputRange: [0, 0.25, 0.8, 1],
+    outputRange: [0, 0.75, 0.55, 0],
+  });
 
   return (
     <Reanimated.View style={bannerAnimatedStyle}>
-      <View style={[styles.bannerContainer, isTablet && { height: bannerHeight, borderRadius: Math.round(26 * mScale) }]}>
-        <ScrollView
-          ref={bannerScrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScrollBeginDrag={() => {
-            isUserInteractingWithBannerRef.current = true;
-            if (bannerIntervalRef.current) clearInterval(bannerIntervalRef.current);
-          }}
-          onScrollEndDrag={() => {
-            setTimeout(() => {
-              isUserInteractingWithBannerRef.current = false;
-              startBannerAutoSlide();
-            }, 2200);
-          }}
-          onMomentumScrollEnd={(e) => {
-            const slideWidth = computedSlideWidth;
-            const page = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
-            setActiveBanner(page);
-            isUserInteractingWithBannerRef.current = false;
-            startBannerAutoSlide();
+      <TouchableOpacity
+        activeOpacity={0.94}
+        onPress={() => onCategoryPress('all')}
+        style={[
+          styles.festiveHeroOuter,
+          {
+            height: bannerHeight,
+            marginHorizontal: isTablet ? -28 : -16,
+            marginTop: 0,
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={['#E4D8FC', '#EAE0FD', 'rgba(237, 228, 253, 0)']}
+          locations={[0, 0.55, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFillObject}
+        />
+
+        {/* Soft rolling lavender hills behind Santa */}
+        <Svg
+          width="100%"
+          height={bannerHeight}
+          viewBox="0 0 400 150"
+          preserveAspectRatio="none"
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        >
+          <Path
+            d="M0 112 Q85 74 185 104 T365 82 L400 88 L400 150 L0 150 Z"
+            fill="#DDD0FA"
+            fillOpacity={0.5}
+          />
+          <Path
+            d="M110 124 Q205 64 300 96 T400 90 L400 150 L110 150 Z"
+            fill="#EAE0FD"
+            fillOpacity={0.7}
+          />
+        </Svg>
+
+        {/* Left festive promo copy */}
+        <View
+          style={[
+            styles.festiveHeroLeft,
+            { paddingLeft: isTablet ? 28 : 18 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.festiveEyebrow,
+              isTablet && { fontSize: Math.round(11.5 * mScale) },
+            ]}
+          >
+            CHRISTMAS AT CIKKA
+          </Text>
+          <Text
+            style={[
+              styles.festiveHeadline,
+              isTablet && {
+                fontSize: Math.round(23 * mScale),
+                lineHeight: Math.round(27 * mScale),
+              },
+            ]}
+          >
+            GIFTS WITH{'\n'}UP TO 40% REWARDS
+          </Text>
+        </View>
+
+        {/* Right Animated 3D Santa on purple scooter + big smoke cloud sponsor reveal */}
+        <View
+          style={{
+            position: 'relative',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: isTablet ? 20 : 8,
+            marginBottom: -4,
+            width: santaSize,
+            height: santaSize,
           }}
         >
-          {BANNERS.map((banner) => (
-            <TouchableOpacity
-              key={banner.id}
-              style={[styles.bannerSlide, { width: computedSlideWidth, height: bannerHeight }, isTablet && { padding: Math.round(20 * mScale) }]}
-              activeOpacity={0.94}
-              onPress={() => onCategoryPress(banner.id)}
-            >
-              <LinearGradient
-                colors={banner.gradientColors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-
-              <Image
-                source={{ uri: banner.image }}
-                style={styles.bannerWatchImage}
-                contentFit="contain"
-                transition={150}
-                cachePolicy="memory-disk"
-              />
-
-              <View style={[styles.bannerBadge, { borderColor: banner.badgeBorderColor }]}>
-                <Text style={[styles.bannerBadgeText, isTablet && { fontSize: Math.round(10 * mScale) }, { color: banner.badgeTextColor }]}>
-                  {banner.badge}
-                </Text>
-              </View>
-
-              <View style={styles.bannerContent}>
-                <Text style={[styles.bannerTitle, isTablet && { fontSize: Math.round(26 * mScale), lineHeight: Math.round(30 * mScale) }]}>
-                  {banner.title1}
-                  {'\n'}
-                  <Text style={{ color: banner.accentColor }}>{banner.titleAccent}</Text>
-                </Text>
-
-                <View style={styles.bannerBottomRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.bannerCtaBtn,
-                      isTablet && { height: Math.round(38 * mScale), paddingHorizontal: Math.round(18 * mScale), borderRadius: Math.round(19 * mScale) },
-                      { backgroundColor: banner.ctaBgColor },
-                    ]}
-                    activeOpacity={0.85}
-                    onPress={() => onCategoryPress(banner.id)}
-                  >
-                    <Text style={[styles.bannerCtaText, isTablet && { fontSize: Math.round(12.5 * mScale) }, { color: banner.ctaTextColor }]}>
-                      {banner.cta}
-                    </Text>
-                  </TouchableOpacity>
-                  <Text style={[styles.bannerSubText, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>{banner.sub}</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <View style={styles.bannerDotsWrap}>
-          {BANNERS.map((_, idx) => (
-            <TouchableOpacity
-              key={idx}
-              activeOpacity={0.7}
-              onPress={() => {
-                bannerScrollRef.current?.scrollTo({ x: idx * computedSlideWidth, animated: true });
-                setActiveBanner(idx);
-                startBannerAutoSlide();
+          {/* Sponsored By brand reveal directly on banner after scooter zooms out */}
+          <Reanimated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: 'absolute',
+                right: 0,
+                width: isTablet ? Math.round(166 * mScale) : 148,
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 5,
+              },
+              bigCloudStyle,
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: isTablet ? Math.round(9.5 * mScale) : 9,
+                fontWeight: '700',
+                color: '#7C3AED',
+                letterSpacing: 0.7,
+                textTransform: 'uppercase',
+                marginBottom: 7,
               }}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <View
-                style={[
-                  styles.bannerDot,
-                  idx === activeBanner && styles.bannerDotActive,
-                ]}
+              Sponsored by
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={styles.sponsorLogoPill}>
+                <Image
+                  source={SPONSOR_APPLE_LOGO}
+                  style={{ width: isTablet ? 22 : 19, height: isTablet ? 22 : 19 }}
+                  contentFit="contain"
+                />
+                <Text style={styles.sponsorLogoName}>Apple</Text>
+              </View>
+              <View style={styles.sponsorLogoPill}>
+                <Image
+                  source={SPONSOR_DYSON_LOGO}
+                  style={{ width: isTablet ? 24 : 21, height: isTablet ? 22 : 19 }}
+                  contentFit="contain"
+                />
+                <Text style={styles.sponsorLogoName}>Dyson</Text>
+              </View>
+            </View>
+          </Reanimated.View>
+
+          <Reanimated.View style={[{ alignItems: 'center', justifyContent: 'center' }, scooterExitStyle]}>
+            {/* Continuous trailing black dust particles from rear tire */}
+            {DUST_PHASES.map((phase, idx) => (
+              <ScooterSmokePuff
+                key={`puff_${idx}`}
+                masterProgress={dustMasterProgress}
+                phase={phase}
+                size={idx % 3 === 0 ? 15 : idx % 2 === 0 ? 12 : 10}
+                bottom={Math.round(santaSize * 0.05) + (idx % 3) * 3}
+                leftOffset={Math.round(santaSize * 0.14)}
+                spreadY={(idx % 3) * 4 - 2}
               />
-            </TouchableOpacity>
-          ))}
+            ))}
+
+            {/* Trailing wind/speed streaks behind rear tire */}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                bottom: Math.round(santaSize * 0.1),
+                gap: 5,
+                opacity: windOpacity,
+                transform: [{ translateX: windTranslateX }],
+              }}
+            >
+              <View style={{ width: 22, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(139, 92, 246, 0.32)' }} />
+              <View style={{ width: 14, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.78)', marginLeft: 5 }} />
+              <View style={{ width: 18, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(139, 92, 246, 0.24)', marginLeft: 2 }} />
+            </Animated.View>
+
+            <Image
+              source={CHRISTMAS_SANTA_SCOOTER}
+              style={{
+                width: santaSize,
+                height: santaSize,
+              }}
+              contentFit="contain"
+            />
+          </Reanimated.View>
         </View>
-      </View>
+      </TouchableOpacity>
     </Reanimated.View>
   );
 });
@@ -1722,26 +1975,31 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     checkFestsInView(lastScrollYRef.current, viewportHeightRef.current);
   }, [checkFestsInView]);
 
+  const mallHeaderScrollY = useRef(new Animated.Value(0)).current;
+
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);
     const scrollY = event.nativeEvent.contentOffset.y;
+    mallHeaderScrollY.setValue(Math.max(0, scrollY));
     const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
     checkFestsInView(scrollY, vH);
-  }, [onScrollHandler, checkFestsInView]);
+  }, [onScrollHandler, checkFestsInView, mallHeaderScrollY]);
 
   const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
     const scrollY = event.nativeEvent.contentOffset.y;
+    mallHeaderScrollY.setValue(Math.max(0, scrollY));
     const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
     checkFestsInView(scrollY, vH);
-  }, [onScrollEndHandler, checkFestsInView]);
+  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollY]);
 
   const handleMomentumScrollEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
     const scrollY = event.nativeEvent.contentOffset.y;
+    mallHeaderScrollY.setValue(Math.max(0, scrollY));
     const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
     checkFestsInView(scrollY, vH);
-  }, [onScrollEndHandler, checkFestsInView]);
+  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollY]);
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
@@ -2193,9 +2451,6 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
       {/* Main Catalog View */}
       <Animated.View style={{ flex: 1, backgroundColor: '#ffffff' }}>
-        {/* Safe Area Top Offset */}
-        <View style={[styles.safeAreaTop, { height: insets.top || 24 }]} />
-
         {/* ── EXCHANGE MODE NOTIFICATION BANNER ── */}
         {exchangeState && (
           <View style={styles.exchangeStickyBanner}>
@@ -2225,19 +2480,43 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           </View>
         )}
 
-        {/* ── 1. FIXED/STICKY HEADER + SEARCH BAR (Won't scroll with page content) ── */}
+        {/* ── 1. FIXED/STICKY HEADER + SEARCH BAR (Unified safe-area + smooth opacity fade to white) ── */}
         <View
           style={[
             styles.fixedHeaderContainer,
-            isTablet && { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 14 },
+            {
+              paddingTop: (insets.top || 24) + (isTablet ? 8 : 4),
+              paddingBottom: isTablet ? 14 : 12,
+            },
+            isTablet && { paddingHorizontal: 28 },
           ]}
         >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFillObject,
+              {
+                opacity: mallHeaderScrollY.interpolate({
+                  inputRange: [40, 220],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={['#D7C7FA', '#E4D8FC']}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </Animated.View>
           <Reanimated.View style={headerAnimatedStyle}>
             {/* Header Bar */}
             <View style={styles.headerBar}>
               <View style={styles.headerTitleWrap}>
-                <Text style={[styles.headerMainTitle, isTablet && { fontSize: Math.round(24 * mScale) }]}>Cikka Mall</Text>
-                <Text style={[styles.headerSubTitle, isTablet && { fontSize: Math.round(13 * mScale) }]}>Credit Card Exclusive</Text>
+                <Text style={[styles.headerMainTitle, isTablet && { fontSize: Math.round(25 * mScale) }]}>Cikka Mall</Text>
+                <Text style={[styles.headerSubTitle, isTablet && { fontSize: Math.round(13 * mScale) }]}>Credit card exclusives</Text>
               </View>
 
               <View style={[styles.headerIconsRow, isTablet && { gap: 14 }]}>
@@ -2246,21 +2525,21 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   style={[
                     styles.headerIconBtn,
                     isTablet && {
-                      width: Math.round(42 * mScale),
-                      height: Math.round(42 * mScale),
-                      borderRadius: Math.round(21 * mScale),
+                      width: Math.round(40 * mScale),
+                      height: Math.round(40 * mScale),
+                      borderRadius: Math.round(20 * mScale),
                     },
                   ]}
                   activeOpacity={0.8}
                   onPress={handleWishlistPress}
                 >
                   <Svg
-                    width={isTablet ? Math.round(21 * mScale) : 21}
-                    height={isTablet ? Math.round(21 * mScale) : 21}
+                    width={isTablet ? Math.round(22 * mScale) : 22}
+                    height={isTablet ? Math.round(22 * mScale) : 22}
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="#1e293b"
-                    strokeWidth={2.2}
+                    stroke="#240A4C"
+                    strokeWidth={2.1}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
@@ -2283,9 +2562,9 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   style={[
                     styles.headerIconBtn,
                     isTablet && {
-                      width: Math.round(42 * mScale),
-                      height: Math.round(42 * mScale),
-                      borderRadius: Math.round(21 * mScale),
+                      width: Math.round(40 * mScale),
+                      height: Math.round(40 * mScale),
+                      borderRadius: Math.round(20 * mScale),
                     },
                   ]}
                   activeOpacity={0.8}
@@ -2296,7 +2575,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     height={isTablet ? Math.round(21 * mScale) : 21}
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="#1e293b"
+                    stroke="#240A4C"
                     strokeWidth={2}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -2534,19 +2813,41 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             </View>
           ) : (
             <>
-              {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
-              <MallHeroBannerCarousel
-                isActive={isActive}
-                appWidth={appWidth}
-                bannerAnimatedStyle={bannerAnimatedStyle}
-                onCategoryPress={handleCategoryPress}
-                isTablet={isTablet}
-                mScale={mScale}
-              />
+              {/* ── 2 & 3. UNIFIED LAVENDER UPPER SHOWCASE (Hero Banner + Categories) ── */}
+              <View
+                style={[
+                  styles.upperLavenderShowcase,
+                  {
+                    marginHorizontal: isTablet ? -28 : -16,
+                    paddingHorizontal: isTablet ? 28 : 16,
+                    marginTop: -16,
+                    paddingTop: 4,
+                    paddingBottom: isTablet ? 22 : 18,
+                  },
+                ]}
+              >
+                <LinearGradient
+                  colors={['#E4D8FC', '#EDE4FD', '#F4EEFE', '#FAF8FF']}
+                  locations={[0, 0.42, 0.78, 1]}
+                  start={{ x: 0.5, y: 0 }}
+                  end={{ x: 0.5, y: 1 }}
+                  style={StyleSheet.absoluteFillObject}
+                  pointerEvents="none"
+                />
 
-              {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
-              <Reanimated.View style={categoriesAnimatedStyle}>
-                <View style={styles.sectionWrap}>
+                {/* ── 2. HERO AD BANNER CAROUSEL (Isolated & Memoized) ── */}
+                <MallHeroBannerCarousel
+                  isActive={isActive}
+                  appWidth={appWidth}
+                  bannerAnimatedStyle={bannerAnimatedStyle}
+                  onCategoryPress={handleCategoryPress}
+                  isTablet={isTablet}
+                  mScale={mScale}
+                />
+
+                {/* ── 3. CATEGORIES (4 Vertical Pill Cards - Image 1) ── */}
+                <Reanimated.View style={[categoriesAnimatedStyle, { marginTop: isTablet ? 14 : 10 }]}>
+                  <View style={styles.sectionWrap}>
                   <View style={styles.sectionHeaderRow}>
                     <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
@@ -2624,6 +2925,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   </View>
                 </View>
               </Reanimated.View>
+              </View>
 
               {/* ── 4. FEATURED PRIVILEGES (2 cols phone, 4 cols tablet/iPad) ── */}
               <Reanimated.View style={catalogAnimatedStyle}>
@@ -2969,10 +3271,55 @@ const styles = StyleSheet.create({
   },
   fixedHeaderContainer: {
     backgroundColor: '#ffffff',
+    overflow: 'hidden',
     paddingHorizontal: 16,
     paddingTop: 4,
-    paddingBottom: 10,
+    paddingBottom: 12,
     zIndex: 30,
+  },
+  upperLavenderShowcase: {
+    overflow: 'hidden',
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+  },
+  festiveHeroOuter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  festiveHeroLeft: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingRight: 8,
+    zIndex: 2,
+  },
+  festiveEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#7C3AED',
+    letterSpacing: 0.4,
+    marginBottom: 4,
+  },
+  festiveHeadline: {
+    fontSize: 21,
+    fontWeight: '900',
+    color: '#240A4C',
+    lineHeight: 25,
+    letterSpacing: -0.5,
+  },
+  sponsorLogoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    backgroundColor: 'transparent',
+  },
+  sponsorLogoName: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#240A4C',
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -2992,29 +3339,27 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   headerMainTitle: {
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: '800',
-    color: '#09090b',
-    letterSpacing: -0.4,
+    color: '#240A4C',
+    letterSpacing: -0.5,
   },
   headerSubTitle: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#64748b',
-    marginTop: 2,
+    color: '#5E5278',
+    marginTop: 1,
   },
   headerIconsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   headerIconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#EDF3F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -3058,12 +3403,17 @@ const styles = StyleSheet.create({
   searchBarInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 50,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 18,
+    height: 46,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
+    borderColor: 'rgba(226, 232, 240, 0.85)',
+    shadowColor: '#240A4C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   searchBarLeftClickArea: {
     flexDirection: 'row',
