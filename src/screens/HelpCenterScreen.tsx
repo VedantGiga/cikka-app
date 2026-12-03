@@ -619,11 +619,11 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   const trimmedSearch = searchQuery.trim().toLowerCase();
   const searchFaqItems: KnowledgeItem[] = trimmedSearch
     ? ALL_FAQ_ITEMS.filter((item) => {
-        const titleMatch = item.title.toLowerCase().includes(trimmedSearch);
-        const shortMatch = item.shortTitle.toLowerCase().includes(trimmedSearch);
-        const ansMatch = item.responses.some((r) => r.toLowerCase().includes(trimmedSearch));
-        return titleMatch || shortMatch || ansMatch;
-      })
+      const titleMatch = item.title.toLowerCase().includes(trimmedSearch);
+      const shortMatch = item.shortTitle.toLowerCase().includes(trimmedSearch);
+      const ansMatch = item.responses.some((r) => r.toLowerCase().includes(trimmedSearch));
+      return titleMatch || shortMatch || ansMatch;
+    })
     : [];
 
   return (
@@ -725,17 +725,92 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             showsVerticalScrollIndicator={false}
           >
-          {messages.length === 0 ? (
-            trimmedSearch.length > 0 ? (
-              /* ── SEARCH RESULTS VIEW ── */
-              <View style={styles.faqSectionWrap}>
-                <Text style={styles.sectionHeadingText}>
-                  {searchFaqItems.length} {searchFaqItems.length === 1 ? 'result' : 'results'} for "{searchQuery.trim()}"
-                </Text>
+            {messages.length === 0 ? (
+              trimmedSearch.length > 0 ? (
+                /* ── SEARCH RESULTS VIEW ── */
+                <View style={styles.faqSectionWrap}>
+                  <Text style={styles.sectionHeadingText}>
+                    {searchFaqItems.length} {searchFaqItems.length === 1 ? 'result' : 'results'} for "{searchQuery.trim()}"
+                  </Text>
 
-                {searchFaqItems.length > 0 ? (
+                  {searchFaqItems.length > 0 ? (
+                    <View style={styles.faqAccordionList}>
+                      {searchFaqItems.map((item) => {
+                        const isExpanded = expandedFaqId === item.id;
+                        const answerText = item.responses?.[0] || '';
+                        return (
+                          <View key={item.id} style={styles.faqAccordionCard}>
+                            <TouchableOpacity
+                              style={styles.faqAccordionHeader}
+                              activeOpacity={0.8}
+                              onPress={() => setExpandedFaqId(isExpanded ? null : item.id)}
+                            >
+                              <Text style={styles.faqQuestionText}>{item.title}</Text>
+                              {isExpanded ? (
+                                <ChevronDown size={18} color="#D8B4FE" />
+                              ) : (
+                                <ChevronRight size={18} color="#94A3B8" />
+                              )}
+                            </TouchableOpacity>
+                            {isExpanded && (
+                              <View style={styles.faqAnswerBody}>
+                                <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
+                                <View style={styles.faqActionRow}>
+                                  {item.actionHook?.screen && (
+                                    <TouchableOpacity
+                                      style={styles.faqActionChip}
+                                      activeOpacity={0.8}
+                                      onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
+                                    >
+                                      <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
+                                    </TouchableOpacity>
+                                  )}
+                                  <TouchableOpacity
+                                    style={styles.faqTicketLinkBtn}
+                                    activeOpacity={0.8}
+                                    onPress={handleOpenRaiseTicket}
+                                  >
+                                    <Text style={styles.faqTicketLinkText}>Still need help? Raise a Ticket →</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <View style={styles.emptySearchCard}>
+                      <Text style={styles.emptySearchTitle}>No matching question found</Text>
+                      <Text style={styles.emptySearchSub}>
+                        Couldn't find an answer for your query? Raise a support ticket and our team will resolve it for you.
+                      </Text>
+                    </View>
+                  )}
+
+                  <TouchableOpacity style={styles.raiseTicketBanner} activeOpacity={0.85} onPress={handleOpenRaiseTicket}>
+                    <View style={styles.categoryIconBox}>
+                      {renderCategoryIcon('ticket')}
+                    </View>
+                    <View style={styles.categoryRowTextWrap}>
+                      <Text style={styles.categoryRowTitle}>Raise a Support Ticket</Text>
+                      <Text style={styles.categoryRowSub}>Question not listed? Submit a ticket to our team</Text>
+                    </View>
+                    <ChevronRight size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                </View>
+              ) : activeCategory ? (
+                /* ── CATEGORY QUESTIONS & ANSWERS VIEW ── */
+                <View style={styles.faqSectionWrap}>
+                  <View style={styles.categoryHeaderBlock}>
+                    <Text style={styles.categoryPageTitle}>{activeCategory.title}</Text>
+                    <Text style={styles.categoryPageSub}>
+                      {categoryFaqItems.length} {categoryFaqItems.length === 1 ? 'question' : 'questions'} available
+                    </Text>
+                  </View>
+
                   <View style={styles.faqAccordionList}>
-                    {searchFaqItems.map((item) => {
+                    {categoryFaqItems.map((item) => {
                       const isExpanded = expandedFaqId === item.id;
                       const answerText = item.responses?.[0] || '';
                       return (
@@ -779,312 +854,237 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                       );
                     })}
                   </View>
-                ) : (
-                  <View style={styles.emptySearchCard}>
-                    <Text style={styles.emptySearchTitle}>No matching question found</Text>
-                    <Text style={styles.emptySearchSub}>
-                      Couldn't find an answer for your query? Raise a support ticket and our team will resolve it for you.
-                    </Text>
-                  </View>
-                )}
 
-                <TouchableOpacity style={styles.raiseTicketBanner} activeOpacity={0.85} onPress={handleOpenRaiseTicket}>
-                  <View style={styles.categoryIconBox}>
-                    {renderCategoryIcon('ticket')}
-                  </View>
-                  <View style={styles.categoryRowTextWrap}>
-                    <Text style={styles.categoryRowTitle}>Raise a Support Ticket</Text>
-                    <Text style={styles.categoryRowSub}>Question not listed? Submit a ticket to our team</Text>
-                  </View>
-                  <ChevronRight size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              </View>
-            ) : activeCategory ? (
-              /* ── CATEGORY QUESTIONS & ANSWERS VIEW ── */
-              <View style={styles.faqSectionWrap}>
-                <View style={styles.categoryHeaderBlock}>
-                  <Text style={styles.categoryPageTitle}>{activeCategory.title}</Text>
-                  <Text style={styles.categoryPageSub}>
-                    {categoryFaqItems.length} {categoryFaqItems.length === 1 ? 'question' : 'questions'} available
-                  </Text>
-                </View>
-
-                <View style={styles.faqAccordionList}>
-                  {categoryFaqItems.map((item) => {
-                    const isExpanded = expandedFaqId === item.id;
-                    const answerText = item.responses?.[0] || '';
-                    return (
-                      <View key={item.id} style={styles.faqAccordionCard}>
-                        <TouchableOpacity
-                          style={styles.faqAccordionHeader}
-                          activeOpacity={0.8}
-                          onPress={() => setExpandedFaqId(isExpanded ? null : item.id)}
-                        >
-                          <Text style={styles.faqQuestionText}>{item.title}</Text>
-                          {isExpanded ? (
-                            <ChevronDown size={18} color="#D8B4FE" />
-                          ) : (
-                            <ChevronRight size={18} color="#94A3B8" />
-                          )}
-                        </TouchableOpacity>
-                        {isExpanded && (
-                          <View style={styles.faqAnswerBody}>
-                            <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
-                            <View style={styles.faqActionRow}>
-                              {item.actionHook?.screen && (
-                                <TouchableOpacity
-                                  style={styles.faqActionChip}
-                                  activeOpacity={0.8}
-                                  onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
-                                >
-                                  <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
-                                </TouchableOpacity>
-                              )}
-                              <TouchableOpacity
-                                style={styles.faqTicketLinkBtn}
-                                activeOpacity={0.8}
-                                onPress={handleOpenRaiseTicket}
-                              >
-                                <Text style={styles.faqTicketLinkText}>Still need help? Raise a Ticket →</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-
-                <TouchableOpacity style={styles.raiseTicketBanner} activeOpacity={0.85} onPress={handleOpenRaiseTicket}>
-                  <View style={styles.categoryIconBox}>
-                    {renderCategoryIcon('ticket')}
-                  </View>
-                  <View style={styles.categoryRowTextWrap}>
-                    <Text style={styles.categoryRowTitle}>Can't find your answer?</Text>
-                    <Text style={styles.categoryRowSub}>Raise a ticket for personalized assistance</Text>
-                  </View>
-                  <ChevronRight size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              /* ── SUPPORT HOME VIEW (Screenshot Layout + Dark Purple Glow BG) ── */
-              <View style={styles.supportHomeWrap}>
-                {/* Header Title: Help Center */}
-                <View style={styles.supportHeroWrap}>
-                  <Text style={styles.supportTitleText}>Help Center</Text>
-                </View>
-
-                <View style={styles.whiteSheetContainer}>
-                {/* Two Featured Purple Gradient Cards (Matching Reference Screenshot) */}
-                <View style={styles.featuredCardsRow}>
-                  <TouchableOpacity
-                    style={styles.featuredCardWrap}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      setSelectedCategoryId('payments');
-                      setExpandedFaqId('kb_bill_settlement');
-                    }}
-                  >
-                    <LinearGradient
-                      colors={['#8B5CF6', '#6D28D9']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.featuredCardGradient}
-                    >
-                      <Text style={styles.featuredCardTitle}>Bill Settlement{'\n'}& BBPS UTR</Text>
-                      <Text style={styles.featuredCardSub}>15–30 min timelines</Text>
-                      <View style={styles.featuredCardIconBg}>
-                        <CreditCard size={34} color="rgba(255,255,255,0.28)" />
-                      </View>
-                    </LinearGradient>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.featuredCardWrap}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      setSelectedCategoryId('rewards');
-                      setExpandedFaqId('kb_redeem_points');
-                    }}
-                  >
-                    <LinearGradient
-                      colors={['#9333EA', '#581C87']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.featuredCardGradient}
-                    >
-                      <Text style={styles.featuredCardTitle}>Redeeming{'\n'}CI Points</Text>
-                      <Text style={styles.featuredCardSub}>Vouchers & cashback</Text>
-                      <View style={styles.featuredCardIconBg}>
-                        <Gift size={34} color="rgba(255,255,255,0.28)" />
-                      </View>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-
-                {/* All Existing FAQ Categories List */}
-                <View style={styles.categoriesListWrap}>
-                  {SUPPORT_CATEGORIES.map((cat) => (
-                    <TouchableOpacity
-                      key={cat.id}
-                      style={styles.categoryRow}
-                      activeOpacity={0.78}
-                      onPress={() => {
-                        setSelectedCategoryId(cat.id);
-                        setExpandedFaqId(null);
-                      }}
-                    >
-                      <View style={styles.categoryIconBox}>
-                        {renderCategoryIcon(cat.id)}
-                      </View>
-                      <View style={styles.categoryRowTextWrap}>
-                        <Text style={styles.categoryRowTitle}>{cat.title}</Text>
-                      </View>
-                      <ChevronRight size={18} color="#94A3B8" />
-                    </TouchableOpacity>
-                  ))}
-
-                  {/* Raise a Ticket Row (For questions not listed) */}
-                  <TouchableOpacity
-                    style={[styles.categoryRow, styles.raiseTicketRowHighlight]}
-                    activeOpacity={0.8}
-                    onPress={handleOpenRaiseTicket}
-                  >
-                    <View style={[styles.categoryIconBox, styles.raiseTicketIconBox]}>
-                      {renderCategoryIcon('ticket', '#7C3AED')}
+                  <TouchableOpacity style={styles.raiseTicketBanner} activeOpacity={0.85} onPress={handleOpenRaiseTicket}>
+                    <View style={styles.categoryIconBox}>
+                      {renderCategoryIcon('ticket')}
                     </View>
                     <View style={styles.categoryRowTextWrap}>
-                      <Text style={styles.categoryRowTitle}>Raise a Ticket</Text>
-                      <Text style={styles.categoryRowSub}>
-                        Question not listed? Submit a support ticket
-                      </Text>
+                      <Text style={styles.categoryRowTitle}>Can't find your answer?</Text>
+                      <Text style={styles.categoryRowSub}>Raise a ticket for personalized assistance</Text>
                     </View>
                     <ChevronRight size={18} color="#94A3B8" />
                   </TouchableOpacity>
                 </View>
-                </View>
-              </View>
-            )
-          ) : (
-            /* ── CHAT CONVERSATION STATE (Matching Exact Design in Screenshot 2) ── */
-            <View style={styles.chatConversationWrap}>
-              {/* Flexible spacer pushing the conversation down so it begins from the bottom */}
-              <View style={styles.chatTopSpacer} />
+              ) : (
+                /* ── SUPPORT HOME VIEW (Screenshot Layout + Dark Purple Glow BG) ── */
+                <View style={styles.supportHomeWrap}>
+                  {/* Header Title: Help Center */}
+                  <View style={styles.supportHeroWrap}>
+                    <Text style={styles.supportTitleText}>Help Center</Text>
+                  </View>
 
-              {messages.map((msg) => {
-                const isUser = msg.sender === 'user';
-                return (
-                  <View
-                    key={msg.id}
-                    style={[
-                      styles.messageBubbleContainer,
-                      !isUser && styles.botMessageBubbleContainer,
-                    ]}
-                  >
-                    {/* Message Sender Header */}
-                    <View style={styles.senderHeaderRow}>
-                      {isUser ? (
-                        <>
-                          {activeProfilePic ? (
-                            <Image
-                              source={{ uri: activeProfilePic }}
-                              style={styles.chatUserAvatarImg}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <View style={styles.miniUserAvatar}>
-                              <Text style={styles.miniUserAvatarText}>
-                                {userName.charAt(0).toUpperCase()}
-                              </Text>
-                            </View>
-                          )}
-                          <Text style={styles.senderNameText}>You</Text>
-                        </>
-                      ) : (
-                        <>
-                          <View style={styles.botLogoWrap}>
-                            <Image
-                              source={CIKKA_BOT_LOGO}
-                              style={styles.botLogoImg}
-                              contentFit="contain"
-                            />
+                  <View style={styles.whiteSheetContainer}>
+                    {/* Two Featured Purple Gradient Cards (Matching Reference Screenshot) */}
+                    <View style={styles.featuredCardsRow}>
+                      <TouchableOpacity
+                        style={styles.featuredCardWrap}
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          setSelectedCategoryId('payments');
+                          setExpandedFaqId('kb_bill_settlement');
+                        }}
+                      >
+                        <LinearGradient
+                          colors={['#8B5CF6', '#6D28D9']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.featuredCardGradient}
+                        >
+                          <Text style={styles.featuredCardTitle}>Bill Settlement{'\n'}& BBPS UTR</Text>
+                          <Text style={styles.featuredCardSub}>15–30 min timelines</Text>
+                          <View style={styles.featuredCardIconBg}>
+                            <CreditCard size={34} color="rgba(255,255,255,0.28)" />
                           </View>
-                          <Text style={styles.senderNameText}>Cikka</Text>
-                        </>
-                      )}
+                        </LinearGradient>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.featuredCardWrap}
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          setSelectedCategoryId('rewards');
+                          setExpandedFaqId('kb_redeem_points');
+                        }}
+                      >
+                        <LinearGradient
+                          colors={['#9333EA', '#581C87']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.featuredCardGradient}
+                        >
+                          <Text style={styles.featuredCardTitle}>Redeeming{'\n'}CI Points</Text>
+                          <Text style={styles.featuredCardSub}>Vouchers & cashback</Text>
+                          <View style={styles.featuredCardIconBg}>
+                            <Gift size={34} color="rgba(255,255,255,0.28)" />
+                          </View>
+                        </LinearGradient>
+                      </TouchableOpacity>
                     </View>
 
-                    {/* Message Text (Clean bare text without card box, matching Screenshot 2) */}
-                    <Text
-                      style={[
-                        styles.messageText,
-                        isUser ? styles.userMessageText : styles.botMessageText,
-                      ]}
-                      selectable
-                    >
-                      {msg.text}
-                    </Text>
-
-                    {/* Optional Escalate Link / Action Hook */}
-                    {!isUser && Boolean(msg.actionHook?.screen) && (
-                      <View style={styles.botActionRow}>
+                    {/* All Existing FAQ Categories List */}
+                    <View style={styles.categoriesListWrap}>
+                      {SUPPORT_CATEGORIES.map((cat) => (
                         <TouchableOpacity
-                          style={styles.botEscalateBtn}
-                          activeOpacity={0.75}
+                          key={cat.id}
+                          style={styles.categoryRow}
+                          activeOpacity={0.78}
                           onPress={() => {
-                            if (msg.actionHook?.screen) {
-                              onNavigate?.(msg.actionHook.screen, msg.actionHook?.params);
-                            }
+                            setSelectedCategoryId(cat.id);
+                            setExpandedFaqId(null);
                           }}
                         >
-                          <Text style={styles.botEscalateBtnText}>
-                            {msg.actionHook?.label || 'Chat with Agent →'}
-                          </Text>
+                          <View style={styles.categoryIconBox}>
+                            {renderCategoryIcon(cat.id)}
+                          </View>
+                          <View style={styles.categoryRowTextWrap}>
+                            <Text style={styles.categoryRowTitle}>{cat.title}</Text>
+                          </View>
+                          <ChevronRight size={18} color="#94A3B8" />
                         </TouchableOpacity>
-                      </View>
-                    )}
+                      ))}
 
-                    {/* Interactive Related Suggestions Chips */}
-                    {!isUser && msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
-                      <View style={styles.relatedQuestionsWrap}>
-                        <Text style={styles.relatedQuestionsTitle}>Suggested questions</Text>
-                        <View style={styles.relatedQuestionsList}>
-                          {msg.suggestedQuestions.map((qText, idx) => (
-                            <TouchableOpacity
-                              key={idx}
-                              style={styles.relatedQuestionChip}
-                              activeOpacity={0.8}
-                              onPress={() => handleSendPrompt(qText)}
-                            >
-                              <Text style={styles.relatedQuestionChipText}>💬 {qText}</Text>
-                            </TouchableOpacity>
-                          ))}
+                      {/* Raise a Ticket Row (For questions not listed) */}
+                      <TouchableOpacity
+                        style={[styles.categoryRow, styles.raiseTicketRowHighlight]}
+                        activeOpacity={0.8}
+                        onPress={handleOpenRaiseTicket}
+                      >
+                        <View style={[styles.categoryIconBox, styles.raiseTicketIconBox]}>
+                          {renderCategoryIcon('ticket', '#7C3AED')}
                         </View>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-
-              {/* Bot Typing Indicator (Clean minimalist matching Screenshot 2) */}
-              {isTyping && (
-                <View style={styles.botMessageBubbleContainer}>
-                  <View style={styles.senderHeaderRow}>
-                    <View style={styles.botLogoWrap}>
-                      <Image
-                        source={CIKKA_BOT_LOGO}
-                        style={styles.botLogoImg}
-                        contentFit="contain"
-                      />
+                        <View style={styles.categoryRowTextWrap}>
+                          <Text style={styles.categoryRowTitle}>Raise a Ticket</Text>
+                          <Text style={styles.categoryRowSub}>
+                            Question not listed? Submit a support ticket
+                          </Text>
+                        </View>
+                        <ChevronRight size={18} color="#94A3B8" />
+                      </TouchableOpacity>
                     </View>
-                    <Text style={styles.senderNameText}>Cikka</Text>
                   </View>
-                  <Text style={styles.typingDotText}>Thinking...</Text>
                 </View>
-              )}
-            </View>
-          )}
-        </ScrollView>
+              )
+            ) : (
+              /* ── CHAT CONVERSATION STATE (Matching Exact Design in Screenshot 2) ── */
+              <View style={styles.chatConversationWrap}>
+                {/* Flexible spacer pushing the conversation down so it begins from the bottom */}
+                <View style={styles.chatTopSpacer} />
+
+                {messages.map((msg) => {
+                  const isUser = msg.sender === 'user';
+                  return (
+                    <View
+                      key={msg.id}
+                      style={[
+                        styles.messageBubbleContainer,
+                        !isUser && styles.botMessageBubbleContainer,
+                      ]}
+                    >
+                      {/* Message Sender Header */}
+                      <View style={styles.senderHeaderRow}>
+                        {isUser ? (
+                          <>
+                            {activeProfilePic ? (
+                              <Image
+                                source={{ uri: activeProfilePic }}
+                                style={styles.chatUserAvatarImg}
+                                contentFit="cover"
+                              />
+                            ) : (
+                              <View style={styles.miniUserAvatar}>
+                                <Text style={styles.miniUserAvatarText}>
+                                  {userName.charAt(0).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                            <Text style={styles.senderNameText}>You</Text>
+                          </>
+                        ) : (
+                          <>
+                            <View style={styles.botLogoWrap}>
+                              <Image
+                                source={CIKKA_BOT_LOGO}
+                                style={styles.botLogoImg}
+                                contentFit="contain"
+                              />
+                            </View>
+                            <Text style={styles.senderNameText}>Cikka</Text>
+                          </>
+                        )}
+                      </View>
+
+                      {/* Message Text (Clean bare text without card box, matching Screenshot 2) */}
+                      <Text
+                        style={[
+                          styles.messageText,
+                          isUser ? styles.userMessageText : styles.botMessageText,
+                        ]}
+                        selectable
+                      >
+                        {msg.text}
+                      </Text>
+
+                      {/* Optional Escalate Link / Action Hook */}
+                      {!isUser && Boolean(msg.actionHook?.screen) && (
+                        <View style={styles.botActionRow}>
+                          <TouchableOpacity
+                            style={styles.botEscalateBtn}
+                            activeOpacity={0.75}
+                            onPress={() => {
+                              if (msg.actionHook?.screen) {
+                                onNavigate?.(msg.actionHook.screen, msg.actionHook?.params);
+                              }
+                            }}
+                          >
+                            <Text style={styles.botEscalateBtnText}>
+                              {msg.actionHook?.label || 'Chat with Agent →'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+
+                      {/* Interactive Related Suggestions Chips */}
+                      {!isUser && msg.suggestedQuestions && msg.suggestedQuestions.length > 0 && (
+                        <View style={styles.relatedQuestionsWrap}>
+                          <Text style={styles.relatedQuestionsTitle}>Suggested questions</Text>
+                          <View style={styles.relatedQuestionsList}>
+                            {msg.suggestedQuestions.map((qText, idx) => (
+                              <TouchableOpacity
+                                key={idx}
+                                style={styles.relatedQuestionChip}
+                                activeOpacity={0.8}
+                                onPress={() => handleSendPrompt(qText)}
+                              >
+                                <Text style={styles.relatedQuestionChipText}>💬 {qText}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+
+                {/* Bot Typing Indicator (Clean minimalist matching Screenshot 2) */}
+                {isTyping && (
+                  <View style={styles.botMessageBubbleContainer}>
+                    <View style={styles.senderHeaderRow}>
+                      <View style={styles.botLogoWrap}>
+                        <Image
+                          source={CIKKA_BOT_LOGO}
+                          style={styles.botLogoImg}
+                          contentFit="contain"
+                        />
+                      </View>
+                      <Text style={styles.senderNameText}>Cikka</Text>
+                    </View>
+                    <Text style={styles.typingDotText}>Thinking...</Text>
+                  </View>
+                )}
+              </View>
+            )}
+          </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </View>

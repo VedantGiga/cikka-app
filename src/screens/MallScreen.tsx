@@ -2840,7 +2840,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                   <View style={styles.sectionWrap}>
                     <View style={styles.sectionHeaderRow}>
                       <Text style={[styles.sectionCategoryHeader, isTablet && { fontSize: Math.round(11.5 * mScale) }]}>CATEGORIES</Text>
-                      <TouchableOpacity activeOpacity={0.7} onPress={() => handleCategoryPress('all')}>
+                      <TouchableOpacity activeOpacity={0.7} onPress={() => onNavigate?.('mall-categories')}>
                         <Text style={[styles.viewAllBtn, isTablet && { fontSize: Math.round(13.5 * mScale) }]}>View All →</Text>
                       </TouchableOpacity>
                     </View>

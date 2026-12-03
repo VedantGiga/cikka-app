@@ -58,6 +58,13 @@ export default function MainLayout() {
       <Stack.Screen name="otp-verification" />
       <Stack.Screen name="mall-order-placed" />
       <Stack.Screen 
+        name="mall-categories" 
+        options={{
+          animation: isWeb ? 'none' : 'slide_from_right',
+          animationDuration: isWeb ? 0 : 280,
+        }}
+      />
+      <Stack.Screen 
         name="mall-category" 
         options={{
           animation: isWeb ? 'none' : 'slide_from_right',
