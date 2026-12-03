@@ -114,6 +114,7 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
   </div>
   <script>
     var rzpInstance = null;
+    var paymentInFlight = false;
 
     function postMsg(obj) {
       try {
@@ -125,6 +126,7 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
 
     function initCustomRazorpay() {
       try {
+        if (rzpInstance) return;
         if (typeof Razorpay === 'undefined') {
           postMsg({ event: 'BRIDGE_ERROR', error: 'Razorpay JS SDK failed to load' });
           return;
@@ -136,6 +138,22 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
         rzpInstance = new Razorpay(opts);
         rzpInstance.once('ready', function(response) {
           postMsg({ event: 'METHODS_READY', methods: response && response.methods ? response.methods : {} });
+        });
+        rzpInstance.on('payment.success', function(resp) {
+          if (!paymentInFlight) return;
+          paymentInFlight = false;
+          postMsg({
+            event: 'PAYMENT_SUCCESS',
+            razorpay_payment_id: resp.razorpay_payment_id,
+            razorpay_order_id: resp.razorpay_order_id,
+            razorpay_signature: resp.razorpay_signature
+          });
+        });
+        rzpInstance.on('payment.error', function(resp) {
+          if (!paymentInFlight) return;
+          paymentInFlight = false;
+          var desc = (resp && resp.error && (resp.error.description || resp.error.reason)) || 'Payment failed or cancelled';
+          postMsg({ event: 'PAYMENT_ERROR', error: desc, raw: resp && resp.error ? resp.error : null });
         });
       } catch (err) {
         postMsg({ event: 'BRIDGE_ERROR', error: err && err.message ? err.message : 'Init error' });
@@ -149,20 +167,10 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
           postMsg({ event: 'PAYMENT_ERROR', error: 'Payment gateway not ready. Please retry.' });
           return;
         }
+        paymentInFlight = true;
         rzpInstance.createPayment(data);
-        rzpInstance.on('payment.success', function(resp) {
-          postMsg({
-            event: 'PAYMENT_SUCCESS',
-            razorpay_payment_id: resp.razorpay_payment_id,
-            razorpay_order_id: resp.razorpay_order_id,
-            razorpay_signature: resp.razorpay_signature
-          });
-        });
-        rzpInstance.on('payment.error', function(resp) {
-          var desc = (resp && resp.error && (resp.error.description || resp.error.reason)) || 'Payment failed or cancelled';
-          postMsg({ event: 'PAYMENT_ERROR', error: desc, raw: resp && resp.error ? resp.error : null });
-        });
       } catch (e) {
+        paymentInFlight = false;
         postMsg({ event: 'PAYMENT_ERROR', error: e && e.message ? e.message : 'Failed to initiate payment' });
       }
     };

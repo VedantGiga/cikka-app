@@ -63,6 +63,9 @@ export const RazorpayCustomBridge = React.forwardRef<
   const webRzpRef = useRef<any>(null);
   const verifyExtraRef = useRef<Record<string, any>>({});
   const orderIdRef = useRef<string>('');
+  const webInFlightRef = useRef(false);
+  const callbacksRef = useRef({ onMethodsReady, onSuccess, onFailure });
+  callbacksRef.current = { onMethodsReady, onSuccess, onFailure };
 
   const [challengeVisible, setChallengeVisible] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -86,8 +89,20 @@ export const RazorpayCustomBridge = React.forwardRef<
         webRzpRef.current = rzp;
         rzp.once('ready', (resp: any) => {
           if (active && resp?.methods) {
-            onMethodsReady?.(resp.methods);
+            callbacksRef.current.onMethodsReady?.(resp.methods);
           }
+        });
+        rzp.on('payment.success', (resp: CheckoutSuccessResponse) => {
+          if (!active || !webInFlightRef.current) return;
+          webInFlightRef.current = false;
+          finishPayment(resp);
+        });
+        rzp.on('payment.error', (resp: any) => {
+          if (!active || !webInFlightRef.current) return;
+          webInFlightRef.current = false;
+          setChallengeVisible(false);
+          const desc = resp?.error?.description || resp?.error?.reason || 'Payment failed';
+          callbacksRef.current.onFailure(desc, resp?.error);
         });
       } catch { }
     };
@@ -151,15 +166,8 @@ export const RazorpayCustomBridge = React.forwardRef<
         setChallengeVisible(true);
         setVerifying(false);
         setStatusText('Complete verification in the bank window...');
+        webInFlightRef.current = true;
         rzp.createPayment(createData);
-        rzp.on('payment.success', (resp: CheckoutSuccessResponse) => {
-          finishPayment(resp);
-        });
-        rzp.on('payment.error', (resp: any) => {
-          setChallengeVisible(false);
-          const desc = resp?.error?.description || resp?.error?.reason || 'Payment failed';
-          onFailure(desc, resp?.error);
-        });
         return;
       }
 

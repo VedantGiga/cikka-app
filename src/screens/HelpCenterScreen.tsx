@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StatusBar,
@@ -657,7 +659,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
           }}
         >
           {/* Top Header Bar */}
-          <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
+          <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4, justifyContent: 'space-between' }]}>
             <TouchableOpacity
               style={styles.headerIconBtn}
               onPress={handleHeaderBack}
@@ -668,7 +670,6 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                 <Polyline points="15 18 9 12 15 6" />
               </Svg>
             </TouchableOpacity>
-
             {messages.length === 0 && (
               <TouchableOpacity
                 style={styles.searchHeaderBtn}

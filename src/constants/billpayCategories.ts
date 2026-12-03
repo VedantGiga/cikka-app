@@ -41,6 +41,8 @@ export const SETU_CATEGORY_BY_APP_CATEGORY: Record<string, string | undefined> =
   Fastag: 'Fastag',
   Metro: 'Metro',
   'Metro Card': 'Metro',
+  NCMC: 'NCMC Recharge',
+  'NCMC Recharge': 'NCMC Recharge',
   'EV Charging': 'EV Charging',
 
   // ── 4. Civic, Housing & Municipal Taxes ──

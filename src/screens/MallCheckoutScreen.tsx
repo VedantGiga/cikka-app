@@ -550,6 +550,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const customBridgeRef = useRef<RazorpayCustomBridgeHandle>(null);
   const [rzpKeyId, setRzpKeyId] = useState<string>(process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '');
   const [rzpMethods, setRzpMethods] = useState<RazorpayMethodsResponse | null>(null);
+
+  useEffect(() => {
+    if (rzpKeyId) return;
+    let mounted = true;
+    apiRequest<{ success?: boolean; key_id?: string }>('/payment/config')
+      .then((res) => {
+        if (mounted && res?.key_id) {
+          setRzpKeyId(res.key_id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [rzpKeyId]);
   const [paymentMode, setPaymentMode] = useState<'saved_card' | 'new_card' | 'upi' | 'netbanking' | 'wallet'>('saved_card');
   const [customCardNum, setCustomCardNum] = useState('');
   const [customCardExpiry, setCustomCardExpiry] = useState('');
@@ -1861,12 +1876,34 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
     setPaying(true);
     try {
-      // Bypass Razorpay Checkout gateway for now: create dev order/payment refs and verify directly
-      const randHex = `${Date.now().toString(16)}${Math.floor(Math.random() * 0xffff).toString(16)}`;
-      const devOrderId = `order_dev_${randHex}`;
-      const devPaymentId = `pay_dev_${randHex}`;
+      const orderRes = await apiRequest<{
+        success: boolean;
+        order_id: string;
+        key_id: string;
+        amount: number;
+        currency?: string;
+        customer_id?: string | null;
+        quote?: MallQuote;
+      }>('/payment/create-order', {
+        method: 'POST',
+        body: JSON.stringify(buildCheckoutBody(quote)),
+      });
 
-      setCheckoutTotal(quote.total);
+      if (orderRes?.quote) acceptQuote(orderRes.quote);
+      const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+      if (orderRes?.key_id && !rzpKeyId) {
+        setRzpKeyId(orderRes.key_id);
+      }
+
+      const orderInfo: RazorpayOrderInfo = {
+        order_id: orderRes.order_id,
+        key_id: orderRes.key_id || rzpKeyId,
+        amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
+        currency: orderRes.currency || 'INR',
+        customer_id: orderRes.customer_id || customerId || null,
+      };
+
+      setCheckoutTotal(effectiveTotal);
       setCheckoutCardLabel(
         paymentMode === 'new_card'
           ? `Card •••• ${customCardNum.replace(/\D/g, '').slice(-4)}`
@@ -1877,22 +1914,60 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               : `Wallet (${customWalletCode})`
       );
 
-      const verifyRes = await apiRequest<any>('/payment/verify-payment', {
-        method: 'POST',
-        body: JSON.stringify({
-          razorpay_order_id: devOrderId,
-          razorpay_payment_id: devPaymentId,
-          razorpay_signature: 'mock_signature_valid',
-          ...buildVerificationPayload(),
-        }),
-      });
+      if (!customBridgeRef.current) {
+        // Fallback to standard Razorpay Checkout if Custom Bridge is not mounted
+        setPaying(false);
+        setCheckoutOrder(orderInfo);
+        return;
+      }
 
-      await handleCheckoutSuccess({
-        payment_id: verifyRes?.payment_id || devPaymentId,
-        order_id: verifyRes?.order_id || devOrderId,
-        message: verifyRes?.message || 'Order placed successfully',
-        rawResponse: verifyRes,
-      });
+      const exp = customCardExpiry.match(/^(\d{2})\/(\d{2})$/);
+      const contact = activeAddress?.phone || welcomePhone || '';
+      const methodPayload =
+        paymentMode === 'new_card'
+          ? {
+              order: orderInfo,
+              method: 'card' as const,
+              email: userEmail,
+              contact,
+              saveCard: customSaveCard,
+              card: {
+                number: customCardNum.replace(/\D/g, ''),
+                name: (customCardName || activeAddress?.name || panName || 'Cikka Member').trim(),
+                expiry_month: exp ? exp[1] : '12',
+                expiry_year: exp ? exp[2] : '29',
+                cvv: customCardCvv.replace(/\D/g, ''),
+              },
+            }
+          : paymentMode === 'upi'
+            ? {
+                order: orderInfo,
+                method: 'upi' as const,
+                email: userEmail,
+                contact,
+                vpa: customUpiVpa.trim(),
+              }
+            : paymentMode === 'netbanking'
+              ? {
+                  order: orderInfo,
+                  method: 'netbanking' as const,
+                  email: userEmail,
+                  contact,
+                  bank: customBankCode,
+                }
+              : {
+                  order: orderInfo,
+                  method: 'wallet' as const,
+                  email: userEmail,
+                  contact,
+                  wallet: customWalletCode,
+                };
+
+      setPaying(false);
+      customBridgeRef.current.submitPayment(
+        methodPayload,
+        buildVerificationPayload(orderInfo.amount)
+      );
     } catch (err: any) {
       setPaying(false);
       resetSlider();
@@ -2105,6 +2180,11 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           customer_id: res.customer_id || customerId,
           token_id: res.token_id || cardForPayment.razorpayTokenId,
         };
+        if (res.key_id && !rzpKeyId) setRzpKeyId(res.key_id);
+        const enteredCardDigits = (fullCardNumbersRef.current[cardForPayment.id] || '').replace(/\D/g, '');
+        const enteredExpMatch = verifyCardExpiry.trim().match(/^(\d{2})\/(\d{2})$/);
+        const enteredCvv = verifyCardCvv.replace(/\D/g, '');
+
         if (cardOrderInfo.token_id && customBridgeRef.current) {
           customBridgeRef.current.submitPayment(
             {
@@ -2114,7 +2194,30 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               email: userEmail,
               contact: activeAddress?.phone || welcomePhone || '',
             },
-            buildVerificationPayload()
+            buildVerificationPayload(cardOrderInfo.amount)
+          );
+        } else if (
+          customBridgeRef.current &&
+          enteredCardDigits.length >= 13 &&
+          enteredExpMatch &&
+          enteredCvv.length >= 3
+        ) {
+          customBridgeRef.current.submitPayment(
+            {
+              order: cardOrderInfo,
+              method: 'card',
+              saveCard: true,
+              card: {
+                number: enteredCardDigits,
+                name: (panName || activeAddress?.name || 'Cikka Member').trim(),
+                expiry_month: enteredExpMatch[1],
+                expiry_year: enteredExpMatch[2],
+                cvv: enteredCvv,
+              },
+              email: userEmail,
+              contact: activeAddress?.phone || welcomePhone || '',
+            },
+            buildVerificationPayload(cardOrderInfo.amount)
           );
         } else {
           setCheckoutOrder(cardOrderInfo);
