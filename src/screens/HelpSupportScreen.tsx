@@ -1,37 +1,41 @@
-import { apiRequest } from '@/api/client';
-import { useAuth } from '@/context/AuthContext';
-import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
-  Bell,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Image as ImageIcon,
-  Landmark,
-  MessageSquare,
-  Minus,
-  Plus,
-  Tag,
-  User,
-  X
-} from 'lucide-react-native';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Image,
-  Modal,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
+  View,
   TouchableOpacity,
-  View
+  ScrollView,
+  TextInput,
+  Alert,
+  Platform,
+  Image,
+  Modal,
 } from 'react-native';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
+import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/api/client';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
+import { CikkaIcon } from '@/components/CikkaComponents';
+import {
+  ChevronLeft,
+  ChevronDown,
+  ChevronRight,
+  Headphones,
+  Image as ImageIcon,
+  X,
+  Phone,
+  FileText,
+  Check,
+  Bell,
+  Landmark,
+  User,
+  Tag,
+  MessageSquare,
+  Plus,
+  Minus,
+} from 'lucide-react-native';
 
 const renderTicketIcon = (iconName: string, size: number = 20, color: string = '#0F172A') => {
   switch (iconName) {
@@ -318,7 +322,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           return [...mapped, ...prev.filter((p) => !ids.has(p.id))];
         });
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       mounted = false;
     };
@@ -376,9 +380,9 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
 
   const isFormComplete = Boolean(
     selectedTopic.trim() &&
-    emailInput.trim() &&
-    detailsInput.trim() &&
-    attachedImages.length > 0
+      emailInput.trim() &&
+      detailsInput.trim() &&
+      attachedImages.length > 0
   );
 
   const handleSubmitTicket = async () => {
