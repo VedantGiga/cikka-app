@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -14,6 +14,7 @@ import {
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/api/client';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
 import { CikkaIcon } from '@/components/CikkaComponents';
@@ -288,6 +289,41 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
 
   // Tickets
   const [tickets, setTickets] = useState<ClosedTicket[]>(INITIAL_CLOSED_TICKETS);
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    apiRequest<{ success: boolean; tickets: any[] }>('/support/tickets/my')
+      .then((res) => {
+        if (!mounted || !Array.isArray(res?.tickets) || res.tickets.length === 0) return;
+        const mapped: ClosedTicket[] = res.tickets.map((t) => ({
+          id: t.id,
+          ticketId: t.ticketNumber,
+          title: t.subject,
+          subtitle: String(t.description || '').slice(0, 45) || 'Support ticket',
+          date: new Date(t.createdAt).toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }),
+          icon: 'MessageSquare',
+          ticketType: 'Ticket for Customer',
+          description: t.description,
+          category: t.category,
+          email: user?.email || 'member@cikka.club',
+          transactionId: t.orderId || t.bbpsTxnId || t.ticketNumber,
+          status: t.status === 'RESOLVED' || t.status === 'CLOSED' ? 'resolved' : 'submitted',
+        }));
+        setTickets((prev) => {
+          const ids = new Set(mapped.map((m) => m.id));
+          return [...mapped, ...prev.filter((p) => !ids.has(p.id))];
+        });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [user?.email]);
   const [selectedTicket, setSelectedTicket] = useState<ClosedTicket | null>(
     INITIAL_CLOSED_TICKETS[0] || null
   );
@@ -346,7 +382,8 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       attachedImages.length > 0
   );
 
-  const handleSubmitTicket = () => {
+  const handleSubmitTicket = async () => {
+    if (submittingTicket) return;
     if (!selectedTopic.trim()) {
       setCustomAlertModal({
         visible: true,
@@ -380,34 +417,62 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       return;
     }
 
-    const generatedId = `#${Math.floor(10000000 + Math.random() * 90000000)}`;
-    const newTicket: ClosedTicket = {
-      id: String(Date.now()),
-      ticketId: generatedId,
-      title: selectedTopic,
-      subtitle: detailsInput.slice(0, 45) || 'Support ticket',
-      date: 'Just now',
-      icon: 'MessageSquare',
-      ticketType: 'Ticket for Customer',
-      description: detailsInput,
-      category: selectedTopic,
-      email: emailInput.trim(),
-      transactionId: `01KWVGNR${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-      status: 'submitted',
-    };
+    setSubmittingTicket(true);
+    const cleanEmail = emailInput.trim();
+    const cleanDesc = detailsInput.trim();
+    const cleanTopic = selectedTopic.trim();
+    const imgs = [...attachedImages];
 
-    setTickets([newTicket, ...tickets]);
-    setSelectedTicket(newTicket);
-    setEmailInput('');
-    setDetailsInput('');
-    setSelectedTopic('');
-    setAttachedImages([]);
-    setSuccessTicketData({
-      id: generatedId,
-      email: newTicket.email,
-      topic: selectedTopic || 'Support Request',
-    });
-    setTicketSuccessModal(true);
+    try {
+      const res = await apiRequest<{ success: boolean; ticket: any }>('/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: cleanTopic,
+          category: cleanTopic,
+          description: cleanDesc,
+          email: cleanEmail,
+          phone: user?.phone,
+          attachments: imgs,
+        }),
+      });
+
+      const serverTicketId = res?.ticket?.ticketNumber || `#SPT-${Date.now().toString().slice(-10)}`;
+      const newTicket: ClosedTicket = {
+        id: res?.ticket?.id || String(Date.now()),
+        ticketId: serverTicketId,
+        title: cleanTopic,
+        subtitle: cleanDesc.slice(0, 45) || 'Support ticket',
+        date: 'Just now',
+        icon: 'MessageSquare',
+        ticketType: 'Ticket for Customer',
+        description: cleanDesc,
+        category: cleanTopic,
+        email: cleanEmail,
+        transactionId: serverTicketId,
+        status: 'submitted',
+      };
+
+      setTickets([newTicket, ...tickets]);
+      setSelectedTicket(newTicket);
+      setEmailInput('');
+      setDetailsInput('');
+      setSelectedTopic('');
+      setAttachedImages([]);
+      setSuccessTicketData({
+        id: serverTicketId,
+        email: newTicket.email,
+        topic: cleanTopic || 'Support Request',
+      });
+      setTicketSuccessModal(true);
+    } catch (err: any) {
+      setCustomAlertModal({
+        visible: true,
+        title: 'Submission Failed',
+        message: err?.message || 'Unable to submit ticket right now. Please try again.',
+      });
+    } finally {
+      setSubmittingTicket(false);
+    }
   };
 
   const handleRequestCallback = () => {
@@ -438,11 +503,14 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: 4 - attachedImages.length,
-        quality: 0.8,
+        quality: 0.55,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const newUris = result.assets.map((a) => a.uri);
+        const newUris = result.assets.map((a: any) =>
+          a.base64 ? `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}` : a.uri
+        );
         setAttachedImages((prev) => [...prev, ...newUris].slice(0, 4));
       }
     } catch {

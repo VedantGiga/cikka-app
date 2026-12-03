@@ -876,9 +876,9 @@ export default function PayScreen({
                   <Text style={[styles.segmentHeading, isTablet && { fontSize: Math.round(12 * tScale) }]}>SERVICES</Text>
                 </View>
                 <View style={[styles.grid4, isTablet && { rowGap: Math.round(14 * tScale) }]}>
-                  {(isTablet && !['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag'].some((id) => Boolean(selectedBillers[id]))
-                    ? ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'mobile-recharge']
-                    : ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag']
+                  {(isTablet && !['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc'].some((id) => Boolean(selectedBillers[id]))
+                    ? ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc', 'mobile-recharge']
+                    : ['credit-card', 'electricity', 'loan-repayment', 'insurance', 'fastag', 'ncmc']
                   ).map((id) => {
                     const item = serviceMap[id];
                     if (!item) return null;

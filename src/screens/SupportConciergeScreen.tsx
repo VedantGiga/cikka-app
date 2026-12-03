@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
+import { apiRequest } from '@/api/client';
 
 export type SupportTopic =
   | 'Payment & Bill Settlement'
@@ -325,7 +326,53 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
   const [detailsInput, setDetailsInput] = useState('');
   const [attachedImages, setAttachedImages] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [submittingTicket, setSubmittingTicket] = useState(false);
   const [submittedModalTicket, setSubmittedModalTicket] = useState<SupportTicketItem | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    apiRequest<{ success: boolean; tickets: any[] }>('/support/tickets/my')
+      .then((res) => {
+        if (!mounted || !Array.isArray(res?.tickets)) return;
+        const mapped: SupportTicketItem[] = res.tickets.map((t) => {
+          const agentReply = Array.isArray(t.messages)
+            ? [...t.messages].reverse().find((m: any) => m.senderType === 'AGENT')
+            : null;
+          return {
+            id: t.id,
+            ticketId: t.ticketNumber,
+            topic: (t.category as SupportTopic) || 'General Account & App',
+            title: t.subject,
+            description: t.description,
+            date: new Date(t.createdAt).toLocaleDateString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            }),
+            status: t.status === 'RESOLVED' || t.status === 'CLOSED' ? 'resolved' : 'submitted',
+            resolvedDate: t.resolvedAt
+              ? new Date(t.resolvedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+              : undefined,
+            resolvedBy: t.resolvedBy ? 'Cikka Support' : undefined,
+            resolutionSummary: agentReply?.body,
+            referenceId: t.orderId || t.bbpsTxnId || undefined,
+            email: user?.email || 'member@cikka.app',
+            attachments: Array.isArray(t.attachments) ? t.attachments : undefined,
+          };
+        });
+        if (mapped.length > 0) {
+          setTickets((prev) => {
+            const ids = new Set(mapped.map((m) => m.id));
+            return [...mapped, ...prev.filter((p) => !ids.has(p.id))];
+          });
+          setSelectedTicketId(mapped[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [user?.email]);
 
   const detailsInputRef = useRef<TextInput>(null);
 
@@ -370,10 +417,13 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
         selectionLimit: 3 - attachedImages.length,
-        quality: 0.8,
+        quality: 0.55,
+        base64: true,
       });
       if (!result.canceled && result.assets?.length) {
-        const uris = result.assets.map((a) => a.uri);
+        const uris = result.assets.map((a: any) =>
+          a.base64 ? `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}` : a.uri
+        );
         setAttachedImages((prev) => [...prev, ...uris].slice(0, 3));
       }
     } catch {
@@ -381,7 +431,8 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
     }
   };
 
-  const handleSubmitTicket = () => {
+  const handleSubmitTicket = async () => {
+    if (submittingTicket) return;
     if (!selectedTopic) {
       setFormError('Please choose which topic this ticket is about.');
       return;
@@ -391,29 +442,55 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
       return;
     }
 
-    const newTicketNum = Math.floor(100000 + Math.random() * 900000);
-    const created: SupportTicketItem = {
-      id: `sup-${Date.now()}`,
-      ticketId: `#CIK-${newTicketNum}`,
-      topic: selectedTopic,
-      title: titleInput.trim() || selectedTopic,
-      description: detailsInput.trim(),
-      date: 'Just now',
-      status: 'submitted',
-      referenceId: referenceInput.trim() || undefined,
-      email: emailInput.trim() || user?.email || 'member@cikka.app',
-      attachments: attachedImages.length > 0 ? [...attachedImages] : undefined,
-    };
-
-    setTickets((prev) => [created, ...prev]);
-    setSelectedTicketId(created.id);
-    setSubmittedModalTicket(created);
+    setSubmittingTicket(true);
     setFormError(null);
-    setSelectedTopic(null);
-    setTitleInput('');
-    setReferenceInput('');
-    setDetailsInput('');
-    setAttachedImages([]);
+    const subjectText = titleInput.trim() || selectedTopic;
+    const descText = detailsInput.trim();
+    const refText = referenceInput.trim() || undefined;
+    const emailText = emailInput.trim() || user?.email || 'member@cikka.app';
+    const imgs = attachedImages.length > 0 ? [...attachedImages] : undefined;
+
+    try {
+      const res = await apiRequest<{ success: boolean; ticket: any }>('/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: subjectText,
+          category: selectedTopic,
+          description: descText,
+          orderId: refText,
+          email: emailText,
+          phone: user?.phone,
+          attachments: imgs,
+        }),
+      });
+
+      const created: SupportTicketItem = {
+        id: res?.ticket?.id || `sup-${Date.now()}`,
+        ticketId: res?.ticket?.ticketNumber || `#SPT-${Date.now().toString().slice(-10)}`,
+        topic: selectedTopic,
+        title: subjectText,
+        description: descText,
+        date: 'Just now',
+        status: 'submitted',
+        referenceId: refText,
+        email: emailText,
+        attachments: imgs,
+      };
+
+      setTickets((prev) => [created, ...prev]);
+      setSelectedTicketId(created.id);
+      setSubmittedModalTicket(created);
+      setFormError(null);
+      setSelectedTopic(null);
+      setTitleInput('');
+      setReferenceInput('');
+      setDetailsInput('');
+      setAttachedImages([]);
+    } catch (err: any) {
+      setFormError(err?.message || 'Unable to submit ticket right now. Please try again.');
+    } finally {
+      setSubmittingTicket(false);
+    }
   };
 
   const handleMarkTicketResolved = (ticketId: string) => {

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StatusBar,
@@ -384,6 +386,57 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     conversationContextRef.current = CikkaHelpCenterChatbotService.resetConversation();
   };
 
+  // ── Support Ticket Modal State ──
+  const [ticketModalVisible, setTicketModalVisible] = useState(false);
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketCategory, setTicketCategory] = useState<'BBPS_PAYMENT' | 'MALL_ORDER' | 'CI_POINTS' | 'CARD_LINKING' | 'KYC_PAN' | 'OTHER'>('OTHER');
+  const [ticketDescription, setTicketDescription] = useState('');
+  const [submittingTicket, setSubmittingTicket] = useState(false);
+  const [ticketFeedback, setTicketFeedback] = useState<string | null>(null);
+  const [myTickets, setMyTickets] = useState<any[]>([]);
+
+  const loadMyTickets = async () => {
+    try {
+      const res = await apiRequest<{ success: boolean; tickets: any[] }>('/support/tickets/my');
+      if (Array.isArray(res?.tickets)) setMyTickets(res.tickets);
+    } catch { }
+  };
+
+  const handleOpenTicketModal = () => {
+    setTicketFeedback(null);
+    setTicketModalVisible(true);
+    loadMyTickets();
+  };
+
+  const handleCreateSupportTicket = async () => {
+    if (!ticketSubject.trim() || !ticketDescription.trim()) {
+      setTicketFeedback('Please enter both a subject and description.');
+      return;
+    }
+    setSubmittingTicket(true);
+    setTicketFeedback(null);
+    try {
+      const res = await apiRequest<{ success: boolean; ticket: any }>('/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: ticketSubject.trim(),
+          category: ticketCategory,
+          description: ticketDescription.trim(),
+          phone: user?.phone,
+          email: user?.email,
+        }),
+      });
+      setTicketSubject('');
+      setTicketDescription('');
+      setTicketFeedback(`Ticket ${res?.ticket?.ticketNumber || ''} submitted. Our support team will respond shortly.`);
+      loadMyTickets();
+    } catch (err: any) {
+      setTicketFeedback(err?.message || 'Could not submit ticket. Please try again.');
+    } finally {
+      setSubmittingTicket(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
@@ -438,7 +491,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
           }}
         >
           {/* Top Header Bar */}
-          <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4 }]}>
+          <View style={[styles.topHeader, { paddingTop: Math.max(insets.top, 16) + 4, justifyContent: 'space-between' }]}>
             <TouchableOpacity
               style={styles.headerIconBtn}
               onPress={onBack}
@@ -448,6 +501,20 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
               <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                 <Polyline points="15 18 9 12 15 6" />
               </Svg>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 999,
+                backgroundColor: 'rgba(255,255,255,0.14)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.2)',
+              }}
+              activeOpacity={0.8}
+              onPress={handleOpenTicketModal}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '600' }}>Raise Ticket</Text>
             </TouchableOpacity>
           </View>
 
@@ -691,6 +758,107 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
         </View>
         </Animated.View>
       </KeyboardAvoidingView>
+
+      <Modal visible={ticketModalVisible} animationType="slide" transparent onRequestClose={() => setTicketModalVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#111115', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '88%', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>Support Tickets</Text>
+              <TouchableOpacity onPress={() => setTicketModalVisible(false)}>
+                <Text style={{ color: '#A1A1AA', fontSize: 14, fontWeight: '600' }}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={{ color: '#A1A1AA', fontSize: 12, marginBottom: 6 }}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                {(
+                  [
+                    { id: 'BBPS_PAYMENT', label: 'Bill Payment' },
+                    { id: 'MALL_ORDER', label: 'Mall Order' },
+                    { id: 'CI_POINTS', label: 'CI Points' },
+                    { id: 'CARD_LINKING', label: 'Cards' },
+                    { id: 'KYC_PAN', label: 'PAN KYC' },
+                    { id: 'OTHER', label: 'Other' },
+                  ] as const
+                ).map((cat) => (
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => setTicketCategory(cat.id)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 999,
+                      marginRight: 8,
+                      backgroundColor: ticketCategory === cat.id ? '#7C3AED' : '#1F1F27',
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>{cat.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <Text style={{ color: '#A1A1AA', fontSize: 12, marginBottom: 6 }}>Subject</Text>
+              <TextInput
+                value={ticketSubject}
+                onChangeText={setTicketSubject}
+                placeholder="Brief summary of your issue"
+                placeholderTextColor="#71717A"
+                style={{ backgroundColor: '#18181F', color: '#FFFFFF', borderRadius: 12, padding: 12, fontSize: 14, marginBottom: 12, borderWidth: 1, borderColor: '#27272F' }}
+              />
+
+              <Text style={{ color: '#A1A1AA', fontSize: 12, marginBottom: 6 }}>Description</Text>
+              <TextInput
+                value={ticketDescription}
+                onChangeText={setTicketDescription}
+                placeholder="Describe what happened (include order or transaction ID if any)"
+                placeholderTextColor="#71717A"
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                style={{ backgroundColor: '#18181F', color: '#FFFFFF', borderRadius: 12, padding: 12, fontSize: 14, minHeight: 90, marginBottom: 12, borderWidth: 1, borderColor: '#27272F' }}
+              />
+
+              {ticketFeedback ? (
+                <Text style={{ color: ticketFeedback.includes('submitted') ? '#34D399' : '#F87171', fontSize: 12.5, marginBottom: 10 }}>
+                  {ticketFeedback}
+                </Text>
+              ) : null}
+
+              <TouchableOpacity
+                onPress={handleCreateSupportTicket}
+                disabled={submittingTicket}
+                style={{ backgroundColor: '#FFFFFF', borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginBottom: 18, opacity: submittingTicket ? 0.6 : 1 }}
+              >
+                {submittingTicket ? (
+                  <ActivityIndicator size="small" color="#09090B" />
+                ) : (
+                  <Text style={{ color: '#09090B', fontSize: 14, fontWeight: '700' }}>Submit Ticket</Text>
+                )}
+              </TouchableOpacity>
+
+              {myTickets.length > 0 && (
+                <View style={{ borderTopWidth: 1, borderColor: '#27272F', paddingTop: 14, paddingBottom: 16 }}>
+                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', marginBottom: 10 }}>Your Recent Tickets</Text>
+                  {myTickets.map((t) => (
+                    <View key={t.id} style={{ backgroundColor: '#18181F', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#27272F' }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <Text style={{ color: '#A78BFA', fontSize: 12, fontWeight: '700' }}>{t.ticketNumber}</Text>
+                        <Text style={{ color: t.status === 'RESOLVED' ? '#34D399' : '#FBBF24', fontSize: 11, fontWeight: '700' }}>{t.status}</Text>
+                      </View>
+                      <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '600', marginBottom: 4 }}>{t.subject}</Text>
+                      {Array.isArray(t.messages) && t.messages.length > 1 && (
+                        <Text style={{ color: '#D4D4D8', fontSize: 12, marginTop: 4 }}>
+                          Latest reply: {t.messages[t.messages.length - 1].body}
+                        </Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
