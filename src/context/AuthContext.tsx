@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client';
 import { SecurityService } from '../services/security.service';
+import { clearPendingInviteCode, getPendingInviteCode } from '../utils/deepLinks';
 import { AUTH_STORAGE_KEYS, clearUserSessionStorage } from '../utils/sessionStorage';
 
 interface User {
@@ -12,12 +13,15 @@ interface User {
   panNumber?: string;
   panVerified?: boolean;
   profilePic?: string | null;
+  referralCode?: string | null;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+  offerNotApplicablePending: boolean;
+  clearOfferNotApplicablePending: () => void;
   sendOtp: (phone: string) => Promise<{ devOtp?: string; isExistingUser?: boolean; isVerified?: boolean; message?: string }>;
   verifyOtp: (phone: string, otp: string) => Promise<{ token?: string; user?: any; isExistingUser?: boolean; isVerified?: boolean }>;
   updateUserProfile: (updates: Partial<User>) => Promise<void>;
@@ -30,6 +34,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [offerNotApplicablePending, setOfferNotApplicablePending] = useState(false);
+
+  const clearOfferNotApplicablePending = () => setOfferNotApplicablePending(false);
 
   // Load saved session on startup
   useEffect(() => {
@@ -82,12 +89,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
+    const pendingReferralCode = await getPendingInviteCode();
     const res = await apiRequest('/user-auth/verify-otp', {
       method: 'POST',
-      body: JSON.stringify({ phone, otp }),
+      body: JSON.stringify({
+        phone,
+        otp,
+        ...(pendingReferralCode ? { referralCode: pendingReferralCode } : {}),
+      }),
     });
 
     if (res.token && res.user) {
+      await clearPendingInviteCode();
+      if (pendingReferralCode && res.isExistingUser) {
+        setOfferNotApplicablePending(true);
+      }
       let previousUserId = user?.id;
       if (!previousUserId) {
         try {
@@ -153,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, sendOtp, verifyOtp, updateUserProfile, logout }}>
+    <AuthContext.Provider value={{ user, token, isLoading, offerNotApplicablePending, clearOfferNotApplicablePending, sendOtp, verifyOtp, updateUserProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

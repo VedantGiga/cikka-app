@@ -242,10 +242,41 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
   const activeCcIndexRef = useRef(0);
   const ccScrollRef = useRef<ScrollView>(null);
   const ccTimerRef = useRef<any>(null);
+  const isProgrammaticScrollRef = useRef(false);
+  const programmaticScrollTimeoutRef = useRef<any>(null);
 
   const snapOffsets = useMemo(
     () => creditCardReminders.map((_, i) => i * cardWidth),
     [creditCardReminders.length, cardWidth]
+  );
+
+  const clearProgrammaticScroll = useCallback(() => {
+    isProgrammaticScrollRef.current = false;
+    if (programmaticScrollTimeoutRef.current) {
+      clearTimeout(programmaticScrollTimeoutRef.current);
+      programmaticScrollTimeoutRef.current = null;
+    }
+  }, []);
+
+  const scrollToOffset = useCallback(
+    (index: number) => {
+      isProgrammaticScrollRef.current = true;
+      if (programmaticScrollTimeoutRef.current) {
+        clearTimeout(programmaticScrollTimeoutRef.current);
+      }
+      programmaticScrollTimeoutRef.current = setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+        programmaticScrollTimeoutRef.current = null;
+      }, 450);
+
+      activeCcIndexRef.current = index;
+      setActiveCcIndex(index);
+      ccScrollRef.current?.scrollTo({
+        x: index * cardWidth,
+        animated: true,
+      });
+    },
+    [cardWidth]
   );
 
   const stopAutoSlideTimer = useCallback(() => {
@@ -261,42 +292,30 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
     ccTimerRef.current = setInterval(() => {
       const next = (activeCcIndexRef.current + 1) % creditCardReminders.length;
-      activeCcIndexRef.current = next;
-      setActiveCcIndex(next);
-      ccScrollRef.current?.scrollTo({
-        x: next * cardWidth,
-        animated: true,
-      });
+      scrollToOffset(next);
     }, 4500);
-  }, [creditCardReminders.length, cardWidth, stopAutoSlideTimer]);
-
-  useEffect(() => {
-    activeCcIndexRef.current = activeCcIndex;
-  }, [activeCcIndex]);
+  }, [creditCardReminders.length, scrollToOffset, stopAutoSlideTimer]);
 
   useEffect(() => {
     restartAutoSlideTimer();
     return () => {
       stopAutoSlideTimer();
+      clearProgrammaticScroll();
     };
-  }, [restartAutoSlideTimer, stopAutoSlideTimer]);
+  }, [restartAutoSlideTimer, stopAutoSlideTimer, clearProgrammaticScroll]);
 
   const scrollToCard = useCallback(
     (index: number) => {
       if (index < 0 || index >= creditCardReminders.length) return;
-      activeCcIndexRef.current = index;
-      setActiveCcIndex(index);
-      ccScrollRef.current?.scrollTo({
-        x: index * cardWidth,
-        animated: true,
-      });
+      scrollToOffset(index);
       restartAutoSlideTimer();
     },
-    [creditCardReminders.length, cardWidth, restartAutoSlideTimer]
+    [creditCardReminders.length, scrollToOffset, restartAutoSlideTimer]
   );
 
   const handleCcScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isProgrammaticScrollRef.current) return;
       const x = e.nativeEvent.contentOffset.x;
       if (!cardWidth || cardWidth <= 0) return;
       const rawIdx = Math.round(x / cardWidth);
@@ -310,21 +329,25 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
   );
 
   const handleCcScrollBeginDrag = useCallback(() => {
+    clearProgrammaticScroll();
     stopAutoSlideTimer();
-  }, [stopAutoSlideTimer]);
+  }, [clearProgrammaticScroll, stopAutoSlideTimer]);
 
   const handleCcScrollEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      clearProgrammaticScroll();
       const x = e.nativeEvent.contentOffset.x;
       if (cardWidth > 0) {
         const rawIdx = Math.round(x / cardWidth);
         const clamped = Math.max(0, Math.min(rawIdx, creditCardReminders.length - 1));
-        activeCcIndexRef.current = clamped;
-        setActiveCcIndex(clamped);
+        if (clamped !== activeCcIndexRef.current) {
+          activeCcIndexRef.current = clamped;
+          setActiveCcIndex(clamped);
+        }
       }
       restartAutoSlideTimer();
     },
-    [cardWidth, creditCardReminders.length, restartAutoSlideTimer]
+    [cardWidth, creditCardReminders.length, clearProgrammaticScroll, restartAutoSlideTimer]
   );
 
   const handleCcScrollEndDrag = useCallback(
@@ -456,7 +479,6 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
               <ScrollView
                 ref={ccScrollRef}
                 horizontal
-                pagingEnabled={true}
                 snapToOffsets={snapOffsets}
                 snapToAlignment="start"
                 decelerationRate="fast"

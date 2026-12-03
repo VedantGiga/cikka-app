@@ -77,13 +77,15 @@ if (typeof document !== 'undefined') {
 
 function RootSecurityWrapper() {
   const { isLocked, isBackgrounded, isPrompting } = useSecurity();
-  const { token } = useAuth();
+  const { token, offerNotApplicablePending, clearOfferNotApplicablePending } = useAuth();
   const router = useRouter();
   const segments = useSegments();
   const pathname = usePathname();
   const rootNavigationState = useRootNavigationState();
   const [pendingDeepLink, setPendingDeepLink] = useState<ParsedDeepLink | null>(null);
   const lastHandledUrlRef = useRef<string | null>(null);
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
 
   const handleIncomingUrl = useCallback((rawUrl?: string | null) => {
     if (!rawUrl || rawUrl === lastHandledUrlRef.current) return;
@@ -91,7 +93,12 @@ function RootSecurityWrapper() {
     if (!parsed) return;
     lastHandledUrlRef.current = rawUrl;
     if (parsed.inviteCode) {
-      savePendingInviteCode(parsed.inviteCode).catch(() => { });
+      if (!tokenRef.current) {
+        savePendingInviteCode(parsed.inviteCode).catch(() => { });
+        return;
+      }
+      setPendingDeepLink({ pathname: '/offer-not-applicable', params: {} });
+      return;
     }
     setPendingDeepLink(parsed);
   }, []);
@@ -120,7 +127,15 @@ function RootSecurityWrapper() {
 
   useEffect(() => {
     const inMainStack = Array.isArray(segments) && segments[0] === '(main)';
-    if (!pendingDeepLink || !rootNavigationState?.key || !token || isLocked || !inMainStack) {
+    if (!rootNavigationState?.key || !token || isLocked || !inMainStack) {
+      return;
+    }
+    if (offerNotApplicablePending) {
+      clearOfferNotApplicablePending();
+      router.push('/offer-not-applicable' as any);
+      return;
+    }
+    if (!pendingDeepLink) {
       return;
     }
     const target = pendingDeepLink;
@@ -129,7 +144,7 @@ function RootSecurityWrapper() {
       pathname: target.pathname as any,
       params: target.params,
     });
-  }, [pendingDeepLink, rootNavigationState?.key, token, isLocked, segments, router]);
+  }, [pendingDeepLink, offerNotApplicablePending, clearOfferNotApplicablePending, rootNavigationState?.key, token, isLocked, segments, router]);
 
   // Synchronize Android 3-button navigation bar:
   // - Background is ALWAYS transparent on all screens.

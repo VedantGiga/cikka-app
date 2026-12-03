@@ -5,6 +5,7 @@ import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { HeadlessSetuReceiptDownloader } from '@/components/pay/HeadlessSetuReceiptDownloader';
 import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTransactionsSync';
+import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
@@ -1609,62 +1610,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }
   };
 
-  const handleShareReferral = async (type: 'whatsapp' | 'native') => {
-    const code = referralCode;
-    const referralId = user?.id ? `CK-${user.id.slice(-6).toUpperCase()}` : 'CK-994821';
-    const sharePayload = buildReferralShareMessage(code);
-    const text = `${sharePayload.message}\nReferral ID: ${referralId}`;
-
+  const handleShareReferral = async () => {
     setSharingReferral(true);
     try {
-      let uri: string | null = null;
-      if (referralShotRef.current) {
-        try {
-          await new Promise((r) => setTimeout(r, 100));
-          uri = await captureRef(referralShotRef, {
-            format: 'png',
-            quality: 1.0,
-            result: 'tmpfile',
-          });
-        } catch (e) {
-          console.warn('[Referral] captureRef failed:', e);
-        }
-      }
-
-      // Always copy invitation text to clipboard so it is ready to paste anywhere
-      try {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(text);
-        }
-      } catch (_) { }
-
-      // On iOS: Share.share natively embeds BOTH the PNG image and the message caption
-      if (Platform.OS === 'ios' && uri) {
-        await Share.share({
-          message: text,
-          url: uri,
-          title: `Join me on Cikka with VIP Code ${code}`,
-        });
-        return;
-      }
-
-      // On Android / All platforms: Share the VIP Pass PNG image with the companion text
-      if (uri && (await Sharing.isAvailableAsync())) {
-        showToast('✓ Sharing VIP Pass with invitation text...');
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: text,
-          UTI: 'public.png',
-        });
-        return;
-      }
-
-      // Fallback only if image capture is unavailable
-      await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
-    } catch (_e) {
-      try {
-        await Share.share({ message: text, title: 'Join me on Cikka - VIP Invitation' });
-      } catch { }
+      const { message } = buildReferralShareMessage(referralCode);
+      await Share.share({
+        message,
+        ...(Platform.OS === 'ios' ? { url: referralInviteUrl } : {}),
+      });
+    } catch {
+      await copyToClipboard(referralInviteUrl);
+      showToast('🔗 Invite link copied to clipboard!');
     } finally {
       setSharingReferral(false);
     }
@@ -1949,7 +1905,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               </View>
               <View style={styles.menuRight}>
                 <View style={styles.earnBadge}>
-                  <Text style={styles.earnBadgeText}>Earn 500 Points</Text>
+                  <Text style={styles.earnBadgeText}>Earn 300 Points</Text>
                 </View>
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                   <Polyline points="9 18 15 12 9 6" />
@@ -3835,144 +3791,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </SmoothDrawerModal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── REFERRALS & VIP REWARDS MODAL DRAWER (Exact Match to Reference Screenshot & Profile Menu.html) ── */}
+        {/* ── REFERRALS & VIP REWARDS MODAL (frame-matched-motion animation) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        <SmoothDrawerModal
+        <ReferralInviteModal
           visible={activeDrawer === 'referrals'}
+          referralCode={referralCode}
           onClose={() => setActiveDrawer('none')}
-          floating
-          containerStyle={{ maxHeight: Math.min(SCREEN_HEIGHT * 0.88, 720) }}
-        >
-          {/* Header */}
-          <View style={styles.referralDrawerHeader}>
-            <Text style={styles.referralSheetTitle}>Referrals &amp; VIP Rewards</Text>
-            <TouchableOpacity
-              onPress={() => setActiveDrawer('none')}
-              style={styles.referralCloseCircleBtn}
-              activeOpacity={0.7}
-            >
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                <Line x1="18" y1="6" x2="6" y2="18" />
-                <Line x1="6" y1="6" x2="18" y2="18" />
-              </Svg>
-            </TouchableOpacity>
-          </View>
-
-          {/* VIP Code Card */}
-          <View style={styles.referralVipCard}>
-            <View style={styles.referralVipTopRow}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={styles.referralVipHeaderTag}>YOUR EXCLUSIVE VIP CODE</Text>
-                <Text style={styles.referralVipSubText}>Share with fellow credit card holders</Text>
-              </View>
-              <View style={styles.referralActiveBadgePill}>
-                <Text style={styles.referralActiveBadgePillText}>ACTIVE</Text>
-              </View>
-            </View>
-
-            {/* Code Box + Copy Code Button */}
-            <View style={styles.referralCodeBoxRow}>
-              <View style={styles.referralCodePill}>
-                <Text style={styles.referralCodePillText}>
-                  {referralCode}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.referralCopyCodeBtn}
-                activeOpacity={0.8}
-                onPress={handleCopyReferralCode}
-              >
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <Path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </Svg>
-                <Text style={styles.referralCopyCodeBtnText}>Copy Code</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Shareable Cikka Club Invite Link Pill */}
-            <View style={styles.referralLinkRow}>
-              <Text style={styles.referralLinkText} numberOfLines={1}>
-                {referralInviteUrl}
-              </Text>
-              <TouchableOpacity
-                style={styles.referralLinkCopyChip}
-                activeOpacity={0.8}
-                onPress={handleCopyReferralLink}
-              >
-                <Text style={styles.referralLinkCopyText}>Copy Link</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Action Buttons: WhatsApp & More Options */}
-            <View style={styles.referralSocialRow}>
-              <TouchableOpacity
-                style={styles.referralSocialBtn}
-                activeOpacity={0.8}
-                disabled={sharingReferral}
-                onPress={() => handleShareReferral('whatsapp')}
-              >
-                <Svg width={18} height={18} viewBox="0 0 24 24" fill="#25D366">
-                  <Path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2ZM12.04 20.15C10.56 20.15 9.11 19.76 7.85 19.01L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 14.99 3.8 13.47 3.8 11.91C3.8 7.37 7.5 3.67 12.04 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15ZM16.56 14.37C16.31 14.25 15.09 13.65 14.86 13.56C14.63 13.48 14.47 13.44 14.3 13.68C14.14 13.93 13.65 14.5 13.5 14.67C13.35 14.83 13.2 14.85 12.95 14.73C12.7 14.6 11.91 14.34 10.97 13.5C10.24 12.85 9.74 12.05 9.6 11.8C9.45 11.55 9.58 11.42 9.71 11.3C9.82 11.18 9.96 11 10.08 10.86C10.2 10.72 10.25 10.62 10.33 10.45C10.41 10.29 10.37 10.15 10.31 10.02C10.25 9.9 9.76 8.7 9.56 8.2C9.36 7.72 9.16 7.78 9.01 7.78L8.54 7.77C8.38 7.77 8.11 7.83 7.88 8.08C7.66 8.33 7.02 8.93 7.02 10.15C7.02 11.37 7.91 12.54 8.03 12.71C8.16 12.87 9.78 15.37 12.26 16.44C12.85 16.7 13.31 16.85 13.67 16.97C14.26 17.15 14.8 17.13 15.22 17.06C15.7 16.99 16.69 16.46 16.9 15.88C17.1 15.3 17.1 14.81 17.04 14.71C16.98 14.6 16.81 14.5 16.56 14.37Z" />
-                </Svg>
-                <Text style={styles.referralSocialBtnText}>WhatsApp</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.referralSocialBtn}
-                activeOpacity={0.8}
-                disabled={sharingReferral}
-                onPress={() => handleShareReferral('native')}
-              >
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-                  <Circle cx="18" cy="5" r="3" />
-                  <Circle cx="6" cy="12" r="3" />
-                  <Circle cx="18" cy="19" r="3" />
-                  <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                  <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                </Svg>
-                <Text style={styles.referralSocialBtnText}>More Options</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* How Referrals Work Section */}
-          <Text style={styles.howReferralsSectionTitle}>HOW REFERRALS WORK</Text>
-          <View style={styles.howReferralsRow}>
-            <View style={styles.howReferralStepCard}>
-              <View style={styles.howStepCircle}>
-                <Text style={styles.howStepCircleNum}>1</Text>
-              </View>
-              <Text style={styles.howStepExactTitle}>Send Invite</Text>
-              <Text style={styles.howStepExactSub}>Share code or link with friends</Text>
-            </View>
-
-            <View style={styles.howReferralStepCard}>
-              <View style={styles.howStepCircle}>
-                <Text style={styles.howStepCircleNum}>2</Text>
-              </View>
-              <Text style={styles.howStepExactTitle}>First Bill Pay</Text>
-              <Text style={styles.howStepExactSub}>Friend pays bill min ₹1,000</Text>
-            </View>
-
-            <View style={styles.howReferralStepCard}>
-              <View style={styles.howStepCircle}>
-                <Text style={styles.howStepCircleNum}>3</Text>
-              </View>
-              <Text style={styles.howStepExactTitle}>Get 500 CI Points Each</Text>
-              <Text style={styles.howStepExactSub}>500 CI Points added instantly</Text>
-            </View>
-          </View>
-
-          {/* Done Button */}
-          <TouchableOpacity
-            style={styles.referralDoneBtn}
-            activeOpacity={0.88}
-            onPress={() => setActiveDrawer('none')}
-          >
-            <Text style={styles.referralDoneBtnText}>Done</Text>
-          </TouchableOpacity>
-        </SmoothDrawerModal>
+          onCopyInvite={handleCopyReferralLink}
+          onShare={handleShareReferral}
+        />
 
         {/* ── LUXURY REFERRAL INVITE CARD VIEWSHOT CANVAS (Offscreen for PNG generation) ── */}
         <View style={styles.offscreenCaptureWrapper} pointerEvents="none" collapsable={false}>
@@ -4032,7 +3859,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             {/* Minimal Benefit Pill - No Metal Card Access */}
             <View style={styles.refCanvasBenefitsRow}>
               <Text style={styles.refCanvasBenefitTag}>• ₹50 Instant Credit</Text>
-              <Text style={styles.refCanvasBenefitTag}>• 500 CI Points</Text>
+              <Text style={styles.refCanvasBenefitTag}>• 300 CI Points</Text>
             </View>
 
             {/* Footer Link */}

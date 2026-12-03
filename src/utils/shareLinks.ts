@@ -7,7 +7,7 @@ export const APP_STORE_IOS_URL = 'https://apps.apple.com/in/app/cikka/id00000000
 
 export function buildReferralInviteUrl(code?: string | null): string {
   const clean = String(code || '').trim().replace(/\s+/g, '') || 'CIKKA6000';
-  return `${CIKKA_WEB_ORIGIN}/invite/${encodeURIComponent(clean)}`;
+  return `${CIKKA_WEB_ORIGIN}/invite-${encodeURIComponent(clean)}`;
 }
 
 export function buildReferralShareMessage(code?: string | null): {
@@ -20,7 +20,7 @@ export function buildReferralShareMessage(code?: string | null): {
   return {
     code: cleanCode,
     url,
-    message: `Join me on Cikka — pay credit card & utility bills via BBPS and unlock up to 6,000 CI Points.\n\nUse invite code: ${cleanCode}\n${url}`,
+    message: `Earn 300 CI Points on your first bill pay or shop on Cikka, if you're new to Cikka. Just use my referral link ${url} to enjoy your reward.`,
   };
 }
 

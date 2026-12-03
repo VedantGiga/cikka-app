@@ -15,15 +15,11 @@ import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cikka3DCanvas, Cikka3DCanvasRef } from '@/components/auth/Cikka3DCanvas';
-import { OnboardingCardsHero } from '@/components/auth/OnboardingCardsHero';
-import { OnboardingEcosystemHero } from '@/components/auth/OnboardingEcosystemHero';
-import { OnboardingMallHero } from '@/components/auth/OnboardingMallHero';
 import { CikkaIcon } from '@/components/CikkaComponents';
 
 export interface OnboardingPageConfig {
   id: number;
   headline: string;
-  headlineAccent?: string;
   description: string;
   cta: string;
   mode: 'cikka' | 'rupee' | 'mall' | 'reward';
@@ -32,27 +28,26 @@ export interface OnboardingPageConfig {
 const ONBOARDING_PAGES: OnboardingPageConfig[] = [
   {
     id: 0,
-    headline: 'CONNECT YOUR',
-    headlineAccent: 'FINANCES',
+    headline: 'Intelligence for your everyday capital.',
     description:
-      'Link HDFC & Axis cards, earn CI Points, and unlock Spotify & brand coupons.',
+      'A unified financial ecosystem engineered to streamline how you hold, move, and grow value.',
     cta: 'Continue',
     mode: 'cikka',
   },
   {
     id: 1,
-    headline: 'Mobile banking\nthe world loves.',
+    headline: 'Curated lifestyle. Native privileges.',
     description:
-      'Seamless money management, effortless transactions and personalized financial insights.',
+      'Discover exclusive brand collaborations and dynamic rewards woven seamlessly into each transaction.',
     cta: 'Continue',
     mode: 'rupee',
   },
   {
     id: 2,
-    headline: 'Welcome to\nGoMart',
+    headline: 'Cikka Mall. Luxury commerce redefined.',
     description:
-      'Your go-to destination for smart, fast, and hassle-\nfree shopping.',
-    cta: 'Next',
+      'Explore curated premier luxury brands, dynamic checkout privileges, and seamless global shopping.',
+    cta: 'Continue',
     mode: 'mall',
   },
   {
@@ -245,57 +240,27 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   const copyPage = ONBOARDING_PAGES[renderedPage];
 
   return (
-    <View style={[styles.container, currentPage === 2 && { backgroundColor: '#131313' }]}>
+    <View style={styles.container}>
       {/* Background Radial Atmosphere Glow */}
-      {currentPage !== 2 && (
-        <View style={styles.centerGlow} pointerEvents="none">
-          <LinearGradient
-            colors={['#150f24', '#090710', '#05040a']}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
-      )}
+      <View style={styles.centerGlow} pointerEvents="none">
+        <LinearGradient
+          colors={['#150f24', '#090710', '#05040a']}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
 
-      {/* Top Utility Clearance (hidden on slides 0, 1 & 2 so hero gradients extend behind status bar) */}
-      {currentPage > 2 && (
-        <View style={[styles.topBar, { paddingTop: insets.top + 16 }]} />
-      )}
+      {/* Top Utility Clearance */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 16 }]} />
 
-      {/* ─── SLIDE 0: ECOSYSTEM COLLAGE | SLIDE 1: CARDS HERO | SLIDE 2: MALL HERO | SLIDE 3: 3D SCENE ─── */}
-      <View
-        style={[
-          styles.showcaseWrap,
-          currentPage <= 2 && {
-            flex: 0,
-            flexGrow: 0,
-            flexShrink: 0,
-            height: Math.round(
-              windowHeight * (currentPage === 2 ? 0.65 : currentPage === 1 ? 0.57 : 0.56)
-            ),
-            minHeight: Math.round(
-              windowHeight * (currentPage === 2 ? 0.65 : currentPage === 1 ? 0.57 : 0.56)
-            ),
-          },
-        ]}
-      >
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            currentPage <= 2 && { opacity: 0 },
-          ]}
-          pointerEvents={currentPage <= 2 ? 'none' : 'auto'}
-        >
-          <Cikka3DCanvas
-            ref={canvasRef}
-            currentPage={currentPage}
-            sceneScale={sceneScale}
-            onPageChange={handleCanvasPageChange}
-            onStartAuth={handleStartAuth}
-          />
-        </View>
-        {currentPage === 0 && <OnboardingEcosystemHero />}
-        {currentPage === 1 && <OnboardingCardsHero />}
-        {currentPage === 2 && <OnboardingMallHero />}
+      {/* ─── EXACT 3D CIKKA SCENE (Centered Between Upper Clearance & Lower Controls) ─── */}
+      <View style={styles.showcaseWrap}>
+        <Cikka3DCanvas
+          ref={canvasRef}
+          currentPage={currentPage}
+          sceneScale={sceneScale}
+          onPageChange={handleCanvasPageChange}
+          onStartAuth={handleStartAuth}
+        />
       </View>
 
       {/* Lower Content & Controls Block (also responds to horizontal swipe) */}
@@ -303,28 +268,6 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
         {...swipePanResponder.panHandlers}
         style={[
           styles.lowerSection,
-          currentPage === 0 && {
-            flex: 1,
-            justifyContent: 'flex-end',
-            backgroundColor: '#0D0C12',
-            paddingTop: 22,
-            overflow: 'hidden',
-          },
-          currentPage === 1 && {
-            flex: 1,
-            justifyContent: 'space-between',
-            backgroundColor: '#131313',
-            paddingTop: 8,
-            overflow: 'hidden',
-          },
-          currentPage === 2 && {
-            flex: 1,
-            justifyContent: 'space-between',
-            backgroundColor: '#131313',
-            paddingTop: 12,
-            paddingHorizontal: Math.round(windowWidth * 0.04),
-            overflow: 'hidden',
-          },
           isTablet && styles.lowerSectionTablet,
           {
             paddingBottom: isTablet
@@ -333,20 +276,10 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
           },
         ]}
       >
-        {currentPage === 0 && (
-          <LinearGradient
-            colors={['#0D0C12', '#100E26', '#18163B']}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          />
-        )}
         {/* Headline & Description Block */}
         <Animated.View
           style={[
             styles.textBlock,
-            currentPage === 1 && styles.textBlockPage2,
-            currentPage === 2 && styles.textBlockPage3,
             isTablet && (isCompactTabletHeight ? styles.textBlockTabletCompact : styles.textBlockTablet),
             {
               opacity: textOpacity,
@@ -360,44 +293,14 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
           <Text
             style={[
               styles.headline,
-              copyPage.headlineAccent && styles.headlineDisplay,
-              copyPage.id === 1 && styles.headlinePage2,
-              copyPage.id === 2 && styles.headlinePage3,
               isTablet && (isCompactTabletHeight ? styles.headlineTabletCompact : styles.headlineTablet),
-              copyPage.headlineAccent &&
-                Platform.OS === 'web' &&
-                ({
-                  backgroundImage: 'linear-gradient(180deg, #FFFFFF 35%, #CBD0DC 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                } as any),
             ]}
           >
             {copyPage.headline}
           </Text>
-          {Boolean(copyPage.headlineAccent) && (
-            <Text
-              style={[
-                styles.headlineAccent,
-                isTablet && (isCompactTabletHeight ? styles.headlineTabletCompact : styles.headlineTablet),
-                Platform.OS === 'web'
-                  ? ({
-                      backgroundImage:
-                        'linear-gradient(90deg, #A855F7 0%, #EC4899 30%, #FACC15 62%, #38BDF8 100%)',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                    } as any)
-                  : null,
-              ]}
-            >
-              {copyPage.headlineAccent}
-            </Text>
-          )}
           <Text
             style={[
               styles.description,
-              copyPage.id === 1 && styles.descriptionPage2,
-              copyPage.id === 2 && styles.descriptionPage3,
               isTablet && (isCompactTabletHeight ? styles.descriptionTabletCompact : styles.descriptionTablet),
             ]}
           >
@@ -405,128 +308,85 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
           </Text>
         </Animated.View>
 
-        {/* Pagination Indicators (hidden on GoMart screen per reference) */}
-        {currentPage !== 2 && (
-          <View
-            style={[
-              styles.paginationRow,
-              currentPage === 0 && styles.paginationCapsule,
-              isTablet && (isCompactTabletHeight ? styles.paginationRowTabletCompact : styles.paginationRowTablet),
-            ]}
-          >
-            {ONBOARDING_PAGES.map((p, idx) => {
-              const anim = dotAnims[idx];
-              const dotWidth = anim.interpolate({
-                inputRange: [0, 1],
-                outputRange: isTablet ? [8, 34] : [6, 26],
-              });
-              const backgroundColor = anim.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['#272335', '#FFFFFF'],
-              });
-              return (
-                <TouchableOpacity
-                  key={p.id}
-                  onPress={() => goToPage(p.id, false)}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
-                >
-                  <Animated.View
-                    style={[
-                      styles.dot,
-                      isTablet && styles.dotTablet,
-                      {
-                        width: dotWidth,
-                        backgroundColor,
-                      },
-                    ]}
-                  />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+        {/* Pagination Indicators (4 Dots with smooth animated pill width & opacity) */}
+        <View
+          style={[
+            styles.paginationRow,
+            isTablet && (isCompactTabletHeight ? styles.paginationRowTabletCompact : styles.paginationRowTablet),
+          ]}
+        >
+          {ONBOARDING_PAGES.map((p, idx) => {
+            const anim = dotAnims[idx];
+            const dotWidth = anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: isTablet ? [8, 34] : [6, 26],
+            });
+            const backgroundColor = anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: ['#272335', '#FFFFFF'],
+            });
+            return (
+              <TouchableOpacity
+                key={p.id}
+                onPress={() => goToPage(p.id, false)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              >
+                <Animated.View
+                  style={[
+                    styles.dot,
+                    isTablet && styles.dotTablet,
+                    {
+                      width: dotWidth,
+                      backgroundColor,
+                    },
+                  ]}
+                />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {/* Primary CTA & Secondary Sign-in */}
         <View style={[styles.ctaWrap, isTablet && styles.ctaWrapTablet]}>
           <TouchableOpacity
             style={[
               styles.primaryCta,
-              currentPage === 0 && { borderRadius: 27, overflow: 'hidden' },
-              currentPage === 1 && {
-                borderRadius: 28,
-                backgroundColor: '#FAF8F0',
-                ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
-              },
-              currentPage === 2 && {
-                borderRadius: 28,
-                backgroundColor: '#FAF8F0',
-                ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}),
-              },
               isTablet && (isCompactTabletHeight ? styles.primaryCtaTabletCompact : styles.primaryCtaTablet),
-              currentPage <= 2 && isTablet && { borderRadius: 33 },
             ]}
             onPress={handlePrimaryCta}
             activeOpacity={0.85}
           >
-            {currentPage === 0 && (
-              <LinearGradient
-                colors={['#FFFFFF', '#F7F8FC', '#D6D9E2', '#ECEDF2']}
-                locations={[0, 0.45, 0.72, 1]}
-                start={{ x: 0, y: 0.2 }}
-                end={{ x: 1, y: 0.8 }}
-                style={[StyleSheet.absoluteFill, { zIndex: 0 }]}
-                pointerEvents="none"
-              />
-            )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, zIndex: 2 }}>
-              <Text
-                style={[
-                  styles.primaryCtaText,
-                  currentPage === 1 && {
-                    fontFamily: 'Inter_500Medium',
-                    fontWeight: '500',
-                    fontSize: 15,
-                    color: '#141414',
-                  },
-                  currentPage === 2 && {
-                    fontFamily: 'Inter_500Medium',
-                    fontWeight: '500',
-                    fontSize: 15,
-                    color: '#141414',
-                  },
-                  isTablet && (isCompactTabletHeight ? styles.primaryCtaTextTabletCompact : styles.primaryCtaTextTablet),
-                ]}
-              >
-                {activePageConfig.cta}
-              </Text>
-              {currentPage !== 1 && currentPage !== 2 && (
-                <CikkaIcon
-                  name="ArrowRight"
-                  size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
-                  color="#0b0914"
-                />
-              )}
-            </View>
+            <Text
+              style={[
+                styles.primaryCtaText,
+                isTablet && (isCompactTabletHeight ? styles.primaryCtaTextTabletCompact : styles.primaryCtaTextTablet),
+              ]}
+            >
+              {activePageConfig.cta}
+            </Text>
+            <CikkaIcon
+              name="ArrowRight"
+              size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
+              color="#0b0914"
+            />
           </TouchableOpacity>
 
-          {currentPage !== 2 && (
-            <TouchableOpacity
-              style={[styles.signInRow, isTablet && styles.signInRowTablet]}
-              onPress={() => handleStartAuth()}
-              activeOpacity={0.7}
+          <TouchableOpacity
+            style={[styles.signInRow, isTablet && styles.signInRowTablet]}
+            onPress={() => handleStartAuth()}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.signInText,
+                isTablet && (isCompactTabletHeight ? styles.signInTextTabletCompact : styles.signInTextTablet),
+              ]}
             >
-              <Text
-                style={[
-                  styles.signInText,
-                  isTablet && (isCompactTabletHeight ? styles.signInTextTabletCompact : styles.signInTextTablet),
-                ]}
-              >
-                Already a member?{' '}
-                <Text style={styles.signInLink}>Sign in</Text>
-              </Text>
-            </TouchableOpacity>
-          )}
+              Already a member?{' '}
+              <Text style={styles.signInLink}>Sign in</Text>
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -577,77 +437,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     lineHeight: 32,
     marginBottom: 10,
-  },
-  headlineDisplay: {
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: -0.6,
-    marginBottom: 0,
-  },
-  headlineAccent: {
-    fontFamily: 'Inter_800ExtraBold',
-    fontSize: 32,
-    fontWeight: '900',
-    color: '#C084FC',
-    textAlign: 'center',
-    letterSpacing: -0.5,
-    lineHeight: 38,
-    marginBottom: 10,
-  },
-  textBlockPage2: {
-    alignItems: 'flex-start',
-    maxWidth: 345,
-    marginBottom: 8,
-  },
-  headlinePage2: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 33,
-    fontWeight: '400',
-    lineHeight: 40,
-    letterSpacing: -0.6,
-    textAlign: 'left',
-    color: '#F2F2F2',
-    marginBottom: 12,
-  },
-  descriptionPage2: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    fontWeight: '400',
-    lineHeight: 19,
-    textAlign: 'left',
-    color: 'rgba(255, 255, 255, 0.54)',
-  },
-  textBlockPage3: {
-    alignItems: 'center',
-    maxWidth: 330,
-    marginBottom: 8,
-  },
-  headlinePage3: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 33,
-    fontWeight: '700',
-    lineHeight: 38,
-    letterSpacing: -0.7,
-    textAlign: 'center',
-    color: '#F5F5F5',
-    marginBottom: 12,
-  },
-  descriptionPage3: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 13,
-    fontWeight: '400',
-    lineHeight: 18,
-    textAlign: 'center',
-    color: 'rgba(255, 255, 255, 0.56)',
-    maxWidth: 320,
-  },
-  paginationCapsule: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    marginTop: 20,
-    marginBottom: 24,
   },
   description: {
     fontFamily: 'Inter_400Regular',
