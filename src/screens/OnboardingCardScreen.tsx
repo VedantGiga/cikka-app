@@ -3,10 +3,9 @@ import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/compon
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { ReflectingAnimationModal } from '@/components/pay/ReflectingAnimationModal';
-import { getBillerForBank, getCardBillParams } from '@/constants/bankBillerMap';
+import { getBillerForBank } from '@/constants/bankBillerMap';
 import { useAuth } from '@/context/AuthContext';
 import { isDuplicateCard, useCards } from '@/context/CardContext';
-import { parseIndianBankDate } from '@/utils/dateParser';
 import { AUTH_STORAGE_KEYS } from '@/utils/sessionStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,8 +29,7 @@ import {
   TouchableOpacity,
   UIManager,
   Vibration,
-  View,
-  useWindowDimensions,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -53,22 +51,8 @@ export default function OnboardingCardScreen({
   phone,
 }: OnboardingCardScreenProps) {
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const isTablet = Math.min(windowWidth, windowHeight) >= 560;
-  const isCompactTabletHeight = isTablet && windowHeight < 850;
-  const cardWidth = isTablet
-    ? (isCompactTabletHeight
-        ? Math.min(420, Math.round(windowWidth * 0.55))
-        : Math.min(480, Math.round(windowWidth * 0.68)))
-    : Math.min(312, Math.min(windowWidth || 390, 440) - 44);
-  const cardHeight = Math.round(cardWidth / 1.586);
-
-  const topPadding = isTablet
-    ? Math.max(insets.top, 24) + (isCompactTabletHeight ? 24 : 44)
-    : Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
-  const bottomPadding = isTablet
-    ? Math.max(insets.bottom, isCompactTabletHeight ? 28 : 40)
-    : Math.max(insets.bottom, 24);
+  const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20) + 8;
+  const bottomPadding = Math.max(insets.bottom, 24);
   const { cards, addCard } = useCards();
   const { user, updateUserProfile } = useAuth();
 
@@ -297,9 +281,36 @@ export default function OnboardingCardScreen({
 
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
-    let parsedDueDate = new Date();
-    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-    let dueText = 'in 25 days';
+    let parsedDueDate: Date | null = null;
+    let dueText = 'No dues';
+
+    const parseIndianBankDate = (dateStr: string): Date | null => {
+      if (!dateStr) return null;
+      const trimmed = dateStr.trim();
+      let parsed = new Date(trimmed);
+      if (!isNaN(parsed.getTime())) return parsed;
+      const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmyMatch) {
+        const day = parseInt(dmyMatch[1], 10);
+        const month = parseInt(dmyMatch[2], 10) - 1;
+        const year = parseInt(dmyMatch[3], 10);
+        const d = new Date(year, month, day);
+        if (!isNaN(d.getTime())) return d;
+      }
+      const dMonYMatch = trimmed.match(/^(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4})$/);
+      if (dMonYMatch) {
+        const day = parseInt(dMonYMatch[1], 10);
+        const monthStr = dMonYMatch[2].slice(0, 3).toLowerCase();
+        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+        const monthIdx = months.indexOf(monthStr);
+        const year = parseInt(dMonYMatch[3], 10);
+        if (monthIdx !== -1) {
+          const d = new Date(year, monthIdx, day);
+          if (!isNaN(d.getTime())) return d;
+        }
+      }
+      return null;
+    };
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -316,6 +327,8 @@ export default function OnboardingCardScreen({
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
+      } else if (!isNaN(numAmt) && numAmt === 0) {
+        formattedDue = '₹0.00';
       } else if (cleanAmt) {
         formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
       }
@@ -335,6 +348,8 @@ export default function OnboardingCardScreen({
             minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
             maximumFractionDigits: 2,
           })}`;
+        } else if (!isNaN(numMin) && numMin === 0) {
+          formattedMinDue = '₹0.00';
         } else if (cleanMin) {
           formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
         }
@@ -349,7 +364,9 @@ export default function OnboardingCardScreen({
           const target = new Date(d);
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays > 1) {
+          if (numAmt === 0) {
+            dueText = 'No dues';
+          } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
             dueText = 'Due tomorrow';
@@ -361,6 +378,10 @@ export default function OnboardingCardScreen({
         } else {
           dueText = billData.dueDate;
         }
+      } else if (!isNaN(numAmt) && numAmt > 0) {
+        parsedDueDate = new Date();
+        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+        dueText = 'in 25 days';
       }
     }
 
@@ -378,11 +399,13 @@ export default function OnboardingCardScreen({
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
         minDue: formattedMinDue,
-        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueDate: parsedDueDate
+          ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+          : '',
         dueText,
-        dueDay: parsedDueDate.getDate(),
-        dueMonthIdx: parsedDueDate.getMonth(),
-        dueYear: parsedDueDate.getFullYear(),
+        dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
+        dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
+        dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
         bankType: (selectedBank.id as any) || 'other',
       });
@@ -398,7 +421,12 @@ export default function OnboardingCardScreen({
       console.warn('[OnboardingCard] Card submission error:', e);
     }
 
-    if (finalCardholder && finalCardholder !== 'CIKKA MEMBER' && !finalCardholder.toLowerCase().includes('sujal')) {
+    if (
+      finalCardholder &&
+      finalCardholder !== 'CIKKA MEMBER' &&
+      !finalCardholder.toLowerCase().includes('sujal') &&
+      (!user?.name || user.name === 'Cikka Member')
+    ) {
       try {
         updateUserProfile({ name: finalCardholder });
       } catch (e) { }
@@ -570,7 +598,7 @@ export default function OnboardingCardScreen({
   // Metallic sheen sweep
   const sheenTranslateX = sheenAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [-cardWidth, cardWidth * 1.5],
+    outputRange: [-CARD_WIDTH, CARD_WIDTH * 1.5],
   });
   const sheenOpacity = sheenAnim.interpolate({
     inputRange: [0, 0.2, 0.7, 1],
@@ -630,7 +658,6 @@ export default function OnboardingCardScreen({
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
-            isTablet && styles.scrollContentTablet,
             {
               paddingTop: isKeyboardOpen ? Math.max(insets.top, 16) + 4 : topPadding,
               paddingBottom: isKeyboardOpen
@@ -645,7 +672,6 @@ export default function OnboardingCardScreen({
           <Animated.View
             style={[
               isKeyboardOpen ? styles.headerWrapCompact : styles.headerWrap,
-              isTablet && (isKeyboardOpen ? styles.headerWrapCompact : styles.headerWrapTablet),
               {
                 opacity: headerOpacity,
                 transform: [
@@ -655,21 +681,8 @@ export default function OnboardingCardScreen({
               },
             ]}
           >
-            <Text
-              style={[
-                styles.title,
-                isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
-              ]}
-            >
-              Add your first card on Cikka
-            </Text>
-            <Text
-              style={[
-                styles.subtitle,
-                isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
-                isKeyboardOpen && styles.subtitleCompact,
-              ]}
-            >
+            <Text style={styles.title}>Add your first card on Cikka</Text>
+            <Text style={[styles.subtitle, isKeyboardOpen && styles.subtitleCompact]}>
               Used solely to manage your cards, due reminders, and bill payments
             </Text>
           </Animated.View>
@@ -678,10 +691,6 @@ export default function OnboardingCardScreen({
           <Animated.View
             style={[
               isKeyboardOpen ? styles.cardStageCompact : styles.cardStage,
-              isTablet && {
-                marginVertical: isCompactTabletHeight ? 12 : 18,
-                height: isKeyboardOpen ? Math.round(cardHeight * 0.65) + 20 : cardHeight + 18,
-              },
               {
                 opacity: cardOpacity,
                 transform: [
@@ -692,13 +701,7 @@ export default function OnboardingCardScreen({
               },
             ]}
           >
-            <View
-              style={[
-                styles.liveCard,
-                isTablet && styles.liveCardTablet,
-                { width: cardWidth, height: cardHeight },
-              ]}
-            >
+            <View style={[styles.liveCard, { width: CARD_WIDTH, height: CARD_HEIGHT }]}>
               {/* Dynamic Bank Gradient Surface */}
               <LinearGradient
                 colors={selectedBank.bgGradient}
@@ -722,26 +725,26 @@ export default function OnboardingCardScreen({
               {/* Row 1: Selected Bank Logo + Name + Contactless Wave */}
               <View style={styles.cardRow1}>
                 <View style={styles.cardBankWrap}>
-                  <View style={[styles.cardLogoBox, isTablet && styles.cardLogoBoxTablet]}>
+                  <View style={styles.cardLogoBox}>
                     {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
                       <Image
                         source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={[styles.cardLogoImg, isTablet && styles.cardLogoImgTablet]}
+                        style={styles.cardLogoImg}
                         resizeMode="contain"
                       />
                     ) : (
-                      selectedBank.logoComponent || <CreditCard size={isTablet ? 26 : 18} color="#FFFFFF" />
+                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
                     )}
                   </View>
-                  <Text style={[styles.cardBankName, isTablet && styles.cardBankNameTablet]} numberOfLines={1}>
+                  <Text style={styles.cardBankName} numberOfLines={1}>
                     {selectedBank.name}
                   </Text>
                 </View>
 
                 {/* Contactless Wave 3-Arc SVG */}
                 <Svg
-                  width={isTablet ? 26 : 18}
-                  height={isTablet ? 26 : 18}
+                  width={18}
+                  height={18}
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="rgba(255,255,255,0.7)"
@@ -759,7 +762,7 @@ export default function OnboardingCardScreen({
                   colors={['#f5dfa3', '#d4af37', '#9c7810']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={[styles.emvChip, isTablet && styles.emvChipTablet]}
+                  style={styles.emvChip}
                 >
                   <View style={styles.chipInner}>
                     <View style={styles.chipLineH} />
@@ -772,7 +775,7 @@ export default function OnboardingCardScreen({
 
               {/* Row 3: Masked Card Number */}
               <View style={styles.cardNumberRow}>
-                <Text style={[styles.cardNumberText, isTablet && styles.cardNumberTextTablet]}>
+                <Text style={styles.cardNumberText}>
                   •••• •••• •••• {last4 ? last4.padEnd(4, '•').slice(0, 4) : '4820'}
                 </Text>
               </View>
@@ -780,28 +783,26 @@ export default function OnboardingCardScreen({
               {/* Row 4: Cardholder & Expiry */}
               <View style={styles.cardRow4}>
                 <View style={styles.cardMetaBlock}>
-                  <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>CARDHOLDER</Text>
-                  <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]} numberOfLines={1}>
+                  <Text style={styles.cardMetaLabel}>CARDHOLDER</Text>
+                  <Text style={styles.cardMetaValue} numberOfLines={1}>
                     {cardholder ? cardholder.toUpperCase() : 'CIKKA MEMBER'}
                   </Text>
                 </View>
 
                 <View style={styles.cardMetaBlockCenter}>
-                  <Text style={[styles.cardMetaLabel, isTablet && styles.cardMetaLabelTablet]}>EXPIRES</Text>
-                  <Text style={[styles.cardMetaValue, isTablet && styles.cardMetaValueTablet]}>{expiry || '12/28'}</Text>
+                  <Text style={styles.cardMetaLabel}>EXPIRES</Text>
+                  <Text style={styles.cardMetaValue}>{expiry || '12/28'}</Text>
                 </View>
 
                 {/* Network Badge */}
                 <View style={styles.cardNetworkWrap}>
                   {selectedBank.network === 'MASTERCARD' ? (
-                    <Svg width={isTablet ? 42 : 28} height={isTablet ? 26 : 18} viewBox="0 0 32 20">
+                    <Svg width={28} height={18} viewBox="0 0 32 20">
                       <Circle cx="10" cy="10" r="10" fill="#EB001B" />
                       <Circle cx="22" cy="10" r="10" fill="#F79E1B" fillOpacity={0.88} />
                     </Svg>
                   ) : (
-                    <Text style={[styles.cardNetworkText, isTablet && styles.cardNetworkTextTablet]}>
-                      {selectedBank.network}
-                    </Text>
+                    <Text style={styles.cardNetworkText}>{selectedBank.network}</Text>
                   )}
                 </View>
               </View>
@@ -812,59 +813,55 @@ export default function OnboardingCardScreen({
           <Animated.View
             style={[
               styles.formStack,
-              isTablet && styles.formStackTablet,
               { opacity: entranceAnim, transform: [{ translateY: formTranslateY }] },
             ]}
           >
             {/* 1. Bank Issuer Selector Button */}
             <View style={styles.inputGroup}>
-              <Text style={[styles.fieldLabel, isTablet && styles.fieldLabelTablet]}>SELECT BANK ISSUER</Text>
+              <Text style={styles.fieldLabel}>SELECT BANK ISSUER</Text>
               <TouchableOpacity
-                style={[styles.bankPickerBtn, isTablet && styles.bankPickerBtnTablet]}
+                style={styles.bankPickerBtn}
                 onPress={() => setShowBankPicker(true)}
                 activeOpacity={0.85}
               >
                 <View style={styles.bankPickerLeft}>
-                  <View style={[styles.bankPickerLogoBox, isTablet && styles.bankPickerLogoBoxTablet]}>
+                  <View style={styles.bankPickerLogoBox}>
                     {selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id] ? (
                       <Image
                         source={selectedBank.logoSource || BANK_IMAGE_MAP[selectedBank.id]}
-                        style={[styles.bankPickerLogoImg, isTablet && styles.bankPickerLogoImgTablet]}
+                        style={styles.bankPickerLogoImg}
                         resizeMode="contain"
                       />
                     ) : (
-                      selectedBank.logoComponent || <CreditCard size={isTablet ? 22 : 18} color="#FFFFFF" />
+                      selectedBank.logoComponent || <CreditCard size={18} color="#FFFFFF" />
                     )}
                   </View>
-                  <Text style={[styles.bankPickerName, isTablet && styles.bankPickerNameTablet]} numberOfLines={1}>
+                  <Text style={styles.bankPickerName} numberOfLines={1}>
                     {selectedBank.name}
                   </Text>
                 </View>
                 <View style={styles.bankPickerRight}>
-                  <Text style={[styles.changeText, isTablet && styles.changeTextTablet]}>Change</Text>
-                  <ChevronRight size={isTablet ? 18 : 14} color="#8B5CF6" strokeWidth={2.2} />
+                  <Text style={styles.changeText}>Change</Text>
+                  <ChevronRight size={14} color="#8B5CF6" strokeWidth={2.2} />
                 </View>
               </TouchableOpacity>
             </View>
 
             {/* 2. Last 4 Digits of Card */}
             <View style={styles.inputGroup}>
-              <Text style={[styles.fieldLabel, isTablet && styles.fieldLabelTablet]}>LAST 4 DIGITS OF CARD</Text>
+              <Text style={styles.fieldLabel}>LAST 4 DIGITS OF CARD</Text>
               <TouchableOpacity
                 activeOpacity={1}
                 onPress={() => last4InputRef.current?.focus()}
                 style={[
                   styles.maskedInputBox,
-                  isTablet && styles.maskedInputBoxTablet,
                   focusedField === 'last4' && styles.inputFocused,
                 ]}
               >
-                <Text style={[styles.dotsMask, isTablet && styles.dotsMaskTablet]} pointerEvents="none">
-                  •••• •••• ••••
-                </Text>
+                <Text style={styles.dotsMask} pointerEvents="none">•••• •••• ••••</Text>
                 <TextInput
                   ref={last4InputRef}
-                  style={[styles.last4TextInput, isTablet && styles.last4TextInputTablet]}
+                  style={styles.last4TextInput}
                   value={last4}
                   onChangeText={handleLast4Change}
                   keyboardType="number-pad"
@@ -883,7 +880,6 @@ export default function OnboardingCardScreen({
             <TouchableOpacity
               style={[
                 styles.submitBtn,
-                isTablet && (isCompactTabletHeight ? styles.submitBtnTabletCompact : styles.submitBtnTablet),
                 (isSubmitting || isFetchingBill) && styles.submitBtnDisabled,
               ]}
               onPress={handleSubmit}
@@ -896,7 +892,6 @@ export default function OnboardingCardScreen({
               <Text
                 style={[
                   styles.submitBtnText,
-                  isTablet && (isCompactTabletHeight ? styles.submitBtnTextTabletCompact : styles.submitBtnTextTablet),
                   (isSubmitting || isFetchingBill) && styles.submitBtnTextDisabled,
                 ]}
               >
@@ -904,7 +899,7 @@ export default function OnboardingCardScreen({
               </Text>
               {!(isSubmitting || isFetchingBill) && (
                 <ArrowRight
-                  size={isTablet ? (isCompactTabletHeight ? 20 : 22) : 18}
+                  size={18}
                   color="#000000"
                   strokeWidth={2.5}
                 />
@@ -913,8 +908,8 @@ export default function OnboardingCardScreen({
 
             {/* Safeguard Notice */}
             <View style={styles.safeguardRow}>
-              <ShieldCheck size={isTablet ? 18 : 14} color="#71717A" strokeWidth={2} />
-              <Text style={[styles.safeguardText, isTablet && styles.safeguardTextTablet]}>
+              <ShieldCheck size={14} color="#71717A" strokeWidth={2} />
+              <Text style={styles.safeguardText}>
                 PCI-DSS Bank Grade Security • 256-bit AES
               </Text>
             </View>
@@ -1356,136 +1351,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Inter_500Medium',
     color: '#71717A',
-  },
-  // Tablet / iPad / Laptop responsive overrides (mobile styles above unchanged)
-  scrollContentTablet: {
-    paddingHorizontal: 36,
-  },
-  headerWrapTablet: {
-    marginBottom: 20,
-    maxWidth: 720,
-  },
-  titleTablet: {
-    fontSize: 38,
-    letterSpacing: -0.7,
-    marginBottom: 10,
-  },
-  titleTabletCompact: {
-    fontSize: 32,
-    letterSpacing: -0.6,
-    marginBottom: 8,
-  },
-  subtitleTablet: {
-    fontSize: 18,
-    lineHeight: 26,
-    maxWidth: 700,
-  },
-  subtitleTabletCompact: {
-    fontSize: 16.5,
-    lineHeight: 24,
-    maxWidth: 660,
-  },
-  liveCardTablet: {
-    borderRadius: 26,
-    padding: 28,
-  },
-  cardLogoBoxTablet: {
-    width: 42,
-    height: 42,
-  },
-  cardLogoImgTablet: {
-    width: 38,
-    height: 38,
-  },
-  cardBankNameTablet: {
-    fontSize: 20,
-  },
-  emvChipTablet: {
-    width: 56,
-    height: 40,
-    borderRadius: 7,
-  },
-  cardNumberTextTablet: {
-    fontSize: 25,
-    letterSpacing: 4,
-  },
-  cardMetaLabelTablet: {
-    fontSize: 11,
-    letterSpacing: 1.4,
-    marginBottom: 4,
-  },
-  cardMetaValueTablet: {
-    fontSize: 16,
-  },
-  cardNetworkTextTablet: {
-    fontSize: 18,
-  },
-  formStackTablet: {
-    maxWidth: 560,
-    alignSelf: 'center',
-    gap: 18,
-    marginTop: 12,
-  },
-  fieldLabelTablet: {
-    fontSize: 12.5,
-    letterSpacing: 0.9,
-    marginBottom: 8,
-  },
-  bankPickerBtnTablet: {
-    height: 62,
-    paddingHorizontal: 18,
-    borderRadius: 18,
-  },
-  bankPickerLogoBoxTablet: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-  },
-  bankPickerLogoImgTablet: {
-    width: 32,
-    height: 32,
-  },
-  bankPickerNameTablet: {
-    fontSize: 17,
-  },
-  changeTextTablet: {
-    fontSize: 16,
-  },
-  maskedInputBoxTablet: {
-    height: 62,
-    paddingHorizontal: 18,
-    borderRadius: 18,
-    gap: 12,
-  },
-  dotsMaskTablet: {
-    fontSize: 17,
-  },
-  last4TextInputTablet: {
-    fontSize: 18,
-  },
-  submitBtnTablet: {
-    maxWidth: 560,
-    alignSelf: 'center',
-    height: 66,
-    borderRadius: 22,
-    gap: 10,
-    marginTop: 12,
-  },
-  submitBtnTabletCompact: {
-    maxWidth: 560,
-    alignSelf: 'center',
-    height: 60,
-    borderRadius: 20,
-    gap: 10,
-    marginTop: 10,
-  },
-  submitBtnTextTablet: {
-    fontSize: 19,
-  },
-  submitBtnTextTabletCompact: {
-    fontSize: 17,
-  },
-  safeguardTextTablet: {
-    fontSize: 14.5,
   },
 });

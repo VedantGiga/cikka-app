@@ -19,9 +19,9 @@ export interface AppCardItem {
   dueAmount: string;
   minDue: string;
   dueDate: string;
-  dueDay: number;
-  dueMonthIdx: number;
-  dueYear: number;
+  dueDay?: number;
+  dueMonthIdx?: number;
+  dueYear?: number;
   gradient: [string, string];
   color?: string;
   network: 'visa' | 'mastercard' | 'rupay' | 'amex';
@@ -86,6 +86,9 @@ export function computeCardDueInfo(card: Pick<AppCardItem, 'dueDay' | 'dueMonthI
   }
 
   if (!target) {
+    if (card.dueDate === '' || /no\s*due/i.test(card.dueText || '')) {
+      return { daysRemaining: 999, dueText: card.dueText || 'No dues' };
+    }
     return { daysRemaining: 25, dueText: card.dueText || 'in 25 days' };
   }
 
@@ -361,6 +364,7 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const defaultDueDateStr = `${defaultDueTarget.getDate()} ${months[defaultDueTarget.getMonth()]} ${defaultDueTarget.getFullYear()}`;
 
+    const hasNoDueDate = newCard.dueDate === '';
     const fullCard: AppCardItem = {
       id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: newCard.name || `${bankName} Credit Card`,
@@ -368,14 +372,14 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
       last4: cleanLast4,
       expiry: newCard.expiry || '12/28',
       cardholder: (newCard.cardholder || 'CIKKA MEMBER').toUpperCase(),
-      dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : 'in 25 days',
+      dueText: newCard.dueText ? newCard.dueText.replace(/^due\s+/i, '') : hasNoDueDate ? 'No dues' : 'in 25 days',
       balance: newCard.balance || '₹0.00',
       dueAmount: newCard.dueAmount || '₹0.00',
       minDue: newCard.minDue || '₹0.00',
-      dueDate: newCard.dueDate || defaultDueDateStr,
-      dueDay: newCard.dueDay || defaultDueTarget.getDate(),
-      dueMonthIdx: newCard.dueMonthIdx ?? defaultDueTarget.getMonth(),
-      dueYear: newCard.dueYear || defaultDueTarget.getFullYear(),
+      dueDate: hasNoDueDate ? '' : newCard.dueDate || defaultDueDateStr,
+      dueDay: hasNoDueDate ? undefined : newCard.dueDay || defaultDueTarget.getDate(),
+      dueMonthIdx: hasNoDueDate ? undefined : newCard.dueMonthIdx ?? defaultDueTarget.getMonth(),
+      dueYear: hasNoDueDate ? undefined : newCard.dueYear || defaultDueTarget.getFullYear(),
       gradient: isFederal ? ['#0d9488', '#042f2e'] : (newCard.gradient || defaultGradient),
       color: isFederal ? '#0d9488' : (newCard.color || defaultColor),
       network: cleanNetwork,

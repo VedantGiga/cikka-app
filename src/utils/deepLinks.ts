@@ -77,9 +77,11 @@ export function parseCikkaDeepLink(rawUrl: string): ParsedDeepLink | null {
     const [head, second, third] = segments;
     const headLower = head.toLowerCase();
 
-    // /invite/:code
-    if (headLower === 'invite') {
-      const code = second || queryParams.code || '';
+    // /invite-:code or /invite/:code
+    if (headLower === 'invite' || headLower.startsWith('invite-')) {
+      const code = headLower.startsWith('invite-')
+        ? head.slice('invite-'.length)
+        : second || queryParams.code || '';
       return {
         pathname: '/(main)/profile',
         inviteCode: code || undefined,

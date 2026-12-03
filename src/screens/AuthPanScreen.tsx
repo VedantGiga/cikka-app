@@ -96,30 +96,38 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
       return;
     }
 
-    // Mobile App Dev Phase: Complete PAN verification bypass for ANY valid PAN format.
-    // Zero external API calls to InstantPay (bypassed locally and backend).
-    const bypassName = 'Cikka Member';
-    updateUserProfile({
-      name: bypassName,
-      panNumber: formattedPan,
-      panVerified: true,
-    });
+    setLoading(true);
+    setServerError(null);
+    try {
+      const res = await apiRequest<any>('/kyc/verify-pan', {
+        method: 'POST',
+        body: JSON.stringify({
+          pan: formattedPan,
+          phone: data?.phone,
+          isPersonal: true,
+        }),
+      });
+      const panData = res?.data || res;
+      const registeredName =
+        panData?.registeredName || panData?.legalName || panData?.name || 'Cikka Member';
 
-    // Silently sync with backend if running locally (backend also completely bypasses InstantPay)
-    apiRequest('/kyc/verify-pan', {
-      method: 'POST',
-      body: JSON.stringify({
+      updateUserProfile({
+        name: registeredName,
+        panNumber: formattedPan,
+        panVerified: true,
+      });
+
+      onNavigate?.('auth-verify', {
+        ...data,
         pan: formattedPan,
-        phone: data?.phone,
-      }),
-    }).catch(() => {});
-
-    onNavigate?.('auth-verify', {
-      ...data,
-      pan: formattedPan,
-      registeredName: bypassName,
-      category: 'INDIVIDUAL',
-    });
+        registeredName,
+        category: panData?.category || 'INDIVIDUAL',
+      });
+    } catch (err: any) {
+      setServerError(err?.message || 'Unable to verify PAN right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Keyboard elevation animation for Verify button

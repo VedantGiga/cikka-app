@@ -511,6 +511,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const buildRedemptionBody = () => ({
     productId: rewardProductId,
     ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+    ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
     // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
     pointsRequired: ptsRequired,
     is_express: deliveryOption === 'express',
@@ -521,6 +522,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     delivery_address: activeAddress?.fullAddr || '',
     pincode: currentPincode || '',
     city: activeAddress?.city || '',
+    state: (activeAddress as any)?.state || '',
   });
 
   /** Redemption errors (409 price moved, 400 INSUFFICIENT_POINTS, 404 product gone, 401). */

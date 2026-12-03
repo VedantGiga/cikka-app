@@ -297,9 +297,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
     let formattedDue = '₹0.00';
     let formattedMinDue = '₹0.00';
-    let parsedDueDate = new Date();
-    parsedDueDate.setDate(parsedDueDate.getDate() + 25);
-    let dueText = 'in 25 days';
+    let parsedDueDate: Date | null = null;
+    let dueText = 'No dues';
 
     if (billData?.billAmount) {
       let cleanAmt = String(billData.billAmount).replace(/₹/g, '').replace(/,/g, '').trim();
@@ -316,6 +315,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`;
+      } else if (!isNaN(numAmt) && numAmt === 0) {
+        formattedDue = '₹0.00';
       } else if (cleanAmt) {
         formattedDue = cleanAmt.startsWith('₹') ? cleanAmt : `₹${cleanAmt}`;
       }
@@ -335,6 +336,8 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
             minimumFractionDigits: numMin % 1 !== 0 ? 2 : 0,
             maximumFractionDigits: 2,
           })}`;
+        } else if (!isNaN(numMin) && numMin === 0) {
+          formattedMinDue = '₹0.00';
         } else if (cleanMin) {
           formattedMinDue = cleanMin.startsWith('₹') ? cleanMin : `₹${cleanMin}`;
         }
@@ -349,7 +352,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           const target = new Date(d);
           target.setHours(0, 0, 0, 0);
           const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          if (diffDays > 1) {
+          if (numAmt === 0) {
+            dueText = 'No dues';
+          } else if (diffDays > 1) {
             dueText = `in ${diffDays} days`;
           } else if (diffDays === 1) {
             dueText = 'Due tomorrow';
@@ -361,6 +366,10 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         } else {
           dueText = billData.dueDate;
         }
+      } else if (!isNaN(numAmt) && numAmt > 0) {
+        parsedDueDate = new Date();
+        parsedDueDate.setDate(parsedDueDate.getDate() + 25);
+        dueText = 'in 25 days';
       }
     }
 
@@ -376,11 +385,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         color: selectedBank.bgGradient[1],
         dueAmount: formattedDue,
         minDue: formattedMinDue,
-        dueDate: parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        dueDate: parsedDueDate
+          ? parsedDueDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+          : '',
         dueText,
-        dueDay: parsedDueDate.getDate(),
-        dueMonthIdx: parsedDueDate.getMonth(),
-        dueYear: parsedDueDate.getFullYear(),
+        dueDay: parsedDueDate ? parsedDueDate.getDate() : undefined,
+        dueMonthIdx: parsedDueDate ? parsedDueDate.getMonth() : undefined,
+        dueYear: parsedDueDate ? parsedDueDate.getFullYear() : undefined,
         balance: formattedDue,
       });
     } catch (e: any) {
@@ -478,14 +489,14 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         console.log('[AddCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
 
-        // Safety fallback timer: give Setu up to 10s to verify and fetch
+        // Safety fallback timer: give Setu up to 28s to verify and fetch (HeadlessSetu timeout is 25s)
         if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = setTimeout(() => {
           if (!hasCompletedLinkingRef.current) {
-            console.warn('[AddCard] Proxy session timeout after 10s - card could not be verified');
+            console.warn('[AddCard] Proxy session timeout after 28s - card could not be verified');
             handleCardFetchError('TIMEOUT');
           }
-        }, 10000);
+        }, 28000);
       } else {
         handleCardFetchError('NO_SESSION');
       }
@@ -496,6 +507,10 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   };
 
   const handleCardFetchError = (reason?: string) => {
+    if (reason && /no.?bill.?due|no.?bills.?due|no.?outstanding|already.?paid|zero.?due|no.?amount.?due/i.test(reason)) {
+      finishCardAddition({ billAmount: '0.00', minDue: '0.00', dueDate: '' });
+      return;
+    }
     console.warn('[AddCard] Card fetch failed / card does not exist:', reason);
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);
@@ -858,7 +873,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
         billerId={getBillerForBank(selectedBank.id).billerId}
         mobileNumber={resolvedPhone || (user?.phone || '').replace(/\D/g, '').slice(-10)}
         last4={(last4 || '4820').replace(/\D/g, '').slice(-4)}
-        timeoutMs={10000}
+        timeoutMs={25000}
         onSuccess={(data) => finishCardAddition(data)}
         onError={(err) => handleCardFetchError(err)}
       />

@@ -309,8 +309,47 @@ function buildInjectedProxyScript(
     try {
       var currentUrl = window.location.href || '';
       var bodyText = document.body ? (document.body.innerText || '') : '';
+      var lowerBody = bodyText.toLowerCase();
 
-      // A. Immediate check for error messages / alerts anywhere in DOM (invalid card, not found, etc.)
+      // A. Check for No bill due / already paid FIRST (verified card with ₹0.00 due and no due date)
+      if (
+        lowerBody.includes('no bills due') ||
+        lowerBody.includes('no bill due') ||
+        lowerBody.includes('no outstanding') ||
+        lowerBody.includes('already paid') ||
+        lowerBody.includes('no amount due') ||
+        lowerBody.includes('zero due') ||
+        lowerBody.includes('no pending bill') ||
+        lowerBody.includes('no bill data available')
+      ) {
+        var noDueCustomerName = '';
+        var nameNodes = Array.from(document.querySelectorAll('div, span, p, td, th, dt, dd, label'));
+        for (var nni = 0; nni < nameNodes.length; nni++) {
+          var nt = (nameNodes[nni].innerText || '').trim();
+          if (/^Customer\s*name$/i.test(nt)) {
+            var nNext = nameNodes[nni].nextElementSibling;
+            if (nNext && nNext.innerText) {
+              noDueCustomerName = nNext.innerText.trim();
+              break;
+            }
+          }
+        }
+        if (!noDueCustomerName) {
+          var cleanBodyForName = bodyText.replace(/[\r\n\t]+/g, ' ');
+          var mName = cleanBodyForName.match(/Customer\s*name\s*[:\s]+([A-Za-z.\s]+?)(?:Bill\s*number|Due\s*date|Bill\s*date|Other\s*details|No\s*bill|Total\s*Due|$)/i);
+          if (mName && mName[1]) noDueCustomerName = mName[1].trim();
+        }
+        logCikka('Detected No Bill Due / Already Paid, customerName=' + (noDueCustomerName || '(none)'));
+        notifyCikka({
+          billAmount: '0.00',
+          minDue: '0.00',
+          dueDate: '',
+          customerName: noDueCustomerName || '',
+        });
+        return;
+      }
+
+      // B. Check for error messages / alerts anywhere in DOM (invalid card, not found, etc.)
       var errorEls = Array.from(document.querySelectorAll('[role="alert"], [class*="error"], [class*="toast"], [class*="alert"], .text-red-500, p, span, div, h1, h2, h3'));
       for (var ei = 0; ei < errorEls.length; ei++) {
         var elText = (errorEls[ei].innerText || errorEls[ei].textContent || '').trim().toLowerCase();
@@ -334,18 +373,6 @@ function buildInjectedProxyScript(
           notifyError('CARD_NOT_FOUND', elText);
           return;
         }
-      }
-
-      // B. Check for No bill due / already paid (only for verified customers with no dues)
-      if (bodyText.includes('No bills due') || bodyText.includes('No outstanding') || bodyText.includes('already paid')) {
-        logCikka('Detected No Bill Due / Already Paid');
-        notifyCikka({
-          billAmount: '0.00',
-          minDue: '0.00',
-          dueDate: new Date().toISOString(),
-          customerName: 'CIKKA MEMBER',
-        });
-        return;
       }
 
       // B. Check for Bill Details screen
@@ -572,7 +599,7 @@ export const HeadlessSetuBillFetcher: React.FC<HeadlessSetuBillFetcherProps> = (
   last4 = '',
   onSuccess,
   onError,
-  timeoutMs = 10000,
+  timeoutMs = 25000,
 }) => {
   const isResolvedRef = useRef(false);
   const timeoutRef = useRef<any>(null);

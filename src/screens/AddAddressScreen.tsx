@@ -732,7 +732,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
               value={stateVal}
               onChangeText={setStateVal}
               onFocus={handleFieldFocus('stateVal')}
-              placeholder="Maharashtra"
+              placeholder="Enter state"
               placeholderTextColor="#9ca3af"
               autoCapitalize="words"
               returnKeyType="next"

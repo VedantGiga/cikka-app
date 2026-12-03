@@ -1,0 +1,176 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  BackHandler,
+  Dimensions,
+  Easing,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { ReferralInviteContent } from './ReferralInviteContent';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+interface ReferralInviteModalProps {
+  visible: boolean;
+  referralCode: string;
+  onClose: () => void;
+  onCopyInvite: () => void;
+  onShare: () => void;
+}
+
+export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
+  visible,
+  referralCode,
+  onClose,
+  onCopyInvite,
+  onShare,
+}) => {
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const [rendered, setRendered] = useState(visible);
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      sheetAnim.setValue(SCREEN_HEIGHT || 750);
+      backdropAnim.setValue(0);
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(sheetAnim, {
+          toValue: 0,
+          damping: 28,
+          stiffness: 240,
+          mass: 0.85,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else if (rendered) {
+      Animated.parallel([
+        Animated.timing(backdropAnim, {
+          toValue: 0,
+          duration: 180,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sheetAnim, {
+          toValue: SCREEN_HEIGHT || 750,
+          duration: 220,
+          easing: Easing.bezier(0.32, 0, 0.67, 0),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setRendered(false);
+      });
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onClose]);
+
+  const handleAction = (rawData: string) => {
+    try {
+      const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+      if (parsed?.type === 'copy') {
+        onCopyInvite();
+      } else if (parsed?.type === 'share') {
+        onShare();
+      } else if (parsed?.type === 'close') {
+        onClose();
+      }
+    } catch {
+      // Ignore unrelated messages
+    }
+  };
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web') return;
+    const onWindowMessage = (event: MessageEvent) => {
+      if (typeof event.data === 'string') {
+        handleAction(event.data);
+      }
+    };
+    window.addEventListener('message', onWindowMessage);
+    return () => window.removeEventListener('message', onWindowMessage);
+  }, [visible, onCopyInvite, onShare, onClose]);
+
+  if (!visible && !rendered) return null;
+
+  const sheetHeight = Math.min(SCREEN_HEIGHT * 0.72, 590);
+
+  return (
+    <Modal
+      visible={visible || rendered}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.root}>
+        <Animated.View
+          style={[
+            styles.backdrop,
+            {
+              opacity: backdropAnim,
+            },
+          ]}
+        >
+          <Pressable style={styles.dismissArea} onPress={onClose} />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.sheetContainer,
+            {
+              height: sheetHeight,
+              transform: [{ translateY: sheetAnim }],
+            },
+          ]}
+        >
+          <ReferralInviteContent
+            referralCode={referralCode}
+            onAction={handleAction}
+          />
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 9,
+    paddingBottom: 9,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(5, 5, 8, 0.62)',
+  },
+  dismissArea: {
+    flex: 1,
+  },
+  sheetContainer: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    borderRadius: 30,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+  },
+});
