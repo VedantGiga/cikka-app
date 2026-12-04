@@ -15,6 +15,7 @@ import { isDbProductId } from '@/services/mallPricing';
 import '@/utils/applyGlobalFont';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useMemo, useRef, useState, useTransition } from 'react';
 import {
   Animated,
@@ -302,17 +303,28 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
     HubbleAppService.fetchSSOToken().catch(() => { });
   }, []);
 
+  const isBlueCouponsTheme = tab === 'coupons' && !isCouponsSearchOpen;
+
   return (
-    <View style={[styles.container, tab === 'coupons' && { backgroundColor: '#43A0FA' }]}>
-      {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
+    <View style={[styles.container, isBlueCouponsTheme && { backgroundColor: '#33A1EE' }, tab === 'coupons' && isCouponsSearchOpen && { backgroundColor: '#090810' }]}>
+      {isBlueCouponsTheme && (
+        <LinearGradient
+          colors={['#33A1EE', '#6FBDF5', '#B2D9FA', '#62B2ED', '#39A0ED']}
+          locations={[0, 0.16, 0.36, 0.76, 1]}
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        />
+      )}
+      {/* 1. Fixed Executive Header (Shown on Products tab or dark search overlay) */}
+      {!isBlueCouponsTheme && (
       <View
         style={[
           styles.stickyHeader,
-          tab === 'coupons' && { backgroundColor: '#43A0FA' },
-          isTablet && { paddingHorizontal: 28, paddingTop: 52 },
+          tab === 'coupons' && isCouponsSearchOpen && { backgroundColor: '#090810', paddingBottom: 8 },
+          isTablet && { paddingHorizontal: 28, paddingTop: 48 },
         ]}
       >
-        <View style={[styles.headerRow, isTablet && { marginBottom: 18 }]}>
+        <View style={[styles.headerRow, isTablet && { marginBottom: 14 }]}>
           <Text style={[styles.headerTitle, isTablet && { fontSize: Math.round(24 * rScale) }]}>Reward Store</Text>
           <View style={styles.headerRightGroup}>
             <TouchableOpacity
@@ -341,8 +353,13 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
         </View>
 
           {/* 2. Sleek Floating Segment Switcher (Coupons / Products) with C-Cart on the same horizontal line */}
-          <View style={[styles.tabBarRow, isTablet && { gap: 14, marginBottom: 14 }]}>
-            <View style={[styles.tabBar, isTablet && { height: Math.round(44 * rScale), padding: 4 }]}>
+          <View style={[styles.tabBarRow, isTablet && { gap: 14, marginBottom: 10 }]}>
+            <View
+              style={[
+                styles.tabBar,
+                isTablet && { height: Math.round(44 * rScale), padding: 4 },
+              ]}
+            >
               <TouchableOpacity
                 style={[styles.tabBtn, tab === 'coupons' && styles.tabBtnActive]}
                 activeOpacity={0.85}
@@ -355,10 +372,16 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               >
                 <CikkaIcon
                   name="Gift"
-                  color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                  color={tab === 'coupons' ? '#09090b' : 'rgba(255,255,255,0.88)'}
                   size={isTablet ? Math.round(16 * rScale) : 16}
                 />
-                <Text style={[styles.tabText, isTablet && { fontSize: Math.round(14 * rScale) }, tab === 'coupons' && styles.tabTextActive]}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    isTablet && { fontSize: Math.round(14 * rScale) },
+                    tab === 'coupons' && styles.tabTextActive,
+                  ]}
+                >
                   Coupons
                 </Text>
               </TouchableOpacity>
@@ -374,10 +397,16 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               >
                 <CikkaIcon
                   name="ShoppingBag"
-                  color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.65)'}
+                  color={tab === 'real' ? '#09090b' : 'rgba(255,255,255,0.9)'}
                   size={isTablet ? Math.round(16 * rScale) : 16}
                 />
-                <Text style={[styles.tabText, isTablet && { fontSize: Math.round(14 * rScale) }, tab === 'real' && styles.tabTextActive]}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    isTablet && { fontSize: Math.round(14 * rScale) },
+                    tab === 'real' && styles.tabTextActive,
+                  ]}
+                >
                   Products
                 </Text>
               </TouchableOpacity>
@@ -524,6 +553,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
             </View>
           )}
         </View>
+      )}
 
         {/* 5. Tab Content Body */}
         <View style={tab !== 'real' ? styles.tabHidden : styles.flashListContainer}>
