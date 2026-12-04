@@ -46,6 +46,11 @@ const MAX_GIFT_CARD_VALUE = 25000;
 const MIN_GIFT_CARD_VALUE = 50;
 const PRESET_AMOUNTS = [100, 200, 1000, 2000];
 
+const FLOAT_BURGER_IMG = require('../../assets/images/rewards-float-burger.png');
+const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.png');
+const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
+const FLOAT_CONTROLLER_IMG = require('../../assets/images/rewards-float-gaming-controller.png');
+
 const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
 const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
 
@@ -84,14 +89,74 @@ interface BrandItem {
 }
 
 const CATEGORIES = [
-  'New Brands',
-  'Grocery',
-  'One Stop',
-  'Hot Deals',
-  'Fashion',
-  'Beverages',
+  'All Categories',
+  'Dining',
   'Travel',
+  'Grocery',
   'Gaming',
+  'Fashion',
+  'One Stop',
+  'Beverages',
+  'Hot Deals',
+];
+
+const CATEGORY_SHOWCASE_ITEMS = [
+  {
+    key: 'Dining',
+    label: 'dining',
+    bgColor: '#4A0404',
+    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 18,
+  },
+  {
+    key: 'Travel',
+    label: 'travel',
+    bgColor: '#0F294A',
+    image: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 14,
+  },
+  {
+    key: 'Grocery',
+    label: 'grocery',
+    bgColor: '#0B3B2B',
+    image: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 12,
+  },
+  {
+    key: 'Gaming',
+    label: 'gaming',
+    bgColor: '#1E1B4B',
+    image: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 10,
+  },
+  {
+    key: 'Fashion',
+    label: 'fashion',
+    bgColor: '#3B0D2C',
+    image: 'https://images.unsplash.com/photo-1445205170230-053b83016050?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 24,
+  },
+  {
+    key: 'One Stop',
+    label: 'shopping',
+    bgColor: '#1E293B',
+    image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 16,
+  },
+  {
+    key: 'Beverages',
+    label: 'beverages',
+    bgColor: '#3E2723',
+    image: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 11,
+  },
+  {
+    key: 'Hot Deals',
+    label: 'hot deals',
+    bgColor: '#451A03',
+    image: 'https://images.unsplash.com/photo-1513885535751-8b9238bd345a?w=700&auto=format&fit=crop&q=80',
+    fallbackCount: 28,
+  },
 ];
 
 const SMART_SEARCH_CATEGORIES = [
@@ -618,6 +683,11 @@ interface CircularGalleryItem {
   id?: string;
   image: string;
   text?: string;
+  subtitle?: string;
+  badgeText?: string;
+  cardMode?: 'category' | 'brand';
+  bgColor?: string;
+  catKey?: string;
   description?: string;
   alt?: string;
 }
@@ -632,9 +702,12 @@ interface CircularGalleryProps {
   itemSize?: number;
   itemAspect?: number;
   gap?: number;
+  containerHeight?: number;
   showTitles?: boolean;
   snap?: boolean;
   openOnClick?: boolean;
+  resetKey?: string;
+  jumpRequest?: { index: number; seq: number; spin?: boolean } | null;
   externalScrollDelta?: number;
   onItemClick?: (item: CircularGalleryItem, index: number) => void;
   onActiveChange?: (index: number) => void;
@@ -649,31 +722,30 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   textColor = '#ffffff',
   borderRadius = 0.05,
   scrollSpeed = 2,
-  scrollEase = 0.05,
+  scrollEase = 0.08,
   itemSize = 1,
   itemAspect = 0.78,
-  gap = 0.14,
+  gap = -0.07,
+  containerHeight = 290,
   showTitles = true,
   snap = true,
+  resetKey,
+  jumpRequest,
   externalScrollDelta = 0,
   onItemClick,
   onActiveChange,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
-  const containerHeight = 430;
 
   const metrics = useMemo(() => {
-    const rawH = 0.7 * containerHeight * itemSize;
-    const rawW = rawH * itemAspect;
-    const scale = Math.min(1, (screenWidth * 0.82) / rawW);
-    const w = rawW * scale;
-    const h = rawH * scale;
+    const w = Math.min(242, Math.max(176, screenWidth * 0.56)) * itemSize;
+    const h = Math.round(w / Math.max(0.68, itemAspect));
     const frameW = w + 10;
     const footerH = showTitles ? 40 : 5;
     const frameH = h + 5 + footerH;
     const spacing = frameW * (1 + gap);
-    const outerRadius = Math.max(22, borderRadius * Math.min(w, h) + 12);
-    const innerRadius = Math.max(17, outerRadius - 5);
+    const outerRadius = Math.max(24, borderRadius * Math.min(w, h) + 14);
+    const innerRadius = Math.max(19, outerRadius - 5);
     return { w, h, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
   }, [screenWidth, itemSize, itemAspect, gap, borderRadius, showTitles]);
 
@@ -681,10 +753,40 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const targetRef = useRef(0);
   const activeSlotRef = useRef(0);
   const lastInputRef = useRef(0);
+  const prevDxRef = useRef(0);
   const prevExternalRef = useRef(externalScrollDelta);
   const [, setTick] = useState(0);
 
   const count = items.length;
+
+  useEffect(() => {
+    scrollRef.current = 0;
+    targetRef.current = 0;
+    activeSlotRef.current = 0;
+    onActiveChange?.(0);
+    setTick((t) => (t + 1) % 100000);
+  }, [resetKey, onActiveChange]);
+
+  useEffect(() => {
+    if (!jumpRequest || count === 0) return;
+    const currentSlot = Math.round(targetRef.current / Math.max(1, metrics.spacing));
+    const currentIdx = cgWrap(currentSlot, count);
+    let delta = jumpRequest.index - currentIdx;
+    if (jumpRequest.spin) {
+      if (delta <= 0) delta += count;
+      if (delta < 3 && count >= 4) delta += count;
+      const targetSlot = currentSlot + delta;
+      if (Math.abs(targetSlot * metrics.spacing - scrollRef.current) > metrics.spacing * 8) {
+        scrollRef.current = (targetSlot - 6) * metrics.spacing;
+      }
+      targetRef.current = targetSlot * metrics.spacing;
+    } else {
+      if (delta > count / 2) delta -= count;
+      if (delta < -count / 2) delta += count;
+      targetRef.current = (currentSlot + delta) * metrics.spacing;
+    }
+    lastInputRef.current = Date.now();
+  }, [jumpRequest, count, metrics.spacing]);
 
   useEffect(() => {
     const diff = externalScrollDelta - prevExternalRef.current;
@@ -742,11 +844,17 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) =>
           Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderGrant: () => {
+          prevDxRef.current = 0;
+        },
         onPanResponderMove: (_, g) => {
-          targetRef.current -= g.vx * 14 * (scrollSpeed / 2);
+          const dxDelta = g.dx - prevDxRef.current;
+          prevDxRef.current = g.dx;
+          targetRef.current -= dxDelta * 1.15;
           lastInputRef.current = Date.now();
         },
         onPanResponderRelease: (_, g) => {
+          prevDxRef.current = 0;
           targetRef.current -= g.vx * 110 * (scrollSpeed / 2);
           lastInputRef.current = Date.now();
         },
@@ -756,8 +864,8 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
 
   const arcOf = (x: number) => {
     if (!bend) return { y: 0, angle: 0 };
-    const depth = (Math.abs(bend) * containerHeight) / CG_WORLD_HEIGHT;
-    const half = Math.max(screenWidth, containerHeight * 1.9) / 2;
+    const depth = (Math.abs(bend) * Math.max(containerHeight, 360)) / CG_WORLD_HEIGHT;
+    const half = Math.max(screenWidth, containerHeight * 1.95) / 2;
     const radius = (half * half + depth * depth) / (2 * depth);
     const reach = Math.min(Math.abs(x), half, radius * 0.999);
     const arc = radius - Math.sqrt(radius * radius - reach * reach);
@@ -782,6 +890,17 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
     <View
       style={[cgStyles.root, { height: containerHeight }]}
       {...panResponder.panHandlers}
+      {...(Platform.OS === 'web'
+        ? ({
+            onWheel: (e: any) => {
+              const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+              if (rawDelta) {
+                targetRef.current += rawDelta * 0.9;
+                lastInputRef.current = Date.now();
+              }
+            },
+          } as any)
+        : {})}
     >
       {slots.map((slot) => {
         const index = cgWrap(slot, count);
@@ -789,10 +908,14 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         const x = slot * metrics.spacing - scroll;
         const arc = arcOf(x);
         const angleDeg = `${(-arc.angle * 180) / Math.PI}deg`;
+        const distNorm = Math.min(1.25, Math.abs(x) / Math.max(1, metrics.spacing));
+        const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
+        const yawDeg = `${-Math.sign(x) * Math.min(14, distNorm * 10)}deg`;
         const initials = (item.text || 'CI')
           .replace(/[^a-zA-Z0-9]/g, '')
           .slice(0, 2)
           .toUpperCase();
+        const isCategoryCard = item.cardMode === 'category';
 
         return (
           <View
@@ -802,17 +925,21 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
               {
                 width: metrics.frameW,
                 left: screenWidth / 2 - metrics.frameW / 2,
-                top: containerHeight / 2 - metrics.frameH / 2 - 10,
+                top: Math.max(4, containerHeight / 2 - metrics.frameH / 2 - 14),
+                zIndex: Math.round(50 - distNorm * 20),
                 transform: [
+                  { perspective: 950 },
                   { translateX: x },
                   { translateY: -arc.y },
                   { rotate: angleDeg },
+                  { rotateY: yawDeg },
+                  { scale: cardScale },
                 ],
               },
             ]}
           >
             <TouchableOpacity
-              activeOpacity={0.9}
+              activeOpacity={0.92}
               onPress={() => onItemClick?.(item, index)}
               style={[
                 cgStyles.glassFrameShadow,
@@ -826,11 +953,11 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
               <LinearGradient
                 colors={[
                   'rgba(255, 255, 255, 0.36)',
-                  'rgba(186, 224, 255, 0.28)',
-                  'rgba(130, 194, 255, 0.22)',
+                  'rgba(255, 255, 255, 0.14)',
+                  'rgba(205, 232, 255, 0.22)',
                 ]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
+                start={{ x: 0.1, y: 0 }}
+                end={{ x: 0.9, y: 1 }}
                 style={[
                   cgStyles.glassFrame,
                   {
@@ -838,35 +965,83 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                   },
                 ]}
               >
-                <View
-                  style={[
-                    cgStyles.cardBox,
-                    {
-                      height: metrics.h,
-                      borderRadius: metrics.innerRadius,
-                    },
-                  ]}
-                >
-                  {item.image ? (
-                    <ExpoImage
-                      source={{ uri: item.image }}
-                      style={StyleSheet.absoluteFillObject}
-                      contentFit="cover"
-                      cachePolicy="memory-disk"
+                <View pointerEvents="none" style={cgStyles.glassTopSheen} />
+                {isCategoryCard ? (
+                  <View
+                    style={[
+                      cgStyles.cardBox,
+                      {
+                        height: metrics.h,
+                        borderRadius: metrics.innerRadius,
+                        backgroundColor: item.bgColor || '#4A0404',
+                      },
+                    ]}
+                  >
+                    {item.image ? (
+                      <ExpoImage
+                        source={{ uri: item.image }}
+                        style={StyleSheet.absoluteFillObject}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
+                    ) : (
+                      <View style={cgStyles.fallbackBox}>
+                        <Text style={cgStyles.fallbackText}>{initials}</Text>
+                      </View>
+                    )}
+                    <LinearGradient
+                      colors={[
+                        item.bgColor || '#4A0404',
+                        `${item.bgColor || '#4A0404'}E6`,
+                        'transparent',
+                      ]}
+                      locations={[0, 0.28, 0.58]}
+                      style={cgStyles.categoryTopScrim}
+                      pointerEvents="none"
                     />
-                  ) : (
-                    <View style={cgStyles.fallbackBox}>
-                      <Text style={cgStyles.fallbackText}>{initials}</Text>
+                    <View style={cgStyles.categoryCardHeaderOverlay} pointerEvents="none">
+                      <Text style={cgStyles.categoryCardTitle} numberOfLines={1}>
+                        {item.text || ''}
+                      </Text>
                     </View>
-                  )}
-                </View>
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      cgStyles.cardBox,
+                      {
+                        height: metrics.h,
+                        borderRadius: metrics.innerRadius,
+                      },
+                    ]}
+                  >
+                    {item.image ? (
+                      <ExpoImage
+                        source={{ uri: item.image }}
+                        style={StyleSheet.absoluteFillObject}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
+                    ) : (
+                      <View style={cgStyles.fallbackBox}>
+                        <Text style={cgStyles.fallbackText}>{initials}</Text>
+                      </View>
+                    )}
+                    {!!item.badgeText && (
+                      <View style={cgStyles.brandCardBadge}>
+                        <Text style={cgStyles.brandCardBadgeText}>{item.badgeText}</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+
                 {showTitles && (
                   <View style={[cgStyles.glassFooter, { height: metrics.footerH }]}>
                     <Text
                       style={[cgStyles.titleText, { color: textColor }]}
                       numberOfLines={1}
                     >
-                      {item.text || ''}
+                      {isCategoryCard ? (item.subtitle || item.text || '') : (item.text || '')}
                     </Text>
                   </View>
                 )}
@@ -883,37 +1058,89 @@ const cgStyles = StyleSheet.create({
   root: {
     width: '100%',
     position: 'relative',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   cardSlot: {
     position: 'absolute',
     alignItems: 'center',
   },
   glassFrameShadow: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowColor: '#0A3D8F',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.24,
+    shadowRadius: 20,
+    elevation: 7,
   },
   glassFrame: {
     flex: 1,
     paddingTop: 5,
     paddingHorizontal: 5,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.5)',
+    borderColor: 'rgba(255, 255, 255, 0.65)',
     overflow: 'hidden',
+    position: 'relative',
     ...(Platform.OS === 'web'
       ? ({
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
+          backdropFilter: 'blur(24px) saturate(150%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(150%)',
+          boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.55)',
         } as any)
       : {}),
+  },
+  glassTopSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 14,
+    right: 14,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+    zIndex: 10,
   },
   cardBox: {
     width: '100%',
     overflow: 'hidden',
     backgroundColor: '#1E293B',
+    position: 'relative',
+  },
+  categoryTopScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '62%',
+  },
+  categoryCardHeaderOverlay: {
+    position: 'absolute',
+    top: 16,
+    left: 10,
+    right: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryCardTitle: {
+    fontSize: 23,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.5,
+    textAlign: 'center',
+  },
+  brandCardBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  brandCardBadgeText: {
+    color: '#34D399',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   glassFooter: {
     width: '100%',
@@ -933,7 +1160,7 @@ const cgStyles = StyleSheet.create({
     color: '#FFFFFF',
   },
   titleText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '600',
     textAlign: 'center',
     letterSpacing: 0.1,
@@ -966,7 +1193,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const { user } = useAuth();
   const { wallet, refreshWallet } = useWallet();
-  const { refreshNotifications, addNotification } = useNotifications();
+  const { refreshNotifications, addNotification, unreadCount, hasUnread } = useNotifications();
   const recentSearchesKey = getUserScopedKey(STORAGE_BASE_KEYS.RECENT_SEARCHES, user?.id);
   const recentSearchesKeyRef = useRef<string | null>(recentSearchesKey);
   recentSearchesKeyRef.current = recentSearchesKey;
@@ -974,11 +1201,58 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const activeUserName = userName || user?.name || 'Member';
   const activeUserEmail = userEmail || user?.email || (activeUserPhone ? `${activeUserPhone}@cikka.app` : 'member@cikka.app');
 
-  const [activeCategory, setActiveCategory] = useState<string>('New Brands');
+  const [activeCategory, setActiveCategory] = useState<string>('All Categories');
+  const [activeGalleryIndex, setActiveGalleryIndex] = useState<number>(0);
+  const [galleryJumpRequest, setGalleryJumpRequest] = useState<{ index: number; seq: number; spin?: boolean } | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const searchInputRef = useRef<TextInput | null>(null);
+
+  // Subtle floating animation for the 4 playful 3D icons on the sky-blue hero
+  const floatAnimA = useRef(new Animated.Value(0)).current;
+  const floatAnimB = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loopA = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnimA, {
+          toValue: 1,
+          duration: 4200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnimA, {
+          toValue: 0,
+          duration: 4200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    const loopB = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnimB, {
+          toValue: 1,
+          duration: 4800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnimB, {
+          toValue: 0,
+          duration: 4800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loopA.start();
+    loopB.start();
+    return () => {
+      loopA.stop();
+      loopB.stop();
+    };
+  }, [floatAnimA, floatAnimB]);
 
   // Silky-smooth 60fps native animated values for search bar & overlay
   const searchOverlayAnim = useRef(new Animated.Value(0)).current;
@@ -1006,7 +1280,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     tickerOpacityAnim.setValue(0);
     setIsSearchOpen(true);
     onSearchOpenChange?.(true);
-    searchInputRef.current?.focus();
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
 
     Animated.parallel([
       Animated.timing(searchOverlayAnim, {
@@ -1229,12 +1505,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   // Helper: Query parameter for category tab
   const getCategoryParam = (cat: string): string => {
-    if (cat === 'New Brands') return '&category=NEW_BRANDS';
+    if (cat === 'All Categories' || cat === 'New Brands') return '&category=NEW_BRANDS';
     if (cat === 'Hot Deals') return '&category=HOT_DEALS';
     if (cat === 'Grocery') return '&category=GROCERY';
     if (cat === 'One Stop') return '&category=ONE_STOP_SHOPS';
     if (cat === 'Fashion') return '&category=FASHION';
-    if (cat === 'Beverages' || cat === 'Food') return '&category=FOOD';
+    if (cat === 'Dining' || cat === 'Beverages' || cat === 'Food') return '&category=FOOD';
     if (cat === 'Travel') return '&category=TRAVEL_AND_TRANSPORT';
     if (cat === 'Gaming') return '&category=GAMING';
     if (cat && cat !== 'All') {
@@ -1271,10 +1547,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     };
   }, [isSearchOpen, selectedBrand, setForceHideNav]);
 
-  // Scroll Refs for content grid and category pills
+  // Scroll Refs for content area and category pills
   const gridScrollRef = useRef<ScrollView | null>(null);
   const categoryPillsScrollRef = useRef<ScrollView | null>(null);
-  const [verticalGalleryDelta, setVerticalGalleryDelta] = useState(0);
 
   const realCouponSource = useMemo(() => {
     if (brands.length > 0) return brands;
@@ -1282,7 +1557,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return INITIAL_FEATURED_BRANDS;
   }, [brands, allCatalogBrands]);
 
-  const circularGalleryItems = useMemo<CircularGalleryItem[]>(
+  const isCategoryBrowseMode = activeCategory === 'All Categories';
+
+  const brandGalleryItems = useMemo<CircularGalleryItem[]>(
     () =>
       realCouponSource.map((b) => ({
         id: b.id,
@@ -1290,6 +1567,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           resolveApiImageUrl(b.thumbnailUrl || b.iconImageUrl || b.logoUrl) ||
           '',
         text: b.title,
+        subtitle:
+          b.discountPercentage && b.discountPercentage > 0
+            ? `Save ${b.discountPercentage}% · CI Pts`
+            : 'Redeem with CI Points',
+        badgeText:
+          b.discountPercentage && b.discountPercentage > 0
+            ? `SAVE ${b.discountPercentage}%`
+            : undefined,
+        cardMode: 'brand',
         description:
           b.discountPercentage && b.discountPercentage > 0
             ? `Up to ${b.discountPercentage}% off · Redeem Against CI Points`
@@ -1392,7 +1678,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   // Helper: Filter brands locally if remote category query returns 0 brands
   const filterLocalCategory = useCallback((pool: BrandItem[], categoryName: string): BrandItem[] => {
     const cat = categoryName.toUpperCase().trim();
-    if (cat === 'NEW BRANDS' || cat === 'ALL') return pool;
+    if (cat === 'ALL CATEGORIES' || cat === 'NEW BRANDS' || cat === 'ALL') return pool;
     if (cat === 'HOT DEALS') {
       return [...pool]
         .filter((b) => (b.discountPercentage && b.discountPercentage >= 3.0) || (b.tags || []).some((t) => t.toUpperCase().includes('DEAL')))
@@ -1428,12 +1714,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         );
       });
     }
-    if (cat === 'BEVERAGES' || cat === 'FOOD') {
+    if (cat === 'DINING' || cat === 'BEVERAGES' || cat === 'FOOD') {
       return pool.filter((b) => {
         const cats = [b.category, ...(b.categories || [])].map((c) => String(c).toUpperCase());
         const tags = (b.tags || []).map((t) => String(t).toUpperCase());
         return (
-          cats.some((c) => ['FOOD', 'BEVERAGES', 'DINING', 'RESTAURANTS'].includes(c)) ||
+          cats.some((c) => ['FOOD', 'BEVERAGES', 'DINING', 'RESTAURANTS', 'FOOD_AND_DINING'].includes(c)) ||
           tags.some((t) => ['FOOD', 'BEVERAGES', 'DINING', 'COFFEE'].includes(t))
         );
       });
@@ -1461,6 +1747,39 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return pool;
   }, []);
 
+  const categoryShowcaseGalleryItems = useMemo<CircularGalleryItem[]>(() => {
+    const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
+    return CATEGORY_SHOWCASE_ITEMS.map((item) => {
+      const matchedCount = filterLocalCategory(pool, item.key).length;
+      const partnerCount =
+        allCatalogBrands.length > 0 && matchedCount > 0 ? matchedCount : item.fallbackCount;
+      return {
+        id: `cat_${item.key}`,
+        catKey: item.key,
+        cardMode: 'category',
+        bgColor: item.bgColor,
+        image: item.image,
+        text: item.label,
+        subtitle: `${partnerCount} ${partnerCount === 1 ? 'partner' : 'partners'}`,
+        alt: item.label,
+      };
+    });
+  }, [allCatalogBrands, filterLocalCategory]);
+
+  const circularGalleryItems = useMemo<CircularGalleryItem[]>(
+    () => (isCategoryBrowseMode ? categoryShowcaseGalleryItems : brandGalleryItems),
+    [isCategoryBrowseMode, categoryShowcaseGalleryItems, brandGalleryItems]
+  );
+
+  const handleCarouselActiveChange = useCallback((idx: number) => {
+    setActiveGalleryIndex(idx);
+  }, []);
+
+  const handlePaginationDotPress = useCallback((idx: number) => {
+    setActiveGalleryIndex(idx);
+    setGalleryJumpRequest((prev) => ({ index: idx, seq: (prev?.seq || 0) + 1 }));
+  }, []);
+
   const sanitizeHubbleError = (err: unknown): string => {
     const raw = String((err as any)?.message || err || 'Request failed');
     return /<!doctype|<html\b/i.test(raw)
@@ -1468,29 +1787,30 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       : raw;
   };
 
-  // Fetch category brands
+  // Fetch category brands with instant local seeding so category transitions have zero loading flicker
   const fetchCategoryBrands = async (categoryName: string) => {
+    const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
+    const immediateLocal = filterLocalCategory(pool, categoryName);
+    if (immediateLocal.length > 0) {
+      setBrands(immediateLocal);
+    }
+
     try {
-      setLoading(true);
-      setBrands([]);
+      setLoading(immediateLocal.length === 0);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
       const res = await apiRequest(`/hubble/brands?limit=100${catParam}`);
       if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const mapped = res.data.map(mapApiBrandToItem);
         setBrands(mapped);
-      } else {
-        const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
-        const local = filterLocalCategory(pool, categoryName);
-        if (local.length > 0) {
-          setBrands(local);
-        }
+      } else if (immediateLocal.length === 0) {
+        setBrands(pool);
       }
     } catch (err: any) {
       console.warn('[HubbleCoupons] Failed to fetch category brands:', sanitizeHubbleError(err));
-      const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
-      const local = filterLocalCategory(pool, categoryName);
-      setBrands(local.length > 0 ? local : INITIAL_FEATURED_BRANDS);
+      if (immediateLocal.length === 0) {
+        setBrands(INITIAL_FEATURED_BRANDS);
+      }
     } finally {
       setLoading(false);
     }
@@ -2013,10 +2333,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     const SYNONYMS: Record<string, string[]> = {
       dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy'],
       food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure'],
+      burger: ['food', 'dining', 'mcdonalds', 'burger king', 'kfc', 'zomato', 'swiggy'],
       grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries'],
       groceries: ['grocery', 'zepto', 'mart', 'smart'],
       fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio'],
       clothes: ['fashion', 'apparel', 'clothing', 'myntra'],
+      bag: ['travel', 'luggage', 'bags', 'fashion', 'amazon', 'flipkart', 'myntra'],
+      luggage: ['travel', 'makemytrip', 'amazon', 'flipkart'],
+      suitcase: ['travel', 'makemytrip', 'amazon', 'flipkart'],
       jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
       jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
       gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya'],
@@ -2024,6 +2348,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       movie: ['cinema', 'pvr', 'entertainment', 'theatre', 'movies'],
       cinema: ['movies', 'pvr', 'entertainment'],
       travel: ['flights', 'flight', 'hotel', 'makemytrip', 'uber', 'stays'],
+      airplane: ['travel', 'flight', 'flights', 'makemytrip', 'easemytrip'],
       flight: ['travel', 'makemytrip', 'flights'],
       flights: ['travel', 'makemytrip', 'flight'],
       hotel: ['hotels', 'taj', 'travel', 'stays'],
@@ -2034,6 +2359,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       coffee: ['starbucks', 'cafe', 'cafes', 'beverages'],
       cafe: ['coffee', 'starbucks', 'beverages'],
       gaming: ['playstation', 'steam', 'games'],
+      console: ['gaming', 'playstation', 'xbox', 'steam'],
+      controller: ['gaming', 'playstation', 'xbox', 'steam'],
       home: ['ikea', 'furnishing', 'decor', 'chumbak'],
       decor: ['home', 'ikea', 'furnishing', 'chumbak'],
       beauty: ['spa', 'wellness', 'tattva', 'healthifyme'],
@@ -2613,89 +2940,257 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showHelpSupport;
+  const { height: windowHeight } = useWindowDimensions();
+  const isCompactPhone = !isTablet && windowHeight < 760;
+  const heroStageHeight = isTablet ? 260 : isCompactPhone ? 210 : 232;
+  const carouselContainerHeight = isTablet ? 416 : isCompactPhone ? 336 : 370;
+
+  const isLiveSearching = searchTerm.trim().length > 0;
+
+  const allBrandsWheelItems = useMemo<CircularGalleryItem[]>(() => {
+    const pool = allCatalogBrands.length > 0 ? allCatalogBrands : INITIAL_FEATURED_BRANDS;
+    const seen = new Set<string>();
+    const unique: BrandItem[] = [];
+    for (const b of pool) {
+      const k = (b.id || b.title || '').toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        unique.push(b);
+      }
+    }
+    return unique.map((b) => ({
+      id: b.id,
+      image: resolveApiImageUrl(b.thumbnailUrl || b.iconImageUrl || b.logoUrl) || '',
+      text: b.title,
+      subtitle:
+        b.discountPercentage && b.discountPercentage > 0
+          ? `Save ${b.discountPercentage}% · CI Pts`
+          : 'Redeem with CI Points',
+      badgeText:
+        b.discountPercentage && b.discountPercentage > 0
+          ? `SAVE ${b.discountPercentage}%`
+          : undefined,
+      cardMode: 'brand',
+      description:
+        b.discountPercentage && b.discountPercentage > 0
+          ? `Up to ${b.discountPercentage}% off · Redeem Against CI Points`
+          : 'Redeem Against CI Points',
+      alt: b.title,
+    }));
+  }, [allCatalogBrands]);
+
+  const searchSpinResolution = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) {
+      return {
+        items: circularGalleryItems,
+        targetIndex: -1,
+        matchCount: 0,
+        matchedLabel: '',
+      };
+    }
+
+    const catKeywordMap: Record<string, string[]> = {
+      Dining: ['dining', 'food', 'restaurant', 'eat', 'dinner', 'lunch'],
+      Travel: ['travel', 'flight', 'flights', 'airplane', 'plane', 'bag', 'suitcase', 'luggage'],
+      Grocery: ['grocery', 'groceries', 'supermarket', 'mart'],
+      Gaming: ['gaming', 'game', 'games', 'console', 'controller'],
+      Fashion: ['fashion', 'clothes', 'clothing', 'apparel', 'shoes', 'beauty'],
+      'One Stop': ['shopping', 'electronics', 'tech', 'retail'],
+      Beverages: ['beverages', 'coffee', 'cafe', 'tea', 'drinks'],
+      'Hot Deals': ['hot', 'deals', 'offer', 'offers', 'discount'],
+    };
+
+    const matchedCatIdx = categoryShowcaseGalleryItems.findIndex((catItem) => {
+      const label = (catItem.text || '').toLowerCase();
+      const key = (catItem.catKey || '').toLowerCase();
+      const keywords = catKeywordMap[catItem.catKey || ''] || [];
+      return label.includes(q) || key.includes(q) || keywords.some((kw) => kw === q || kw.startsWith(q));
+    });
+
+    const topBrand = displayedBrands[0];
+    const directBrandMatch =
+      topBrand && (topBrand.title || '').toLowerCase().includes(q);
+
+    // If user typed a category keyword while on All Categories (and not a direct brand name), spin the Category Wheel to it
+    if (isCategoryBrowseMode && matchedCatIdx >= 0 && !directBrandMatch) {
+      return {
+        items: categoryShowcaseGalleryItems,
+        targetIndex: matchedCatIdx,
+        matchCount: 1,
+        matchedLabel: categoryShowcaseGalleryItems[matchedCatIdx]?.text || '',
+      };
+    }
+
+    // Otherwise spin the full Brands Wheel to the best-matching coupon/brand
+    if (topBrand) {
+      const wheelPool = !isCategoryBrowseMode && brandGalleryItems.some((bi) => bi.id === topBrand.id)
+        ? brandGalleryItems
+        : allBrandsWheelItems;
+      const foundIdx = wheelPool.findIndex((item) => item.id === topBrand.id);
+      if (foundIdx >= 0) {
+        return {
+          items: wheelPool,
+          targetIndex: foundIdx,
+          matchCount: displayedBrands.length,
+          matchedLabel: topBrand.title,
+        };
+      }
+    }
+
+    if (matchedCatIdx >= 0) {
+      return {
+        items: categoryShowcaseGalleryItems,
+        targetIndex: matchedCatIdx,
+        matchCount: 1,
+        matchedLabel: categoryShowcaseGalleryItems[matchedCatIdx]?.text || '',
+      };
+    }
+
+    return {
+      items: [],
+      targetIndex: -1,
+      matchCount: 0,
+      matchedLabel: '',
+    };
+  }, [
+    searchTerm,
+    circularGalleryItems,
+    categoryShowcaseGalleryItems,
+    displayedBrands,
+    isCategoryBrowseMode,
+    brandGalleryItems,
+    allBrandsWheelItems,
+  ]);
+
+  const effectiveCarouselItems = isLiveSearching
+    ? searchSpinResolution.items
+    : circularGalleryItems;
+
+  // Smoothly rotate the 3D wheel to land on the searched coupon or category
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (!q || searchSpinResolution.targetIndex < 0) return;
+    const timer = setTimeout(() => {
+      setGalleryJumpRequest((prev) => ({
+        index: searchSpinResolution.targetIndex,
+        seq: (prev?.seq || 0) + 1,
+        spin: true,
+      }));
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchTerm, searchSpinResolution.targetIndex]);
+
+  const activeCarouselItem =
+    effectiveCarouselItems.length > 0
+      ? effectiveCarouselItems[activeGalleryIndex % effectiveCarouselItems.length]
+      : null;
+
+  const availablePointsFormatted = Math.max(0, Math.round(availableCiPoints)).toLocaleString('en-IN');
+  const approxRupeesFormatted = Math.max(
+    0,
+    Math.round(availableCiPoints / CI_POINTS_PER_RUPEE)
+  ).toLocaleString('en-IN');
+
+  const floatYPrimary = floatAnimA.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-2, 2],
+  });
+  const floatYSecondary = floatAnimB.interpolate({
+    inputRange: [0, 1],
+    outputRange: [2, -2],
+  });
+
+  const handleSelectCategoryShortcut = useCallback(
+    (catName: string) => {
+      setActiveCategory(catName);
+      if (searchTerm) {
+        setSearchTerm('');
+      }
+      resetNavScroll();
+    },
+    [searchTerm, resetNavScroll]
+  );
+
+  const handlePrimaryCtaPress = useCallback(() => {
+    if (activeCarouselItem?.cardMode === 'category' && activeCarouselItem.catKey) {
+      handleSelectCategoryShortcut(activeCarouselItem.catKey);
+      return;
+    }
+    const safeIdx =
+      effectiveCarouselItems.length > 0 ? activeGalleryIndex % effectiveCarouselItems.length : 0;
+    const activeId = activeCarouselItem?.id;
+    const pool = [...allCatalogBrands, ...realCouponSource, ...INITIAL_FEATURED_BRANDS];
+    const found =
+      (activeId && pool.find((b) => b.id === activeId)) ||
+      realCouponSource[safeIdx];
+    if (found) {
+      handleSelectBrand(found);
+    }
+  }, [
+    activeCarouselItem,
+    handleSelectCategoryShortcut,
+    effectiveCarouselItems.length,
+    activeGalleryIndex,
+    allCatalogBrands,
+    realCouponSource,
+  ]);
+
+  const maxVisibleDots = Math.min(effectiveCarouselItems.length, 8);
+  const activeDotIdx =
+    effectiveCarouselItems.length > 0
+      ? Math.min(
+          maxVisibleDots - 1,
+          Math.floor(
+            ((activeGalleryIndex % effectiveCarouselItems.length) /
+              Math.max(1, effectiveCarouselItems.length)) *
+              maxVisibleDots
+          )
+        )
+      : 0;
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        colors={['#43A0FA', '#57B0FF', '#73C2FF', '#92D2FF']}
-        locations={[0, 0.35, 0.72, 1]}
-        style={StyleSheet.absoluteFillObject}
-        pointerEvents="none"
-      />
-      {/* 1. Persistent Search Bar (Shown when Search is active) */}
-      {isSearchOpen && (
-      <View
-        style={[
-          styles.searchBarContainer,
-          isSearchOpen && styles.searchBarContainerOpen,
-          isTablet && {
-            paddingHorizontal: Math.round(20 * rScale),
-            paddingBottom: Math.round(12 * rScale),
-          },
-        ]}
-      >
-        <View style={styles.searchBarRow}>
+      {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
+      <View style={styles.contentContainer}>
+        {/* Main Feed */}
+        <ScrollView
+          ref={gridScrollRef}
+          style={styles.mainFeedWrap}
+          contentContainerStyle={{
+            paddingTop: Math.max(insets.top + 8, 44),
+            paddingBottom: isTablet ? 120 : 108,
+            flexGrow: 1,
+          }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onScroll={onScrollHandler}
+          scrollEventThrottle={16}
+          onScrollEndDrag={onScrollEndHandler}
+          onMomentumScrollEnd={onScrollEndHandler}
+        >
+          {/* 1. Clean Top White Pill Search Bar (Live-rolls matching coupons & categories through the 3D cards) */}
           <View
             style={[
-              styles.searchBar,
-              isTablet && {
-                height: Math.round(46 * rScale),
-                borderRadius: Math.round(16 * rScale),
-                paddingHorizontal: Math.round(16 * rScale),
-              },
+              styles.whiteGreetingPillOuter,
+              isTablet && { paddingHorizontal: Math.round(28 * rScale) },
             ]}
           >
-            {/* Smooth native GPU-driven active highlight overlay */}
-            <Animated.View
-              pointerEvents="none"
+            <View
               style={[
-                StyleSheet.absoluteFillObject,
-                styles.searchBarActiveGlow,
-                isTablet && { borderRadius: Math.round(16 * rScale) },
-                {
-                  opacity: searchOverlayAnim,
-                },
+                styles.whiteSearchOnlyPill,
+                isTablet && { height: Math.round(52 * rScale), paddingHorizontal: 18 },
               ]}
-            />
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                openSearch();
-              }}
-              style={{ justifyContent: 'center' }}
             >
-              <CikkaIcon name="Search" size={isTablet ? Math.round(18 * rScale) : 18} color="#94A3B8" />
-            </TouchableOpacity>
-
-            <View style={[styles.searchInputArea, isTablet && { marginLeft: Math.round(10 * rScale) }]}>
+              <CikkaIcon name="Search" size={18} color="#64748B" />
               <TextInput
                 ref={searchInputRef}
-                style={[styles.searchInput, isTablet && { fontSize: Math.round(14.5 * rScale) }]}
+                style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(15 * rScale) }]}
                 value={searchTerm}
-                onTouchStart={() => {
-                  if (!isActive) return;
-                  tickerOpacityAnim.setValue(0);
-                  if (!isSearchOpen) {
-                    openSearch();
-                  }
-                }}
+                placeholder="Search coupons, categories, brands..."
+                placeholderTextColor="#94A3B8"
                 onChangeText={(text) => {
                   setSearchTerm(text);
-                  if (text.length > 0) {
-                    tickerOpacityAnim.setValue(0);
-                  } else if (!isSearchOpen) {
-                    tickerOpacityAnim.setValue(1);
-                  }
-                }}
-                onFocus={() => {
-                  if (!isActive) {
-                    searchInputRef.current?.blur();
-                    return;
-                  }
-                  tickerOpacityAnim.setValue(0);
-                  if (!isSearchOpen) {
-                    openSearch();
-                  }
                 }}
                 returnKeyType="search"
                 autoCapitalize="none"
@@ -2706,523 +3201,250 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   }
                 }}
               />
-
-              {/* Smooth Ticker Overlay: Only Word X Animates Vertically; Fades out smoothly like Screens.html */}
-              {!searchTerm && (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.smartSearchRow,
-                    {
-                      opacity: tickerOpacityAnim,
-                      display: isSearchOpen || !!searchTerm ? 'none' : 'flex',
-                    },
-                  ]}
+              {searchTerm.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSearchTerm('');
+                    setActiveGalleryIndex(0);
+                    Keyboard.dismiss();
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  activeOpacity={0.7}
+                  style={styles.whiteSearchClearBtn}
                 >
-                  <SmartSearchTicker
-                    prefix="Redeem for "
-                    items={SMART_SEARCH_CATEGORIES}
-                    isActive={isActive && !isSearchOpen && !searchTerm}
-                    prefixStyle={[
-                      styles.smartSearchPrefixText,
-                      isTablet && { fontSize: Math.round(14 * rScale) },
-                    ]}
-                    wordStyle={[
-                      styles.smartSearchWordText,
-                      isTablet && { fontSize: Math.round(14 * rScale) },
-                    ]}
-                  />
-                </Animated.View>
+                  <CikkaIcon name="X" size={14} color="#475569" />
+                </TouchableOpacity>
               )}
             </View>
-
-            {searchTerm.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchTerm('');
-                  searchInputRef.current?.focus();
-                }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                activeOpacity={0.7}
-                style={styles.clearBtn}
-              >
-                <CikkaIcon name="X" size={isTablet ? Math.round(16 * rScale) : 16} color="#94A3B8" />
-              </TouchableOpacity>
-            )}
           </View>
 
-          {/* Smooth animated Cancel button sliding in from the right */}
-          {isSearchOpen && (
+          {/* 2. Sky-Blue Hero Showcase with Floating 3D Icons & Available CI Points */}
+          <View style={[styles.heroShowcaseStage, { height: heroStageHeight }]}>
+            {/* Top-Left: Floating 3D Burger */}
             <Animated.View
               style={[
-                styles.cancelBtnWrap,
-                isTablet && { width: Math.round(74 * rScale) },
-                {
-                  opacity: cancelAnim,
-                  transform: [
-                    {
-                      translateX: cancelAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [16, 0],
-                      }),
-                    },
-                  ],
-                },
+                styles.floatAssetBurger,
+                isTablet && { width: 158, height: 146, left: -4, top: -24 },
+                { transform: [{ translateY: floatYPrimary }, { rotate: '-8deg' }] },
               ]}
             >
               <TouchableOpacity
-                onPress={closeSearch}
-                style={styles.searchScreenCancelBtn}
-                activeOpacity={0.7}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Dining')}
+                style={StyleSheet.absoluteFillObject}
               >
-                <Text style={[styles.searchScreenCancelText, isTablet && { fontSize: Math.round(14.5 * rScale) }]}>
-                  Cancel
-                </Text>
+                <ExpoImage source={FLOAT_BURGER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
               </TouchableOpacity>
             </Animated.View>
-          )}
-        </View>
-      </View>
-      )}
 
-      {/* 2. Content Container: Main Feed + Smooth Animated Search Overlay */}
-      <View style={styles.contentContainer}>
-        {/* Search Overlay (Absolute over main feed) */}
-        {isSearchOpen && (
-          <Animated.View
-            style={[
-              styles.searchOverlayRoot,
-              {
-                opacity: searchOverlayAnim,
-                transform: [
-                  {
-                    translateY: searchOverlayAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [10, 0],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-
-            {/* Scrollable Content */}
-            <ScrollView
-              style={styles.searchScreenScroll}
-              contentContainerStyle={styles.searchScreenContent}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {searchTerm.trim().length === 0 ? (
-                /* Discovery View matching Photo 2 */
-                <>
-                  {/* 1. SEARCH AN IDEA, OCCASION OR A PRODUCT */}
-                  <View style={styles.searchIdeaSection}>
-                    <View style={styles.searchIdeaHeader}>
-                      <CikkaIcon name="Sparkles" size={14} color="#E879F9" />
-                      <Text style={styles.searchIdeaTitle}>
-                        {recentSearches.length > 0 ? 'RECOMMENDED BASED ON YOUR SEARCHES' : 'SEARCH AN IDEA, OCCASION OR A PRODUCT'}
-                      </Text>
-                    </View>
-                    <View style={styles.searchChipsWrap}>
-                      {computedRecommendations.map((idea) => (
-                        <TouchableOpacity
-                          key={idea.label}
-                          style={styles.searchChip}
-                          onPress={() => {
-                            setSearchTerm(idea.query);
-                            saveRecentSearch(idea.query);
-                          }}
-                          activeOpacity={0.75}
-                        >
-                          <Text style={styles.searchChipText}>{idea.label}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-
-                  {/* 2. RECENT SEARCHES */}
-                  <View style={styles.recentSearchesSection}>
-                    <View style={styles.recentSearchesHeaderRow}>
-                      <Text style={styles.recentSearchesTitle}>
-                        {recentSearches.length > 0 ? 'RECENT SEARCHES' : 'POPULAR IN CATALOG'}
-                      </Text>
-                      {recentSearches.length > 0 && (
-                        <TouchableOpacity
-                          onPress={clearAllRecentSearches}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.clearRecentBtnText}>Clear all</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.recentClustersScrollContent}
-                    >
-                      {recentSearches.length > 0 ? (
-                        recentSearches.map((query) => {
-                          const matchedBrand =
-                            allCatalogBrands.find((b) => b.title.toLowerCase().includes(query.toLowerCase())) ||
-                            brands.find((b) => b.title.toLowerCase().includes(query.toLowerCase()));
-
-                          const logoUri = matchedBrand
-                            ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
-                            : null;
-
-                          return (
-                            <View key={query} style={styles.recentClusterItemWrap}>
-                              <TouchableOpacity
-                                style={styles.recentClusterItem}
-                                onPress={() => {
-                                  setSearchTerm(query);
-                                  saveRecentSearch(query);
-                                }}
-                                activeOpacity={0.8}
-                              >
-                                <View style={styles.recentAvatarCircleWrap}>
-                                  <View style={styles.recentAvatarCircle}>
-                                    {logoUri ? (
-                                      <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
-                                    ) : (
-                                      <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.recentAvatarGrad}>
-                                        <CikkaIcon name="Search" size={16} color="#FFFFFF" />
-                                      </LinearGradient>
-                                    )}
-                                  </View>
-                                  <TouchableOpacity
-                                    style={styles.removeRecentBtn}
-                                    onPress={() => removeRecentSearch(query)}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                    activeOpacity={0.7}
-                                  >
-                                    <CikkaIcon name="X" size={10} color="#CBD5E1" />
-                                  </TouchableOpacity>
-                                </View>
-                                <Text style={styles.clusterTitle} numberOfLines={1}>
-                                  {matchedBrand ? matchedBrand.title : query}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          );
-                        })
-                      ) : (
-                        DEFAULT_POPULAR_BRANDS.map((item) => {
-                          const matchedBrand =
-                            allCatalogBrands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase())) ||
-                            brands.find((b) => b.title.toLowerCase().includes(item.match.toLowerCase()));
-
-                          const logoUri = matchedBrand
-                            ? resolveApiImageUrl(matchedBrand.iconImageUrl || matchedBrand.thumbnailUrl || matchedBrand.logoUrl)
-                            : null;
-
-                          return (
-                            <View key={item.match} style={styles.recentClusterItemWrap}>
-                              <TouchableOpacity
-                                style={styles.recentClusterItem}
-                                onPress={() => {
-                                  setSearchTerm(item.query);
-                                  saveRecentSearch(item.query);
-                                }}
-                                activeOpacity={0.8}
-                              >
-                                <View style={styles.recentAvatarCircle}>
-                                  {logoUri ? (
-                                    <ExpoImage source={{ uri: logoUri }} style={styles.recentAvatarImg} contentFit="cover" transition={120} cachePolicy="memory-disk" />
-                                  ) : (
-                                    <LinearGradient colors={[item.bg, '#161424']} style={styles.recentAvatarGrad}>
-                                      <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
-                                        {item.title.charAt(0)}
-                                      </Text>
-                                    </LinearGradient>
-                                  )}
-                                </View>
-                                <Text style={styles.clusterTitle} numberOfLines={1}>
-                                  {matchedBrand ? matchedBrand.title : item.title}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          );
-                        })
-                      )}
-                    </ScrollView>
-                  </View>
-
-                  {/* 3. TOP BRANDS */}
-                  <View style={styles.topBrandsSection}>
-                    <Text
-                      style={[
-                        styles.topBrandsTitle,
-                        isTablet && {
-                          fontSize: Math.round(11.5 * rScale),
-                          paddingHorizontal: Math.round(16 * rScale),
-                          marginBottom: Math.round(14 * rScale),
-                        },
-                      ]}
-                    >
-                      TOP BRANDS
-                    </Text>
-                    <View
-                      style={[
-                        styles.topBrandsContainer,
-                        isTablet && { paddingHorizontal: Math.round(16 * rScale) },
-                      ]}
-                    >
-                      {chunkedTopBrands.map((row, rowIdx) => (
-                        <View
-                          key={rowIdx}
-                          style={[
-                            styles.topBrandRow,
-                            isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(18 * rScale) },
-                          ]}
-                        >
-                          {row.map((item) => (
-                            <TouchableOpacity
-                              key={item.id}
-                              style={styles.topBrandTile}
-                              onPress={() => {
-                                saveRecentSearch(item.brand.title);
-                                handleSelectBrand(item.brand);
-                              }}
-                              activeOpacity={0.85}
-                            >
-                              <View
-                                style={[
-                                  styles.topBrandImageContainer,
-                                  isTablet && { borderRadius: Math.round(18 * rScale), marginBottom: Math.round(7 * rScale) },
-                                ]}
-                              >
-                                {renderBrandLogo(item.brand)}
-                              </View>
-                              <Text
-                                style={[styles.topBrandTileTitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}
-                                numberOfLines={1}
-                              >
-                                {item.title}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                          {Array.from({ length: Math.max(0, searchGridCols - row.length) }).map((_, idx) => (
-                            <View key={`empty_${idx}`} style={styles.topBrandTileEmpty} />
-                          ))}
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                </>
-              ) : (
-                /* Live Filtered Search Results */
-                <View style={[styles.searchResultsSection, isTablet && { paddingHorizontal: Math.round(16 * rScale) }]}>
-                  <View style={styles.resultsCountHeader}>
-                    <Text style={[styles.resultsCountText, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>
-                      {displayedBrands.length} {displayedBrands.length === 1 ? 'BRAND' : 'BRANDS'} FOUND
-                    </Text>
-                  </View>
-
-                  {displayedBrands.length === 0 ? (
-                    <View style={styles.emptySearchContainer}>
-                      <CikkaIcon name="Search" size={38} color="#6B7280" />
-                      <Text style={styles.emptySearchTitle}>No brands found matching "{searchTerm}"</Text>
-                      <Text style={styles.emptySearchSubtitle}>
-                        Try searching for popular brands like IKEA, Jio, Swiggy, Starbucks, Zepto, or Flipkart
-                      </Text>
-                      <View style={styles.emptySearchSuggestions}>
-                        {['IKEA', 'Jio', 'Swiggy', 'Starbucks', 'Zepto', 'Flipkart'].map((suggestion) => (
-                          <TouchableOpacity
-                            key={suggestion}
-                            style={styles.emptySuggestionPill}
-                            onPress={() => setSearchTerm(suggestion)}
-                          >
-                            <Text style={styles.emptySuggestionText}>{suggestion}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.searchResultsGrid}>
-                      {chunkedSearchResults.map((row, rowIdx) => (
-                        <View
-                          key={rowIdx}
-                          style={[
-                            styles.topBrandRow,
-                            isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(18 * rScale) },
-                          ]}
-                        >
-                          {row.map((brand) => (
-                            <TouchableOpacity
-                              key={brand.id}
-                              style={styles.topBrandTile}
-                              onPress={() => {
-                                if (searchTerm.trim()) {
-                                  saveRecentSearch(searchTerm.trim());
-                                } else {
-                                  saveRecentSearch(brand.title);
-                                }
-                                handleSelectBrand(brand);
-                              }}
-                              activeOpacity={0.85}
-                            >
-                              <View
-                                style={[
-                                  styles.topBrandImageContainer,
-                                  isTablet && { borderRadius: Math.round(18 * rScale), marginBottom: Math.round(7 * rScale) },
-                                ]}
-                              >
-                                {renderBrandLogo(brand)}
-                              </View>
-                              <Text
-                                style={[styles.topBrandTileTitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}
-                                numberOfLines={1}
-                              >
-                                {brand.title}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                          {Array.from({ length: Math.max(0, searchGridCols - row.length) }).map((_, idx) => (
-                            <View key={`res_empty_${idx}`} style={styles.topBrandTileEmpty} />
-                          ))}
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              )}
-            </ScrollView>
-          </Animated.View>
-        )}
-
-        {/* Main Feed: Kept rendered in background for instantaneous zero-lag return */}
-        <View style={[styles.mainFeedWrap, isSearchOpen && { pointerEvents: 'none' }]}>
-          {/* 2. Category Filter Pills */}
-          <View
-            style={[
-              styles.categoryPillsWrapper,
-              { marginBottom: isTablet ? Math.round(12 * rScale) : 10 },
-              isTablet && { height: Math.round(42 * rScale) },
-            ]}
-          >
-            <ScrollView
-              ref={categoryPillsScrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={[styles.categoryPillsScroll, isTablet && { height: Math.round(42 * rScale) }]}
-              contentContainerStyle={[
-                styles.categoryPillsContent,
-                isTablet && { paddingHorizontal: Math.round(20 * rScale), gap: Math.round(9 * rScale) },
+            {/* Top-Right: Floating 3D Airplane */}
+            <Animated.View
+              style={[
+                styles.floatAssetAirplane,
+                isTablet && { width: 176, height: 146, right: -16, top: -16 },
+                { transform: [{ translateY: floatYSecondary }, { rotate: '-6deg' }] },
               ]}
             >
-              {CATEGORIES.map((cat) => {
-                const isActive = activeCategory === cat;
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.categoryPill,
-                      isTablet && {
-                        paddingHorizontal: Math.round(16 * rScale),
-                        height: Math.round(35 * rScale),
-                        borderRadius: Math.round(18 * rScale),
-                      },
-                      isActive && styles.categoryPillActive,
-                    ]}
-                    onPress={() => {
-                      if (activeCategory === cat) {
-                        gridScrollRef.current?.scrollTo({ y: 0, animated: true });
-                        resetNavScroll();
-                      } else {
-                        setActiveCategory(cat);
-                      }
-                      if (searchTerm) {
-                        setSearchTerm('');
-                      }
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryPillText,
-                        isTablet && { fontSize: Math.round(12.5 * rScale) },
-                        isActive && styles.categoryPillTextActive,
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Travel')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_AIRPLANE_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Bottom-Left: Floating 3D Travel Bag */}
+            <Animated.View
+              style={[
+                styles.floatAssetTravelBag,
+                isTablet && { width: 128, height: 178, left: -4, bottom: -48 },
+                { transform: [{ translateY: floatYSecondary }, { rotate: '6deg' }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Travel')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_TRAVEL_BAG_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Bottom-Right: Floating 3D Gaming Controller */}
+            <Animated.View
+              style={[
+                styles.floatAssetController,
+                isTablet && { width: 168, height: 146, right: -8, bottom: -42 },
+                { transform: [{ translateY: floatYPrimary }, { rotate: '-20deg' }] },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => handleSelectCategoryShortcut('Gaming')}
+                style={StyleSheet.absoluteFillObject}
+              >
+                <ExpoImage source={FLOAT_CONTROLLER_IMG} style={StyleSheet.absoluteFillObject} contentFit="contain" />
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Center Points Hero matching Reference Screenshot */}
+            <View style={styles.heroCenterStats} pointerEvents="none">
+              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: 15 }]}>
+                Available CI Points
+              </Text>
+              <Text
+                style={[
+                  styles.heroPointsBigValue,
+                  isCompactPhone && { fontSize: 58, lineHeight: 62 },
+                  isTablet && { fontSize: 78, lineHeight: 84 },
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {availablePointsFormatted}
+              </Text>
+              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: 14 }]}>
+                {availableCiPoints > 0
+                  ? `≈ ₹${approxRupeesFormatted} instant value`
+                  : '140+ partner vouchers'}
+              </Text>
+            </View>
           </View>
 
-          {/* 3. Segmented / Grid Content */}
-          <ScrollView
-            ref={gridScrollRef}
-            stickyHeaderIndices={[0]}
-            snapToInterval={140}
-            decelerationRate="fast"
-            contentContainerStyle={[
-              styles.gridScrollContent,
-              { paddingHorizontal: 0, paddingBottom: 0 },
-            ]}
-            showsVerticalScrollIndicator={false}
-            onScroll={(e) => {
-              setVerticalGalleryDelta(e.nativeEvent.contentOffset.y * 1.45);
-              onScrollHandler(e);
-            }}
-            scrollEventThrottle={16}
-            onScrollEndDrag={onScrollEndHandler}
-            onMomentumScrollEnd={onScrollEndHandler}
-          >
-            {/* CircularGallery directly inside HubbleCouponsSection using real coupon brands */}
-            {loading && brands.length === 0 ? (
-              <RewardStoreSkeleton />
-            ) : realCouponSource.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <CikkaIcon name="Gift" size={40} color="#FFFFFF" />
-                <Text style={styles.emptyText}>No brands found in {activeCategory}</Text>
-                <TouchableOpacity
-                  style={styles.resetBtn}
-                  onPress={() => setActiveCategory('New Brands')}
-                >
-                  <Text style={styles.resetBtnText}>View All Brands</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={{ width: '100%', paddingTop: 148, paddingBottom: 24 }}>
-                <View style={{ width: '100%', height: 440, position: 'relative' }}>
-                  <CircularGallery
-                    items={circularGalleryItems}
-                    bend={3}
-                    textColor="#ffffff"
-                    borderRadius={0.05}
-                    scrollEase={0.05}
-                    openOnClick={false}
-                    snap={true}
-                    externalScrollDelta={verticalGalleryDelta}
-                    onItemClick={(item, index) => {
-                      const found =
-                        realCouponSource.find((b) => b.id === item.id) ||
-                        realCouponSource[index];
-                      if (found) handleSelectBrand(found);
-                    }}
-                  />
-                </View>
-              </View>
-            )}
+          {/* Subtle back/status chip when searching or inspecting brands inside a selected category */}
+          {isLiveSearching ? (
+            <View style={styles.categoryBreadcrumbRow}>
+              <TouchableOpacity
+                style={styles.categoryBreadcrumbChip}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setSearchTerm('');
+                  setActiveGalleryIndex(0);
+                }}
+              >
+                <Text style={styles.categoryBreadcrumbText}>
+                  {searchSpinResolution.matchCount > 0
+                    ? `${searchSpinResolution.matchCount} ${searchSpinResolution.matchCount === 1 ? 'match' : 'matches'} · "${searchSpinResolution.matchedLabel}"`
+                    : `No match for "${searchTerm.trim()}"`}
+                </Text>
+                <CikkaIcon name="X" size={13} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          ) : !isCategoryBrowseMode ? (
+            <View style={styles.categoryBreadcrumbRow}>
+              <TouchableOpacity
+                style={styles.categoryBreadcrumbChip}
+                activeOpacity={0.8}
+                onPress={() => handleSelectCategoryShortcut('All Categories')}
+              >
+                <CikkaIcon name="ChevronLeft" size={14} color="#FFFFFF" />
+                <Text style={styles.categoryBreadcrumbText}>
+                  All Categories  •  {activeCategory} ({realCouponSource.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
-            {/* Endless Vertical Scroll Runway */}
-            <View
-              pointerEvents="none"
-              style={{
-                height: Math.max(14000, circularGalleryItems.length * 140 * 10),
-                backgroundColor: 'transparent',
-              }}
-            />
-          </ScrollView>
-        </View>
+          {/* 3. Tilted Glassmorphic 3D Arc Carousel: Categories Mode -> Category Products/Brands Mode / Search Results */}
+          {!isLiveSearching && !isCategoryBrowseMode && loading && brands.length === 0 ? (
+            <View style={[styles.carouselFallbackWrap, { height: carouselContainerHeight }]}>
+              <ActivityIndicator size="large" color="#FFFFFF" />
+            </View>
+          ) : effectiveCarouselItems.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <CikkaIcon name={isLiveSearching ? 'Search' : 'Gift'} size={40} color="#FFFFFF" />
+              <Text style={styles.emptyText}>
+                {isLiveSearching
+                  ? `No coupons or categories found for "${searchTerm.trim()}"`
+                  : `No brands found in ${activeCategory}`}
+              </Text>
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={() => {
+                  if (isLiveSearching) {
+                    setSearchTerm('');
+                    setActiveGalleryIndex(0);
+                  } else {
+                    handleSelectCategoryShortcut('All Categories');
+                  }
+                }}
+              >
+                <Text style={styles.resetBtnText}>
+                  {isLiveSearching ? 'Clear Search' : 'Back to Categories'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={{ width: '100%', alignItems: 'center', zIndex: 10 }}>
+              <CircularGallery
+                items={effectiveCarouselItems}
+                bend={5.6}
+                gap={-0.07}
+                textColor="#ffffff"
+                borderRadius={0.05}
+                scrollEase={0.08}
+                containerHeight={carouselContainerHeight}
+                resetKey={activeCategory}
+                jumpRequest={galleryJumpRequest}
+                onActiveChange={handleCarouselActiveChange}
+                onItemClick={(item, index) => {
+                  if (item.cardMode === 'category' && item.catKey) {
+                    handleSelectCategoryShortcut(item.catKey);
+                    return;
+                  }
+                  const pool = [...allCatalogBrands, ...realCouponSource, ...INITIAL_FEATURED_BRANDS];
+                  const found =
+                    (item.id && pool.find((b) => b.id === item.id)) ||
+                    realCouponSource[index];
+                  if (found) handleSelectBrand(found);
+                }}
+              />
+
+              {/* Pagination Dots matching Image 2 */}
+              {maxVisibleDots > 1 && (
+                <View style={styles.paginationDotsRow}>
+                  {Array.from({ length: maxVisibleDots }).map((_, dotIdx) => {
+                    const isActiveDot = dotIdx === activeDotIdx;
+                    return (
+                      <TouchableOpacity
+                        key={`dot_${dotIdx}`}
+                        activeOpacity={0.8}
+                        onPress={() => handlePaginationDotPress(dotIdx)}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                      >
+                        <View
+                          style={[
+                            styles.paginationDot,
+                            isActiveDot && styles.paginationDotActive,
+                          ]}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Primary Pill CTA Button matching Image 2 */}
+              {activeCarouselItem && (
+                <TouchableOpacity
+                  style={styles.primaryCtaPillBtn}
+                  activeOpacity={0.88}
+                  onPress={handlePrimaryCtaPress}
+                >
+                  <Text style={styles.primaryCtaPillText} numberOfLines={1}>
+                    {activeCarouselItem.cardMode === 'category'
+                      ? `Explore ${activeCarouselItem.text || 'category'}`
+                      : `Redeem ${activeCarouselItem.text || 'voucher'}`}
+                  </Text>
+                  <View style={styles.primaryCtaArrowBox}>
+                    <CikkaIcon name="ArrowRight" size={13} color="#0A4BFF" />
+                  </View>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </ScrollView>
       </View>
 
       {/* ========================================================================= */}
@@ -3914,7 +4136,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#43A0FA',
+    backgroundColor: 'transparent',
     width: '100%',
   },
   lowerVouchersSheet: {
@@ -3956,6 +4178,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#15131E',
     overflow: 'hidden',
     position: 'relative',
+  },
+  searchBarBlueHero: {
+    borderRadius: 999,
+    height: 42,
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.42)',
   },
   searchBarActiveGlow: {
     borderRadius: 16,
@@ -4053,11 +4282,150 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     width: '100%',
-    overflow: 'hidden',
+    overflow: 'visible',
+    zIndex: 1,
   },
   mainFeedWrap: {
     flex: 1,
     width: '100%',
+    overflow: 'visible',
+  },
+  whiteGreetingPillOuter: {
+    paddingHorizontal: 24,
+    paddingTop: 0,
+    paddingBottom: 8,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  whiteSearchOnlyPill: {
+    width: '100%',
+    maxWidth: 360,
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 10,
+    shadowColor: '#0A4B9C',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 5,
+  },
+  whiteSearchOnlyInput: {
+    flex: 1,
+    height: '100%',
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '600',
+    paddingVertical: 0,
+    ...(Platform.OS === 'web'
+      ? ({
+          outline: 'none',
+          outlineStyle: 'none',
+          outlineWidth: 0,
+          boxShadow: 'none',
+        } as any)
+      : {}),
+  },
+  whiteSearchClearBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whiteGreetingPill: {
+    width: '100%',
+    maxWidth: 330,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 8,
+    paddingRight: 8,
+    shadowColor: '#0A4B9C',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 5,
+  },
+  whitePillLeftTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 8,
+  },
+  whitePillAvatarCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    overflow: 'hidden',
+    backgroundColor: '#E2E8F0',
+  },
+  whitePillAvatarFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whitePillAvatarInitial: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  whitePillGreetingTextWrap: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  whitePillGreetingLabel: {
+    color: '#9CA3AF',
+    fontSize: 11.5,
+    fontWeight: '500',
+    lineHeight: 14,
+  },
+  whitePillUserName: {
+    color: '#0F172A',
+    fontSize: 14.5,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
+  whitePillRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  whitePillBellBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  whitePillBellDot: {
+    position: 'absolute',
+    top: 8,
+    right: 9,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.2,
+    borderColor: '#FFFFFF',
+  },
+  whitePillSearchBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EAF5FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchOverlayRoot: {
     ...StyleSheet.absoluteFillObject,
@@ -4333,27 +4701,180 @@ const styles = StyleSheet.create({
   },
   categoryPill: {
     paddingHorizontal: 15,
-    height: 34,
+    height: 33,
     borderRadius: 17,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.36)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   categoryPillActive: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderColor: '#FFFFFF',
+    shadowColor: '#0B3B82',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 2,
   },
   categoryPillText: {
-    color: '#94A3B8',
+    color: '#FFFFFF',
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: 0.1,
   },
   categoryPillTextActive: {
     color: '#0F172A',
+    fontWeight: '800',
+  },
+  heroShowcaseStage: {
+    width: '100%',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    marginTop: 0,
+    marginBottom: 4,
+  },
+  heroCenterStats: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    width: '100%',
+    zIndex: 8,
+  },
+  heroPointsCaption: {
+    color: 'rgba(255, 255, 255, 0.96)',
+    fontSize: 13.5,
+    fontWeight: '600',
+    marginBottom: 0,
+    letterSpacing: 0.1,
+  },
+  heroPointsBigValue: {
+    color: '#FFFFFF',
+    fontSize: 66,
+    lineHeight: 72,
+    fontWeight: '900',
+    letterSpacing: -2.2,
+    textShadowColor: 'rgba(14, 78, 158, 0.18)',
+    textShadowOffset: { width: 0, height: 4 },
+    textShadowRadius: 12,
+  },
+  heroPointsSubValue: {
+    color: 'rgba(255, 255, 255, 0.92)',
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  floatAssetBurger: {
+    position: 'absolute',
+    top: -12,
+    left: -12,
+    width: 118,
+    height: 110,
+    zIndex: 4,
+  },
+  floatAssetAirplane: {
+    position: 'absolute',
+    top: -8,
+    right: -22,
+    width: 138,
+    height: 114,
+    zIndex: 4,
+  },
+  floatAssetTravelBag: {
+    position: 'absolute',
+    bottom: -44,
+    left: -12,
+    width: 98,
+    height: 132,
+    zIndex: 4,
+  },
+  floatAssetController: {
+    position: 'absolute',
+    bottom: -38,
+    right: -16,
+    width: 128,
+    height: 112,
+    zIndex: 4,
+  },
+  categoryBreadcrumbRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 0,
+    marginBottom: 4,
+    zIndex: 12,
+  },
+  categoryBreadcrumbChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  categoryBreadcrumbText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '700',
+  },
+  carouselFallbackWrap: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paginationDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 22,
+    marginBottom: 14,
+  },
+  paginationDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  paginationDotActive: {
+    width: 18,
+    backgroundColor: '#FFFFFF',
+  },
+  primaryCtaPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#0A4BFF',
+    paddingLeft: 22,
+    paddingRight: 14,
+    paddingVertical: 12,
+    borderRadius: 999,
+    shadowColor: '#072E9E',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  primaryCtaPillText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.1,
+    maxWidth: 210,
+  },
+  primaryCtaArrowBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // Discovery Feed Styles
