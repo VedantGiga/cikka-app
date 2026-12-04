@@ -40,7 +40,7 @@ import Reanimated, {
   withSequence,
   withTiming
 } from 'react-native-reanimated';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useResponsive } from '../hooks/useResponsive';
@@ -1568,7 +1568,7 @@ const MallHeroBannerCarousel = React.memo(({
           style={StyleSheet.absoluteFillObject}
         />
 
-        {/* Soft rolling lavender hills behind Santa */}
+        {/* Soft rolling lavender hills behind Santa (fading smoothly to transparent at bottom) */}
         <Svg
           width="100%"
           height={bannerHeight}
@@ -1577,15 +1577,25 @@ const MallHeroBannerCarousel = React.memo(({
           style={StyleSheet.absoluteFillObject}
           pointerEvents="none"
         >
+          <Defs>
+            <SvgLinearGradient id="mallHill1" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#DDD0FA" stopOpacity="0.5" />
+              <Stop offset="0.55" stopColor="#DDD0FA" stopOpacity="0.32" />
+              <Stop offset="1" stopColor="#DDD0FA" stopOpacity="0" />
+            </SvgLinearGradient>
+            <SvgLinearGradient id="mallHill2" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#EAE0FD" stopOpacity="0.7" />
+              <Stop offset="0.55" stopColor="#EAE0FD" stopOpacity="0.4" />
+              <Stop offset="1" stopColor="#EAE0FD" stopOpacity="0" />
+            </SvgLinearGradient>
+          </Defs>
           <Path
             d="M0 112 Q85 74 185 104 T365 82 L400 88 L400 150 L0 150 Z"
-            fill="#DDD0FA"
-            fillOpacity={0.5}
+            fill="url(#mallHill1)"
           />
           <Path
             d="M110 124 Q205 64 300 96 T400 90 L400 150 L110 150 Z"
-            fill="#EAE0FD"
-            fillOpacity={0.7}
+            fill="url(#mallHill2)"
           />
         </Svg>
 
@@ -2487,7 +2497,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
               StyleSheet.absoluteFillObject,
               {
                 opacity: mallHeaderScrollY.interpolate({
-                  inputRange: [40, 220],
+                  inputRange: [120, 320],
                   outputRange: [1, 0],
                   extrapolate: 'clamp',
                 }),
@@ -2495,7 +2505,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             ]}
           >
             <LinearGradient
-              colors={['#D7C7FA', '#E4D8FC']}
+              colors={['#E4D8FC', '#EDE4FD']}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={StyleSheet.absoluteFillObject}
@@ -2817,7 +2827,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 ]}
               >
                 <LinearGradient
-                  colors={['#E4D8FC', '#EDE4FD', '#F4EEFE', '#FAF8FF']}
+                  colors={['#E4D8FC', '#EDE4FD', '#F4EEFE', '#FFFFFF']}
                   locations={[0, 0.42, 0.78, 1]}
                   start={{ x: 0.5, y: 0 }}
                   end={{ x: 0.5, y: 1 }}
