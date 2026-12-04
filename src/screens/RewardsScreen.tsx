@@ -303,11 +303,12 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, tab === 'coupons' && { backgroundColor: '#43A0FA' }]}>
       {/* 1. Fixed Executive Header: Reward Store, Points, Cart (Always visible) */}
       <View
         style={[
           styles.stickyHeader,
+          tab === 'coupons' && { backgroundColor: '#43A0FA' },
           isTablet && { paddingHorizontal: 28, paddingTop: 52 },
         ]}
       >
@@ -741,7 +742,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
       couponsTabWrap: {
         flex: 1,
       paddingHorizontal: 0,
-      paddingBottom: 75,
+      paddingBottom: 0,
   },
 
       tabHidden: {
