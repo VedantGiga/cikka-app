@@ -226,6 +226,16 @@ export const PAY_SERVICES_CATALOG: PayServiceItem[] = [
     keywords: ['metro', 'dmrc', 'card', 'subway', 'train', 'commute'],
   },
   {
+    id: 'ncmc',
+    name: 'NCMC Recharge',
+    category: 'travel-commute',
+    categoryName: 'Travel',
+    iconType: 'metro',
+    route: 'cikka-pay-service',
+    setuCategory: 'NCMC Recharge',
+    keywords: ['ncmc', 'national common mobility card', 'metro', 'transit', 'recharge', 'card'],
+  },
+  {
     id: 'ev-charging',
     name: 'EV Charging',
     category: 'travel-commute',

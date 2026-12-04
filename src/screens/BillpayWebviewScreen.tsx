@@ -642,8 +642,37 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         return 'transactions';
       }
 
-      // Check for Payment / Choose Payment Mode / QR screen (must preserve Make payment button styling!)
+      // Check for Payment Failed screen (hide bottom nav)
       var curHref = (window.location.href || '').toLowerCase();
+      if (
+        curHref.indexOf('/failed') !== -1 ||
+        curHref.indexOf('/failure') !== -1 ||
+        bodyRaw.indexOf('payment failed') !== -1 ||
+        bodyRaw.indexOf('transaction failed') !== -1 ||
+        bodyRaw.indexOf('payment unsuccessful') !== -1 ||
+        bodyRaw.indexOf('payment declined') !== -1
+      ) {
+        return 'payment-failed';
+      }
+
+      // Check for Waiting for Payment / UPI / QR / Verifying screen (hide bottom nav)
+      if (
+        bodyRaw.indexOf('waiting for payment') !== -1 ||
+        bodyRaw.indexOf('waiting for confirmation') !== -1 ||
+        bodyRaw.indexOf('awaiting payment') !== -1 ||
+        bodyRaw.indexOf('complete your payment') !== -1 ||
+        bodyRaw.indexOf('checking payment status') !== -1 ||
+        bodyRaw.indexOf('verifying payment') !== -1 ||
+        bodyRaw.indexOf('payment in progress') !== -1 ||
+        bodyRaw.indexOf('payment pending') !== -1 ||
+        bodyRaw.indexOf('scan qr') !== -1 ||
+        bodyRaw.indexOf('scan & pay') !== -1 ||
+        bodyRaw.indexOf('pay using upi') !== -1
+      ) {
+        return 'payment-waiting';
+      }
+
+      // Check for Payment / Choose Payment Mode / QR screen (must preserve Make payment button styling!)
       if (
         curHref.indexOf('/payment') !== -1 ||
         bodyRaw.indexOf('make payment') !== -1 ||
@@ -747,6 +776,18 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
       var pageType = detectSetuPageType();
       if (document.documentElement) document.documentElement.setAttribute('data-cikka-page', pageType);
       if (document.body) document.body.setAttribute('data-cikka-page', pageType);
+
+      var shouldHideNav = pageType === 'payment-waiting' || pageType === 'payment-failed' || pageType === 'payment';
+      if (window.__cikkaLastHideNav !== shouldHideNav) {
+        window.__cikkaLastHideNav = shouldHideNav;
+        if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'SETU_PAGE_STATE',
+            pageType: pageType,
+            hideBottomNav: shouldHideNav
+          }));
+        }
+      }
 
       // Enforce non-scalable viewport meta tag
       try {
@@ -1763,6 +1804,7 @@ export function BillpayWebviewScreen({
     amountPaid: number;
   } | null>(null);
   const [showRewardReveal, setShowRewardReveal] = useState(false);
+  const [hideBottomNavForSetuState, setHideBottomNavForSetuState] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [sessionNonce, setSessionNonce] = useState(0);
   const tabSeqRef = useRef(0);
@@ -2258,6 +2300,10 @@ export function BillpayWebviewScreen({
           openExternally(String(parsed.url));
           return;
         }
+        if (parsed && parsed.type === 'SETU_PAGE_STATE') {
+          setHideBottomNavForSetuState(Boolean(parsed.hideBottomNav));
+          return;
+        }
         if (parsed && parsed.type === 'SETU_DEBUG') {
           console.log('[SetuCheckoutProxy]', parsed.log);
           return;
@@ -2683,8 +2729,8 @@ export function BillpayWebviewScreen({
         )}
       </View>
 
-      {/* Floating navigation dock (hidden during direct Credit Card QR checkout or payment success) */}
-      {!autoFetchToQR && !pendingBillReward && (
+      {/* Floating navigation dock (hidden during direct Credit Card QR checkout, payment/waiting/failed screens, or payment success) */}
+      {!autoFetchToQR && !pendingBillReward && !hideBottomNavForSetuState && (
         <View
           style={[
             styles.floatingNavWrapper,
@@ -2777,6 +2823,31 @@ export function BillpayWebviewScreen({
             </View>
           </View>
         </View>
+      )}
+      {__DEV__ && !pendingBillReward && !showRewardReveal && (
+        <TouchableOpacity
+          style={[styles.devSimulateBtn, { top: Math.max(insets.top + 10, 18) }]}
+          activeOpacity={0.85}
+          onPress={() => {
+            const sampleAmt = Number(autoPayAmount) > 0 ? Number(autoPayAmount) : 5000;
+            const catLower = String(setuCategory || title || '').toLowerCase();
+            const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
+            const reward = calculateClientCikkaPayRewards(
+              sampleAmt,
+              isCreditCardPayment ? 'credit_card' : 'utility'
+            );
+            setIsPreparingQR(false);
+            setQrProxyError(null);
+            setPendingBillReward({
+              cashbackAmount: reward.cashback,
+              ciPoints: reward.ciPoints,
+              billerName: targetBankName || title || 'Demo Biller',
+              amountPaid: sampleAmt,
+            });
+          }}
+        >
+          <Text style={styles.devSimulateBtnText}>DEV: Test Rewards</Text>
+        </TouchableOpacity>
       )}
       {pendingBillReward && !showRewardReveal && (
         <View
@@ -3019,6 +3090,23 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     color: '#FFFFFF',
     letterSpacing: 0.1,
+  },
+  devSimulateBtn: {
+    position: 'absolute',
+    right: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(124, 58, 237, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    zIndex: 130,
+  },
+  devSimulateBtnText: {
+    fontSize: 11,
+    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
 });
 

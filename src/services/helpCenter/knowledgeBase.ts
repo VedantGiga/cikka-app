@@ -467,11 +467,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
   'bbps.electricity': {
     id: 'kb_electricity',
     intentId: 'bbps.electricity',
-    category: 'payments',
+    category: 'bbps',
     title: 'Electricity Bill Payment via BBPS',
     shortTitle: 'Electricity Bill',
     responses: [
-      'You can pay electricity bills across India on Cikka with zero platform fees:\n\n1. Go to **Utility Bills** from the home screen.\n2. Select **Electricity**.\n3. Choose your electricity board (e.g. BESCOM, Tata Power, Adani Electricity, BSES Rajdhani/Yamuna, WBSEDCL, Torrent Power, UPPCL, etc.).\n4. Enter your Consumer / CA / Account Number.\n5. Cikka instantly fetches your live bill. Review and pay with any UPI app to earn guaranteed CI Points and cashback!',
+      'You can pay electricity bills across India on Cikka with zero platform fees via Setu BBPS:\n\n1. Go to the **Pay** tab and select **Electricity** (or **Torrent Power**).\n2. Choose your electricity board (e.g. BESCOM, Tata Power, Adani Electricity, BSES Rajdhani/Yamuna, WBSEDCL, Torrent Power, UPPCL, etc.).\n3. Enter your Consumer / CA / Account Number.\n4. Cikka fetches your live bill via BBPS. Review and pay with UPI to earn guaranteed CI Points and cashback!',
     ],
     suggestedQuestions: [
       'Are there any convenience fees on electricity bills?',
@@ -480,7 +480,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'utility-bills',
+      screen: 'electricity',
       label: 'Pay Electricity Bill →',
     },
     metadata: { verified: true, module: 'BBPS' },
@@ -489,21 +489,21 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
   'bbps.mobile_recharge': {
     id: 'kb_mobile_recharge',
     intentId: 'bbps.mobile_recharge',
-    category: 'payments',
-    title: 'Mobile Recharge & Postpaid Bill Payment',
-    shortTitle: 'Mobile Recharge',
+    category: 'bbps',
+    title: 'Mobile Postpaid Bill Payment',
+    shortTitle: 'Mobile Postpaid',
     responses: [
-      'Cikka makes mobile recharges instant and rewarding:\n\n• **Prepaid Recharge**: Instant plan recharge for Jio, Airtel, Vodafone Idea (Vi), and BSNL with complete browse-plans support.\n• **Postpaid Bills**: Live bill fetch and instant settlement with zero convenience fees.\n• **Earn Rewards**: Every recharge gives you guaranteed CI Points and reward scratch cards.',
+      'Cikka supports instant **Mobile Postpaid** bill payments via BBPS with zero convenience fees:\n\n1. Open the **Pay** tab and tap **Mobile Postpaid**.\n2. Select your telecom operator (Jio, Airtel, Vodafone Idea / Vi, or BSNL).\n3. Enter your 10-digit postpaid mobile number to fetch your live due amount.\n4. Pay securely via UPI and earn guaranteed CI Points and scratch cards.',
     ],
     suggestedQuestions: [
-      'How can I earn CI Points on mobile recharges?',
       'How to pay electricity bills on Cikka?',
       'How do I redeem my CI Points?',
+      'Where can I find my BBPS UTR receipt?',
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'utility-bills',
-      label: 'Recharge Mobile Now →',
+      screen: 'mobile-recharge',
+      label: 'Pay Mobile Postpaid →',
     },
     metadata: { verified: true, module: 'BBPS' },
   },
@@ -511,11 +511,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
   'bbps.dth': {
     id: 'kb_dth',
     intentId: 'bbps.dth',
-    category: 'payments',
+    category: 'bbps',
     title: 'DTH Recharge on Cikka',
     shortTitle: 'DTH Recharge',
     responses: [
-      'Recharge your DTH connection in seconds with zero convenience fees on Cikka:\n\n• Supported operators: Tata Play (Tata Sky), Airtel Digital TV, Dish TV, Sun Direct, and D2H.\n• Simply select your operator, enter your Subscriber ID / Registered Mobile Number, pick an amount, and pay via UPI to receive instant activation.',
+      'Recharge your DTH connection in seconds with zero convenience fees on Cikka:\n\n• Supported operators: Tata Play (Tata Sky), Airtel Digital TV, Dish TV, Sun Direct, and D2H.\n• Open **Pay → DTH**, select your operator, enter your Subscriber ID / Registered Mobile Number, pick an amount, and pay via UPI for instant activation.',
     ],
     suggestedQuestions: [
       'How to recharge FASTag on Cikka?',
@@ -524,7 +524,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'utility-bills',
+      screen: 'dth',
       label: 'Recharge DTH →',
     },
     metadata: { verified: true, module: 'BBPS' },
@@ -533,11 +533,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
   'bbps.fastag': {
     id: 'kb_fastag',
     intentId: 'bbps.fastag',
-    category: 'payments',
+    category: 'bbps',
     title: 'FASTag Recharge via BBPS',
     shortTitle: 'FASTag Recharge',
     responses: [
-      'Recharge your FASTag seamlessly before hitting the highway:\n\n1. Open **Utility Bills** and select **FASTag**.\n2. Choose your issuing bank (e.g. Paytm Payments Bank, ICICI Bank, SBI, HDFC Bank, Axis Bank, IDFC FIRST, Kotak, etc.).\n3. Enter your Vehicle Registration Number.\n4. Choose your recharge amount and pay via UPI. Your toll balance is updated instantly!',
+      'Recharge your FASTag seamlessly before hitting the highway:\n\n1. Open the **Pay** tab and select **FASTag**.\n2. Choose your issuing bank (e.g. ICICI Bank, SBI, HDFC Bank, Axis Bank, IDFC FIRST, Kotak, etc.).\n3. Enter your Vehicle Registration Number.\n4. Enter your recharge amount and pay via UPI. Your toll balance is updated instantly!',
     ],
     suggestedQuestions: [
       'How to pay electricity bill?',
@@ -546,7 +546,7 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'utility-bills',
+      screen: 'fastag',
       label: 'Recharge FASTag →',
     },
     metadata: { verified: true, module: 'BBPS' },
@@ -555,11 +555,11 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
   'bbps.gas_water_broadband': {
     id: 'kb_gas_water_broadband',
     intentId: 'bbps.gas_water_broadband',
-    category: 'payments',
-    title: 'Gas, Water & Broadband Bill Payments',
+    category: 'bbps',
+    title: 'Gas, Water, Broadband & Cable TV Bills',
     shortTitle: 'Utility Bills',
     responses: [
-      'You can settle all your household utilities in one tap under **Utility Bills**:\n\n• **Piped Gas (PNG)**: IGL, MGL, Adani Total Gas, Gujarat Gas, etc.\n• **Water Boards**: Delhi Jal Board, Bangalore Water (BWSSB), MCGM Mumbai, Hyderabad Water, etc.\n• **Broadband & Fiber**: JioFiber, Airtel Xstream, ACT Fibernet, Hathway, BSNL Broadband, etc.\n\nAll payments are 100% free of convenience charges and backed by instant BBPS receipts.',
+      'You can settle all your household utilities under the **Pay** tab on Cikka:\n\n• **Piped Gas (PNG)**: IGL, MGL, Adani Total Gas, Gujarat Gas, etc.\n• **Water Boards**: Delhi Jal Board, Bangalore Water (BWSSB), MCGM Mumbai, Hyderabad Water, etc.\n• **Broadband & Landline**: JioFiber, Airtel Xstream, ACT Fibernet, Hathway, BSNL Broadband, and Landline Postpaid.\n• **Cable TV**: Hathway, DEN, Asianet, and more.\n\nAll payments are free of convenience charges and backed by official BBPS receipts.',
     ],
     suggestedQuestions: [
       'How to pay electricity bills on Cikka?',
@@ -568,8 +568,50 @@ export const CIKKA_KNOWLEDGE_BASE: Record<string, KnowledgeItem> = {
     ],
     actionHook: {
       type: 'navigate',
-      screen: 'utility-bills',
-      label: 'Pay Utility Bills →',
+      screen: 'pay-see-all',
+      label: 'Browse All Billers →',
+    },
+    metadata: { verified: true, module: 'BBPS' },
+  },
+
+  'bbps.lpg_cylinder': {
+    id: 'kb_lpg_cylinder',
+    intentId: 'bbps.lpg_cylinder',
+    category: 'bbps',
+    title: 'LPG Gas Cylinder Booking via BBPS',
+    shortTitle: 'Book Cylinder',
+    responses: [
+      'You can book and pay for your LPG cooking gas cylinder directly on Cikka:\n\n1. Go to the **Pay** tab and select **Book Cylinder** (or **LPG Gas**).\n2. Choose your provider (Indane, HP Gas, or Bharat Gas).\n3. Enter your Registered Mobile Number or 17-digit LPG ID to fetch your booking details.\n4. Complete payment via UPI and receive an instant BBPS confirmation receipt.',
+    ],
+    suggestedQuestions: [
+      'How to pay electricity bills on Cikka?',
+      'Where can I find my BBPS UTR receipt?',
+    ],
+    actionHook: {
+      type: 'navigate',
+      screen: 'book-cylinder',
+      label: 'Book Cylinder →',
+    },
+    metadata: { verified: true, module: 'BBPS' },
+  },
+
+  'bbps.loan_insurance': {
+    id: 'kb_loan_insurance',
+    intentId: 'bbps.loan_insurance',
+    category: 'bbps',
+    title: 'Loan EMI, Insurance & Civic Payments',
+    shortTitle: 'Finance & Civic Bills',
+    responses: [
+      'Beyond utilities, Cikka’s BBPS Pay hub also supports finance, travel, and civic payments:\n\n• **Finance**: Loan Repayment (EMIs), Insurance premiums (LIC, Health & Life), Recurring Deposits, and Mutual Funds.\n• **Travel & Commute**: FASTag, Metro Card recharge, and EV Charging.\n• **Civic & Housing**: Municipal Taxes and Housing Society dues.\n\nAll transactions are processed via NPCI-backed Setu BBPS with instant receipts in Payment History.',
+    ],
+    suggestedQuestions: [
+      'Where can I find my BBPS UTR receipt?',
+      'What if my payment is deducted but bill shows pending?',
+    ],
+    actionHook: {
+      type: 'navigate',
+      screen: 'pay-see-all',
+      label: 'Explore All Services →',
     },
     metadata: { verified: true, module: 'BBPS' },
   },

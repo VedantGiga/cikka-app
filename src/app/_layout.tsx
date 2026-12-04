@@ -30,6 +30,7 @@ import { WalletProvider } from '../context/WalletContext';
 import { WishlistProvider } from '../context/WishlistContext';
 import { GlobalCardRefetchHost } from '../components/pay/GlobalCardRefetchHost';
 import AppLockScreen from '../screens/AppLockScreen';
+import { trackUserActivity } from '../utils/activityTracker';
 
 SplashScreen.preventAutoHideAsync().catch(() => { });
 
@@ -176,6 +177,11 @@ function RootSecurityWrapper() {
       unsub();
     };
   }, [segments, pathname]);
+
+  useEffect(() => {
+    if (!token || !pathname) return;
+    trackUserActivity(pathname, 'SCREEN_VIEW');
+  }, [token, pathname]);
 
   const showLockScreen = Boolean(token && isLocked);
 

@@ -10,6 +10,7 @@ import {
   Easing,
   Keyboard,
   Modal,
+  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -613,6 +614,332 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
   },
 ];
 
+interface CircularGalleryItem {
+  id?: string;
+  image: string;
+  text?: string;
+  description?: string;
+  alt?: string;
+}
+
+interface CircularGalleryProps {
+  items?: CircularGalleryItem[];
+  bend?: number;
+  textColor?: string;
+  borderRadius?: number;
+  scrollSpeed?: number;
+  scrollEase?: number;
+  itemSize?: number;
+  itemAspect?: number;
+  gap?: number;
+  showTitles?: boolean;
+  snap?: boolean;
+  openOnClick?: boolean;
+  externalScrollDelta?: number;
+  onItemClick?: (item: CircularGalleryItem, index: number) => void;
+  onActiveChange?: (index: number) => void;
+}
+
+const CG_WORLD_HEIGHT = 16.57;
+const cgWrap = (value: number, length: number) => ((value % length) + length) % length;
+
+const CircularGallery: React.FC<CircularGalleryProps> = ({
+  items = [],
+  bend = 3,
+  textColor = '#ffffff',
+  borderRadius = 0.05,
+  scrollSpeed = 2,
+  scrollEase = 0.05,
+  itemSize = 1,
+  itemAspect = 0.78,
+  gap = 0.14,
+  showTitles = true,
+  snap = true,
+  externalScrollDelta = 0,
+  onItemClick,
+  onActiveChange,
+}) => {
+  const { width: screenWidth } = useWindowDimensions();
+  const containerHeight = 430;
+
+  const metrics = useMemo(() => {
+    const rawH = 0.7 * containerHeight * itemSize;
+    const rawW = rawH * itemAspect;
+    const scale = Math.min(1, (screenWidth * 0.82) / rawW);
+    const w = rawW * scale;
+    const h = rawH * scale;
+    const frameW = w + 10;
+    const footerH = showTitles ? 40 : 5;
+    const frameH = h + 5 + footerH;
+    const spacing = frameW * (1 + gap);
+    const outerRadius = Math.max(22, borderRadius * Math.min(w, h) + 12);
+    const innerRadius = Math.max(17, outerRadius - 5);
+    return { w, h, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
+  }, [screenWidth, itemSize, itemAspect, gap, borderRadius, showTitles]);
+
+  const scrollRef = useRef(0);
+  const targetRef = useRef(0);
+  const activeSlotRef = useRef(0);
+  const lastInputRef = useRef(0);
+  const prevExternalRef = useRef(externalScrollDelta);
+  const [, setTick] = useState(0);
+
+  const count = items.length;
+
+  useEffect(() => {
+    const diff = externalScrollDelta - prevExternalRef.current;
+    prevExternalRef.current = externalScrollDelta;
+    if (diff !== 0) {
+      targetRef.current += diff * (scrollSpeed / 2);
+      lastInputRef.current = Date.now();
+    }
+  }, [externalScrollDelta, scrollSpeed]);
+
+  useEffect(() => {
+    let raf = 0;
+    let lastTime = Date.now();
+
+    const step = () => {
+      const now = Date.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const follow = 1 - Math.pow(1 - scrollEase, dt * 60);
+      const diff = targetRef.current - scrollRef.current;
+      if (Math.abs(diff) > 0.1) {
+        scrollRef.current += diff * follow;
+        setTick((t) => (t + 1) % 100000);
+      } else if (scrollRef.current !== targetRef.current) {
+        scrollRef.current = targetRef.current;
+        setTick((t) => (t + 1) % 100000);
+      }
+
+      if (snap && now - lastInputRef.current > 140) {
+        const nearest = Math.round(targetRef.current / Math.max(1, metrics.spacing));
+        const snappedTarget = nearest * metrics.spacing;
+        if (Math.abs(targetRef.current - snappedTarget) > 0.5) {
+          targetRef.current = snappedTarget;
+        }
+      }
+
+      if (count > 0) {
+        const currentSlot = Math.round(targetRef.current / Math.max(1, metrics.spacing));
+        if (currentSlot !== activeSlotRef.current) {
+          activeSlotRef.current = currentSlot;
+          onActiveChange?.(cgWrap(currentSlot, count));
+        }
+      }
+
+      raf = requestAnimationFrame(step);
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [scrollEase, snap, metrics.spacing, count, onActiveChange]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderMove: (_, g) => {
+          targetRef.current -= g.vx * 14 * (scrollSpeed / 2);
+          lastInputRef.current = Date.now();
+        },
+        onPanResponderRelease: (_, g) => {
+          targetRef.current -= g.vx * 110 * (scrollSpeed / 2);
+          lastInputRef.current = Date.now();
+        },
+      }),
+    [scrollSpeed]
+  );
+
+  const arcOf = (x: number) => {
+    if (!bend) return { y: 0, angle: 0 };
+    const depth = (Math.abs(bend) * containerHeight) / CG_WORLD_HEIGHT;
+    const half = Math.max(screenWidth, containerHeight * 1.9) / 2;
+    const radius = (half * half + depth * depth) / (2 * depth);
+    const reach = Math.min(Math.abs(x), half, radius * 0.999);
+    const arc = radius - Math.sqrt(radius * radius - reach * reach);
+    const angle = Math.sign(x) * Math.asin(reach / radius);
+    return bend > 0 ? { y: -arc, angle: -angle } : { y: arc, angle };
+  };
+
+  if (count === 0) return null;
+
+  const scroll = scrollRef.current;
+  const firstSlot = Math.floor(
+    (scroll - screenWidth / 2 - metrics.spacing * 2) / metrics.spacing
+  );
+  const lastSlot = Math.ceil(
+    (scroll + screenWidth / 2 + metrics.spacing * 2) / metrics.spacing
+  );
+
+  const slots: number[] = [];
+  for (let s = firstSlot; s <= lastSlot; s++) slots.push(s);
+
+  return (
+    <View
+      style={[cgStyles.root, { height: containerHeight }]}
+      {...panResponder.panHandlers}
+    >
+      {slots.map((slot) => {
+        const index = cgWrap(slot, count);
+        const item = items[index];
+        const x = slot * metrics.spacing - scroll;
+        const arc = arcOf(x);
+        const angleDeg = `${(-arc.angle * 180) / Math.PI}deg`;
+        const initials = (item.text || 'CI')
+          .replace(/[^a-zA-Z0-9]/g, '')
+          .slice(0, 2)
+          .toUpperCase();
+
+        return (
+          <View
+            key={slot}
+            style={[
+              cgStyles.cardSlot,
+              {
+                width: metrics.frameW,
+                left: screenWidth / 2 - metrics.frameW / 2,
+                top: containerHeight / 2 - metrics.frameH / 2 - 10,
+                transform: [
+                  { translateX: x },
+                  { translateY: -arc.y },
+                  { rotate: angleDeg },
+                ],
+              },
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => onItemClick?.(item, index)}
+              style={[
+                cgStyles.glassFrameShadow,
+                {
+                  width: metrics.frameW,
+                  height: metrics.frameH,
+                  borderRadius: metrics.outerRadius,
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={[
+                  'rgba(255, 255, 255, 0.36)',
+                  'rgba(186, 224, 255, 0.28)',
+                  'rgba(130, 194, 255, 0.22)',
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={[
+                  cgStyles.glassFrame,
+                  {
+                    borderRadius: metrics.outerRadius,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    cgStyles.cardBox,
+                    {
+                      height: metrics.h,
+                      borderRadius: metrics.innerRadius,
+                    },
+                  ]}
+                >
+                  {item.image ? (
+                    <ExpoImage
+                      source={{ uri: item.image }}
+                      style={StyleSheet.absoluteFillObject}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : (
+                    <View style={cgStyles.fallbackBox}>
+                      <Text style={cgStyles.fallbackText}>{initials}</Text>
+                    </View>
+                  )}
+                </View>
+                {showTitles && (
+                  <View style={[cgStyles.glassFooter, { height: metrics.footerH }]}>
+                    <Text
+                      style={[cgStyles.titleText, { color: textColor }]}
+                      numberOfLines={1}
+                    >
+                      {item.text || ''}
+                    </Text>
+                  </View>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+const cgStyles = StyleSheet.create({
+  root: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  cardSlot: {
+    position: 'absolute',
+    alignItems: 'center',
+  },
+  glassFrameShadow: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  glassFrame: {
+    flex: 1,
+    paddingTop: 5,
+    paddingHorizontal: 5,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+    overflow: 'hidden',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+        } as any)
+      : {}),
+  },
+  cardBox: {
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#1E293B',
+  },
+  glassFooter: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  fallbackBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#334155',
+  },
+  fallbackText: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  titleText: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: 0.1,
+  },
+});
+
 export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   userPhone = '',
   userName = '',
@@ -947,6 +1274,30 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   // Scroll Refs for content grid and category pills
   const gridScrollRef = useRef<ScrollView | null>(null);
   const categoryPillsScrollRef = useRef<ScrollView | null>(null);
+  const [verticalGalleryDelta, setVerticalGalleryDelta] = useState(0);
+
+  const realCouponSource = useMemo(() => {
+    if (brands.length > 0) return brands;
+    if (allCatalogBrands.length > 0) return allCatalogBrands;
+    return INITIAL_FEATURED_BRANDS;
+  }, [brands, allCatalogBrands]);
+
+  const circularGalleryItems = useMemo<CircularGalleryItem[]>(
+    () =>
+      realCouponSource.map((b) => ({
+        id: b.id,
+        image:
+          resolveApiImageUrl(b.thumbnailUrl || b.iconImageUrl || b.logoUrl) ||
+          '',
+        text: b.title,
+        description:
+          b.discountPercentage && b.discountPercentage > 0
+            ? `Up to ${b.discountPercentage}% off · Redeem Against CI Points`
+            : 'Redeem Against CI Points',
+        alt: b.title,
+      })),
+    [realCouponSource]
+  );
 
   // When any category is opened, reset scroll position so the screen starts from the beginning
   useEffect(() => {
@@ -2265,7 +2616,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* 1. Unified Persistent Search Bar with Smooth Animated Cancel & Ticker */}
+      <LinearGradient
+        colors={['#43A0FA', '#57B0FF', '#73C2FF', '#92D2FF']}
+        locations={[0, 0.35, 0.72, 1]}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
+      {/* 1. Persistent Search Bar (Shown when Search is active) */}
+      {isSearchOpen && (
       <View
         style={[
           styles.searchBarContainer,
@@ -2426,6 +2784,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           )}
         </View>
       </View>
+      )}
 
       {/* 2. Content Container: Main Feed + Smooth Animated Search Overlay */}
       <View style={styles.contentContainer}>
@@ -2801,143 +3160,28 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           {/* 3. Segmented / Grid Content */}
           <ScrollView
             ref={gridScrollRef}
+            stickyHeaderIndices={[0]}
+            snapToInterval={140}
+            decelerationRate="fast"
             contentContainerStyle={[
               styles.gridScrollContent,
-              isTablet && { paddingHorizontal: Math.round(18 * rScale) },
+              { paddingHorizontal: 0, paddingBottom: 0 },
             ]}
             showsVerticalScrollIndicator={false}
-            onScroll={onScrollHandler}
+            onScroll={(e) => {
+              setVerticalGalleryDelta(e.nativeEvent.contentOffset.y * 1.45);
+              onScrollHandler(e);
+            }}
             scrollEventThrottle={16}
             onScrollEndDrag={onScrollEndHandler}
             onMomentumScrollEnd={onScrollEndHandler}
           >
+            {/* CircularGallery directly inside HubbleCouponsSection using real coupon brands */}
             {loading && brands.length === 0 ? (
               <RewardStoreSkeleton />
-            ) : activeCategory === 'New Brands' ? (
-              /* ---- ZEPTO-STYLE DISCOVERY FEED: ALTERNATING COUPONS & SEGMENTS ---- */
-              <View style={styles.gridContainer}>
-                {/* 0. ADVERTISEMENT HERO CAROUSEL (Directly above Trending Offers) */}
-                <RewardStoreAdCarousel
-                  onNavigate={onNavigate}
-                  style={styles.adCarouselContainer}
-                />
-
-                {/* 1. COUPONS: Trending Offers */}
-                <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                  <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                    <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Trending Offers</Text>
-                    <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Most redeemed vouchers today</Text>
-                  </View>
-                  {renderGridRows(mixedBatch1)}
-                </View>
-
-                {/* 2. SEGMENT: Travel */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[0])}
-
-                {/* 3. COUPONS: Curated For You */}
-                {mixedBatch2.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Curated For You</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Selected brands across categories</Text>
-                    </View>
-                    {renderGridRows(mixedBatch2)}
-                  </View>
-                )}
-
-                {/* 4. SEGMENT: Food & Dining */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[1])}
-
-                {/* 5. COUPONS: Popular Deals */}
-                {mixedBatch3.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Popular Deals</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Verified instant savings with CI points</Text>
-                    </View>
-                    {renderGridRows(mixedBatch3)}
-                  </View>
-                )}
-
-                {/* 6. SEGMENT: Fashion */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[2])}
-
-                {/* 7. COUPONS: Editor's Selection */}
-                {mixedBatch4.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Editor's Selection</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Top verified merchant gift cards</Text>
-                    </View>
-                    {renderGridRows(mixedBatch4)}
-                  </View>
-                )}
-
-                {/* 8. SEGMENT: Groceries */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[3])}
-
-                {/* 9. COUPONS: Featured Stores */}
-                {mixedBatch5.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Featured Stores</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>High demand gift vouchers</Text>
-                    </View>
-                    {renderGridRows(mixedBatch5)}
-                  </View>
-                )}
-
-                {/* 10. SEGMENT: Gaming */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[4])}
-
-                {/* 11. COUPONS: Special Collections */}
-                {mixedBatch6.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>Special Collections</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Exclusive digital gift cards</Text>
-                    </View>
-                    {renderGridRows(mixedBatch6)}
-                  </View>
-                )}
-
-                {/* 12. SEGMENT: One Stop Mega Stores */}
-                {renderSpotlightCard(ZEPTO_SPOTLIGHTS[5])}
-
-                {/* 13. ALL REMAINING BRANDS */}
-                {remainingBrands.length > 0 && (
-                  <View style={[styles.feedSection, isTablet && { marginBottom: Math.round(22 * rScale) }]}>
-                    <View style={[styles.feedHeaderRow, isTablet && { marginBottom: Math.round(13 * rScale) }]}>
-                      <Text style={[styles.feedTitle, isTablet && { fontSize: Math.round(16.5 * rScale) }]}>All Verified Brands</Text>
-                      <Text style={[styles.feedSubtitle, isTablet && { fontSize: Math.round(11.5 * rScale) }]}>Browse complete catalog</Text>
-                    </View>
-                    {renderGridRows(remainingBrands)}
-                  </View>
-                )}
-
-                {/* Bottom Discovery Footer Card */}
-                <View style={[styles.catalogCtaCard, isTablet && { borderRadius: Math.round(20 * rScale), padding: Math.round(20 * rScale) }]}>
-                  <Text style={[styles.catalogCtaTitle, isTablet && { fontSize: Math.round(15 * rScale) }]}>Looking for more brands?</Text>
-                  <Text style={[styles.catalogCtaSub, isTablet && { fontSize: Math.round(12 * rScale), maxWidth: Math.round(320 * rScale) }]}>
-                    Browse over 400+ verified gift cards across all categories with instant CI Points redemption.
-                  </Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.catalogCtaBtn,
-                      isTablet && { paddingHorizontal: Math.round(18 * rScale), paddingVertical: Math.round(10 * rScale), borderRadius: Math.round(22 * rScale) },
-                    ]}
-                    onPress={() => setActiveCategory('Hot Deals')}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={[styles.catalogCtaBtnText, isTablet && { fontSize: Math.round(12.5 * rScale) }]}>Browse All Categories</Text>
-                    <CikkaIcon name="ArrowRight" size={isTablet ? Math.round(14 * rScale) : 14} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : brands.length === 0 ? (
-              /* ---- EMPTY STATE ---- */
+            ) : realCouponSource.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <CikkaIcon name="Gift" size={40} color="#6B7280" />
+                <CikkaIcon name="Gift" size={40} color="#FFFFFF" />
                 <Text style={styles.emptyText}>No brands found in {activeCategory}</Text>
                 <TouchableOpacity
                   style={styles.resetBtn}
@@ -2947,58 +3191,36 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </TouchableOpacity>
               </View>
             ) : (
-              /* ---- CATEGORY-FILTERED GRID (3-col on phone, 5-col on tablet/iPad) ---- */
-              <View style={styles.gridContainer}>
-                {chunkedBrands.map((row, rowIdx) => (
-                  <View
-                    key={rowIdx}
-                    style={[
-                      styles.gridRow,
-                      isTablet && { gap: Math.round(14 * rScale), marginBottom: Math.round(22 * rScale) },
-                    ]}
-                  >
-                    {row.map((brand) => (
-                      <TouchableOpacity
-                        key={brand.id}
-                        style={styles.brandTileCard}
-                        activeOpacity={0.85}
-                        onPress={() => handleSelectBrand(brand)}
-                      >
-                        <View
-                          style={[
-                            styles.tileImageContainer,
-                            isTablet && { borderRadius: Math.round(20 * rScale), marginBottom: Math.round(9 * rScale) },
-                          ]}
-                        >
-                          {renderBrandLogo(brand)}
-                        </View>
-                        <Text
-                          style={[
-                            styles.tileTitle,
-                            isTablet && { fontSize: Math.round(13.5 * rScale), marginBottom: Math.round(3 * rScale) },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {brand.title}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.tileRedeemText,
-                            isTablet && { fontSize: Math.round(10.5 * rScale), lineHeight: Math.round(14 * rScale) },
-                          ]}
-                          numberOfLines={2}
-                        >
-                          Redeem Against CI Points
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                    {Array.from({ length: Math.max(0, gridCols - row.length) }).map((_, emptyIdx) => (
-                      <View key={`empty_${emptyIdx}`} style={styles.emptyTilePlaceholder} />
-                    ))}
-                  </View>
-                ))}
+              <View style={{ width: '100%', paddingTop: 148, paddingBottom: 24 }}>
+                <View style={{ width: '100%', height: 440, position: 'relative' }}>
+                  <CircularGallery
+                    items={circularGalleryItems}
+                    bend={3}
+                    textColor="#ffffff"
+                    borderRadius={0.05}
+                    scrollEase={0.05}
+                    openOnClick={false}
+                    snap={true}
+                    externalScrollDelta={verticalGalleryDelta}
+                    onItemClick={(item, index) => {
+                      const found =
+                        realCouponSource.find((b) => b.id === item.id) ||
+                        realCouponSource[index];
+                      if (found) handleSelectBrand(found);
+                    }}
+                  />
+                </View>
               </View>
             )}
+
+            {/* Endless Vertical Scroll Runway */}
+            <View
+              pointerEvents="none"
+              style={{
+                height: Math.max(14000, circularGalleryItems.length * 140 * 10),
+                backgroundColor: 'transparent',
+              }}
+            />
           </ScrollView>
         </View>
       </View>
@@ -3692,8 +3914,17 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090810',
+    backgroundColor: '#43A0FA',
     width: '100%',
+  },
+  lowerVouchersSheet: {
+    backgroundColor: '#090810',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 18,
+    paddingHorizontal: 14,
+    paddingBottom: 24,
+    minHeight: 500,
   },
 
   // Search Bar

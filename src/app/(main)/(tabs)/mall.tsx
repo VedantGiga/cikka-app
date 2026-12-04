@@ -56,6 +56,10 @@ function MallRoute({
       case 'track-order':
         router.push('/(main)/orders' as any);
         break;
+      case 'mall-categories':
+        setGlobalLastActiveTab('mall');
+        router.push('/(main)/mall-categories' as any);
+        break;
       case 'mall-category': {
         const cleanParams: Record<string, any> = {};
         if (data && typeof data === 'object') {
