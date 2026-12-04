@@ -2845,73 +2845,64 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                       </TouchableOpacity>
                     </View>
 
-                    <View style={[styles.categoriesRow, isTablet && { gap: 14 }]}>
-                      {CATEGORY_ITEMS.map((cat) => (
-                        <TouchableOpacity
-                          key={cat.id}
-                          style={[
-                            styles.categoryPillCard,
-                            isTablet && { height: Math.round(180 * mScale), borderRadius: Math.round(24 * mScale) },
-                          ]}
-                          activeOpacity={0.88}
-                          onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
-                        >
-                          {/* Top Portion with Color & Labels */}
-                          <View
-                            style={[
-                              styles.categoryPillTop,
-                              isTablet && { height: Math.round(62 * mScale), paddingHorizontal: 12 },
-                              { backgroundColor: cat.topBgColor },
-                            ]}
+                    <View style={[styles.categoriesRow, isTablet && { gap: 16 }]}>
+                      {CATEGORY_ITEMS.map((cat) => {
+                        const thumbSize = isTablet ? Math.round(78 * mScale) : 68;
+                        const thumbRadius = isTablet ? Math.round(20 * mScale) : 18;
+                        const imageUri = cat.bottomImage || cat.splitLeftImage;
+                        return (
+                          <TouchableOpacity
+                            key={cat.id}
+                            style={styles.categoryPillCard}
+                            activeOpacity={0.85}
+                            onPress={() => handleCategoryPress(cat.id, undefined, undefined, false)}
                           >
-                            <Text
+                            {/* Clean Edge-to-Edge Category Thumbnail (no background circle) */}
+                            <View
                               style={[
-                                styles.categoryPillTitle,
-                                isTablet && { fontSize: Math.round(12 * mScale) },
-                                cat.titleColor && { color: cat.titleColor },
+                                styles.categoryCircleWrap,
+                                {
+                                  width: thumbSize,
+                                  height: thumbSize,
+                                  borderRadius: thumbRadius,
+                                },
                               ]}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                              minimumFontScale={0.8}
                             >
-                              {cat.label}
-                            </Text>
-                            <Text style={[styles.categoryPillDiscount, isTablet && { fontSize: Math.round(8.5 * mScale) }]}>
-                              {cat.discount}
-                            </Text>
-                          </View>
-
-                          {/* Bottom Portion with Image (or Split for Fashion) */}
-                          <View style={styles.categoryPillBottom}>
-                            {cat.isSplit ? (
-                              <View style={styles.splitCategoryImages}>
-                                <Image
-                                  source={{ uri: cat.splitLeftImage }}
-                                  style={styles.splitImgLeft}
-                                  contentFit="cover"
-                                  transition={150}
-                                  cachePolicy="memory-disk"
-                                />
-                                <Image
-                                  source={{ uri: cat.splitRightImage }}
-                                  style={styles.splitImgRight}
-                                  contentFit="cover"
-                                  transition={150}
-                                  cachePolicy="memory-disk"
-                                />
-                              </View>
-                            ) : (
                               <Image
-                                source={{ uri: cat.bottomImage }}
-                                style={styles.categorySingleImg}
+                                source={{ uri: imageUri }}
+                                style={[styles.categoryCircleImg, { borderRadius: thumbRadius }]}
                                 contentFit="cover"
                                 transition={150}
                                 cachePolicy="memory-disk"
                               />
-                            )}
-                          </View>
-                        </TouchableOpacity>
-                      ))}
+                            </View>
+
+                            {/* Category Name Below */}
+                            <Text
+                              style={[
+                                styles.categoryPillTitle,
+                                isTablet && { fontSize: Math.round(13 * mScale) },
+                              ]}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.85}
+                            >
+                              {cat.label}
+                            </Text>
+
+                            {/* Subtle Offer Subtext */}
+                            <Text
+                              style={[
+                                styles.categoryPillDiscount,
+                                isTablet && { fontSize: Math.round(10 * mScale) },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {cat.discount.replace(' REWARDS', '')}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
                   </View>
                 </Reanimated.View>
@@ -3683,56 +3674,40 @@ const styles = StyleSheet.create({
   categoriesRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 8,
+    marginTop: 6,
   },
   categoryPillCard: {
     flex: 1,
-    height: 180,
-    borderRadius: 24,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
-    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
   },
-  categoryPillTop: {
-    height: 62,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    justifyContent: 'center',
+  categoryCircleWrap: {
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
+    shadowColor: '#240A4C',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  categoryCircleImg: {
+    width: '100%',
+    height: '100%',
   },
   categoryPillTitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#09090B',
+    color: '#240A4C',
     letterSpacing: -0.2,
+    textAlign: 'center',
+    marginTop: 8,
   },
   categoryPillDiscount: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    color: '#64748B',
     marginTop: 2,
-    letterSpacing: 0.4,
-  },
-  categoryPillBottom: {
-    flex: 1,
-    overflow: 'hidden',
-  },
-  categorySingleImg: {
-    width: '100%',
-    height: '100%',
-  },
-  splitCategoryImages: {
-    flexDirection: 'row',
-    width: '100%',
-    height: '100%',
-  },
-  splitImgLeft: {
-    width: '50%',
-    height: '100%',
-  },
-  splitImgRight: {
-    width: '50%',
-    height: '100%',
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#6D28D9',
+    letterSpacing: 0.1,
+    textAlign: 'center',
   },
 
   /* ── 5. PRODUCT GRIDS & CARDS (Exact User Attachment Match: #EDF3F9) ── */
