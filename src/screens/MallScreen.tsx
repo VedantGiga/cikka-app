@@ -1560,35 +1560,6 @@ const MallHeroBannerCarousel = React.memo(({
           },
         ]}
       >
-        <LinearGradient
-          colors={['#E4D8FC', '#EAE0FD', 'rgba(237, 228, 253, 0)']}
-          locations={[0, 0.55, 1]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
-        />
-
-        {/* Soft rolling lavender hills behind Santa */}
-        <Svg
-          width="100%"
-          height={bannerHeight}
-          viewBox="0 0 400 150"
-          preserveAspectRatio="none"
-          style={StyleSheet.absoluteFillObject}
-          pointerEvents="none"
-        >
-          <Path
-            d="M0 112 Q85 74 185 104 T365 82 L400 88 L400 150 L0 150 Z"
-            fill="#DDD0FA"
-            fillOpacity={0.5}
-          />
-          <Path
-            d="M110 124 Q205 64 300 96 T400 90 L400 150 L110 150 Z"
-            fill="#EAE0FD"
-            fillOpacity={0.7}
-          />
-        </Svg>
-
         {/* Left festive promo copy */}
         <View
           style={[

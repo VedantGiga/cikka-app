@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -259,56 +259,78 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
   const isCompactTabletHeight = isTablet && windowHeight < 850;
+  const slideOffset = Math.max(windowHeight || SCREEN_HEIGHT || 750, 750);
   const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const sheetAnim = useRef(new Animated.Value(slideOffset)).current;
   const [rendered, setRendered] = useState(visible);
 
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
   const bottomNavPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);
 
-  const filteredBanks = CIKKA_BANKS.filter((b) =>
-    b.name.toLowerCase().includes(search.toLowerCase())
+  const filteredBanks = useMemo(
+    () =>
+      CIKKA_BANKS.filter((b) =>
+        b.name.toLowerCase().includes(search.toLowerCase())
+      ),
+    [search]
   );
 
   useEffect(() => {
+    const useNative = Platform.OS !== 'web';
+    let rafId: number | null = null;
+
     if (visible) {
-      setRendered(true);
-      sheetAnim.setValue(SCREEN_HEIGHT || 750);
+      backdropAnim.stopAnimation();
+      sheetAnim.stopAnimation();
+      sheetAnim.setValue(slideOffset);
       backdropAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(sheetAnim, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 240,
-          mass: 0.85,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      setRendered(true);
+
+      rafId = requestAnimationFrame(() => {
+        Animated.parallel([
+          Animated.timing(backdropAnim, {
+            toValue: 1,
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: useNative,
+          }),
+          Animated.spring(sheetAnim, {
+            toValue: 0,
+            damping: 26,
+            stiffness: 260,
+            mass: 0.85,
+            useNativeDriver: useNative,
+          }),
+        ]).start();
+      });
     } else if (rendered) {
+      backdropAnim.stopAnimation();
+      sheetAnim.stopAnimation();
       Animated.parallel([
         Animated.timing(backdropAnim, {
           toValue: 0,
           duration: 180,
           easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
+          useNativeDriver: useNative,
         }),
         Animated.timing(sheetAnim, {
-          toValue: SCREEN_HEIGHT || 750,
-          duration: 220,
+          toValue: slideOffset,
+          duration: 210,
           easing: Easing.bezier(0.32, 0, 0.67, 0),
-          useNativeDriver: true,
+          useNativeDriver: useNative,
         }),
-      ]).start(() => {
-        setRendered(false);
+      ]).start(({ finished }) => {
+        if (finished) {
+          setRendered(false);
+          setSearch('');
+        }
       });
     }
-  }, [visible]);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [visible, rendered, slideOffset, backdropAnim, sheetAnim]);
 
   if (!visible && !rendered) return null;
 
@@ -322,7 +344,12 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
     >
       <View style={[styles.overlay, isTablet && styles.overlayTablet]}>
         {/* Stationary Ambient Blur Backdrop descending across full screen */}
-        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
+        <CikkaBlurBackdrop
+          inModal
+          opacityAnim={backdropAnim}
+          isClosing={!visible}
+          onPress={onClose}
+        />
         <Animated.View
           style={[
             styles.sheet,

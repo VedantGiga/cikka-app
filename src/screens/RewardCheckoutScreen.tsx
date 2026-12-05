@@ -1237,7 +1237,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                 />
                 <View style={styles.inputRow}>
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1 }]}
+                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
                     placeholder="PIN Code"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     keyboardType="numeric"
@@ -1245,7 +1245,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
                     onChangeText={setPincode}
                   />
                   <TextInput
-                    style={[styles.sheetInput, { flex: 1 }]}
+                    style={[styles.sheetInput, { flex: 1, minWidth: 0 }]}
                     placeholder="City"
                     placeholderTextColor="rgba(255,255,255,0.35)"
                     value={city}

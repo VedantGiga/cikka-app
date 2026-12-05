@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BlurView } from 'expo-blur';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,20 +24,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '../api/client';
-import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
-import { useNavScrollHandlers } from '../context/NavVisibilityContext';
-import { useWallet } from '../context/WalletContext';
 import { CI_POINTS_PER_RUPEE, rupeesToCiPoints } from '../constants/rewards';
-import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
+import { useAuth } from '../context/AuthContext';
+import { useNavScrollHandlers } from '../context/NavVisibilityContext';
+import { useNotifications } from '../context/NotificationContext';
+import { useWallet } from '../context/WalletContext';
 import HelpSupportScreen from '../screens/HelpSupportScreen';
+import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { CikkaIcon } from './CikkaComponents';
-import CasinoSlotCounter from './common/CasinoSlotCounter';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
-import { SmartSearchTicker } from './common/SmartSearchTicker';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
-import RewardStoreSkeleton from './rewards/RewardStoreSkeleton';
-import { RewardStoreAdCarousel } from './rewards/RewardStoreAdCarousel';
 
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -50,6 +47,7 @@ const FLOAT_BURGER_IMG = require('../../assets/images/rewards-float-burger.png')
 const FLOAT_AIRPLANE_IMG = require('../../assets/images/rewards-float-airplane.png');
 const FLOAT_TRAVEL_BAG_IMG = require('../../assets/images/rewards-float-travel-bag.png');
 const FLOAT_CONTROLLER_IMG = require('../../assets/images/rewards-float-gaming-controller.png');
+const TICKET_BARCODE_IMG = require('../../assets/images/ticket-barcode.png');
 
 const { height: SCREEN_WINDOW_HEIGHT } = Dimensions.get('window');
 const SHEET_OFFSCREEN_Y = Math.max(SCREEN_WINDOW_HEIGHT || 950, 950);
@@ -203,49 +201,49 @@ const TOP_BRAND_CONFIGS = [
     match: 'ikea',
     title: 'IKEA',
     saveText: 'SAVE 5%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/ikea/square-thumbnail/active.webp',
   },
   {
     match: 'reliance digital',
     title: 'Reliance Di...',
     saveText: 'SAVE 3%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1593784991095-a205069470b6?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/reliance-digital/square-thumbnail/active.webp',
   },
   {
     match: 'jio mart',
     title: 'Jio Mart',
     saveText: 'SAVE 2%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/jio-mart/square-thumbnail/active.webp',
   },
   {
     match: 'indriya',
     title: 'Indriya',
     saveText: 'SAVE 1%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/indriya/square-thumbnail/active.webp',
   },
   {
     match: 'zepto',
     title: 'Zepto',
     saveText: 'SAVE 1%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1579113800032-c38bd7635818?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/zepto/square-thumbnail/active.webp',
   },
   {
     match: 'district pass',
     title: 'District P...',
     saveText: 'SAVE 7.5%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/district_pass/square-thumbnail/active.webp',
   },
   {
     match: 'flipkart',
     title: 'Flipkart',
     saveText: 'SAVE 1%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/flipkart/square-thumbnail/active.webp',
   },
   {
     match: 'amazon',
     title: 'Amazon sh...',
     saveText: 'SAVE 5%',
-    fallbackThumbnail: 'https://images.unsplash.com/photo-1523474255658-4061671e8a7a?w=400&q=80',
+    fallbackThumbnail: 'https://cdn.myhubble.money/voucher-products/amazon/square-thumbnail/active.webp',
   },
 ];
 
@@ -359,8 +357,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/makemytrip.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/makemytrip/square-logo/active.webp',
     howToUseInstructions: [
       'Open the MakeMyTrip app or website and select your flights or hotels.',
       'Proceed to the payments page and select "Gift Cards & E-Vouchers".',
@@ -383,8 +382,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/playstation.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/playstation/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/playstation/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/playstation/square-logo/active.webp',
     howToUseInstructions: [
       'Log in to your PlayStation Network account on your console or browser.',
       'Navigate to PlayStation Store and select "Redeem Code".',
@@ -407,8 +407,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/apple.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/imagine_apple_premium/square-logo/active.webp',
     howToUseInstructions: [
       'Open the App Store app on your iPhone, iPad, or Mac.',
       'Tap your profile icon at the top and select "Redeem Gift Card or Code".',
@@ -431,8 +432,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/swiggy.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/swiggy/square-logo/active.webp',
     howToUseInstructions: [
       'Open the Swiggy app and click on "Profile"',
       'Click on "Swiggy Money" and select "Add Gift Card"',
@@ -455,8 +457,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1445205170230-053b83016050?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/myntra.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/myntra/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/myntra/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/myntra/square-logo/active.webp',
     howToUseInstructions: [
       'Open the Myntra app and go to Profile > Payments & Currencies.',
       'Tap on "Gift Cards" and select "Add Gift Card".',
@@ -479,8 +482,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/starbucks.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/starbucks/square-logo/active.webp',
     howToUseInstructions: [
       'In-Store: Present the 16-digit card number and PIN to the barista at billing.',
       'App: Open Starbucks India app, go to Cards > Add Card, and enter details.',
@@ -502,8 +506,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/amazon.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/amazon-pay/square-logo/active.webp',
     howToUseInstructions: [
       'Open the Amazon app and click on "Profile"',
       'In the money section, click on "Claim gift card"',
@@ -526,8 +531,9 @@ const INITIAL_FEATURED_BRANDS: BrandItem[] = [
     redemptionType: 'Online',
     voucherExpiryInMonths: 12,
     defaultDenomination: 250,
-    thumbnailUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&auto=format&fit=crop&q=80',
-    logoUrl: '/api/hubble/logos/zomato.svg',
+    thumbnailUrl: 'https://cdn.myhubble.money/voucher-products/zomato/square-thumbnail/active.webp',
+    iconImageUrl: 'https://cdn.myhubble.money/voucher-products/zomato/portrait-thumbnail/active.webp',
+    logoUrl: 'https://cdn.myhubble.money/voucher-products/zomato/square-logo/active.webp',
     howToUseInstructions: [
       'Open the Zomato app and click on "Profile"',
       'In the money section, click on "Claim gift card"',
@@ -724,7 +730,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   scrollSpeed = 2,
   scrollEase = 0.08,
   itemSize = 1,
-  itemAspect = 0.78,
+  itemAspect = 0.95,
   gap = -0.07,
   containerHeight = 290,
   showTitles = true,
@@ -892,14 +898,14 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
       {...panResponder.panHandlers}
       {...(Platform.OS === 'web'
         ? ({
-            onWheel: (e: any) => {
-              const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-              if (rawDelta) {
-                targetRef.current += rawDelta * 0.9;
-                lastInputRef.current = Date.now();
-              }
-            },
-          } as any)
+          onWheel: (e: any) => {
+            const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            if (rawDelta) {
+              targetRef.current += rawDelta * 0.9;
+              lastInputRef.current = Date.now();
+            }
+          },
+        } as any)
         : {})}
     >
       {slots.map((slot) => {
@@ -911,6 +917,21 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         const distNorm = Math.min(1.25, Math.abs(x) / Math.max(1, metrics.spacing));
         const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
         const yawDeg = `${-Math.sign(x) * Math.min(14, distNorm * 10)}deg`;
+        const slotZIndex = Math.round(60 - distNorm * 35);
+        const slotElevation = Math.max(2, Math.round(14 - distNorm * 10));
+        const glassGradientColors = (
+          Platform.OS === 'web'
+            ? [
+              'rgba(255, 255, 255, 0.36)',
+              'rgba(255, 255, 255, 0.14)',
+              'rgba(205, 232, 255, 0.22)',
+            ]
+            : [
+              'rgba(174, 218, 255, 0.96)',
+              'rgba(136, 198, 252, 0.96)',
+              'rgba(114, 186, 250, 0.98)',
+            ]
+        ) as [string, string, string];
         const initials = (item.text || 'CI')
           .replace(/[^a-zA-Z0-9]/g, '')
           .slice(0, 2)
@@ -926,7 +947,8 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                 width: metrics.frameW,
                 left: screenWidth / 2 - metrics.frameW / 2,
                 top: Math.max(4, containerHeight / 2 - metrics.frameH / 2 - 14),
-                zIndex: Math.round(50 - distNorm * 20),
+                zIndex: slotZIndex,
+                elevation: slotElevation,
                 transform: [
                   { perspective: 950 },
                   { translateX: x },
@@ -947,15 +969,12 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                   width: metrics.frameW,
                   height: metrics.frameH,
                   borderRadius: metrics.outerRadius,
+                  elevation: slotElevation,
                 },
               ]}
             >
               <LinearGradient
-                colors={[
-                  'rgba(255, 255, 255, 0.36)',
-                  'rgba(255, 255, 255, 0.14)',
-                  'rgba(205, 232, 255, 0.22)',
-                ]}
+                colors={glassGradientColors}
                 start={{ x: 0.1, y: 0 }}
                 end={{ x: 0.9, y: 1 }}
                 style={[
@@ -1012,24 +1031,32 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                       {
                         height: metrics.h,
                         borderRadius: metrics.innerRadius,
+                        backgroundColor: '#0F172A',
                       },
                     ]}
                   >
                     {item.image ? (
-                      <ExpoImage
-                        source={{ uri: item.image }}
-                        style={StyleSheet.absoluteFillObject}
-                        contentFit="cover"
-                        cachePolicy="memory-disk"
-                      />
+                      <>
+                        <ExpoImage
+                          source={{ uri: item.image }}
+                          style={[
+                            StyleSheet.absoluteFillObject,
+                            { transform: [{ scale: 1.18 }] },
+                          ]}
+                          contentFit="cover"
+                          blurRadius={55}
+                          cachePolicy="memory-disk"
+                        />
+                        <ExpoImage
+                          source={{ uri: item.image }}
+                          style={StyleSheet.absoluteFillObject}
+                          contentFit="contain"
+                          cachePolicy="memory-disk"
+                        />
+                      </>
                     ) : (
                       <View style={cgStyles.fallbackBox}>
                         <Text style={cgStyles.fallbackText}>{initials}</Text>
-                      </View>
-                    )}
-                    {!!item.badgeText && (
-                      <View style={cgStyles.brandCardBadge}>
-                        <Text style={cgStyles.brandCardBadgeText}>{item.badgeText}</Text>
                       </View>
                     )}
                   </View>
@@ -1081,10 +1108,10 @@ const cgStyles = StyleSheet.create({
     position: 'relative',
     ...(Platform.OS === 'web'
       ? ({
-          backdropFilter: 'blur(24px) saturate(150%)',
-          WebkitBackdropFilter: 'blur(24px) saturate(150%)',
-          boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.55)',
-        } as any)
+        backdropFilter: 'blur(24px) saturate(150%)',
+        WebkitBackdropFilter: 'blur(24px) saturate(150%)',
+        boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.55)',
+      } as any)
       : {}),
   },
   glassTopSheen: {
@@ -1218,15 +1245,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       Animated.sequence([
         Animated.timing(floatAnimA, {
           toValue: 1,
-          duration: 4200,
+          duration: 2400,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(floatAnimA, {
           toValue: 0,
-          duration: 4200,
+          duration: 2400,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );
@@ -1234,15 +1261,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       Animated.sequence([
         Animated.timing(floatAnimB, {
           toValue: 1,
-          duration: 4800,
+          duration: 2800,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(floatAnimB, {
           toValue: 0,
-          duration: 4800,
+          duration: 2800,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ])
     );
@@ -1557,7 +1584,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     return INITIAL_FEATURED_BRANDS;
   }, [brands, allCatalogBrands]);
 
-  const isCategoryBrowseMode = activeCategory === 'All Categories';
+  // Show brand coupons directly on the wheel (category showcase screen removed)
+  const isCategoryBrowseMode = false;
 
   const brandGalleryItems = useMemo<CircularGalleryItem[]>(
     () =>
@@ -1571,10 +1599,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           b.discountPercentage && b.discountPercentage > 0
             ? `Save ${b.discountPercentage}% · CI Pts`
             : 'Redeem with CI Points',
-        badgeText:
-          b.discountPercentage && b.discountPercentage > 0
-            ? `SAVE ${b.discountPercentage}%`
-            : undefined,
         cardMode: 'brand',
         description:
           b.discountPercentage && b.discountPercentage > 0
@@ -1651,8 +1675,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     brand: BrandItem;
   } | null>(null);
 
-  // Info sheet states (How to redeem, terms)
+  // Info sheet states (How to redeem, terms) & 3D ticket flip state
   const [infoModalType, setInfoModalType] = useState<'none' | 'redeem' | 'terms'>('none');
+  const [ticketBackSide, setTicketBackSide] = useState<'none' | 'redeem' | 'terms'>('none');
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [showHelpSupport, setShowHelpSupport] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<'card' | 'pin' | null>(null);
@@ -1663,6 +1688,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const slideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
   const infoFadeAnim = useRef(new Animated.Value(0)).current;
   const infoSlideAnim = useRef(new Animated.Value(SHEET_OFFSCREEN_Y)).current;
+  const ticketFlipAnim = useRef(new Animated.Value(0)).current;
 
   // Closing animation state for progressive blur fade-out
   const [isClosingConfirm, setIsClosingConfirm] = useState(false);
@@ -1897,6 +1923,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     tickerOpacityAnim.setValue(1);
     onSearchOpenChange?.(false);
     setIsSearchOpen(false);
+    setTicketBackSide('none');
+    ticketFlipAnim.setValue(0);
     setSelectedBrand(brand);
     const initialDenom = [100, 200, 1000, 2000].includes(brand.defaultDenomination || 0)
       ? (brand.defaultDenomination as number)
@@ -1911,6 +1939,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const closeDetailModal = () => {
     setSelectedBrand(null);
     setShowDenomPicker(false);
+    setTicketBackSide('none');
+    ticketFlipAnim.setValue(0);
   };
 
   // Coupon valuation matching backend POST /hubble/orders (6 CI Points = ₹1 face value)
@@ -1948,6 +1978,48 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }),
     ]).start();
   };
+
+  const swipeTranslateX = useRef(new Animated.Value(0)).current;
+  const swipeTrackWidthRef = useRef(280);
+  const openConfirmModalRef = useRef(openConfirmModal);
+  openConfirmModalRef.current = openConfirmModal;
+  const hasSufficientPointsRef = useRef(hasSufficientPoints);
+  hasSufficientPointsRef.current = hasSufficientPoints;
+
+  const redeemSwipePanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => hasSufficientPointsRef.current,
+        onMoveShouldSetPanResponder: (_, g) =>
+          hasSufficientPointsRef.current && Math.abs(g.dx) > 4,
+        onPanResponderMove: (_, g) => {
+          const maxDrag = Math.max(swipeTrackWidthRef.current - 70, 120);
+          const clamped = Math.max(0, Math.min(maxDrag, g.dx));
+          swipeTranslateX.setValue(clamped);
+        },
+        onPanResponderRelease: (_, g) => {
+          const maxDrag = Math.max(swipeTrackWidthRef.current - 70, 120);
+          if (g.dx >= maxDrag * 0.55 && hasSufficientPointsRef.current) {
+            openConfirmModalRef.current();
+          }
+          Animated.spring(swipeTranslateX, {
+            toValue: 0,
+            damping: 20,
+            stiffness: 260,
+            useNativeDriver: Platform.OS !== 'web',
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(swipeTranslateX, {
+            toValue: 0,
+            damping: 20,
+            stiffness: 260,
+            useNativeDriver: Platform.OS !== 'web',
+          }).start();
+        },
+      }),
+    [swipeTranslateX]
+  );
 
   const closeConfirmModal = () => {
     setIsClosingConfirm(true);
@@ -2007,6 +2079,27 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     ]).start(() => {
       setInfoModalType('none');
       setIsClosingInfo(false);
+    });
+  };
+
+  const flipTicketTo = (side: 'redeem' | 'terms') => {
+    setTicketBackSide(side);
+    Animated.timing(ticketFlipAnim, {
+      toValue: side === 'redeem' ? 1 : -1,
+      duration: 540,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  };
+
+  const flipTicketBack = () => {
+    Animated.timing(ticketFlipAnim, {
+      toValue: 0,
+      duration: 520,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(() => {
+      setTicketBackSide('none');
     });
   };
 
@@ -2331,19 +2424,21 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       .filter((t) => t.length > 1 && !stopWords.has(t));
 
     const SYNONYMS: Record<string, string[]> = {
-      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy'],
-      food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure'],
+      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy', 'eatsure', 'dominos'],
+      food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure', 'pizza', 'burger', 'kfc', 'mcdonalds', 'restaurant', 'cafe'],
       burger: ['food', 'dining', 'mcdonalds', 'burger king', 'kfc', 'zomato', 'swiggy'],
       grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries'],
       groceries: ['grocery', 'zepto', 'mart', 'smart'],
-      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio'],
-      clothes: ['fashion', 'apparel', 'clothing', 'myntra'],
+      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio', 'pantaloons', 'lifestyle', 'westside', 'nykaa', 'footwear', 'shoes'],
+      clothes: ['fashion', 'apparel', 'clothing', 'myntra', 'ajio', 'westside'],
       bag: ['travel', 'luggage', 'bags', 'fashion', 'amazon', 'flipkart', 'myntra'],
       luggage: ['travel', 'makemytrip', 'amazon', 'flipkart'],
       suitcase: ['travel', 'makemytrip', 'amazon', 'flipkart'],
       jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
       jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
       gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya'],
+      watch: ['watches', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
+      watches: ['watch', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
       movies: ['cinema', 'pvr', 'entertainment', 'theatre', 'movie'],
       movie: ['cinema', 'pvr', 'entertainment', 'theatre', 'movies'],
       cinema: ['movies', 'pvr', 'entertainment'],
@@ -2356,14 +2451,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       stays: ['hotels', 'hotel', 'travel'],
       tech: ['electronics', 'reliance digital', 'gadgets'],
       electronics: ['tech', 'reliance digital', 'croma', 'gadgets'],
-      coffee: ['starbucks', 'cafe', 'cafes', 'beverages'],
-      cafe: ['coffee', 'starbucks', 'beverages'],
+      coffee: ['starbucks', 'cafe', 'cafes', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai'],
+      cafe: ['coffee', 'starbucks', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai', 'tea'],
       gaming: ['playstation', 'steam', 'games'],
       console: ['gaming', 'playstation', 'xbox', 'steam'],
       controller: ['gaming', 'playstation', 'xbox', 'steam'],
       home: ['ikea', 'furnishing', 'decor', 'chumbak'],
       decor: ['home', 'ikea', 'furnishing', 'chumbak'],
-      beauty: ['spa', 'wellness', 'tattva', 'healthifyme'],
+      beauty: ['spa', 'wellness', 'tattva', 'healthifyme', 'nykaa'],
       spa: ['beauty', 'wellness', 'tattva'],
     };
 
@@ -2376,6 +2471,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       }
     }
 
+    const isWatchOnlyQuery =
+      /\bwatch(es)?\b/.test(rawQ) && !/\b(jewel|jewellery|jewelry|gold|diamond)\b/.test(rawQ);
+
     const matched = sourcePool.filter((b) => {
       const title = (b.title || '').toLowerCase();
       const desc = (b.brandDescription || '').toLowerCase();
@@ -2384,6 +2482,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       const cats = Array.isArray(b.categories) ? b.categories.join(' ').toLowerCase().replace(/_/g, ' ') : '';
       const tags = Array.isArray(b.tags) ? b.tags.join(' ').toLowerCase() : '';
       const fullText = `${title} ${desc} ${cat} ${subCat} ${cats} ${tags}`;
+
+      // Hubble groups "JEWELLERY_AND_WATCHES" into one category, so exclude jewellery stores when searching for watches
+      if (isWatchOnlyQuery) {
+        const isJewelleryBrand =
+          /\b(jewel|jewels|jeweller|jewellers|jewellery|jewelry|gold|diamond)\b/.test(title) ||
+          /\b(jewellery|jewelry)\b/.test(subCat);
+        const hasExplicitWatchTitleOrTag =
+          /\bwatch(es)?\b/.test(title) || /\bwatch(es)?\b/.test(tags);
+        if (isJewelleryBrand && !hasExplicitWatchTitleOrTag) {
+          return false;
+        }
+      }
 
       // 1. Direct substring match
       if (fullText.includes(rawQ)) return true;
@@ -2939,11 +3049,88 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     );
   };
 
+  /**
+   * Renders the frosted sky-blue glassmorphism bottom sheet for "How to redeem"
+   * and "Terms and conditions", matching the translucent swipe button aesthetic.
+   */
+  const renderInfoBottomSheet = (brandForInfo: BrandItem | null) => {
+    if (infoModalType === 'none') return null;
+    const items =
+      infoModalType === 'redeem'
+        ? getBrandRedeemInstructions(brandForInfo)
+        : getBrandTerms(brandForInfo);
+
+    return (
+      <View style={styles.nestedSheetOverlay}>
+        <CikkaBlurBackdrop
+          opacityAnim={infoFadeAnim}
+          isClosing={isClosingInfo}
+          onPress={closeInfoModal}
+          blurIntensity={18}
+          blurRadius={7}
+          darkness="rgba(6, 28, 56, 0.62)"
+          inModal={true}
+        />
+        <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
+          <View style={[styles.infoSheetCard, { paddingBottom: infoBottomPadding + 8 }]}>
+            <BlurView
+              intensity={46}
+              tint="dark"
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={[
+                'rgba(18, 68, 124, 0.68)',
+                'rgba(12, 48, 94, 0.78)',
+                'rgba(8, 32, 68, 0.86)',
+              ]}
+              start={{ x: 0.1, y: 0 }}
+              end={{ x: 0.9, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
+            <View style={styles.infoPillHandle} />
+            <View style={styles.infoSheetHeader}>
+              <Text style={styles.infoSheetTitle}>
+                {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
+              </Text>
+              <TouchableOpacity
+                style={styles.infoCloseBtn}
+                onPress={closeInfoModal}
+                activeOpacity={0.75}
+              >
+                <CikkaIcon name="X" size={16} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView
+              style={[styles.infoListScroll, { maxHeight: Math.round(winHeight * 0.58) }]}
+              contentContainerStyle={[
+                styles.infoListContent,
+                { paddingBottom: Math.max(infoBottomPadding + 28, 40) },
+              ]}
+              showsVerticalScrollIndicator={false}
+            >
+              {items.map((item, index) => (
+                <View key={index} style={styles.infoStepRow}>
+                  <View style={styles.stepNumberBadge}>
+                    <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
+                  </View>
+                  <Text style={styles.stepContentText}>{item}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </Animated.View>
+      </View>
+    );
+  };
+
   const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showHelpSupport;
   const { height: windowHeight } = useWindowDimensions();
   const isCompactPhone = !isTablet && windowHeight < 760;
-  const heroStageHeight = isTablet ? 260 : isCompactPhone ? 210 : 232;
-  const carouselContainerHeight = isTablet ? 416 : isCompactPhone ? 336 : 370;
+  const heroStageHeight = isTablet ? 256 : isCompactPhone ? 192 : 214;
+  const carouselContainerHeight = isTablet ? 390 : isCompactPhone ? 292 : 324;
 
   const isLiveSearching = searchTerm.trim().length > 0;
 
@@ -2966,10 +3153,6 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         b.discountPercentage && b.discountPercentage > 0
           ? `Save ${b.discountPercentage}% · CI Pts`
           : 'Redeem with CI Points',
-      badgeText:
-        b.discountPercentage && b.discountPercentage > 0
-          ? `SAVE ${b.discountPercentage}%`
-          : undefined,
       cardMode: 'brand',
       description:
         b.discountPercentage && b.discountPercentage > 0
@@ -2990,96 +3173,33 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       };
     }
 
-    const catKeywordMap: Record<string, string[]> = {
-      Dining: ['dining', 'food', 'restaurant', 'eat', 'dinner', 'lunch'],
-      Travel: ['travel', 'flight', 'flights', 'airplane', 'plane', 'bag', 'suitcase', 'luggage'],
-      Grocery: ['grocery', 'groceries', 'supermarket', 'mart'],
-      Gaming: ['gaming', 'game', 'games', 'console', 'controller'],
-      Fashion: ['fashion', 'clothes', 'clothing', 'apparel', 'shoes', 'beauty'],
-      'One Stop': ['shopping', 'electronics', 'tech', 'retail'],
-      Beverages: ['beverages', 'coffee', 'cafe', 'tea', 'drinks'],
-      'Hot Deals': ['hot', 'deals', 'offer', 'offers', 'discount'],
-    };
-
-    const matchedCatIdx = categoryShowcaseGalleryItems.findIndex((catItem) => {
-      const label = (catItem.text || '').toLowerCase();
-      const key = (catItem.catKey || '').toLowerCase();
-      const keywords = catKeywordMap[catItem.catKey || ''] || [];
-      return label.includes(q) || key.includes(q) || keywords.some((kw) => kw === q || kw.startsWith(q));
-    });
-
-    const topBrand = displayedBrands[0];
-    const directBrandMatch =
-      topBrand && (topBrand.title || '').toLowerCase().includes(q);
-
-    // If user typed a category keyword while on All Categories (and not a direct brand name), spin the Category Wheel to it
-    if (isCategoryBrowseMode && matchedCatIdx >= 0 && !directBrandMatch) {
-      return {
-        items: categoryShowcaseGalleryItems,
-        targetIndex: matchedCatIdx,
-        matchCount: 1,
-        matchedLabel: categoryShowcaseGalleryItems[matchedCatIdx]?.text || '',
-      };
-    }
-
-    // Otherwise spin the full Brands Wheel to the best-matching coupon/brand
-    if (topBrand) {
-      const wheelPool = !isCategoryBrowseMode && brandGalleryItems.some((bi) => bi.id === topBrand.id)
-        ? brandGalleryItems
-        : allBrandsWheelItems;
-      const foundIdx = wheelPool.findIndex((item) => item.id === topBrand.id);
-      if (foundIdx >= 0) {
-        return {
-          items: wheelPool,
-          targetIndex: foundIdx,
-          matchCount: displayedBrands.length,
-          matchedLabel: topBrand.title,
-        };
-      }
-    }
-
-    if (matchedCatIdx >= 0) {
-      return {
-        items: categoryShowcaseGalleryItems,
-        targetIndex: matchedCatIdx,
-        matchCount: 1,
-        matchedLabel: categoryShowcaseGalleryItems[matchedCatIdx]?.text || '',
-      };
-    }
+    const matchedItems: CircularGalleryItem[] = displayedBrands.map((b) => ({
+      id: b.id,
+      image: resolveApiImageUrl(b.thumbnailUrl || b.iconImageUrl || b.logoUrl) || '',
+      text: b.title,
+      subtitle:
+        b.discountPercentage && b.discountPercentage > 0
+          ? `Save ${b.discountPercentage}% · CI Pts`
+          : 'Redeem with CI Points',
+      cardMode: 'brand',
+      description:
+        b.discountPercentage && b.discountPercentage > 0
+          ? `Up to ${b.discountPercentage}% off · Redeem Against CI Points`
+          : 'Redeem Against CI Points',
+      alt: b.title,
+    }));
 
     return {
-      items: [],
-      targetIndex: -1,
-      matchCount: 0,
-      matchedLabel: '',
+      items: matchedItems,
+      targetIndex: matchedItems.length > 0 ? 0 : -1,
+      matchCount: matchedItems.length,
+      matchedLabel: matchedItems[0]?.text || '',
     };
-  }, [
-    searchTerm,
-    circularGalleryItems,
-    categoryShowcaseGalleryItems,
-    displayedBrands,
-    isCategoryBrowseMode,
-    brandGalleryItems,
-    allBrandsWheelItems,
-  ]);
+  }, [searchTerm, circularGalleryItems, displayedBrands]);
 
   const effectiveCarouselItems = isLiveSearching
     ? searchSpinResolution.items
     : circularGalleryItems;
-
-  // Smoothly rotate the 3D wheel to land on the searched coupon or category
-  useEffect(() => {
-    const q = searchTerm.trim();
-    if (!q || searchSpinResolution.targetIndex < 0) return;
-    const timer = setTimeout(() => {
-      setGalleryJumpRequest((prev) => ({
-        index: searchSpinResolution.targetIndex,
-        seq: (prev?.seq || 0) + 1,
-        spin: true,
-      }));
-    }, 180);
-    return () => clearTimeout(timer);
-  }, [searchTerm, searchSpinResolution.targetIndex]);
 
   const activeCarouselItem =
     effectiveCarouselItems.length > 0
@@ -3094,11 +3214,35 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
   const floatYPrimary = floatAnimA.interpolate({
     inputRange: [0, 1],
-    outputRange: [-2, 2],
+    outputRange: [-7, 7],
   });
   const floatYSecondary = floatAnimB.interpolate({
     inputRange: [0, 1],
-    outputRange: [2, -2],
+    outputRange: [7, -7],
+  });
+  const floatXPrimary = floatAnimA.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-3, 3],
+  });
+  const floatXSecondary = floatAnimB.interpolate({
+    inputRange: [0, 1],
+    outputRange: [3, -3],
+  });
+  const floatRotateBurger = floatAnimA.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['-11deg', '-5deg'],
+  });
+  const floatRotatePlane = floatAnimB.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['-3deg', '3deg'],
+  });
+  const floatRotateBag = floatAnimB.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['3deg', '9deg'],
+  });
+  const floatRotateController = floatAnimA.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['-23deg', '-17deg'],
   });
 
   const handleSelectCategoryShortcut = useCallback(
@@ -3140,13 +3284,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const activeDotIdx =
     effectiveCarouselItems.length > 0
       ? Math.min(
-          maxVisibleDots - 1,
-          Math.floor(
-            ((activeGalleryIndex % effectiveCarouselItems.length) /
-              Math.max(1, effectiveCarouselItems.length)) *
-              maxVisibleDots
-          )
+        maxVisibleDots - 1,
+        Math.floor(
+          ((activeGalleryIndex % effectiveCarouselItems.length) /
+            Math.max(1, effectiveCarouselItems.length)) *
+          maxVisibleDots
         )
+      )
       : 0;
 
   return (
@@ -3169,7 +3313,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
         >
-          {/* 1. Clean Top White Pill Search Bar (Live-rolls matching coupons & categories through the 3D cards) */}
+          {/* 1. Blurry Glassmorphism Pill Search Bar */}
           <View
             style={[
               styles.whiteGreetingPillOuter,
@@ -3182,13 +3326,33 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 isTablet && { height: Math.round(52 * rScale), paddingHorizontal: 18 },
               ]}
             >
-              <CikkaIcon name="Search" size={18} color="#64748B" />
+              <BlurView
+                intensity={36}
+                tint="light"
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
+              <LinearGradient
+                colors={[
+                  'rgba(255, 255, 255, 0.34)',
+                  'rgba(255, 255, 255, 0.16)',
+                  'rgba(215, 238, 255, 0.24)',
+                ]}
+                start={{ x: 0.1, y: 0 }}
+                end={{ x: 0.9, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
+              <View pointerEvents="none" style={styles.glassSearchTopSheen} />
+              <CikkaIcon name="Search" size={18} color="#FFFFFF" />
               <TextInput
                 ref={searchInputRef}
                 style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(15 * rScale) }]}
                 value={searchTerm}
-                placeholder="Search coupons, categories, brands..."
-                placeholderTextColor="#94A3B8"
+                placeholder="Search coupons, food, fashion, cafe..."
+                placeholderTextColor="rgba(255, 255, 255, 0.84)"
+                cursorColor="#FFFFFF"
+                selectionColor="rgba(255, 255, 255, 0.35)"
                 onChangeText={(text) => {
                   setSearchTerm(text);
                 }}
@@ -3212,7 +3376,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   activeOpacity={0.7}
                   style={styles.whiteSearchClearBtn}
                 >
-                  <CikkaIcon name="X" size={14} color="#475569" />
+                  <CikkaIcon name="X" size={14} color="#FFFFFF" />
                 </TouchableOpacity>
               )}
             </View>
@@ -3225,7 +3389,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               style={[
                 styles.floatAssetBurger,
                 isTablet && { width: 158, height: 146, left: -4, top: -24 },
-                { transform: [{ translateY: floatYPrimary }, { rotate: '-8deg' }] },
+                { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
               ]}
             >
               <TouchableOpacity
@@ -3241,8 +3405,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetAirplane,
-                isTablet && { width: 176, height: 146, right: -16, top: -16 },
-                { transform: [{ translateY: floatYSecondary }, { rotate: '-6deg' }] },
+                isTablet && { width: 244, height: 158, right: -30, top: -22 },
+                { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
               ]}
             >
               <TouchableOpacity
@@ -3259,7 +3423,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               style={[
                 styles.floatAssetTravelBag,
                 isTablet && { width: 128, height: 178, left: -4, bottom: -48 },
-                { transform: [{ translateY: floatYSecondary }, { rotate: '6deg' }] },
+                { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
               ]}
             >
               <TouchableOpacity
@@ -3276,7 +3440,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               style={[
                 styles.floatAssetController,
                 isTablet && { width: 168, height: 146, right: -8, bottom: -42 },
-                { transform: [{ translateY: floatYPrimary }, { rotate: '-20deg' }] },
+                { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
               ]}
             >
               <TouchableOpacity
@@ -3312,9 +3476,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             </View>
           </View>
 
-          {/* Subtle back/status chip when searching or inspecting brands inside a selected category */}
-          {isLiveSearching ? (
-            <View style={styles.categoryBreadcrumbRow}>
+          {/* Fixed-height status/breadcrumb slot so Categories & Category Coupons stay at the exact same vertical level */}
+          <View style={styles.categoryBreadcrumbRow}>
+            {isLiveSearching ? (
               <TouchableOpacity
                 style={styles.categoryBreadcrumbChip}
                 activeOpacity={0.8}
@@ -3330,9 +3494,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 </Text>
                 <CikkaIcon name="X" size={13} color="#FFFFFF" />
               </TouchableOpacity>
-            </View>
-          ) : !isCategoryBrowseMode ? (
-            <View style={styles.categoryBreadcrumbRow}>
+            ) : activeCategory !== 'All Categories' ? (
               <TouchableOpacity
                 style={styles.categoryBreadcrumbChip}
                 activeOpacity={0.8}
@@ -3340,11 +3502,11 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               >
                 <CikkaIcon name="ChevronLeft" size={14} color="#FFFFFF" />
                 <Text style={styles.categoryBreadcrumbText}>
-                  All Categories  •  {activeCategory} ({realCouponSource.length})
+                  All Coupons  •  {activeCategory} ({realCouponSource.length})
                 </Text>
               </TouchableOpacity>
-            </View>
-          ) : null}
+            ) : null}
+          </View>
 
           {/* 3. Tilted Glassmorphic 3D Arc Carousel: Categories Mode -> Category Products/Brands Mode / Search Results */}
           {!isLiveSearching && !isCategoryBrowseMode && loading && brands.length === 0 ? (
@@ -3385,7 +3547,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 borderRadius={0.05}
                 scrollEase={0.08}
                 containerHeight={carouselContainerHeight}
-                resetKey={activeCategory}
+                resetKey={`${activeCategory}::${isLiveSearching ? searchTerm.trim().toLowerCase() : ''}`}
                 jumpRequest={galleryJumpRequest}
                 onActiveChange={handleCarouselActiveChange}
                 onItemClick={(item, index) => {
@@ -3396,6 +3558,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   const pool = [...allCatalogBrands, ...realCouponSource, ...INITIAL_FEATURED_BRANDS];
                   const found =
                     (item.id && pool.find((b) => b.id === item.id)) ||
+                    displayedBrands[index] ||
                     realCouponSource[index];
                   if (found) handleSelectBrand(found);
                 }}
@@ -3448,28 +3611,61 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       </View>
 
       {/* ========================================================================= */}
-      {/* 4. BRAND VOUCHER DETAIL MODAL matching Photo 2 */}
+      {/* 4. BRAND VOUCHER DETAIL MODAL — Ticket / Boarding Pass Design            */}
       {/* ========================================================================= */}
       <Modal
         visible={!!selectedBrand && !generatedVoucher}
         animationType="slide"
         transparent={false}
       >
-        {selectedBrand && (
-          <View style={styles.detailScreenContainer}>
-            {/* Header */}
-            <View style={styles.detailHeader}>
-              <TouchableOpacity
-                style={styles.detailCircleBtn}
-                onPress={closeDetailModal}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="ChevronLeft" size={20} color="#FFFFFF" />
-              </TouchableOpacity>
+        {selectedBrand && (() => {
+          const ticketHeroUri = resolveApiImageUrl(
+            selectedBrand.thumbnailUrl || selectedBrand.iconImageUrl || selectedBrand.logoUrl
+          );
+          const frontRotateY = ticketFlipAnim.interpolate({
+            inputRange: [-1, 0, 1],
+            outputRange: ['-180deg', '0deg', '180deg'],
+          });
+          const backRotateY = ticketFlipAnim.interpolate({
+            inputRange: [-1, 0, 1],
+            outputRange: ['0deg', '180deg', '360deg'],
+          });
+          const frontOpacity = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            outputRange: [0, 0, 1, 1, 1, 0, 0],
+          });
+          const backOpacity = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            outputRange: [1, 1, 0, 0, 0, 1, 1],
+          });
+          const activeBackSide = ticketBackSide === 'terms' ? 'terms' : 'redeem';
+          const backItems =
+            activeBackSide === 'terms'
+              ? getBrandTerms(selectedBrand)
+              : getBrandRedeemInstructions(selectedBrand);
+          return (
+            <View style={styles.detailScreenContainer}>
+              <LinearGradient
+                colors={['#33A1EE', '#6FBDF5', '#B2D9FA', '#62B2ED', '#39A0ED']}
+                locations={[0, 0.16, 0.36, 0.76, 1]}
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
 
-              <Text style={styles.detailHeaderTitle}>{selectedBrand.title}</Text>
+              {/* Header over Sky Blue */}
+              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 10, 44) }]}>
+                <TouchableOpacity
+                  style={styles.detailCircleBtn}
+                  onPress={() => (ticketBackSide !== 'none' ? flipTicketBack() : closeDetailModal())}
+                  activeOpacity={0.8}
+                >
+                  <CikkaIcon name="ChevronLeft" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={styles.detailHeaderTitle} numberOfLines={1}>
+                  {selectedBrand.title}
+                </Text>
+
                 <TouchableOpacity
                   style={styles.detailCircleBtn}
                   onPress={() => setIsShareModalOpen(true)}
@@ -3477,367 +3673,501 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 >
                   <CikkaIcon name="Share2" size={17} color="#FFFFFF" />
                 </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.detailCircleBtn}
-                  onPress={closeDetailModal}
-                  activeOpacity={0.8}
-                >
-                  <CikkaIcon name="X" size={18} color="#FFFFFF" />
-                </TouchableOpacity>
               </View>
-            </View>
 
-            <ScrollView
-              contentContainerStyle={styles.detailScrollContent}
-              showsVerticalScrollIndicator={false}
-              style={[
-                confirmModalVisible && {
-                  opacity: 0.18,
-                  ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
-                },
-              ]}
-            >
-              {/* Purple Gradient Hero Voucher Card */}
-              <LinearGradient
-                colors={['#241544', '#150E28']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.detailHeroCard}
+              <View
+                style={[
+                  styles.detailScrollContent,
+                  {
+                    flex: 1,
+                    justifyContent: 'center',
+                    paddingBottom: Math.max(insets.bottom + 76, 86),
+                  },
+                  confirmModalVisible && {
+                    opacity: 0.18,
+                    ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
+                  },
+                ]}
               >
-                {renderBrandLogo(selectedBrand, true)}
-
-                <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
-
-                <TouchableOpacity
-                  style={styles.heroAmountRow}
-                  activeOpacity={1}
-                  onPress={() => customInputRef.current?.focus()}
-                  accessibilityLabel="Gift Card Value"
-                >
-                  <Text style={styles.heroAmountCurrency}>₹</Text>
-                  <TextInput
-                    ref={customInputRef}
+                {/* 3D Flippable White Perforated Ticket Card */}
+                <View style={styles.ticketFlipStage}>
+                  <Animated.View
+                    pointerEvents={ticketBackSide === 'none' ? 'auto' : 'none'}
                     style={[
-                      styles.heroAmountTextInput,
+                      styles.ticketCardShell,
                       {
-                        width: Math.max(
-                          64,
-                          ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
-                        ),
+                        backfaceVisibility: 'hidden',
+                        opacity: frontOpacity,
+                        transform: [{ perspective: 1200 }, { rotateY: frontRotateY }],
                       },
                     ]}
-                    value={isAmountFocused ? customAmountInput : String(denomination)}
-                    onChangeText={handleInlineAmountChange}
-                    onFocus={() => {
-                      setIsAmountFocused(true);
-                      setCustomAmountInput(String(denomination));
-                    }}
-                    onBlur={handleInlineAmountBlur}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    selectTextOnFocus
-                    placeholder="100"
-                    placeholderTextColor="rgba(255, 255, 255, 0.4)"
-                    underlineColorAndroid="transparent"
-                    returnKeyType="done"
-                    onSubmitEditing={() => {
-                      Keyboard.dismiss();
-                      handleInlineAmountBlur();
-                    }}
-                  />
-                  {!isAmountFocused && (
-                    <TouchableOpacity
-                      style={styles.heroEditPencilWrap}
-                      activeOpacity={0.7}
-                      onPress={() => customInputRef.current?.focus()}
-                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                      accessibilityLabel="Edit Amount"
-                    >
-                      <CikkaIcon
-                        name="Edit2"
-                        size={13}
-                        color="#D1D5DB"
-                      />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-
-                {customAmountError ? (
-                  <Text style={styles.heroAmountErrorText}>{customAmountError}</Text>
-                ) : null}
-
-                {/* Popular Denominations Selector */}
-                <View style={styles.detailDenomSection}>
-                  <Text style={styles.presetPillsLabel}>POPULAR DENOMINATIONS:</Text>
-                  <View style={styles.customPresetPillsRow}>
-                    {PRESET_AMOUNTS.map((amt) => {
-                      const isSelected = denomination === amt;
-                      return (
-                        <TouchableOpacity
-                          key={amt}
-                          style={[
-                            styles.customPresetPill,
-                            isSelected && styles.customPresetPillActive,
-                          ]}
-                          activeOpacity={0.75}
-                          onPress={() => {
-                            setDenomination(amt);
-                            setCustomAmountInput(String(amt));
-                            setCustomAmountError(null);
-                            setIsAmountFocused(false);
-                            Keyboard.dismiss();
-                          }}
-                        >
-                          <Text
-                            style={[
-                              styles.customPresetPillText,
-                              isSelected && styles.customPresetPillTextActive,
-                            ]}
-                          >
-                            ₹{amt.toLocaleString()}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              </LinearGradient>
-
-              {/* CI Points Price Section */}
-              <View style={styles.pointsOfferSection}>
-                <View style={styles.pointsPriceRow}>
-                  <Text style={styles.pointsOldText}>{originalPts.toLocaleString()} CI Pts</Text>
-                  {isAmountFocused ? (
-                    <Text style={styles.pointsNewText}>
-                      {calculatedPts.toLocaleString()} CI Pts
-                    </Text>
-                  ) : (
-                    <CasinoSlotCounter
-                      value={calculatedPts}
-                      currency=""
-                      suffix=" CI Pts"
-                      fontSize={26}
-                      color="#FFFFFF"
-                      fontWeight="900"
-                      digitHeight={34}
-                      digitWidth={21}
-                    />
-                  )}
-                </View>
-                <Text style={styles.pointsOfferBadge}>SPECIALLY OFFERED FOR YOU!</Text>
-              </View>
-
-              {/* Insufficient balance / error notice */}
-              {!hasSufficientPoints ? (
-                <Text style={styles.redeemErrorText}>
-                  {`Insufficient CI Points · Available: ${availableCiPoints.toLocaleString()} CI Pts (Need ${pointsShortfall.toLocaleString()} more)`}
-                </Text>
-              ) : redeemError ? (
-                <Text style={styles.redeemErrorText}>{redeemError}</Text>
-              ) : null}
-
-              {/* Primary Action: Redeem with CI Points */}
-              <TouchableOpacity
-                style={[styles.primaryRedeemBtn, !hasSufficientPoints && { opacity: 0.45 }]}
-                activeOpacity={hasSufficientPoints ? 0.88 : 1}
-                disabled={!hasSufficientPoints}
-                onPress={openConfirmModal}
-              >
-                <Text style={styles.primaryRedeemBtnText}>
-                  {hasSufficientPoints ? 'Redeem with CI Points' : 'Insufficient CI Points'}
-                </Text>
-                {hasSufficientPoints ? <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" /> : null}
-              </TouchableOpacity>
-
-              {/* 3 Info Feature Tiles */}
-              <View style={styles.infoTilesRow}>
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Monitor" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>REDEEM</Text>
-                  <Text style={styles.infoTileValue}>Online</Text>
-                </View>
-
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Infinity" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>VALIDITY</Text>
-                  <Text style={styles.infoTileValue}>Never Expires</Text>
-                </View>
-
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="RefreshCw" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>USAGE</Text>
-                  <Text style={styles.infoTileValue}>Multiple times</Text>
-                </View>
-              </View>
-
-              {/* Collapsible Info Rows */}
-              <View style={styles.detailLinksContainer}>
-                <TouchableOpacity
-                  style={styles.detailLinkRow}
-                  activeOpacity={0.7}
-                  onPress={() => openInfoModal('redeem')}
-                >
-                  <View style={styles.detailLinkLeft}>
-                    <View style={styles.detailLinkIconWrap}>
-                      <CikkaIcon name="HelpCircle" size={15} color="#A78BFA" />
-                    </View>
-                    <Text style={styles.detailLinkText}>How to redeem</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
-                </TouchableOpacity>
-
-                <View style={styles.detailLinkDivider} />
-
-                <TouchableOpacity
-                  style={styles.detailLinkRow}
-                  activeOpacity={0.7}
-                  onPress={() => openInfoModal('terms')}
-                >
-                  <View style={styles.detailLinkLeft}>
-                    <View style={styles.detailLinkIconWrap}>
-                      <CikkaIcon name="FileText" size={15} color="#A78BFA" />
-                    </View>
-                    <Text style={styles.detailLinkText}>Terms & conditions</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-
-            {/* ========================================================================= */}
-            {/* B. CONFIRMATION BOTTOM SHEET OVERLAY */}
-            {/* ========================================================================= */}
-            {confirmModalVisible && (
-              <View style={styles.nestedConfirmOverlay}>
-                <CikkaBlurBackdrop
-                  onPress={closeConfirmModal}
-                  blurIntensity={28}
-                  blurRadius={8}
-                  darkness="rgba(8, 6, 16, 0.72)"
-                />
-
-                <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
-                  <View style={styles.confirmSheetCard}>
-                    <Text style={styles.confirmPointsTitle}>
-                      {calculatedPts.toLocaleString()} CI Pts
-                    </Text>
-                    <Text style={styles.confirmSubtitle}>CONFIRM REDEMPTION</Text>
-
-                    <View style={styles.confirmShieldBox}>
-                      <View style={styles.shieldIconWrap}>
-                        <CikkaIcon name="ShieldCheck" size={24} color="#A78BFA" />
-                      </View>
-                      <Text style={styles.confirmShieldText}>
-                        You are exchanging your CI points for this premium reward.
-                      </Text>
-                    </View>
-
-                    {redeemError && (
-                      <Text style={styles.redeemErrorText}>{redeemError}</Text>
-                    )}
-
-                    <TouchableOpacity
-                      style={[styles.confirmRedeemNowBtn, !hasSufficientPoints && { opacity: 0.45 }]}
-                      activeOpacity={hasSufficientPoints ? 0.88 : 1}
-                      onPress={handleExecuteRedeem}
-                      disabled={isRedeeming || !hasSufficientPoints}
-                    >
-                      {isRedeeming ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                          <Text style={styles.confirmRedeemNowText}>Generating Voucher...</Text>
-                        </View>
-                      ) : (
+                  >
+                    {/* SECTION 1: Top Image + Brand Route + Amount & Denominations */}
+                  <View style={styles.ticketTopSection}>
+                    <View style={[styles.ticketHeroImageWrap, isCompactPhone && { height: 148 }]}>
+                      {ticketHeroUri ? (
                         <>
-                          <Text style={styles.confirmRedeemNowText}>Redeem Now</Text>
-                          <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                          {/* Seamless left & right edge-color extension so contain never shows a seam or partition */}
+                          <View
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: '50%',
+                              overflow: 'hidden',
+                            }}
+                            pointerEvents="none"
+                          >
+                            <ExpoImage
+                              source={{ uri: ticketHeroUri }}
+                              style={{
+                                position: 'absolute',
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: 2400,
+                              }}
+                              contentFit="fill"
+                              blurRadius={4}
+                              cachePolicy="memory-disk"
+                            />
+                          </View>
+                          <View
+                            style={{
+                              position: 'absolute',
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: '50%',
+                              overflow: 'hidden',
+                            }}
+                            pointerEvents="none"
+                          >
+                            <ExpoImage
+                              source={{ uri: ticketHeroUri }}
+                              style={{
+                                position: 'absolute',
+                                right: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: 2400,
+                              }}
+                              contentFit="fill"
+                              blurRadius={4}
+                              cachePolicy="memory-disk"
+                            />
+                          </View>
+                          <ExpoImage
+                            source={{ uri: ticketHeroUri }}
+                            style={StyleSheet.absoluteFillObject}
+                            contentFit="contain"
+                            cachePolicy="memory-disk"
+                          />
                         </>
+                      ) : (
+                        <View style={styles.ticketHeroFallback}>
+                          {renderBrandLogo(selectedBrand, true)}
+                        </View>
                       )}
-                    </TouchableOpacity>
-                  </View>
-                </Animated.View>
-              </View>
-            )}
+                      <LinearGradient
+                        colors={['transparent', 'rgba(15, 23, 42, 0.52)']}
+                        style={StyleSheet.absoluteFillObject}
+                        pointerEvents="none"
+                      />
+                      <View style={styles.ticketHeroTagPill}>
+                        <Text style={styles.ticketHeroTagText}>
+                          {(selectedBrand.redemptionType || 'Online').toUpperCase()} VOUCHER
+                        </Text>
+                      </View>
+                    </View>
 
-            {/* ========================================================================= */}
-            {/* C. INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) */}
-            {/* ========================================================================= */}
-            {infoModalType !== 'none' && (
-              <View style={styles.nestedSheetOverlay}>
-                <CikkaBlurBackdrop
-                  opacityAnim={infoFadeAnim}
-                  isClosing={isClosingInfo}
-                  onPress={closeInfoModal}
-                  blurIntensity={12}
-                  blurRadius={5}
-                  darkness="rgba(10, 8, 20, 0.32)"
-                  inModal={true}
-                />
-                <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
-                  <View style={[styles.infoSheetCard, { paddingBottom: infoBottomPadding + 8 }]}>
-                    <View style={styles.infoPillHandle} />
-                    <View style={styles.infoSheetHeader}>
-                      <Text style={styles.infoSheetTitle}>
-                        {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
+                    {/* Route-style Title Row */}
+                    <View style={styles.ticketRouteRow}>
+                      <Text style={styles.ticketRouteOrigin}>CI Points</Text>
+                      <View style={styles.ticketRouteConnector}>
+                        <View style={styles.ticketRouteDashedLine} />
+                        <CikkaIcon name="Gift" size={14} color="#0F172A" />
+                        <View style={styles.ticketRouteDashedLine} />
+                      </View>
+                      <Text style={styles.ticketRouteDest} numberOfLines={1}>
+                        {selectedBrand.title}
                       </Text>
+                    </View>
+
+                    {/* Gift Card Value Input Row */}
+                    <View style={styles.ticketValueBlock}>
+                      <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
                       <TouchableOpacity
-                        style={styles.infoCloseBtn}
-                        onPress={closeInfoModal}
-                        activeOpacity={0.7}
+                        style={styles.heroAmountRow}
+                        activeOpacity={1}
+                        onPress={() => customInputRef.current?.focus()}
+                        accessibilityLabel="Gift Card Value"
                       >
-                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
+                        <Text style={styles.heroAmountCurrency}>₹</Text>
+                        <TextInput
+                          ref={customInputRef}
+                          style={[
+                            styles.heroAmountTextInput,
+                            {
+                              width: Math.max(
+                                64,
+                                ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
+                              ),
+                            },
+                          ]}
+                          value={isAmountFocused ? customAmountInput : String(denomination)}
+                          onChangeText={handleInlineAmountChange}
+                          onFocus={() => {
+                            setIsAmountFocused(true);
+                            setCustomAmountInput(String(denomination));
+                          }}
+                          onBlur={handleInlineAmountBlur}
+                          keyboardType="number-pad"
+                          maxLength={6}
+                          selectTextOnFocus
+                          placeholder="100"
+                          placeholderTextColor="#94A3B8"
+                          underlineColorAndroid="transparent"
+                          returnKeyType="done"
+                          onSubmitEditing={() => {
+                            Keyboard.dismiss();
+                            handleInlineAmountBlur();
+                          }}
+                        />
+                        {!isAmountFocused && (
+                          <TouchableOpacity
+                            style={styles.heroEditPencilWrap}
+                            activeOpacity={0.7}
+                            onPress={() => customInputRef.current?.focus()}
+                            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                            accessibilityLabel="Edit Amount"
+                          >
+                            <CikkaIcon name="Edit2" size={13} color="#475569" />
+                          </TouchableOpacity>
+                        )}
+                      </TouchableOpacity>
+                      {customAmountError ? (
+                        <Text style={styles.heroAmountErrorText}>{customAmountError}</Text>
+                      ) : null}
+                    </View>
+
+                    {/* Popular Denominations Pills */}
+                    <View style={styles.detailDenomSection}>
+                      <Text style={styles.presetPillsLabel}>SELECT DENOMINATION</Text>
+                      <View style={styles.customPresetPillsRow}>
+                        {PRESET_AMOUNTS.map((amt) => {
+                          const isSelected = denomination === amt;
+                          return (
+                            <TouchableOpacity
+                              key={amt}
+                              style={[
+                                styles.customPresetPill,
+                                isSelected && styles.customPresetPillActive,
+                              ]}
+                              activeOpacity={0.75}
+                              onPress={() => {
+                                setDenomination(amt);
+                                setCustomAmountInput(String(amt));
+                                setCustomAmountError(null);
+                                setIsAmountFocused(false);
+                                Keyboard.dismiss();
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.customPresetPillText,
+                                  isSelected && styles.customPresetPillTextActive,
+                                ]}
+                              >
+                                ₹{amt.toLocaleString()}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* PERFORATION 1 */}
+                  <View style={styles.ticketPerforationRow}>
+                    <View style={[styles.ticketNotchLeft, { backgroundColor: '#77C2F5' }]} />
+                    <View style={styles.ticketDashedDivider} />
+                    <View style={[styles.ticketNotchRight, { backgroundColor: '#77C2F5' }]} />
+                  </View>
+
+                  {/* SECTION 2: Points Breakdown, Validity & Usage Details */}
+                  <View style={styles.ticketMiddleSection}>
+                    <View style={styles.ticketTimingRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.ticketBigStat}>{calculatedPts.toLocaleString()} Pts</Text>
+                        <Text style={styles.ticketSubStat}>
+                          <Text style={styles.ticketOldPtsText}>{originalPts.toLocaleString()} Pts</Text>
+                          {' · Special Offer'}
+                        </Text>
+                      </View>
+
+                      <View style={styles.ticketMidDurationWrap}>
+                        <Text style={styles.ticketDurationText}>Instant</Text>
+                      </View>
+
+                      <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                        <Text style={styles.ticketBigStat}>{availableCiPoints.toLocaleString()}</Text>
+                        <Text
+                          style={[
+                            styles.ticketSubStat,
+                            { color: hasSufficientPoints ? '#10B981' : '#EF4444', fontWeight: '700' },
+                          ]}
+                        >
+                          {hasSufficientPoints ? 'Available Pts' : `Need ${pointsShortfall.toLocaleString()} more`}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.ticketMetaGrid}>
+                      <View style={styles.ticketMetaCol}>
+                        <Text style={styles.ticketMetaLabel}>REDEEM</Text>
+                        <Text style={styles.ticketMetaValue}>{selectedBrand.redemptionType || 'Online'}</Text>
+                      </View>
+                      <View style={styles.ticketMetaCol}>
+                        <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
+                        <Text style={styles.ticketMetaValue}>Never Expires</Text>
+                      </View>
+                      <View style={styles.ticketMetaCol}>
+                        <Text style={styles.ticketMetaLabel}>USAGE</Text>
+                        <Text style={styles.ticketMetaValue}>Multiple times</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.ticketInfoLinksRow}>
+                      <TouchableOpacity
+                        style={styles.ticketInfoLinkPill}
+                        activeOpacity={0.75}
+                        onPress={() => flipTicketTo('redeem')}
+                      >
+                        <CikkaIcon name="HelpCircle" size={14} color="#0A4BFF" />
+                        <Text style={styles.ticketInfoLinkText}>How to redeem</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.ticketInfoLinkPill}
+                        activeOpacity={0.75}
+                        onPress={() => flipTicketTo('terms')}
+                      >
+                        <CikkaIcon name="FileText" size={14} color="#0A4BFF" />
+                        <Text style={styles.ticketInfoLinkText}>Terms & conditions</Text>
                       </TouchableOpacity>
                     </View>
+                  </View>
+
+                  {/* PERFORATION 2 */}
+                  <View style={styles.ticketPerforationRow}>
+                    <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
+                    <View style={styles.ticketDashedDivider} />
+                    <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
+                  </View>
+
+                  {/* SECTION 3: Bottom Ticket Barcode Strip */}
+                  <View style={styles.ticketBarcodeSection}>
+                    <ExpoImage
+                      source={TICKET_BARCODE_IMG}
+                      style={{ width: '100%', height: 42 }}
+                      contentFit="fill"
+                      cachePolicy="memory-disk"
+                    />
+                    {redeemError ? (
+                      <Text style={styles.redeemErrorText}>{redeemError}</Text>
+                    ) : null}
+                  </View>
+                  </Animated.View>
+
+                  {/* BACKSIDE OF TICKET (3D flipped left for Terms, right for How to Redeem) */}
+                  <Animated.View
+                    pointerEvents={ticketBackSide !== 'none' ? 'auto' : 'none'}
+                    style={[
+                      styles.ticketBackShell,
+                      {
+                        backfaceVisibility: 'hidden',
+                        opacity: backOpacity,
+                        transform: [{ perspective: 1200 }, { rotateY: backRotateY }],
+                      },
+                    ]}
+                  >
+                    <View style={styles.ticketBackTopSection}>
+                      <View style={styles.ticketBackHeaderRow}>
+                        <View style={styles.ticketBackTitleWrap}>
+                          <Text style={styles.ticketBackBrandEyebrow} numberOfLines={1}>
+                            {selectedBrand.title.toUpperCase()} · TICKET DETAILS
+                          </Text>
+                          <Text style={styles.ticketBackTitle}>
+                            {activeBackSide === 'terms' ? 'Terms & conditions' : 'How to redeem'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* PERFORATION 1 (mirrors ticket front) */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#77C2F5' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#77C2F5' }]} />
+                    </View>
+
+                    {/* Scrollable Terms / Instructions List */}
                     <ScrollView
-                      style={styles.infoListScroll}
-                      contentContainerStyle={[styles.infoListContent, { paddingBottom: infoBottomPadding + 16 }]}
+                      style={styles.ticketBackScroll}
+                      contentContainerStyle={styles.ticketBackScrollContent}
                       showsVerticalScrollIndicator={false}
+                      nestedScrollEnabled
                     >
-                      {(infoModalType === 'redeem'
-                        ? getBrandRedeemInstructions(selectedBrand || generatedVoucher?.brand || null)
-                        : getBrandTerms(selectedBrand || generatedVoucher?.brand || null)
-                      ).map((item, index) => (
-                        <View key={index} style={styles.infoStepRow}>
-                          <View style={styles.stepNumberBadge}>
-                            <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
+                      {backItems.map((item, idx) => (
+                        <View key={`back_item_${idx}`} style={styles.ticketBackStepRow}>
+                          <View style={styles.ticketBackStepBadge}>
+                            <Text style={styles.ticketBackStepNum}>{idx + 1}</Text>
                           </View>
-                          <Text style={styles.stepContentText}>{item}</Text>
+                          <Text style={styles.ticketBackStepText}>{item}</Text>
                         </View>
                       ))}
                     </ScrollView>
-                  </View>
-                </Animated.View>
-              </View>
-            )}
 
-            {/* D. BRAND VOUCHER SHARE MODAL */}
-            {isShareModalOpen && (
-              <View style={styles.nestedConfirmOverlay}>
-                <CikkaBlurBackdrop
-                  onPress={() => setIsShareModalOpen(false)}
-                  blurIntensity={16}
-                  blurRadius={6}
-                  darkness="rgba(8, 6, 16, 0.5)"
-                  inModal={true}
-                />
-                <BrandVoucherShareModal
-                  visible={isShareModalOpen}
-                  onClose={() => setIsShareModalOpen(false)}
-                  brand={selectedBrand}
-                  voucher={null}
-                  isDirectContent={true}
-                />
+                    {/* PERFORATION 2 */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
+                    </View>
+
+                    <View style={styles.ticketBackFooter}>
+                      <Text style={styles.ticketBackFooterMeta} numberOfLines={1}>
+                        {selectedBrand.title}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.ticketBackDoneBtn}
+                        activeOpacity={0.85}
+                        onPress={flipTicketBack}
+                      >
+                        <Text style={styles.ticketBackDoneText}>Back to ticket</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </Animated.View>
+                </View>
               </View>
-            )}
-          </View>
-        )}
+
+              {/* Bottom Floating Ticket Action Dock */}
+              <View
+                style={[
+                  styles.ticketBottomDock,
+                  { paddingBottom: Math.max(insets.bottom + 12, 22) },
+                  confirmModalVisible && { opacity: 0.15 },
+                ]}
+              >
+                <View
+                  style={[styles.ticketDockMainBtn, !hasSufficientPoints && { opacity: 0.65 }]}
+                  onLayout={(e) => {
+                    swipeTrackWidthRef.current = e.nativeEvent.layout.width;
+                  }}
+                >
+                  <Animated.View
+                    {...redeemSwipePanResponder.panHandlers}
+                    style={[
+                      styles.ticketDockBadge,
+                      {
+                        transform: [{ translateX: swipeTranslateX }],
+                        cursor: hasSufficientPoints ? 'grab' : 'default',
+                      } as any,
+                    ]}
+                  >
+                    <CikkaIcon name="ChevronRight" size={24} color="#33A1EE" />
+                  </Animated.View>
+                  <Text style={styles.ticketDockMainText} numberOfLines={1}>
+                    {hasSufficientPoints ? 'Swipe to Redeem' : 'Insufficient CI Points'}
+                  </Text>
+                  <View style={styles.ticketDockChevrons} pointerEvents="none">
+                    <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.55)" />
+                    <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.8)" />
+                    <CikkaIcon name="ChevronRight" size={16} color="#FFFFFF" />
+                  </View>
+                </View>
+              </View>
+
+              {confirmModalVisible && (
+                <View style={styles.nestedConfirmOverlay}>
+                  <CikkaBlurBackdrop
+                    onPress={closeConfirmModal}
+                    blurIntensity={28}
+                    blurRadius={8}
+                    darkness="rgba(8, 6, 16, 0.72)"
+                  />
+
+                  <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
+                    <View style={styles.confirmSheetCard}>
+                      <Text style={styles.confirmPointsTitle}>
+                        {calculatedPts.toLocaleString()} CI Pts
+                      </Text>
+                      <Text style={styles.confirmSubtitle}>CONFIRM REDEMPTION</Text>
+
+                      <View style={styles.confirmShieldBox}>
+                        <View style={styles.shieldIconWrap}>
+                          <CikkaIcon name="ShieldCheck" size={24} color="#A78BFA" />
+                        </View>
+                        <Text style={styles.confirmShieldText}>
+                          You are exchanging your CI points for this premium reward.
+                        </Text>
+                      </View>
+
+                      {redeemError && (
+                        <Text style={styles.redeemErrorText}>{redeemError}</Text>
+                      )}
+
+                      <TouchableOpacity
+                        style={[styles.confirmRedeemNowBtn, !hasSufficientPoints && { opacity: 0.45 }]}
+                        activeOpacity={hasSufficientPoints ? 0.88 : 1}
+                        onPress={handleExecuteRedeem}
+                        disabled={isRedeeming || !hasSufficientPoints}
+                      >
+                        {isRedeeming ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                            <Text style={styles.confirmRedeemNowText}>Generating Voucher...</Text>
+                          </View>
+                        ) : (
+                          <>
+                            <Text style={styles.confirmRedeemNowText}>Redeem Now</Text>
+                            <CikkaIcon name="ArrowRight" size={18} color="#FFFFFF" />
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </Animated.View>
+                </View>
+              )}
+
+              {/* ========================================================================= */}
+              {/* C. INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) */}
+              {/* ========================================================================= */}
+              {renderInfoBottomSheet(selectedBrand || generatedVoucher?.brand || null)}
+
+              {/* D. BRAND VOUCHER SHARE MODAL */}
+              {isShareModalOpen && (
+                <View style={styles.nestedConfirmOverlay}>
+                  <CikkaBlurBackdrop
+                    onPress={() => setIsShareModalOpen(false)}
+                    blurIntensity={16}
+                    blurRadius={6}
+                    darkness="rgba(8, 6, 16, 0.5)"
+                    inModal={true}
+                  />
+                  <BrandVoucherShareModal
+                    visible={isShareModalOpen}
+                    onClose={() => setIsShareModalOpen(false)}
+                    brand={selectedBrand}
+                    voucher={null}
+                    isDirectContent={true}
+                  />
+                </View>
+              )}
+            </View>
+          );
+        })()}
       </Modal>
 
       {/* ========================================================================= */}
@@ -4035,53 +4365,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             {/* ========================================================================= */}
             {/* INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) – in success screen  */}
             {/* ========================================================================= */}
-            {infoModalType !== 'none' && (
-              <View style={styles.nestedSheetOverlay}>
-                <CikkaBlurBackdrop
-                  opacityAnim={infoFadeAnim}
-                  isClosing={isClosingInfo}
-                  onPress={closeInfoModal}
-                  blurIntensity={12}
-                  blurRadius={5}
-                  darkness="rgba(10, 8, 20, 0.32)"
-                  inModal={true}
-                />
-                <Animated.View style={[styles.slidingSheetWrapper, { transform: [{ translateY: infoSlideAnim }] }]}>
-                  <View style={[styles.infoSheetCard, { paddingBottom: infoBottomPadding + 8 }]}>
-                    <View style={styles.infoPillHandle} />
-                    <View style={styles.infoSheetHeader}>
-                      <Text style={styles.infoSheetTitle}>
-                        {infoModalType === 'redeem' ? 'How to redeem' : 'Terms and conditions'}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.infoCloseBtn}
-                        onPress={closeInfoModal}
-                        activeOpacity={0.7}
-                      >
-                        <CikkaIcon name="X" size={16} color="#9CA3AF" />
-                      </TouchableOpacity>
-                    </View>
-                    <ScrollView
-                      style={styles.infoListScroll}
-                      contentContainerStyle={[styles.infoListContent, { paddingBottom: infoBottomPadding + 16 }]}
-                      showsVerticalScrollIndicator={false}
-                    >
-                      {(infoModalType === 'redeem'
-                        ? getBrandRedeemInstructions(generatedVoucher?.brand || null)
-                        : getBrandTerms(generatedVoucher?.brand || null)
-                      ).map((item, index) => (
-                        <View key={index} style={styles.infoStepRow}>
-                          <View style={styles.stepNumberBadge}>
-                            <Text style={styles.stepNumberBadgeText}>{index + 1}</Text>
-                          </View>
-                          <Text style={styles.stepContentText}>{item}</Text>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                </Animated.View>
-              </View>
-            )}
+            {renderInfoBottomSheet(generatedVoucher?.brand || null)}
 
             {/* BRAND VOUCHER SHARE MODAL */}
             {isShareModalOpen && (
@@ -4302,38 +4586,59 @@ const styles = StyleSheet.create({
     maxWidth: 360,
     height: 48,
     borderRadius: 999,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.58)',
+    overflow: 'hidden',
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     gap: 10,
     shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
+    shadowOpacity: 0.16,
     shadowRadius: 16,
     elevation: 5,
+    ...(Platform.OS === 'web'
+      ? ({
+        backdropFilter: 'blur(22px) saturate(160%)',
+        WebkitBackdropFilter: 'blur(22px) saturate(160%)',
+        boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.6)',
+      } as any)
+      : {}),
+  },
+  glassSearchTopSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 22,
+    right: 22,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+    zIndex: 2,
   },
   whiteSearchOnlyInput: {
     flex: 1,
     height: '100%',
-    color: '#0F172A',
+    color: '#FFFFFF',
     fontSize: 14.5,
     fontWeight: '600',
     paddingVertical: 0,
     ...(Platform.OS === 'web'
       ? ({
-          outline: 'none',
-          outlineStyle: 'none',
-          outlineWidth: 0,
-          boxShadow: 'none',
-        } as any)
+        outline: 'none',
+        outlineStyle: 'none',
+        outlineWidth: 0,
+        boxShadow: 'none',
+      } as any)
       : {}),
   },
   whiteSearchClearBtn: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -4777,10 +5082,10 @@ const styles = StyleSheet.create({
   },
   floatAssetAirplane: {
     position: 'absolute',
-    top: -8,
-    right: -22,
-    width: 138,
-    height: 114,
+    top: -16,
+    right: -32,
+    width: 196,
+    height: 128,
     zIndex: 4,
   },
   floatAssetTravelBag: {
@@ -4800,10 +5105,11 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   categoryBreadcrumbRow: {
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 0,
-    marginBottom: 4,
+    marginTop: 2,
+    marginBottom: 2,
     zIndex: 12,
   },
   categoryBreadcrumbChip: {
@@ -4832,8 +5138,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 22,
-    marginBottom: 14,
+    marginTop: 4,
+    marginBottom: 10,
   },
   paginationDot: {
     width: 6,
@@ -5361,52 +5667,132 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  // Detail Modal Screen
+  // Detail Modal Screen — Ticket / Boarding Pass Styles
   detailScreenContainer: {
     flex: 1,
-    backgroundColor: '#090810',
+    backgroundColor: '#33A1EE',
     width: '100%',
   },
   detailHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 46,
-    paddingBottom: 14,
+    paddingHorizontal: 18,
+    paddingTop: 24,
+    paddingBottom: 8,
   },
   detailCircleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   detailHeaderTitle: {
+    flex: 1,
+    textAlign: 'center',
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
+    letterSpacing: -0.3,
+    paddingHorizontal: 10,
   },
   detailScrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 60,
+    paddingHorizontal: 18,
+    paddingTop: 2,
+    paddingBottom: 86,
   },
-  detailHeroCard: {
-    borderRadius: 24,
-    paddingVertical: 28,
-    paddingHorizontal: 20,
+  ticketCardShell: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 26,
+    overflow: 'visible',
+    shadowColor: '#0A4B9C',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  ticketTopSection: {
+    padding: 12,
+    paddingBottom: 10,
+  },
+  ticketHeroImageWrap: {
+    width: '100%',
+    height: 176,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#1E293B',
+    position: 'relative',
+    justifyContent: 'flex-end',
+  },
+  ticketHeroFallback: {
+    flex: 1,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.2)',
-    marginBottom: 20,
+    justifyContent: 'center',
+    backgroundColor: '#1E293B',
+  },
+  ticketHeroTagPill: {
+    position: 'absolute',
+    bottom: 10,
+    left: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+  },
+  ticketHeroTagText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  ticketRouteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingHorizontal: 4,
+    gap: 10,
+  },
+  ticketRouteOrigin: {
+    color: '#0F172A',
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  ticketRouteConnector: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ticketRouteDashedLine: {
+    flex: 1,
+    height: 1,
+    borderBottomWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBD5E1',
+  },
+  ticketRouteDest: {
+    color: '#0F172A',
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    maxWidth: 130,
+    textAlign: 'right',
+  },
+  ticketValueBlock: {
+    alignItems: 'center',
+    marginTop: 8,
   },
   heroCardSubtitle: {
-    color: '#A78BFA',
-    fontSize: 11,
+    color: '#64748B',
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1.2,
-    marginTop: 14,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
   },
   heroAmountRow: {
@@ -5414,26 +5800,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    marginTop: 6,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
+    marginTop: 2,
   },
   heroAmountRowFocused: {
     backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
   },
   heroAmountCurrency: {
-    color: '#FFFFFF',
-    fontSize: 34,
+    color: '#0F172A',
+    fontSize: 28,
     fontWeight: '900',
   },
   heroAmountTextInput: {
-    color: '#FFFFFF',
-    fontSize: 34,
+    color: '#0F172A',
+    fontSize: 28,
     fontWeight: '900',
     minWidth: 64,
     textAlign: 'center',
@@ -5442,34 +5821,314 @@ const styles = StyleSheet.create({
     margin: 0,
     backgroundColor: 'transparent',
     borderWidth: 0,
-    borderColor: 'transparent',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', boxShadow: 'none' } as any) : {}),
   },
   heroAmountText: {
-    color: '#FFFFFF',
-    fontSize: 36,
+    color: '#0F172A',
+    fontSize: 30,
     fontWeight: '900',
   },
   heroAmountErrorText: {
-    color: '#F87171',
+    color: '#EF4444',
     fontSize: 11,
     fontWeight: '700',
-    marginTop: 6,
+    marginTop: 4,
     textAlign: 'center',
   },
   detailDenomSection: {
     width: '100%',
-    marginTop: 18,
-    alignItems: 'flex-start',
+    marginTop: 8,
+    alignItems: 'center',
   },
   heroEditPencilWrap: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 4,
+  },
+  ticketPerforationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 24,
+    overflow: 'visible',
+  },
+  ticketNotchLeft: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    marginLeft: -12,
+  },
+  ticketNotchRight: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    marginRight: -12,
+  },
+  ticketDashedDivider: {
+    flex: 1,
+    height: 1,
+    borderBottomWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBD5E1',
+    marginHorizontal: 8,
+  },
+  ticketMiddleSection: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  ticketTimingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  ticketBigStat: {
+    color: '#0F172A',
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: -0.4,
+  },
+  ticketSubStat: {
+    color: '#64748B',
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  ticketOldPtsText: {
+    color: '#94A3B8',
+    textDecorationLine: 'line-through',
+  },
+  ticketMidDurationWrap: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#EFF6FF',
+  },
+  ticketDurationText: {
+    color: '#0A4BFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  ticketMetaGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#F1F5F9',
+    marginBottom: 10,
+  },
+  ticketMetaCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  ticketMetaLabel: {
+    color: '#94A3B8',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  ticketMetaValue: {
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  ticketInfoLinksRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  ticketInfoLinkPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+  },
+  ticketInfoLinkText: {
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ticketBarcodeSection: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    alignItems: 'center',
+  },
+  ticketBarcodeBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    maxWidth: '100%',
+  },
+  ticketFlipStage: {
+    position: 'relative',
+    width: '100%',
+  },
+  ticketBackShell: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 26,
+    overflow: 'visible',
+    shadowColor: '#0A4B9C',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    elevation: 8,
+    justifyContent: 'space-between',
+  },
+  ticketBackTopSection: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 12,
+  },
+  ticketBackHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 0,
+  },
+  ticketBackTitleWrap: {
+    flex: 1,
+  },
+  ticketBackBrandEyebrow: {
+    color: '#64748B',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+    marginBottom: 2,
+  },
+  ticketBackTitle: {
+    color: '#0F172A',
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  ticketBackScroll: {
+    flex: 1,
+  },
+  ticketBackScrollContent: {
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  ticketBackStepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  ticketBackStepBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  ticketBackStepNum: {
+    color: '#0A4BFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  ticketBackStepText: {
+    flex: 1,
+    color: '#334155',
+    fontSize: 13.5,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
+  ticketBackFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  ticketBackFooterMeta: {
+    flex: 1,
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ticketBackDoneBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#0F172A',
+  },
+  ticketBackDoneText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ticketBottomDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    gap: 10,
+  },
+  ticketDockIconBtn: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: '#121318',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketDockMainBtn: {
+    flex: 1,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 5,
+    paddingRight: 20,
+    gap: 12,
+    overflow: 'hidden',
+  },
+  ticketDockBadge: {
+    width: 60,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  ticketDockMainText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  ticketDockChevrons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 2,
   },
 
   // Denom popout
@@ -5994,24 +6653,25 @@ const styles = StyleSheet.create({
   customPresetPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 8,
     marginBottom: 4,
   },
   customPresetPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 14,
-    backgroundColor: '#1C192E',
+    backgroundColor: '#F1F5F9',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: '#E2E8F0',
   },
   customPresetPillActive: {
-    backgroundColor: '#7C3AED',
-    borderColor: '#A78BFA',
+    backgroundColor: '#0A4BFF',
+    borderColor: '#0A4BFF',
   },
   customPresetPillText: {
-    color: '#D1D5DB',
-    fontSize: 13,
+    color: '#334155',
+    fontSize: 12.5,
     fontWeight: '700',
   },
   customPresetPillTextActive: {
@@ -6078,27 +6738,40 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   infoSheetCard: {
-    backgroundColor: '#13111F',
+    backgroundColor: 'rgba(14, 52, 98, 0.72)',
     width: '100%',
     maxWidth: Platform.OS === 'web' ? 480 : '100%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     paddingTop: 6,
     paddingBottom: Platform.OS === 'ios' ? 36 : (Platform.OS === 'android' ? 36 : 24),
-    borderTopWidth: 0,
-    borderLeftWidth: 0,
-    borderRightWidth: 0,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderBottomWidth: 0,
+    borderColor: 'rgba(186, 226, 255, 0.38)',
     maxHeight: '92%',
     overflow: 'hidden',
+    position: 'relative',
+    shadowColor: '#041A36',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.32,
+    shadowRadius: 20,
+    elevation: 10,
+    ...(Platform.OS === 'web'
+      ? ({
+        backdropFilter: 'blur(24px) saturate(150%)',
+        WebkitBackdropFilter: 'blur(24px) saturate(150%)',
+      } as any)
+      : {}),
   },
   infoPillHandle: {
     width: 44,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#3A384C',
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
     alignSelf: 'center',
     marginTop: 8,
     marginBottom: 14,
@@ -6115,12 +6788,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.2,
+    textShadowColor: 'rgba(4, 20, 44, 0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   infoCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#252336',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.32)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -6141,7 +6819,9 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#252336',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -6154,9 +6834,12 @@ const styles = StyleSheet.create({
   stepContentText: {
     flex: 1,
     marginLeft: 12,
-    color: '#F1F5F9',
+    color: '#FFFFFF',
     fontSize: 13.5,
     fontWeight: '600',
     lineHeight: 20.5,
+    textShadowColor: 'rgba(8, 48, 96, 0.2)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
 });

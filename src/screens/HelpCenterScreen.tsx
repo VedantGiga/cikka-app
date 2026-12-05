@@ -26,6 +26,12 @@ import {
   ChevronDown,
   CreditCard,
   Gift,
+  HelpCircle,
+  MessageSquarePlus,
+  ShieldCheck,
+  ShoppingBag,
+  Store,
+  Zap,
   X,
 } from 'lucide-react-native';
 import { useAuth } from '@/context/AuthContext';
@@ -479,134 +485,24 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     onNavigate?.('help-support');
   };
 
-  const renderCategoryIcon = (categoryId: string, color: string = '#7C3AED') => {
-    const cutoutColor = '#F3E8FF';
+  const renderCategoryIcon = (categoryId: string, color: string = '#64748B') => {
     switch (categoryId) {
       case 'payments':
-        // Solid Credit Card SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Rect x="2" y="4" width="20" height="16" rx="3" fill={color} />
-            <Rect x="2" y="8" width="20" height="3" fill={cutoutColor} />
-            <Rect x="5" y="14" width="6" height="2" rx="1" fill={cutoutColor} />
-          </Svg>
-        );
+        return <CreditCard size={21} color={color} strokeWidth={1.85} />;
       case 'bbps':
-        // Solid Lightning Bolt SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M13 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13 2Z"
-              fill={color}
-            />
-          </Svg>
-        );
+        return <Zap size={21} color={color} strokeWidth={1.85} />;
       case 'orders':
-        // Solid Shopping Bag SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M6 7H18L19.5 20C19.6 20.8 18.95 21.5 18.15 21.5H5.85C5.05 21.5 4.4 20.8 4.5 20L6 7Z"
-              fill={color}
-            />
-            <Path
-              d="M9 7V6C9 4.34315 10.3431 3 12 3C13.6569 3 15 4.34315 15 6V7"
-              stroke={color}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
-            <Path
-              d="M9.5 11.5C9.5 12.8807 10.6193 14 12 14C13.3807 14 14.5 12.8807 14.5 11.5"
-              stroke={cutoutColor}
-              strokeWidth={1.8}
-              strokeLinecap="round"
-            />
-          </Svg>
-        );
+        return <ShoppingBag size={21} color={color} strokeWidth={1.85} />;
       case 'rewards':
-        // Solid Gift Box SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Rect x="3" y="8" width="18" height="4" rx="1.2" fill={color} />
-            <Path
-              d="M4.5 13H11V21H6C5.17157 21 4.5 20.3284 4.5 19.5V13Z"
-              fill={color}
-            />
-            <Path
-              d="M13 13H19.5V19.5C19.5 20.3284 18.8284 21 18 21H13V13Z"
-              fill={color}
-            />
-            <Path
-              d="M12 8C12 8 10.5 3.5 8 3.5C6.6 3.5 5.8 4.5 5.8 5.6C5.8 6.9 7.2 8 9 8H12ZM12 8C12 8 13.5 3.5 16 3.5C17.4 3.5 18.2 4.5 18.2 5.6C18.2 6.9 16.8 8 15 8H12Z"
-              stroke={color}
-              strokeWidth={1.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        );
+        return <Gift size={21} color={color} strokeWidth={1.85} />;
       case 'account':
-        // Solid Shield Check SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M12 2.5L4.5 5.8V11.4C4.5 16.2 7.7 20.5 12 21.8C16.3 20.5 19.5 16.2 19.5 11.4V5.8L12 2.5Z"
-              fill={color}
-            />
-            <Path
-              d="M9 12.2L11 14.2L15.2 10"
-              stroke={cutoutColor}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        );
+        return <ShieldCheck size={21} color={color} strokeWidth={1.85} />;
       case 'seller':
-        // Solid Storefront SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M4 4.5C4 3.67 4.67 3 5.5 3H18.5C19.33 3 20 3.67 20 4.5L21 9.5C21 11 19.8 12.2 18.3 12.2C17.2 12.2 16.2 11.5 15.8 10.5C15.4 11.5 14.4 12.2 13.3 12.2C12.2 12.2 11.2 11.5 10.8 10.5C10.4 11.5 9.4 12.2 8.3 12.2C7.2 12.2 6.2 11.5 5.8 10.5C5.4 11.5 4.4 12.2 3.7 12.2C3.3 12.2 3 11 3 9.5L4 4.5Z"
-              fill={color}
-            />
-            <Path
-              d="M5 13.5H19V19.5C19 20.33 18.33 21 17.5 21H6.5C5.67 21 5 20.33 5 19.5V13.5Z"
-              fill={color}
-            />
-            <Rect x="10" y="15.5" width="4" height="5.5" rx="0.8" fill={cutoutColor} />
-          </Svg>
-        );
+        return <Store size={21} color={color} strokeWidth={1.85} />;
       case 'ticket':
-        // Solid Support Chat / Ticket SVG
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Path
-              d="M4 4H20C21.1 4 22 4.9 22 6V16C22 17.1 21.1 18 20 18H9L4 22V18H4C2.9 18 2 17.1 2 16V6C2 4.9 2.9 4 4 4Z"
-              fill={color}
-            />
-            <Path
-              d="M12 8V14M9 11H15"
-              stroke={cutoutColor}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
-          </Svg>
-        );
+        return <MessageSquarePlus size={21} color={color} strokeWidth={1.85} />;
       default:
-        // Solid Question Badge SVG (matching "Reference" icon in screenshot)
-        return (
-          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-            <Circle cx="12" cy="12" r="9.5" fill={color} />
-            <Path
-              d="M9.6 9.2C9.8 8 10.8 7.2 12.1 7.2C13.6 7.2 14.6 8.1 14.6 9.4C14.6 10.4 14 11 13 11.5C12.2 11.9 12 12.3 12 13.1V13.6"
-              stroke={cutoutColor}
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-            <Circle cx="12" cy="16.4" r="1.15" fill={cutoutColor} />
-          </Svg>
-        );
+        return <HelpCircle size={21} color={color} strokeWidth={1.85} />;
     }
   };
 
