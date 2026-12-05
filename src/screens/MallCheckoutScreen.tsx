@@ -1,11 +1,9 @@
 import { apiRequest, isApiError } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
-import { LinearGradient } from 'expo-linear-gradient';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
 import { RazorpayCustomBridge, RazorpayCustomBridgeHandle } from '@/components/RazorpayCustomModal';
-import type { CustomPaymentMethodType, RazorpayMethodsResponse } from '@/services/razorpayCustomCheckout';
+import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +13,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
+import { requestCardRefetch } from '@/services/cardRefetch.service';
 import {
   buildQuoteItems,
   describeQuoteError,
@@ -33,9 +32,10 @@ import {
   RazorpayOrderInfo,
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
+import type { RazorpayMethodsResponse } from '@/services/razorpayCustomCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -58,15 +58,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
-  Defs,
-  Ellipse,
   Line,
-  LinearGradient as SvgLinearGradient,
   Path,
   Polyline,
-  RadialGradient,
-  Rect,
-  Stop,
+  Rect
 } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -2577,6 +2572,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               [
                 { id: 'saved_card', label: 'Saved Cards', enabled: true },
                 { id: 'new_card', label: 'New Card', enabled: rzpMethods?.card !== false },
+                { id: 'upi', label: 'UPI', enabled: rzpMethods?.upi !== false },
+                { id: 'netbanking', label: 'Netbanking', enabled: rzpMethods?.netbanking !== false },
+                { id: 'wallet', label: 'Wallets', enabled: rzpMethods?.wallet !== false },
               ] as const
             )
               .filter((t) => t.enabled)
@@ -2960,9 +2958,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </Text>
           </View>
           {safeCardIdx >= 0 ? (
-            <View style={[styles.sliderCardPill, { maxWidth: '58%', overflow: 'hidden' }]}>
+            <View style={styles.sliderCardPill}>
               {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
-              <Text style={[styles.sliderCardPillText, { flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="tail">
+              <Text style={styles.sliderCardPillText} numberOfLines={1}>
                 {selectedCard.bankName
                   ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
                   : selectedCard.name}
