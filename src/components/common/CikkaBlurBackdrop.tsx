@@ -66,7 +66,7 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
         <View style={StyleSheet.absoluteFill}>
           <BlurView
             intensity={blurIntensity ?? 8}
-            tint={inModal ? 'dark' : 'light'}
+            tint="dark"
             style={StyleSheet.absoluteFill}
           />
           <View
@@ -88,11 +88,11 @@ export const CikkaBlurBackdrop: React.FC<CikkaBlurBackdropProps> = ({
           ]}
         />
       ) : (
-        /* Android outside Modal: Native BlurView with dimezisBlurView + light translucent glass wash */
+        /* Android outside Modal: Native BlurView with dimezisBlurView + dark translucent glass wash */
         <View style={StyleSheet.absoluteFill}>
           <BlurView
             intensity={blurIntensity ?? 8}
-            tint="light"
+            tint="dark"
             experimentalBlurMethod="dimezisBlurView"
             style={StyleSheet.absoluteFill}
           />

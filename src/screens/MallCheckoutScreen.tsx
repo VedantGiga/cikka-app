@@ -1,10 +1,9 @@
 import { apiRequest, isApiError } from '@/api/client';
-import { LinearGradient } from 'expo-linear-gradient';
+import { CikkaIcon } from '@/components/CikkaComponents';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { BankItem, CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
 import { RazorpayCustomBridge, RazorpayCustomBridgeHandle } from '@/components/RazorpayCustomModal';
-import type { CustomPaymentMethodType, RazorpayMethodsResponse } from '@/services/razorpayCustomCheckout';
+import { RazorpayCheckoutResult, RazorpayModal } from '@/components/RazorpayModal';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
@@ -14,6 +13,7 @@ import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
 import { getCashbackForPrice, getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
+import { requestCardRefetch } from '@/services/cardRefetch.service';
 import {
   buildQuoteItems,
   describeQuoteError,
@@ -32,9 +32,10 @@ import {
   RazorpayOrderInfo,
   verifyPaymentWithRetry,
 } from '@/services/razorpayCheckout';
+import type { RazorpayMethodsResponse } from '@/services/razorpayCustomCheckout';
 import { clearCart as clearCartHelper } from '@/utils/cartHelper';
-import { requestCardRefetch } from '@/services/cardRefetch.service';
 import { setGlobalLastPlacedOrder } from '@/utils/placedOrderState';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -57,15 +58,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
-  Defs,
-  Ellipse,
   Line,
-  LinearGradient as SvgLinearGradient,
   Path,
   Polyline,
-  RadialGradient,
-  Rect,
-  Stop,
+  Rect
 } from 'react-native-svg';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -560,7 +556,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           setRzpKeyId(res.key_id);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -1926,42 +1922,42 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       const methodPayload =
         paymentMode === 'new_card'
           ? {
-              order: orderInfo,
-              method: 'card' as const,
-              email: userEmail,
-              contact,
-              saveCard: customSaveCard,
-              card: {
-                number: customCardNum.replace(/\D/g, ''),
-                name: (customCardName || activeAddress?.name || panName || 'Cikka Member').trim(),
-                expiry_month: exp ? exp[1] : '12',
-                expiry_year: exp ? exp[2] : '29',
-                cvv: customCardCvv.replace(/\D/g, ''),
-              },
-            }
+            order: orderInfo,
+            method: 'card' as const,
+            email: userEmail,
+            contact,
+            saveCard: customSaveCard,
+            card: {
+              number: customCardNum.replace(/\D/g, ''),
+              name: (customCardName || activeAddress?.name || panName || 'Cikka Member').trim(),
+              expiry_month: exp ? exp[1] : '12',
+              expiry_year: exp ? exp[2] : '29',
+              cvv: customCardCvv.replace(/\D/g, ''),
+            },
+          }
           : paymentMode === 'upi'
             ? {
-                order: orderInfo,
-                method: 'upi' as const,
-                email: userEmail,
-                contact,
-                vpa: customUpiVpa.trim(),
-              }
+              order: orderInfo,
+              method: 'upi' as const,
+              email: userEmail,
+              contact,
+              vpa: customUpiVpa.trim(),
+            }
             : paymentMode === 'netbanking'
               ? {
-                  order: orderInfo,
-                  method: 'netbanking' as const,
-                  email: userEmail,
-                  contact,
-                  bank: customBankCode,
-                }
+                order: orderInfo,
+                method: 'netbanking' as const,
+                email: userEmail,
+                contact,
+                bank: customBankCode,
+              }
               : {
-                  order: orderInfo,
-                  method: 'wallet' as const,
-                  email: userEmail,
-                  contact,
-                  wallet: customWalletCode,
-                };
+                order: orderInfo,
+                method: 'wallet' as const,
+                email: userEmail,
+                contact,
+                wallet: customWalletCode,
+              };
 
       setPaying(false);
       customBridgeRef.current.submitPayment(
@@ -2730,12 +2726,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               {(rzpMethods?.netbanking && typeof rzpMethods.netbanking === 'object'
                 ? Object.entries(rzpMethods.netbanking).slice(0, 8)
                 : [
-                    ['HDFC', 'HDFC Bank'],
-                    ['ICIC', 'ICICI Bank'],
-                    ['SBIN', 'SBI'],
-                    ['UTIB', 'Axis Bank'],
-                    ['KKBK', 'Kotak'],
-                  ]
+                  ['HDFC', 'HDFC Bank'],
+                  ['ICIC', 'ICICI Bank'],
+                  ['SBIN', 'SBI'],
+                  ['UTIB', 'Axis Bank'],
+                  ['KKBK', 'Kotak'],
+                ]
               ).map(([code, label]) => {
                 const active = customBankCode === code;
                 return (
@@ -2755,14 +2751,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <View style={styles.rzpChipGrid}>
               {(rzpMethods?.wallet && typeof rzpMethods.wallet === 'object'
                 ? Object.entries(rzpMethods.wallet)
-                    .filter(([, enabled]) => Boolean(enabled))
-                    .map(([k]) => [k, k.toUpperCase()])
+                  .filter(([, enabled]) => Boolean(enabled))
+                  .map(([k]) => [k, k.toUpperCase()])
                 : [
-                    ['payzapp', 'PayZapp'],
-                    ['amazonpay', 'Amazon Pay'],
-                    ['phonepe', 'PhonePe'],
-                    ['mobikwik', 'MobiKwik'],
-                  ]
+                  ['payzapp', 'PayZapp'],
+                  ['amazonpay', 'Amazon Pay'],
+                  ['phonepe', 'PhonePe'],
+                  ['mobikwik', 'MobiKwik'],
+                ]
               ).map(([code, label]) => {
                 const active = customWalletCode === code;
                 return (
@@ -3043,6 +3039,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           <Animated.View
             style={[
               styles.bottomSheet,
+              styles.addrGradientSheet,
               {
                 paddingBottom: Math.max(Platform.OS === 'ios' ? 32 : 20, (insets?.bottom || 0) + 14),
                 transform: [
@@ -3052,13 +3049,31 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               },
             ]}
           >
-            {/* Solid white bottom skirt extending 800px below so no blur/gap shows when lifted */}
-            <View style={styles.sheetBottomSkirt} pointerEvents="none" />
-            <View style={styles.sheetHandle} />
+            {/* Solid mist bottom skirt extending below so no blur/gap shows when lifted */}
+            <View style={[styles.sheetBottomSkirt, { backgroundColor: '#F3F3F6' }]} pointerEvents="none" />
+            <LinearGradient
+              colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+              locations={[0, 0.2, 0.42, 0.72]}
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
+            <View style={[styles.sheetHandle, { backgroundColor: 'rgba(15, 23, 42, 0.2)' }]} />
             <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle}>Delivery Addresses</Text>
-              <TouchableOpacity onPress={closeAddressSheet} activeOpacity={0.7}>
-                <Text style={styles.cancelText}>Done</Text>
+              <View style={styles.addrHeaderLeft}>
+                <CikkaIcon name="MapPin" size={20} color="#1E1B4B" />
+                <View>
+                  <Text style={styles.sheetTitle}>Delivery Addresses</Text>
+                  <Text style={styles.addrHeaderSubtitle}>
+                    {showNewAddressForm ? 'Enter recipient & shipping details' : 'Choose a saved shipping location'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.addrDonePillBtn}
+                onPress={closeAddressSheet}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.addrDonePillText}>Done</Text>
               </TouchableOpacity>
             </View>
 
@@ -3078,148 +3093,177 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             >
               <View>
                 {/* List Saved Addresses */}
-                <View style={{ gap: 10, marginBottom: 14 }}>
-                  {addressesList.map((addr, idx) => {
-                    const isSelected = idx === selectedAddressIdx;
-                    return (
-                      <TouchableOpacity
-                        key={addr.id || idx}
-                        style={[
-                          styles.addressItemBox,
-                          isSelected ? styles.addressItemBoxActive : styles.addressItemBoxInactive,
-                        ]}
-                        onPress={() => {
-                          setSelectedAddressIdx(idx);
-                          closeAddressSheet();
-                        }}
-                        activeOpacity={0.85}
-                      >
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <Text style={styles.addrItemName}>{addr.name}</Text>
-                          <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
-                        </View>
-                        <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                          {isSelected && <View style={styles.radioDot} />}
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                {addressesList.length > 0 && !showNewAddressForm && (
+                  <View style={{ gap: 10, marginBottom: 14 }}>
+                    {addressesList.map((addr, idx) => {
+                      const isSelected = idx === selectedAddressIdx;
+                      return (
+                        <TouchableOpacity
+                          key={addr.id || idx}
+                          style={[
+                            styles.addressItemBox,
+                            isSelected ? styles.addressItemBoxActive : styles.addressItemBoxInactive,
+                          ]}
+                          onPress={() => {
+                            setSelectedAddressIdx(idx);
+                            closeAddressSheet();
+                          }}
+                          activeOpacity={0.85}
+                        >
+                          <View style={[styles.addrListIconWrap, isSelected && styles.addrListIconWrapActive]}>
+                            <CikkaIcon
+                              name="MapPin"
+                              size={15}
+                              color={isSelected ? '#7c3aed' : '#64748b'}
+                            />
+                          </View>
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <Text style={styles.addrItemName}>{addr.name}</Text>
+                            <Text style={styles.addrItemText}>{addr.fullAddr}</Text>
+                          </View>
+                          <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
+                            {isSelected && <View style={styles.radioDot} />}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
 
                 {/* Toggle Add Address Form */}
                 {!showNewAddressForm ? (
                   <TouchableOpacity
                     style={styles.addAddressToggleBtn}
                     onPress={() => setShowNewAddressForm(true)}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                   >
-                    <Text style={styles.addAddressToggleText}>+ Add New Delivery Address</Text>
+                    <CikkaIcon name="Plus" size={16} color="#ffffff" />
+                    <Text style={styles.addAddressToggleText}>Add New Delivery Address</Text>
                   </TouchableOpacity>
                 ) : (
                   <View style={styles.sheetForm}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <View style={styles.addrFormTopRow}>
                       <Text style={styles.newAddrHeading}>New Address Details</Text>
                       {addressesList.length > 0 && (
                         <TouchableOpacity
+                          style={styles.addrBackToListPill}
                           onPress={() => setShowNewAddressForm(false)}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          activeOpacity={0.7}
+                          activeOpacity={0.75}
                         >
-                          <Text style={{ fontSize: 13, color: '#7c3aed', fontFamily: 'Inter_600SemiBold' }}>Back to list</Text>
+                          <CikkaIcon name="ChevronLeft" size={13} color="#7c3aed" />
+                          <Text style={styles.addrBackToListText}>Saved list</Text>
                         </TouchableOpacity>
                       )}
                     </View>
-                    <TextInput
-                      style={styles.sheetInput}
-                      placeholder={panName ? `Full Name (${panName})` : "Full Name (as on ID / PAN)"}
-                      placeholderTextColor="#94a3b8"
-                      value={addrFormName}
-                      onChangeText={setAddrFormName}
-                      autoCorrect={false}
-                      spellCheck={false}
-                      autoCapitalize="words"
-                      returnKeyType="next"
-                      onSubmitEditing={() => addrPhoneRef.current?.focus()}
-                    />
-                    <TextInput
-                      ref={addrPhoneRef}
-                      style={styles.sheetInput}
-                      placeholder={welcomePhone ? `Mobile (+91 ${welcomePhone})` : "Mobile Phone Number"}
-                      placeholderTextColor="#94a3b8"
-                      keyboardType="phone-pad"
-                      value={addrFormPhone}
-                      onChangeText={(t) => setAddrFormPhone(t.replace(/\D/g, '').slice(0, 10))}
-                      autoCorrect={false}
-                      spellCheck={false}
-                      maxLength={10}
-                      returnKeyType="next"
-                      onSubmitEditing={() => addrFlatRef.current?.focus()}
-                    />
-                    <TextInput
-                      ref={addrFlatRef}
-                      style={styles.sheetInput}
-                      placeholder="House/Flat No., Building Name"
-                      placeholderTextColor="#94a3b8"
-                      value={flatNo}
-                      onChangeText={setFlatNo}
-                      autoCorrect={false}
-                      spellCheck={false}
-                      returnKeyType="next"
-                      onSubmitEditing={() => addrStreetRef.current?.focus()}
-                    />
-                    <TextInput
-                      ref={addrStreetRef}
-                      style={styles.sheetInput}
-                      placeholder="Street / Locality / Sector"
-                      placeholderTextColor="#94a3b8"
-                      value={street}
-                      onChangeText={setStreet}
-                      autoCorrect={false}
-                      spellCheck={false}
-                      returnKeyType="next"
-                      onSubmitEditing={() => addrLandmarkRef.current?.focus()}
-                    />
-                    <TextInput
-                      ref={addrLandmarkRef}
-                      style={styles.sheetInput}
-                      placeholder="Landmark (Optional)"
-                      placeholderTextColor="#94a3b8"
-                      value={landmark}
-                      onChangeText={setLandmark}
-                      autoCorrect={false}
-                      spellCheck={false}
-                      returnKeyType="next"
-                      onSubmitEditing={() => addrPincodeRef.current?.focus()}
-                    />
-                    <View style={styles.inputRow}>
+
+                    <Text style={styles.addrSectionLabel}>CONTACT DETAILS</Text>
+                    <View style={styles.addrInputGroup}>
+                      <View style={styles.addrIconInputWrap}>
+                        <CikkaIcon name="User" size={15} color="#64748b" />
+                        <TextInput
+                          style={styles.addrInnerInput}
+                          placeholder={panName ? `Full Name (${panName})` : 'Full Name (as on ID / PAN)'}
+                          placeholderTextColor="#94a3b8"
+                          value={addrFormName}
+                          onChangeText={setAddrFormName}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          autoCapitalize="words"
+                          returnKeyType="next"
+                          onSubmitEditing={() => addrPhoneRef.current?.focus()}
+                        />
+                      </View>
+                      <View style={styles.addrIconInputWrap}>
+                        <CikkaIcon name="Phone" size={15} color="#64748b" />
+                        <TextInput
+                          ref={addrPhoneRef}
+                          style={styles.addrInnerInput}
+                          placeholder={welcomePhone ? `+91 ${welcomePhone}` : 'Mobile Number'}
+                          placeholderTextColor="#94a3b8"
+                          keyboardType="phone-pad"
+                          value={addrFormPhone}
+                          onChangeText={(t) => setAddrFormPhone(t.replace(/\D/g, '').slice(0, 10))}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          maxLength={10}
+                          returnKeyType="next"
+                          onSubmitEditing={() => addrFlatRef.current?.focus()}
+                        />
+                      </View>
+                    </View>
+
+                    <Text style={[styles.addrSectionLabel, { marginTop: 4 }]}>SHIPPING ADDRESS</Text>
+                    <View style={styles.addrInputGroup}>
+                      <View style={styles.addrIconInputWrap}>
+                        <CikkaIcon name="Home" size={15} color="#64748b" />
+                        <TextInput
+                          ref={addrFlatRef}
+                          style={styles.addrInnerInput}
+                          placeholder="House / Flat No., Building Name"
+                          placeholderTextColor="#94a3b8"
+                          value={flatNo}
+                          onChangeText={setFlatNo}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          returnKeyType="next"
+                          onSubmitEditing={() => addrStreetRef.current?.focus()}
+                        />
+                      </View>
                       <TextInput
-                        ref={addrPincodeRef}
-                        style={[styles.sheetInput, { flex: 1 }]}
-                        placeholder="PIN Code"
+                        ref={addrStreetRef}
+                        style={styles.sheetInput}
+                        placeholder="Street / Locality / Sector"
                         placeholderTextColor="#94a3b8"
-                        keyboardType="numeric"
-                        maxLength={6}
-                        value={pincode}
-                        onChangeText={(t) => setPincode(t.replace(/\D/g, '').slice(0, 6))}
+                        value={street}
+                        onChangeText={setStreet}
                         autoCorrect={false}
                         spellCheck={false}
                         returnKeyType="next"
-                        onSubmitEditing={() => addrCityRef.current?.focus()}
+                        onSubmitEditing={() => addrLandmarkRef.current?.focus()}
                       />
                       <TextInput
-                        ref={addrCityRef}
-                        style={[styles.sheetInput, { flex: 1 }]}
-                        placeholder="City"
+                        ref={addrLandmarkRef}
+                        style={styles.sheetInput}
+                        placeholder="Landmark (Optional)"
                         placeholderTextColor="#94a3b8"
-                        value={city}
-                        onChangeText={setCity}
+                        value={landmark}
+                        onChangeText={setLandmark}
                         autoCorrect={false}
                         spellCheck={false}
-                        autoCapitalize="words"
-                        returnKeyType="done"
-                        blurOnSubmit={true}
-                        onSubmitEditing={() => Keyboard.dismiss()}
+                        returnKeyType="next"
+                        onSubmitEditing={() => addrPincodeRef.current?.focus()}
                       />
+                      <View style={styles.inputRow}>
+                        <TextInput
+                          ref={addrPincodeRef}
+                          style={[styles.sheetInput, styles.halfRowInput]}
+                          placeholder="PIN Code"
+                          placeholderTextColor="#94a3b8"
+                          keyboardType="numeric"
+                          maxLength={6}
+                          value={pincode}
+                          onChangeText={(t) => setPincode(t.replace(/\D/g, '').slice(0, 6))}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          returnKeyType="next"
+                          onSubmitEditing={() => addrCityRef.current?.focus()}
+                        />
+                        <TextInput
+                          ref={addrCityRef}
+                          style={[styles.sheetInput, styles.halfRowInput]}
+                          placeholder="City"
+                          placeholderTextColor="#94a3b8"
+                          value={city}
+                          onChangeText={setCity}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          autoCapitalize="words"
+                          returnKeyType="done"
+                          blurOnSubmit={true}
+                          onSubmitEditing={() => Keyboard.dismiss()}
+                        />
+                      </View>
                     </View>
 
                     {/* Save to Profile Toggle */}
@@ -3229,7 +3273,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       activeOpacity={0.8}
                     >
                       <View style={[styles.checkbox, saveToProfile && styles.checkboxActive]}>
-                        {saveToProfile && <Text style={styles.checkmark}>✓</Text>}
+                        {saveToProfile && <CikkaIcon name="Check" size={12} color="#ffffff" />}
                       </View>
                       <Text style={styles.consentText}>Save address to profile for future orders</Text>
                     </TouchableOpacity>
@@ -3242,6 +3286,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
                       }}
                       activeOpacity={0.88}
                     >
+                      <CikkaIcon name="CheckCircle" size={17} color="#ffffff" />
                       <Text style={styles.sheetSaveBtnText}>Save Delivery Address</Text>
                     </TouchableOpacity>
                   </View>
@@ -4542,6 +4587,12 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 20,
   },
+  addrGradientSheet: {
+    backgroundColor: '#F3F3F6',
+    overflow: 'hidden',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.65)',
+  },
   sheetHandle: {
     width: 36,
     height: 4,
@@ -4554,7 +4605,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 16,
+  },
+  addrHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    paddingRight: 8,
+  },
+  addrHeaderSubtitle: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#475569',
+    marginTop: 1,
+  },
+  addrDonePillBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+  },
+  addrDonePillText: {
+    fontSize: 12.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#0f172a',
   },
   sheetTitle: {
     fontSize: 17,
@@ -4567,18 +4642,86 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   sheetForm: {
+    gap: 8,
+  },
+  addrFormTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  addrBackToListPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#f3e8ff',
+  },
+  addrBackToListText: {
+    fontSize: 12,
+    color: '#7c3aed',
+    fontFamily: 'Inter_600SemiBold',
+  },
+  addrSectionLabel: {
+    fontSize: 10.5,
+    fontFamily: 'Inter_700Bold',
+    color: '#64748b',
+    letterSpacing: 0.7,
+    marginBottom: 2,
+  },
+  addrInputGroup: {
+    gap: 9,
+    width: '100%',
+  },
+  addrIconInputWrap: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    paddingHorizontal: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
+    width: '100%',
+  },
+  addrPhonePrefixPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: '#e2e8f0',
+  },
+  addrPhonePrefixText: {
+    fontSize: 12,
+    fontFamily: 'Inter_700Bold',
+    color: '#334155',
+  },
+  addrInnerInput: {
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+    fontSize: 13.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#09090b',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   sheetInput: {
     height: 46,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#f8fafc',
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     paddingHorizontal: 14,
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: 'Inter_500Medium',
     color: '#09090b',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
+  halfRowInput: {
+    flex: 1,
+    minWidth: 0,
   },
   addCardFieldLabel: {
     fontSize: 10.5,
@@ -4617,17 +4760,20 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     gap: 10,
+    width: '100%',
   },
   consentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginVertical: 4,
+    marginTop: 6,
+    marginBottom: 4,
+    paddingHorizontal: 2,
   },
   checkbox: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: 6,
     borderWidth: 1.5,
     borderColor: '#cbd5e1',
     alignItems: 'center',
@@ -4635,7 +4781,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   checkboxActive: {
-    borderColor: 'transparent',
+    borderColor: '#7c3aed',
     backgroundColor: '#7c3aed',
   },
   checkmark: {
@@ -4644,21 +4790,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   consentText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontFamily: 'Inter_500Medium',
-    color: '#475569',
+    color: '#334155',
     flex: 1,
   },
   sheetSaveBtn: {
-    height: 48,
+    height: 50,
     borderRadius: 14,
     backgroundColor: '#09090b',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     marginTop: 6,
+    shadowColor: '#09090b',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 4,
   },
   sheetSaveBtnText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontFamily: 'Inter_700Bold',
     color: '#ffffff',
   },
@@ -4667,51 +4820,61 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 12,
-    paddingHorizontal: 0,
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 10,
   },
   addressItemBoxActive: {
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
+    borderColor: '#7c3aed',
+    backgroundColor: '#faf5ff',
   },
   addressItemBoxInactive: {
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  addrListIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addrListIconWrapActive: {
+    backgroundColor: '#f3e8ff',
   },
   addrItemName: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: 'Inter_700Bold',
     color: '#09090b',
     marginBottom: 2,
   },
   addrItemText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontFamily: 'Inter_500Medium',
     color: '#64748b',
-    lineHeight: 16,
+    lineHeight: 17,
   },
   addAddressToggleBtn: {
-    paddingVertical: 14,
+    height: 48,
     borderRadius: 14,
-    backgroundColor: '#27272a',
+    backgroundColor: '#09090b',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
   addAddressToggleText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: 'Inter_700Bold',
     color: '#ffffff',
   },
   newAddrHeading: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: 'Inter_800ExtraBold',
     color: '#09090b',
-    marginBottom: 4,
   },
 
   /* ────────────────────────────────────────────── */

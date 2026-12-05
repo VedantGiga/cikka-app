@@ -59,8 +59,25 @@ function withTransparentNavBar(config) {
     });
 
     // 3. Override React Native Modal & Popup Dialog Themes to guarantee transparent navigation bar
+    //    while preserving React Native's transparent windowBackground (avoiding solid white Modal backdrops).
+    const fullScreenDialogTheme = { name: 'Theme.FullScreenDialog' };
+    [
+      { name: 'android:windowNoTitle', value: 'true' },
+      { name: 'android:windowIsFloating', value: 'false' },
+      { name: 'android:windowBackground', value: '@android:color/transparent' },
+      { name: 'android:windowIsTranslucent', value: 'true' },
+      { name: 'android:colorBackgroundCacheHint', value: '@null' },
+    ].forEach(({ name, value }) => {
+      config.modResults = AndroidConfig.Styles.assignStylesValue(config.modResults, {
+        add: true,
+        parent: fullScreenDialogTheme,
+        name,
+        value,
+      });
+    });
+
     const modalThemes = [
-      { name: 'Theme.FullScreenDialog' },
+      fullScreenDialogTheme,
       { name: 'Theme.FullScreenDialogAnimatedSlide', parent: 'Theme.FullScreenDialog' },
       { name: 'Theme.FullScreenDialogAnimatedFade', parent: 'Theme.FullScreenDialog' },
     ];
