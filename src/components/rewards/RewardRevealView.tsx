@@ -737,16 +737,6 @@ export function RewardRevealView({
               </View>
             </View>
 
-            {/* Centered Replay Control */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleReplay}
-              style={styles.replayBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Replay reward animation"
-            >
-              <Text style={styles.replayText}>↻ Replay</Text>
-            </TouchableOpacity>
           </View>
         </ScrollView>
 

@@ -41,7 +41,7 @@ export const AnimatedHeartButton: React.FC<AnimatedHeartButtonProps> = React.mem
   style,
   activeColor = '#F43F5E',
   inactiveStroke = '#1E293B',
-  backgroundColor = 'rgba(255, 255, 255, 0.72)',
+  backgroundColor = '#FFFFFF',
 }) => {
   // Optimistic local state for immediate 0ms visual fill toggle
   const [localFav, setLocalFav] = React.useState(isFav);
@@ -205,18 +205,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    shadowColor: '#000',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 2,
   },
   button: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.06)',
     overflow: 'visible',
   },
   burstRing: {

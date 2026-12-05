@@ -1228,7 +1228,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const activeUserName = userName || user?.name || 'Member';
   const activeUserEmail = userEmail || user?.email || (activeUserPhone ? `${activeUserPhone}@cikka.app` : 'member@cikka.app');
 
-  const [activeCategory, setActiveCategory] = useState<string>('All Categories');
+  const [activeCategory, setActiveCategory] = useState<string>('New Brands');
   const [activeGalleryIndex, setActiveGalleryIndex] = useState<number>(0);
   const [galleryJumpRequest, setGalleryJumpRequest] = useState<{ index: number; seq: number; spin?: boolean } | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>(externalSearch || '');

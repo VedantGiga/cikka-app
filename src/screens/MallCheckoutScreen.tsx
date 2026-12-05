@@ -561,7 +561,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           setRzpKeyId(res.key_id);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -1927,42 +1927,42 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       const methodPayload =
         paymentMode === 'new_card'
           ? {
-              order: orderInfo,
-              method: 'card' as const,
-              email: userEmail,
-              contact,
-              saveCard: customSaveCard,
-              card: {
-                number: customCardNum.replace(/\D/g, ''),
-                name: (customCardName || activeAddress?.name || panName || 'Cikka Member').trim(),
-                expiry_month: exp ? exp[1] : '12',
-                expiry_year: exp ? exp[2] : '29',
-                cvv: customCardCvv.replace(/\D/g, ''),
-              },
-            }
+            order: orderInfo,
+            method: 'card' as const,
+            email: userEmail,
+            contact,
+            saveCard: customSaveCard,
+            card: {
+              number: customCardNum.replace(/\D/g, ''),
+              name: (customCardName || activeAddress?.name || panName || 'Cikka Member').trim(),
+              expiry_month: exp ? exp[1] : '12',
+              expiry_year: exp ? exp[2] : '29',
+              cvv: customCardCvv.replace(/\D/g, ''),
+            },
+          }
           : paymentMode === 'upi'
             ? {
-                order: orderInfo,
-                method: 'upi' as const,
-                email: userEmail,
-                contact,
-                vpa: customUpiVpa.trim(),
-              }
+              order: orderInfo,
+              method: 'upi' as const,
+              email: userEmail,
+              contact,
+              vpa: customUpiVpa.trim(),
+            }
             : paymentMode === 'netbanking'
               ? {
-                  order: orderInfo,
-                  method: 'netbanking' as const,
-                  email: userEmail,
-                  contact,
-                  bank: customBankCode,
-                }
+                order: orderInfo,
+                method: 'netbanking' as const,
+                email: userEmail,
+                contact,
+                bank: customBankCode,
+              }
               : {
-                  order: orderInfo,
-                  method: 'wallet' as const,
-                  email: userEmail,
-                  contact,
-                  wallet: customWalletCode,
-                };
+                order: orderInfo,
+                method: 'wallet' as const,
+                email: userEmail,
+                contact,
+                wallet: customWalletCode,
+              };
 
       setPaying(false);
       customBridgeRef.current.submitPayment(
@@ -2577,9 +2577,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               [
                 { id: 'saved_card', label: 'Saved Cards', enabled: true },
                 { id: 'new_card', label: 'New Card', enabled: rzpMethods?.card !== false },
-                { id: 'upi', label: 'UPI', enabled: rzpMethods?.upi !== false },
-                { id: 'netbanking', label: 'Netbanking', enabled: rzpMethods?.netbanking !== false },
-                { id: 'wallet', label: 'Wallets', enabled: rzpMethods?.wallet !== false },
               ] as const
             )
               .filter((t) => t.enabled)
@@ -2731,12 +2728,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               {(rzpMethods?.netbanking && typeof rzpMethods.netbanking === 'object'
                 ? Object.entries(rzpMethods.netbanking).slice(0, 8)
                 : [
-                    ['HDFC', 'HDFC Bank'],
-                    ['ICIC', 'ICICI Bank'],
-                    ['SBIN', 'SBI'],
-                    ['UTIB', 'Axis Bank'],
-                    ['KKBK', 'Kotak'],
-                  ]
+                  ['HDFC', 'HDFC Bank'],
+                  ['ICIC', 'ICICI Bank'],
+                  ['SBIN', 'SBI'],
+                  ['UTIB', 'Axis Bank'],
+                  ['KKBK', 'Kotak'],
+                ]
               ).map(([code, label]) => {
                 const active = customBankCode === code;
                 return (
@@ -2756,14 +2753,14 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             <View style={styles.rzpChipGrid}>
               {(rzpMethods?.wallet && typeof rzpMethods.wallet === 'object'
                 ? Object.entries(rzpMethods.wallet)
-                    .filter(([, enabled]) => Boolean(enabled))
-                    .map(([k]) => [k, k.toUpperCase()])
+                  .filter(([, enabled]) => Boolean(enabled))
+                  .map(([k]) => [k, k.toUpperCase()])
                 : [
-                    ['payzapp', 'PayZapp'],
-                    ['amazonpay', 'Amazon Pay'],
-                    ['phonepe', 'PhonePe'],
-                    ['mobikwik', 'MobiKwik'],
-                  ]
+                  ['payzapp', 'PayZapp'],
+                  ['amazonpay', 'Amazon Pay'],
+                  ['phonepe', 'PhonePe'],
+                  ['mobikwik', 'MobiKwik'],
+                ]
               ).map(([code, label]) => {
                 const active = customWalletCode === code;
                 return (
@@ -2963,9 +2960,9 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             </Text>
           </View>
           {safeCardIdx >= 0 ? (
-            <View style={styles.sliderCardPill}>
+            <View style={[styles.sliderCardPill, { maxWidth: '58%', overflow: 'hidden' }]}>
               {selectedCard.bankName ? <BankLogo name={selectedCard.bankName} size={16} /> : null}
-              <Text style={styles.sliderCardPillText} numberOfLines={1}>
+              <Text style={[styles.sliderCardPillText, { flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="tail">
                 {selectedCard.bankName
                   ? `${selectedCard.bankName}${selectedCard.last ? ` •••• ${selectedCard.last}` : ''}`
                   : selectedCard.name}

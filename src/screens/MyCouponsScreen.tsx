@@ -104,7 +104,7 @@ const DEV_MOCK_VOUCHERS: UserVoucherItem[] = [
   {
     id: 'mock-kfc-1',
     brandTitle: 'KFC',
-    brandLogo: 'https://upload.wikimedia.org/wikipedia/en/b/bf/KFC_logo.svg',
+    brandLogo: 'https://cdn.worldvectorlogo.com/logos/kfc-4.svg',
     cardNumber: 'KFCI-1129-9940-3821',
     cardPin: '5512',
     denomination: 400,
@@ -137,6 +137,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
 
   const blurDropAnim = useRef(new Animated.Value(-SCREEN_HEIGHT)).current;
   const blurOpacityAnim = useRef(new Animated.Value(0)).current;
+  const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   const openBrandModal = (group: BrandGroup) => {
@@ -360,53 +361,69 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
     const firstValidTill = group.vouchers[0]?.validTill;
     const validLabel = firstValidTill
       ? (() => {
-          const d = new Date(firstValidTill);
-          const formatted = isNaN(d.getTime())
-            ? firstValidTill
-            : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-          return `Valid until: ${formatted}`;
-        })()
+        const d = new Date(firstValidTill);
+        const formatted = isNaN(d.getTime())
+          ? firstValidTill
+          : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+        return `Valid until: ${formatted}`;
+      })()
       : `${group.vouchers.length} ${group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}`;
+
+    const voucherCountLabel = `${group.vouchers.length} ${group.vouchers.length === 1 ? 'Voucher' : 'Vouchers'}`;
+    const subtitleLabel = firstValidTill ? `${validLabel} · ${voucherCountLabel}` : voucherCountLabel;
 
     return (
       <TouchableOpacity
         key={group.brandTitle}
         style={styles.gridCard}
-        activeOpacity={0.85}
+        activeOpacity={0.9}
         onPress={() => openBrandModal(group)}
       >
-        <View style={styles.gridTopBadge}>
-          <Text style={styles.gridTopBadgeText}>
-            ₹{group.totalValue.toLocaleString('en-IN')}
+        {/* Top Light Brand Stage */}
+        <View style={styles.gridLogoStage}>
+          {group.brandLogo && !failedLogos[group.brandTitle] ? (
+            <ExpoImage
+              source={{ uri: group.brandLogo }}
+              style={styles.brandLogoImg}
+              contentFit="contain"
+              transition={120}
+              onError={() =>
+                setFailedLogos((prev) => ({ ...prev, [group.brandTitle]: true }))
+              }
+            />
+          ) : (
+            <View style={styles.brandLogoFallback}>
+              <Text style={styles.brandLogoFallbackText}>
+                {group.brandTitle.slice(0, 2).toUpperCase()}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Smooth Dark Bottom Gradient Scrim */}
+        <LinearGradient
+          colors={[
+            'rgba(15, 23, 42, 0)',
+            'rgba(15, 23, 42, 0.12)',
+            'rgba(15, 23, 42, 0.56)',
+            'rgba(15, 23, 42, 0.82)',
+          ]}
+          locations={[0, 0.45, 0.72, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFillObject}
+          pointerEvents="none"
+        />
+
+        {/* Bottom Title & Meta */}
+        <View style={styles.gridBottomContent}>
+          <Text style={styles.gridValueAmount} numberOfLines={2}>
+            {group.brandTitle} Voucher
+          </Text>
+          <Text style={styles.gridDateMeta} numberOfLines={2}>
+            {subtitleLabel}
           </Text>
         </View>
-
-        <View style={styles.gridLogoStage}>
-          <View style={styles.brandLogoWrap}>
-            {group.brandLogo ? (
-              <ExpoImage
-                source={{ uri: group.brandLogo }}
-                style={styles.brandLogoImg}
-                contentFit="contain"
-                transition={120}
-              />
-            ) : (
-              <View style={styles.brandLogoFallback}>
-                <Text style={styles.brandLogoFallbackText}>
-                  {group.brandTitle.slice(0, 2).toUpperCase()}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        <Text style={styles.gridValueAmount} numberOfLines={2}>
-          {group.brandTitle} Voucher
-        </Text>
-
-        <Text style={styles.gridDateMeta} numberOfLines={1}>
-          {validLabel}
-        </Text>
       </TouchableOpacity>
     );
   };
@@ -425,7 +442,12 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
 
   return (
     <View style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#F8FAFC', '#F1F5F9']} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+        locations={[0, 0.2, 0.42, 0.72]}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
 
       {/* HEADER */}
       <View style={styles.header}>
@@ -445,8 +467,8 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
 
       {/* METRICS & FILTER BAR */}
       <View style={styles.metricsBar}>
-        <View style={styles.metricsLeft}>
-          <Text style={styles.metricsLabel}>TOTAL ACTIVE VALUE</Text>
+        <View style={styles.metricsCenter}>
+          <Text style={styles.metricsLabel}>Total Active Value</Text>
           <Text style={styles.metricsValue}>₹{activeTotalValue.toLocaleString('en-IN')}</Text>
         </View>
       </View>
@@ -747,9 +769,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
   },
   backBtn: {
     width: 38,
@@ -770,29 +791,28 @@ const styles = StyleSheet.create({
 
   /* METRICS BAR */
   metricsBar: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    paddingTop: 6,
+    paddingBottom: 16,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
   },
-  metricsLeft: {
+  metricsCenter: {
+    alignItems: 'center',
     gap: 2,
   },
   metricsLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#64748B',
-    letterSpacing: 0.8,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
   },
   metricsValue: {
-    fontSize: 18,
-    fontWeight: '900',
+    fontSize: 34,
+    fontWeight: '700',
     color: '#0F172A',
-    letterSpacing: -0.3,
+    letterSpacing: -0.8,
   },
   metricsPill: {
     flexDirection: 'row',
@@ -814,11 +834,11 @@ const styles = StyleSheet.create({
   filterTabsContainer: {
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
   },
   filterTabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
     borderRadius: 12,
     padding: 4,
     gap: 4,
@@ -849,7 +869,7 @@ const styles = StyleSheet.create({
   },
 
   /* SCROLL CONTENT */
-  scroll: { flex: 1, backgroundColor: '#F8FAFC' },
+  scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 40,
@@ -864,79 +884,61 @@ const styles = StyleSheet.create({
   /* GRID VIEW CARD */
   gridCard: {
     width: (SCREEN_WIDTH - 52) / 2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingTop: 28,
-    paddingBottom: 16,
-    paddingHorizontal: 12,
+    height: 224,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 24,
     marginBottom: 14,
-    alignItems: 'center',
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
     position: 'relative',
   },
-  gridTopBadge: {
-    position: 'absolute',
-    top: 12,
-    right: 0,
-    backgroundColor: '#0062D1',
-    paddingLeft: 12,
-    paddingRight: 10,
-    paddingVertical: 5,
-    borderTopLeftRadius: 999,
-    borderBottomLeftRadius: 999,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: 0,
-  },
-  gridTopBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
   gridLogoStage: {
+    ...StyleSheet.absoluteFillObject,
+    bottom: '34%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 8,
-    paddingBottom: 14,
-  },
-  brandLogoWrap: {
-    width: 78,
-    height: 58,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 22,
+    paddingTop: 18,
   },
   brandLogoImg: {
     width: '100%',
-    height: '100%',
+    height: '78%',
   },
   brandLogoFallback: {
-    width: 58,
-    height: 58,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0, 98, 209, 0.1)',
+    width: 60,
+    height: 60,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandLogoFallbackText: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#0062D1',
+    color: '#0F172A',
+  },
+  gridBottomContent: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    zIndex: 2,
   },
   gridValueAmount: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
-    textAlign: 'center',
-    marginBottom: 5,
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 20,
+    marginBottom: 4,
   },
   gridDateMeta: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#9CA3AF',
-    textAlign: 'center',
+    color: 'rgba(255, 255, 255, 0.78)',
+    lineHeight: 14,
   },
 
   /* EMPTY STATE */
@@ -945,7 +947,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 36,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
   },
   emptyIconCircle: {
     width: 64,
@@ -987,7 +989,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
   },
 
   /* MODAL */

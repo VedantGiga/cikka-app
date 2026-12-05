@@ -11,6 +11,7 @@ import {
   RefreshControl,
   Dimensions,
   Modal,
+  Platform,
   Clipboard,
 } from 'react-native';
 import Svg, { Path, Rect, Circle, Line, Polyline, Polygon } from 'react-native-svg';
@@ -119,6 +120,7 @@ function formatOrderDate(value?: string): string {
 export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenProps) {
   const { user } = useAuth();
   const [filter, setFilter] = useState<'all' | 'delivered' | 'transit' | 'cancelled'>('all');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -184,8 +186,8 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
         const rawScans = Array.isArray(t.scans)
           ? t.scans
           : Array.isArray(t.shipment_track_activities)
-          ? t.shipment_track_activities
-          : [];
+            ? t.shipment_track_activities
+            : [];
         const liveSteps: TrackingStep[] = rawScans.map((s: any, idx: number) => ({
           step: String(s.status || s.activity || 'In Transit'),
           date: [s.location, s.time || s.date].filter(Boolean).join(' • ') || 'Updated via Shipway',
@@ -378,10 +380,10 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
               {loadError
                 ? loadError
                 : filter === 'delivered'
-                ? "You haven't received any deliveries yet."
-                : filter === 'transit'
-                ? "You don't have any orders in transit right now."
-                : "You haven't placed any orders yet. Discover curated luxury on Cikka Mall."}
+                  ? "You haven't received any deliveries yet."
+                  : filter === 'transit'
+                    ? "You don't have any orders in transit right now."
+                    : "You haven't placed any orders yet. Discover curated luxury on Cikka Mall."}
             </Text>
             <TouchableOpacity
               style={styles.exploreMallBtn}
@@ -394,95 +396,101 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
         ) : (
           filteredOrders.map((order) => {
             const isDelivered = order.status === 'DELIVERED';
-            const isCancelled = order.status === 'CANCELLED';
-            const isInTransit = order.status === 'SHIPPED' || order.status === 'PACKED' || order.status === 'PENDING';
+            const imgUri = order.image || (order.items?.[0] as any)?.image || (order.items?.[0] as any)?.productImage || '';
+            const showFallback = !imgUri || failedImages[order.id];
 
             return (
-              <View key={order.id} style={styles.card}>
-                {/* Top Row: Date, ID & Status Badge */}
-                <View style={styles.cardHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.orderDate}>{formatOrderDate(order.date)}</Text>
-                    <Text style={styles.orderIdText}>Order #{order.id}</Text>
-                  </View>
-                  <View style={styles.orderStatusBadge}>
-                    <View
-                      style={[
-                        styles.orderStatusDot,
-                        isInTransit && { backgroundColor: '#f59e0b' },
-                        isDelivered && { backgroundColor: '#10b981' },
-                        isCancelled && { backgroundColor: '#ef4444' },
-                      ]}
+              <View
+                key={order.id}
+                style={{
+                  flexDirection: 'row',
+                  paddingVertical: 14,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#F1F5F9',
+                }}
+              >
+                {/* Left: Large Rounded Product Image + Top-Left Black Status Pill */}
+                <View
+                  style={{
+                    width: 114,
+                    height: 118,
+                    borderRadius: 18,
+                    backgroundColor: '#F3F4F6',
+                    overflow: 'hidden',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                  }}
+                >
+                  {!showFallback ? (
+                    <Image
+                      source={{ uri: imgUri }}
+                      style={{ width: '100%', height: '100%' }}
+                      resizeMode="cover"
+                      onError={() =>
+                        setFailedImages((prev) => ({ ...prev, [order.id]: true }))
+                      }
                     />
-                    <Text
-                      style={[
-                        styles.orderStatusBadgeText,
-                        isInTransit && { color: '#b45309' },
-                        isDelivered && { color: '#047857' },
-                        isCancelled && { color: '#b91c1c' },
-                      ]}
-                    >
-                      {order.statusText.toUpperCase()}
+                  ) : (
+                    <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#0F172A" strokeWidth={1.8}>
+                      <Path d="M12 2L2 7l10 5 10-5-10-5z" fill="#0F172A" />
+                      <Path d="M2 12l10 5 10-5" stroke="#64748B" />
+                      <Path d="M2 17l10 5 10-5" stroke="#94A3B8" />
+                    </Svg>
+                  )}
+
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 8,
+                      left: 8,
+                      backgroundColor: '#09090B',
+                      borderRadius: 999,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#FFFFFF' }}>
+                      {order.statusText}
                     </Text>
                   </View>
                 </View>
 
-                {/* Middle Row: Product Image + Info */}
-                <View style={styles.cardBody}>
-                  <Image source={{ uri: order.image }} style={styles.productImage} />
-                  <View style={styles.productInfo}>
-                    <Text style={styles.productBrand} numberOfLines={1}>
-                      {order.brand}
-                    </Text>
-                    <Text style={styles.productTitle} numberOfLines={2}>
+                {/* Right: Title, Subtitle, Price, Delivery Subtext & Black Pill CTA */}
+                <View style={{ flex: 1, marginLeft: 14, justifyContent: 'space-between' }}>
+                  <View>
+                    <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>
                       {order.title}
                     </Text>
-                    <Text style={styles.productPrice}>{order.price}</Text>
+                    <Text style={{ fontSize: 12.5, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                      {order.brand ? `${order.brand} · ` : ''}{formatOrderDate(order.date)}
+                    </Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A', marginTop: 4 }}>
+                      {order.price}
+                    </Text>
+                    {!!order.statusSubtext && (
+                      <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+                        {order.statusSubtext}
+                      </Text>
+                    )}
                   </View>
-                </View>
 
-                {/* Subtext info (tracking / delivery) */}
-                <View style={styles.cardStatusSubRow}>
-                  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2}>
-                    <Rect x="1" y="3" width="15" height="13" />
-                    <Polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                    <Circle cx="5.5" cy="18.5" r="2.5" />
-                    <Circle cx="18.5" cy="18.5" r="2.5" />
-                  </Svg>
-                  <Text style={styles.cardStatusSubtext} numberOfLines={1}>
-                    {order.statusSubtext}
-                  </Text>
-                </View>
-
-                {/* Card Action Buttons */}
-                <View style={styles.cardActionsRow}>
                   <TouchableOpacity
-                    style={styles.trackOrderBtn}
-                    activeOpacity={0.8}
+                    style={{
+                      marginTop: 10,
+                      backgroundColor: '#09090B',
+                      borderRadius: 999,
+                      paddingVertical: 10,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    activeOpacity={0.85}
                     onPress={() => openOrder(order)}
                   >
-                    <Text style={styles.trackOrderBtnText}>View Tracking Timeline</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.4 }}>
+                      {isDelivered ? 'VIEW DETAILS' : 'TRACK ORDER'}
+                    </Text>
                   </TouchableOpacity>
-
-                  {isDelivered && (
-                    <TouchableOpacity
-                      style={styles.reviewOrderBtn}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        const firstItem = order.items?.[0];
-                        onNavigate?.('rate-review', {
-                          id: firstItem?.productId || order.id,
-                          title: order.title,
-                          brand: order.brand,
-                          variant: order.variant,
-                          image: order.image,
-                          rating: order.rating,
-                        });
-                      }}
-                    >
-                      <Text style={styles.reviewOrderBtnText}>Write Review</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
               </View>
             );
@@ -563,7 +571,7 @@ export default function OrdersScreen({ onNavigate, onBack, data }: OrdersScreenP
                 <Text style={[styles.courierName, { fontSize: 13, fontWeight: '600' }]}>
                   {selectedOrderForTracking.shippingAddress}
                   {selectedOrderForTracking.pincode &&
-                  !selectedOrderForTracking.shippingAddress.includes(selectedOrderForTracking.pincode)
+                    !selectedOrderForTracking.shippingAddress.includes(selectedOrderForTracking.pincode)
                     ? `, ${selectedOrderForTracking.pincode}`
                     : ''}
                 </Text>
@@ -666,33 +674,36 @@ const styles = StyleSheet.create({
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    padding: 3,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 999,
+    padding: 4,
     marginHorizontal: 18,
     marginTop: 8,
     marginBottom: 14,
   },
   tabBtn: {
-    flexGrow: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderRadius: 9.5,
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabBtnActive: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#09090B',
   },
   tabText: {
     fontSize: 12.5,
-    fontWeight: '500',
-    color: '#64748b',
+    fontWeight: '600',
+    color: '#475569',
     letterSpacing: -0.1,
   },
   tabTextActive: {
-    fontWeight: '600',
-    color: '#0f172a',
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   scrollArea: {
     flex: 1,
@@ -753,17 +764,23 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(226, 232, 240, 0.85)',
     borderRadius: 20,
     padding: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.75)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+        } as any)
+      : {}),
     gap: 12,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',

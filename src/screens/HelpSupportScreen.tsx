@@ -321,7 +321,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           return [...mapped, ...prev.filter((p) => !ids.has(p.id))];
         });
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };

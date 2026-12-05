@@ -10,6 +10,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReferralInviteContent } from './ReferralInviteContent';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -29,6 +30,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onCopyInvite,
   onShare,
 }) => {
+  const insets = useSafeAreaInsets();
   const backdropAnim = useRef(new Animated.Value(0)).current;
   const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
   const [rendered, setRendered] = useState(visible);
@@ -117,10 +119,16 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
       visible={visible || rendered}
       transparent
       animationType="none"
-      statusBarTranslucent
+      statusBarTranslucent={true}
+      navigationBarTranslucent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      <View
+        style={[
+          styles.root,
+          { paddingBottom: Math.max(insets.bottom + 9, Platform.OS === 'android' ? 16 : 9) },
+        ]}
+      >
         <Animated.View
           style={[
             styles.backdrop,
