@@ -466,13 +466,14 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     pillTranslateX.value = targetTabRef.current * tabWidth;
   }, [tabWidth, tabWidthSV, pillTranslateX]);
 
-  // Delayless UI-thread pill slide; zero JS setTimeout and zero duplicate restart when activeTab catches up
-  const moveToTab = useCallback((targetIdx: number) => {
-    if (targetTabRef.current === targetIdx) return;
+  // Smooth UI-thread spring pill slide; always syncs when activeTab changes
+  const moveToTab = useCallback((targetIdx: number, force = false) => {
+    if (!force && targetTabRef.current === targetIdx) return;
     targetTabRef.current = targetIdx;
-    pillTranslateX.value = withTiming(targetIdx * tabWidthRef.current, {
-      duration: 165,
-      easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
+    pillTranslateX.value = withSpring(targetIdx * tabWidthRef.current, {
+      damping: 20,
+      stiffness: 260,
+      mass: 0.8,
     });
   }, [pillTranslateX]);
 
@@ -480,7 +481,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   moveToTabRef.current = moveToTab;
 
   useEffect(() => {
-    moveToTab(activeTab);
+    moveToTab(activeTab, true);
   }, [activeTab, moveToTab]);
 
   useEffect(() => {

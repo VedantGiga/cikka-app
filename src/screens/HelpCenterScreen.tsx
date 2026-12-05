@@ -887,7 +887,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                         }}
                       >
                         <LinearGradient
-                          colors={['#8B5CF6', '#6D28D9']}
+                          colors={['#3F3169', '#2A1F4B']}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
                           style={styles.featuredCardGradient}
@@ -909,7 +909,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                         }}
                       >
                         <LinearGradient
-                          colors={['#9333EA', '#581C87']}
+                          colors={['#472B6B', '#2E1A47']}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
                           style={styles.featuredCardGradient}

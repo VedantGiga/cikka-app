@@ -2491,26 +2491,28 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             isTablet && { paddingHorizontal: 28 },
           ]}
         >
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFillObject,
-              {
-                opacity: mallHeaderScrollY.interpolate({
-                  inputRange: [120, 320],
-                  outputRange: [1, 0],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ]}
-          >
-            <LinearGradient
-              colors={['#E4D8FC', '#EDE4FD']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-          </Animated.View>
+          {search.trim().length === 0 && sortBy === 'popularity' && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFillObject,
+                {
+                  opacity: mallHeaderScrollY.interpolate({
+                    inputRange: [120, 320],
+                    outputRange: [1, 0],
+                    extrapolate: 'clamp',
+                  }),
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={['#E4D8FC', '#E4D8FC']}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
           <Reanimated.View style={headerAnimatedStyle}>
             {/* Header Bar */}
             <View style={styles.headerBar}>

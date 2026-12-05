@@ -423,13 +423,13 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   // not used because it may differ from the address chosen at checkout.
   const orderAddressFromDb = activeOrder?.shippingAddress
     ? [
-        activeOrder.shippingAddress,
-        activeOrder.pincode && !String(activeOrder.shippingAddress).includes(String(activeOrder.pincode))
-          ? activeOrder.pincode
-          : '',
-      ]
-        .filter(Boolean)
-        .join(', ')
+      activeOrder.shippingAddress,
+      activeOrder.pincode && !String(activeOrder.shippingAddress).includes(String(activeOrder.pincode))
+        ? activeOrder.pincode
+        : '',
+    ]
+      .filter(Boolean)
+      .join(', ')
     : '';
   const shippingAddress =
     orderAddressFromDb ||
@@ -687,30 +687,28 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
       {/* ── STEP 3: ORDER PLACED! (Adapted to 1st UI Screenshot Design with 2nd Screenshot Content) ── */}
       {currentStep === 'order-placed' && (
-        <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
+        <View style={{ flex: 1, backgroundColor: '#F3F3F6' }}>
+          <LinearGradient
+            colors={['#F3F3F6', '#EAE5F5', '#CEC0FA', '#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+            locations={[0, 0.18, 0.34, 0.48, 0.62, 0.78, 1]}
+            style={StyleSheet.absoluteFillObject}
+            pointerEvents="none"
+          />
+          <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
           <ScrollView
             ref={scrollRef}
-            style={{ flex: 1, backgroundColor: '#ffffff' }}
+            style={{ flex: 1, backgroundColor: 'transparent' }}
             contentContainerStyle={[
               styles.lightContainerCenter,
               {
-                paddingTop: insets.top > 0 ? insets.top + 16 : 28,
-                paddingBottom: 20,
+                paddingTop: insets.top > 0 ? insets.top + 124 : 140,
+                paddingBottom: Math.max(insets.bottom + 28, 36),
               },
             ]}
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-
-            {/* Top Bar */}
-            <View style={styles.lightTopBar}>
-              <View style={{ width: 34, height: 34 }} />
-              <Text style={styles.lightTopBarTitle}>Order Details</Text>
-              <View style={{ width: 34, height: 34 }} />
-            </View>
-
-            {/* Section: Rider illustration, Heading, Subtitle & Product Card */}
+            {/* 1. TOP STACKED TILTED PRODUCT CARDS + ORDER ID */}
             <Animated.View
               style={{
                 width: '100%',
@@ -721,130 +719,156 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 transform: [{ translateY: topSectionTranslateY }],
               }}
             >
-              <View style={{ width: '100%', alignItems: 'center' }}>
-                {/* 1. TOP ILLUSTRATION: Scooter Delivery Rider in Mint-Green Circle (1:1 Match to 1st Screenshot) */}
-                <View style={styles.riderIconWrapper}>
-                  <DeliveryRiderSvg size={100} />
+              <View style={{ width: '100%', alignItems: 'center', paddingTop: 28 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 126, marginTop: 4 }}>
+                  {(() => {
+                    const count = Math.max(1, purchasedItemCount || productPhotos.length || 1);
+                    const visibleCount = Math.min(3, count);
+                    const offsets =
+                      visibleCount === 1 ? [0] : visibleCount === 2 ? [-0.5, 0.5] : [-1, 0, 1];
+
+                    return offsets.map((offset, idx) => {
+                      const rawPhoto = productPhotos[idx] || productPhotos[0];
+                      const photo = typeof rawPhoto === 'string' ? rawPhoto : (rawPhoto as any)?.uri || productImage;
+                      const rotate =
+                        visibleCount === 1
+                          ? '0deg'
+                          : offset < 0
+                            ? '-9deg'
+                            : offset > 0
+                              ? '9deg'
+                              : '0deg';
+                      const translateX = offset * 38;
+                      const translateY = offset === 0 ? -4 : 4;
+                      const isLastCard = idx === offsets.length - 1;
+                      const extraCount = count - 3;
+
+                      return (
+                        <View
+                          key={idx}
+                          style={{
+                            position: 'absolute',
+                            width: 108,
+                            height: 108,
+                            borderRadius: 16,
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 3,
+                            borderColor: '#FFFFFF',
+                            overflow: 'hidden',
+                            shadowColor: '#0F172A',
+                            shadowOffset: { width: 0, height: 6 },
+                            shadowOpacity: 0.12,
+                            shadowRadius: 12,
+                            elevation: offset === 0 ? 6 : 3,
+                            zIndex: offset === 0 ? 3 : idx + 1,
+                            transform: [{ translateX }, { translateY }, { rotate }],
+                          }}
+                        >
+                          {photo ? (
+                            <Image
+                              source={{ uri: photo }}
+                              style={{ width: '100%', height: '100%' }}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' }}>
+                              <CikkaIcon name="Package" color="#0F172A" size={24} />
+                            </View>
+                          )}
+                          {isLastCard && extraCount > 0 && (
+                            <View
+                              style={{
+                                ...StyleSheet.absoluteFillObject,
+                                backgroundColor: 'rgba(15, 23, 42, 0.58)',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 18, fontWeight: '800', color: '#FFFFFF' }}>
+                                +{extraCount}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    });
+                  })()}
                 </View>
 
-                {/* Order ID under graphic on top */}
-                <View style={styles.topOrderIdBadge}>
-                  <Text style={styles.topOrderIdText}>
-                    Order ID: {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
-                  </Text>
-                </View>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: '#94A3B8', marginTop: 10 }}>
+                  {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
+                </Text>
 
                 {/* 2. HEADING & SUBTITLE */}
-                <Text style={styles.lightOrderPlacedTitle}>
-                  {data?.redemptionId ? 'Reward Redeemed!' : 'Order Status'}
+                <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', marginTop: 12, textAlign: 'center' }}>
+                  {data?.redemptionId ? 'Reward Redeemed! 🎉' : 'Order Placed! 🎉'}
                 </Text>
-                <Text style={styles.lightOrderPlacedSub}>
-                  Your package is on the way
+                <Text style={{ fontSize: 13, color: '#64748B', marginTop: 6, textAlign: 'center', lineHeight: 19, paddingHorizontal: 24 }}>
+                  Your package is on the way, we'll keep you updated as things move.
                 </Text>
-
-                {/* 3. PRODUCT SUMMARY CARD (1st Screenshot Top Card) */}
-                <View style={styles.lightProductCard}>
-                  {purchasedItemCount > 1 ? (
-                    <View style={styles.solitaireStackWrapper}>
-                      <InTransitCardStack
-                        photos={productPhotos}
-                        itemCount={purchasedItemCount}
-                        cardSize={50}
-                        width={56}
-                        height={64}
-                        style={{ marginRight: 0 }}
-                        onFrontChange={(photo) => setActivePhoto(photo)}
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.lightProductImgWrap}>
-                      {productImage ? (
-                        <Image
-                          source={{ uri: productImage }}
-                          style={styles.lightProductImg}
-                          resizeMode="contain"
-                        />
-                      ) : (
-                        <View style={[styles.lightProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
-                          <CikkaIcon name="Package" color="#7c3aed" size={24} />
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  <View style={{ flex: 1, justifyContent: 'center', paddingRight: 8 }}>
-                    <Text style={styles.lightProductCategoryTag}>{productBrand}</Text>
-                    <Text style={styles.lightProductTitle} numberOfLines={1}>
-                      {productTitle}
-                    </Text>
-                    <Text style={styles.lightProductVariant} numberOfLines={1}>
-                      {productVariant}
-                    </Text>
-                  </View>
-
-                  <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <Text style={styles.lightProductPrice}>{productPrice}</Text>
-                  </View>
-                </View>
               </View>
             </Animated.View>
 
-            {/* 4. ORDER SUMMARY CARD */}
-            <View style={styles.lightSummaryCard}>
-              {/* Header: "Order Summary" */}
-              <View style={styles.lightSummaryCardHeader}>
-                <Text style={styles.lightSummaryHeaderTitle}>Order Summary</Text>
+            {/* 3. ORDER SUMMARY CARD */}
+            <View
+              style={{
+                width: '100%',
+                backgroundColor: '#FFFFFF',
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: '#F1F5F9',
+                padding: 18,
+                marginTop: 4,
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.06,
+                shadowRadius: 16,
+                elevation: 3,
+              }}
+            >
+              <View style={{ borderBottomWidth: 1, borderBottomColor: '#E2E8F0', borderStyle: 'dashed', paddingBottom: 14, marginBottom: 10 }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>
+                  Order Summary
+                </Text>
               </View>
 
-              {/* Carrier & Live Status Subheader */}
-              <View style={styles.lightCarrierRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, paddingRight: 8 }}>
-                  <CikkaIcon name="Truck" color="#7c3aed" size={14} />
-                  <Text style={styles.lightCarrierText} numberOfLines={1}>
-                    {shipmentDetails?.carrier || passedCarrier || 'Standard Express Delivery'}
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.lightSummaryRowLabel}>Total</Text>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>{productPrice}</Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.lightSummaryRowLabel}>Payment method</Text>
+                  <Text style={styles.lightSummaryRowValue} numberOfLines={1}>
+                    {data?.paymentMethod || 'Online Payment'}
                   </Text>
                 </View>
 
-                <View style={styles.lightStatusBadge}>
-                  <View style={styles.lightStatusDot} />
-                  <Text style={styles.lightStatusText} numberOfLines={1}>
-                    {shipmentDetails?.current_status || 'Shipment Booked'}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.lightSummaryRowLabel}>Order ID</Text>
+                  <Text style={styles.lightSummaryRowValue} numberOfLines={1}>
+                    Order {displayOrderId.startsWith('#') ? displayOrderId : `#${displayOrderId}`}
                   </Text>
                 </View>
-              </View>
 
-              {/* Key-Value Details Rows (Shipping Address & Estimated Delivery Date) */}
-              <View style={styles.lightSummaryTable}>
-                <View style={styles.lightSummaryRow}>
-                  <Text style={styles.lightSummaryRowLabel}>Shipping Address</Text>
-                  <Text style={styles.lightSummaryRowValue} numberOfLines={2}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.lightSummaryRowLabel}>Delivery address</Text>
+                  <Text style={styles.lightSummaryRowValue} numberOfLines={1}>
                     {shippingAddress}
                   </Text>
                 </View>
 
-                <View style={styles.lightSummaryRow}>
-                  <Text style={styles.lightSummaryRowLabel}>Shipway Tracking / ID</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.lightSummaryRowLabel}>Estimated delivery</Text>
                   <Text style={styles.lightSummaryRowValue} numberOfLines={1}>
-                    {shipmentDetails?.awbno
-                      ? `AWB ${shipmentDetails.awbno}`
-                      : shipmentDetails?.shipwayShipmentId
-                        ? `SW-${shipmentDetails.shipwayShipmentId}`
-                        : shipmentDetails?.shipwayOrderId
-                          ? `#${shipmentDetails.shipwayOrderId}`
-                          : 'Awaiting AWB Allocation'}
-                  </Text>
-                </View>
-
-                <View style={[styles.lightSummaryRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
-                  <Text style={styles.lightSummaryRowLabel}>Estimated Delivery Date</Text>
-                  <Text style={styles.lightSummaryRowValueHighlight}>
                     {estimatedDelivery}
                   </Text>
                 </View>
               </View>
             </View>
 
-            {/* 5. LIVE ORDER TRACKING CONTENT (Expands smoothly under Order Summary card) */}
+            {/* 4. LIVE ORDER TRACKING CONTENT */}
             <Animated.View
               style={[
                 styles.trackingViewContentWrap,
@@ -857,10 +881,8 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 },
               ]}
             >
-              {/* Delivery Progress Timeline */}
               <Text style={styles.trackingTimelineHeader}>DELIVERY PROGRESS TIMELINE</Text>
               <View style={styles.trackingStepperContainer}>
-                {/* Step 1: Confirmed */}
                 <View style={styles.lightTimelineRow}>
                   <View style={styles.lightTimelineIndicator}>
                     <View style={styles.lightGreenDot} />
@@ -872,7 +894,6 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                   </View>
                 </View>
 
-                {/* Step 2: In Transit */}
                 <View style={styles.lightTimelineRow}>
                   <View style={styles.lightTimelineIndicator}>
                     <View style={
@@ -900,7 +921,6 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                   </View>
                 </View>
 
-                {/* Step 3: Delivered */}
                 <View style={styles.lightTimelineRow}>
                   <View style={styles.lightTimelineIndicator}>
                     <View style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightGreenDot : styles.lightGreyDot} />
@@ -909,39 +929,60 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                     <Text style={shipmentDetails?.current_status_code === 'DEL' ? styles.lightTimelineTitleActive : styles.lightTimelineTitleInactive}>
                       Delivered
                     </Text>
-                    <Text style={styles.lightTimelineSubInactive}>Expected by Sun, 6 Sep</Text>
+                    <Text style={styles.lightTimelineSubInactive}>Expected by {estimatedDelivery}</Text>
                   </View>
                 </View>
               </View>
             </Animated.View>
+
           </ScrollView>
 
-          {/* Persistent Bottom Section: Explore Rewards Button and Small Track Order Button */}
+          {/* 5. BOTTOM PINNED PILL BUTTONS */}
           <View
-            style={[
-              styles.fixedBottomBtnContainer,
-              {
-                paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 24 : 16),
-              },
-            ]}
+            style={{
+              paddingHorizontal: 20,
+              paddingTop: 10,
+              paddingBottom: Math.max(insets.bottom + 16, Platform.OS === 'android' ? 24 : 16),
+              alignItems: 'center',
+              gap: 10,
+            }}
           >
-            {/* Main Action Button: "Explore rewards" -> Redirects to Rewards Store */}
             <TouchableOpacity
-              style={styles.lightBlackPillBtn}
-              onPress={handleGoToRewards}
-              activeOpacity={0.88}
+              style={{
+                backgroundColor: '#0F172A',
+                borderRadius: 999,
+                paddingHorizontal: 38,
+                paddingVertical: 15,
+                alignSelf: 'center',
+                shadowColor: '#0F172A',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.2,
+                shadowRadius: 10,
+                elevation: 3,
+              }}
+              onPress={() => handleToggleTracking(!isTrackingView)}
+              activeOpacity={0.85}
             >
-              <Text style={styles.lightBlackPillBtnText}>Explore rewards</Text>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: '#FFFFFF' }}>
+                {isTrackingView ? 'Close Tracking' : 'Track My Order'}
+              </Text>
             </TouchableOpacity>
 
-            {/* Under the black box/button: "Track order" in grey color & smaller text as a small button */}
             <TouchableOpacity
-              style={styles.smallTrackOrderBtn}
-              onPress={() => handleToggleTracking(!isTrackingView)}
-              activeOpacity={0.7}
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1.5,
+                borderColor: '#334155',
+                borderRadius: 999,
+                paddingHorizontal: 32,
+                paddingVertical: 14,
+                alignSelf: 'center',
+              }}
+              onPress={handleGoToRewards}
+              activeOpacity={0.85}
             >
-              <Text style={styles.smallTrackOrderText}>
-                {isTrackingView ? 'Close tracking details' : 'Track order'}
+              <Text style={{ fontSize: 15, fontWeight: '600', color: '#0F172A' }}>
+                Continue Shopping
               </Text>
             </TouchableOpacity>
           </View>
@@ -1168,7 +1209,7 @@ const styles = StyleSheet.create({
   /* ── STEP 3: ORDER PLACED (1st UI Screenshot adapted with 2nd Screenshot Content) ── */
   lightContainerCenter: {
     flexGrow: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     paddingHorizontal: 20,
     width: '100%',
