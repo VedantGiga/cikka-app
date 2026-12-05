@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface SetuPaymentSuccessData {
   amount: string;
   title: string;
@@ -47,12 +48,12 @@ export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ 
   const receiptShotRef = useRef<ViewShot>(null);
   const [isDownloading, setIsDownloading] = useState(false);
 
-  const checkScale = useRef(new Animated.Value(0.3)).current;
-  const checkOpacity = useRef(new Animated.Value(0)).current;
-  const ringScale = useRef(new Animated.Value(0.75)).current;
-  const ringOpacity = useRef(new Animated.Value(0.55)).current;
-  const contentY = useRef(new Animated.Value(20)).current;
-  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const checkScale = useState(() => new Animated.Value(0.3))[0];
+  const checkOpacity = useState(() => new Animated.Value(0))[0];
+  const ringScale = useState(() => new Animated.Value(0.75))[0];
+  const ringOpacity = useState(() => new Animated.Value(0.55))[0];
+  const contentY = useState(() => new Animated.Value(20))[0];
+  const contentOpacity = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     Animated.parallel([
@@ -106,7 +107,7 @@ export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ 
   const handleDownloadReceipt = async () => {
     if (isDownloading) return;
     setIsDownloading(true);
-    try {
+    return await runTryAsync(async () => {
       if (Platform.OS !== 'web' && receiptShotRef.current) {
         const uri = await captureRef(receiptShotRef, {
           format: 'png',
@@ -137,11 +138,11 @@ export const SetuPaymentSuccessView: React.FC<SetuPaymentSuccessViewProps> = ({ 
           .filter(Boolean)
           .join('\n'),
       });
-    } catch {
+    }, async () => {
       // User dismissed share sheet
-    } finally {
+    }, async () => {
       setIsDownloading(false);
-    }
+    });
   };
 
   return (

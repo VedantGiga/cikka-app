@@ -11,6 +11,7 @@ import {
   type CardRefetchReason,
 } from '@/services/cardRefetch.service';
 
+import { runTryAsync } from '@/utils/tryFlow';
 /**
  * Invisible host mounted in RootLayout that runs app-triggered Setu card bill refetches:
  * - Cikka Mall purchase (same card only)
@@ -32,15 +33,15 @@ export function GlobalCardRefetchHost() {
   const runRefetchForCard = async (card: AppCardItem, reason: CardRefetchReason) => {
     if (!token || inFlightRef.current.has(card.id)) return;
     inFlightRef.current.add(card.id);
-    try {
+    return await runTryAsync(async () => {
       const updates = await refetchCardFromSetu(card, phone, reason);
       if (updates) {
         await updateCard(card.id, updates);
       }
       return updates;
-    } finally {
+    }, null, async () => {
       inFlightRef.current.delete(card.id);
-    }
+    });
   };
 
   const evaluateDueRemindersAndRefetch = async () => {

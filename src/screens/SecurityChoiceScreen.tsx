@@ -24,6 +24,7 @@ import {
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface SecurityChoiceScreenProps {
   onSuccess?: () => void;
   onBack?: () => void;
@@ -66,7 +67,7 @@ export default function SecurityChoiceScreen({
     if (isBusy) return;
     setDeviceError('');
     setIsBusy(true);
-    try {
+    return await runTryAsync(async () => {
       const result = await setDeviceLockChoice();
       if (result.success) {
         setShowNoDeviceLockPrompt(false);
@@ -79,15 +80,15 @@ export default function SecurityChoiceScreen({
       } else if (result.error && !result.error.toLowerCase().includes('cancel')) {
         setDeviceError('Could not verify device lock. Try again.');
       }
-    } finally {
+    }, null, async () => {
       setIsBusy(false);
-    }
+    });
   };
 
   const handleRecheckDeviceLock = async () => {
     if (isBusy) return;
     setIsBusy(true);
-    try {
+    return await runTryAsync(async () => {
       const status = await refreshDeviceCapabilities();
       if (status.hasDeviceLock) {
         setShowNoDeviceLockPrompt(false);
@@ -100,9 +101,9 @@ export default function SecurityChoiceScreen({
         setShowNoDeviceLockPrompt(true);
         setDeviceError('Still no phone lock set. Turn on a screen lock in OS Settings.');
       }
-    } finally {
+    }, null, async () => {
       setIsBusy(false);
-    }
+    });
   };
 
   const handleOpenOsSettings = async () => {

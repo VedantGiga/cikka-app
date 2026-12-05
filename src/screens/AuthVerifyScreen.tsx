@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { getAuthVerifyHtml } from '@/components/auth/authVerifyHtmlSource';
 
+import { runTry } from '@/utils/tryFlow';
 export interface AuthVerifyScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -41,14 +42,14 @@ export default function AuthVerifyScreen({ onNavigate, data }: AuthVerifyScreenP
 
   const handleMessageData = useCallback(
     (rawData: any) => {
-      try {
+      return runTry(() => {
         const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
         if (parsed && (parsed.type === 'TRANSITION_COMPLETE' || parsed.type === 'NAVIGATE_HOME')) {
           onNavigate?.('home');
         }
-      } catch {
+      }, () => {
         // Ignore non-json
-      }
+      }, null);
     },
     [onNavigate]
   );

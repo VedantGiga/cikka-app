@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View, Vibration } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
+import { runTry } from '@/utils/tryFlow';
 export interface AuthWelcomeFilmScreenProps {
   onComplete?: () => void;
   data?: any;
@@ -43,7 +44,7 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
 
   const handleMessageData = useCallback(
     (rawData: any) => {
-      try {
+      return runTry(() => {
         const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
         if (!parsed) return;
 
@@ -63,9 +64,9 @@ export default function AuthWelcomeFilmScreen({ onComplete, data }: AuthWelcomeF
         if (parsed.type === 'TRANSITION_COMPLETE' || parsed.type === 'NAVIGATE_HOME') {
           onComplete?.();
         }
-      } catch {
+      }, () => {
         // Ignore non-json
-      }
+      }, null);
     },
     [onComplete]
   );

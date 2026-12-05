@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 export const RewardStoreSkeleton: React.FC = () => {
-  const pulseAnim = useRef(new Animated.Value(0.35)).current;
+  const pulseAnim = useState(() => new Animated.Value(0.35))[0];
 
   useEffect(() => {
     const animation = Animated.loop(

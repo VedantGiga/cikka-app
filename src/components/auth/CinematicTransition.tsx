@@ -39,26 +39,26 @@ export const CinematicTransition: React.FC<CinematicTransitionProps> = ({
   const [logoVariant, setLogoVariant] = useState<'white' | 'purple'>('white');
 
   // Animation values
-  const stageOpacity = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.8)).current;
-  const orbitRingOpacity = useRef(new Animated.Value(0)).current;
-  const haloScale = useRef(new Animated.Value(0.5)).current;
-  const haloOpacity = useRef(new Animated.Value(0)).current;
-  const wordmarkOpacity = useRef(new Animated.Value(0)).current;
+  const stageOpacity = useState(() => new Animated.Value(0))[0];
+  const logoScale = useState(() => new Animated.Value(0.8))[0];
+  const orbitRingOpacity = useState(() => new Animated.Value(0))[0];
+  const haloScale = useState(() => new Animated.Value(0.5))[0];
+  const haloOpacity = useState(() => new Animated.Value(0))[0];
+  const wordmarkOpacity = useState(() => new Animated.Value(0))[0];
 
   // Satellite tile positions & opacities
-  const satScale = useRef(new Animated.Value(0.2)).current;
-  const satOpacity = useRef(new Animated.Value(0)).current;
-  const orbitAngle = useRef(new Animated.Value(0)).current; // 0 to 2*PI
-  const spiralRadius = useRef(new Animated.Value(orbitR)).current;
+  const satScale = useState(() => new Animated.Value(0.2))[0];
+  const satOpacity = useState(() => new Animated.Value(0))[0];
+  const orbitAngle = useState(() => new Animated.Value(0))[0]; // 0 to 2*PI
+  const spiralRadius = useState(() => new Animated.Value(orbitR))[0];
 
   // Welcome screen animations
-  const welcomeOpacity = useRef(new Animated.Value(0)).current;
-  const welcomeTranslateY = useRef(new Animated.Value(20)).current;
-  const nameTranslateX = useRef(new Animated.Value(0)).current;
-  const nameTranslateY = useRef(new Animated.Value(0)).current;
-  const nameScale = useRef(new Animated.Value(1)).current;
-  const surroundingTextOpacity = useRef(new Animated.Value(1)).current;
+  const welcomeOpacity = useState(() => new Animated.Value(0))[0];
+  const welcomeTranslateY = useState(() => new Animated.Value(20))[0];
+  const nameTranslateX = useState(() => new Animated.Value(0))[0];
+  const nameTranslateY = useState(() => new Animated.Value(0))[0];
+  const nameScale = useState(() => new Animated.Value(1))[0];
+  const surroundingTextOpacity = useState(() => new Animated.Value(1))[0];
 
   useEffect(() => {
     // 1. Stage reveal

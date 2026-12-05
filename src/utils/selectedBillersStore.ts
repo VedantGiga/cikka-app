@@ -30,6 +30,13 @@ let memoryCache: Record<string, SelectedBillerItem> | null = null;
 
 const BLOCKED_LOGO_RE = /bharat[-_ ]?connect|bharat[-_ ]?billpay|bbps|npci/i;
 
+// Setu UI actions that were mistakenly captured as a "biller" (e.g. "Report an issue").
+const NOT_A_BILLER_RE = /report|issue|complaint|dispute|grievance|support|feedback/i;
+
+function isValidBiller(b?: { name?: string } | null): boolean {
+  return !!b && typeof b.name === 'string' && b.name.trim().length > 0 && !NOT_A_BILLER_RE.test(b.name);
+}
+
 function sanitizeLogoUrl(url?: string): string | undefined {
   if (!url) return undefined;
   return BLOCKED_LOGO_RE.test(url) ? undefined : url;
@@ -42,12 +49,22 @@ export async function getSelectedBillers(): Promise<Record<string, SelectedBille
     if (raw) {
       const parsed = JSON.parse(raw);
       const merged = { ...DEFAULT_BILLERS, ...parsed };
+      let removedBogus = false;
       for (const k of Object.keys(merged)) {
+        if (!isValidBiller(merged[k])) {
+          if (DEFAULT_BILLERS[k]) merged[k] = DEFAULT_BILLERS[k];
+          else delete merged[k];
+          removedBogus = true;
+          continue;
+        }
         if (merged[k]?.logoUrl) {
           merged[k] = { ...merged[k], logoUrl: sanitizeLogoUrl(merged[k].logoUrl) };
         }
       }
       memoryCache = merged;
+      if (removedBogus) {
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged)).catch(() => {});
+      }
     } else {
       memoryCache = { ...DEFAULT_BILLERS };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_BILLERS)).catch(() => {});
@@ -62,6 +79,7 @@ export async function saveSelectedBiller(
   serviceId: string,
   biller: Omit<SelectedBillerItem, 'serviceId'>
 ): Promise<void> {
+  if (!isValidBiller(biller)) return;
   const current = await getSelectedBillers();
   const shortName =
     biller.shortName ||

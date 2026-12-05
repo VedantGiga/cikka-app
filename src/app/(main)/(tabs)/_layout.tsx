@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -103,21 +103,32 @@ function TabsLayoutInner() {
     };
   });
 
-  // Pre-warm remaining tab layers so tab and page switching is completely instantaneous with zero mount delay
+  // Pre-warm remaining tab layers so tab switching is instant — one tab at a time,
+  // only after running animations/interactions settle, so the first screen never
+  // stutters while four large screens mount at once. (A tab pressed before its turn
+  // still mounts immediately via handleTabPress.)
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setMountedTabs((prev) => {
-        if (prev.home && prev.pay && prev.mall && prev.rewards && prev.profile) return prev;
-        return {
-          home: true,
-          pay: true,
-          mall: true,
-          rewards: true,
-          profile: true,
-        };
+    const order: MainTabName[] = ['pay', 'home', 'mall', 'rewards', 'profile'];
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let task: { cancel: () => void } | null = null;
+
+    const mountNext = (i: number) => {
+      if (cancelled || i >= order.length) return;
+      task = InteractionManager.runAfterInteractions(() => {
+        if (cancelled) return;
+        const tab = order[i];
+        setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        timer = setTimeout(() => mountNext(i + 1), 180);
       });
-    }, 120);
-    return () => clearTimeout(timer);
+    };
+    timer = setTimeout(() => mountNext(0), 350);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      task?.cancel();
+    };
   }, []);
 
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);

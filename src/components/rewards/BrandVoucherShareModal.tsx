@@ -32,6 +32,7 @@ import { getActiveBaseUrl } from '@/api/client';
 import { copyToClipboard } from '@/utils/clipboard';
 import { buildCouponDiscoveryShareMessage } from '@/utils/shareLinks';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface BrandShareData {
   id?: string;
   title?: string;
@@ -91,8 +92,8 @@ export default function BrandVoucherShareModal({
   const [sharingPass, setSharingPass] = useState(false);
   const voucherCanvasRef = useRef<any>(null);
 
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useState(() => new Animated.Value(0.92))[0];
+  const opacityAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (visible) {
@@ -223,7 +224,7 @@ export default function BrandVoucherShareModal({
 
   const shareToWhatsApp = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
 
@@ -259,16 +260,16 @@ export default function BrandVoucherShareModal({
           await Share.share({ message: companionText, url: fullUrl, title: shareTitle });
         }
       }
-    } catch (_) {
+    }, async (_) => {
       await Share.share({ message: companionText, title: shareTitle });
-    } finally {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareToInstagram = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
 
@@ -286,15 +287,14 @@ export default function BrandVoucherShareModal({
       if (supported) {
         await Linking.openURL(igUrl);
       }
-    } catch (_) { }
-    finally {
+    }, async (_) => { }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareToX = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
 
@@ -315,16 +315,16 @@ export default function BrandVoucherShareModal({
       } else {
         await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
       }
-    } catch (_) {
+    }, async (_) => {
       await Share.share({ message: companionText, title: shareTitle });
-    } finally {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareMore = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       const uri = await captureVoucherPass();
       await copyToClipboard(companionText);
 
@@ -350,10 +350,9 @@ export default function BrandVoucherShareModal({
         title: shareTitle,
         message: companionText,
       });
-    } catch (_) { }
-    finally {
+    }, async (_) => { }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const renderCardContent = () => (

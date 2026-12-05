@@ -261,7 +261,7 @@ function RollingDigit({
   }, [targetDigit, cycles]);
 
   const finalOffset = -(reelDigits.length - 1) * slotHeight;
-  const translateY = useRef(new Animated.Value(reduceMotion ? finalOffset : 0)).current;
+  const translateY = useState(() => new Animated.Value(reduceMotion ? finalOffset : 0))[0];
 
   useEffect(() => {
     translateY.stopAnimation();
@@ -410,8 +410,8 @@ export function RewardRevealView({
   const [replayCount, setReplayCount] = useState(0);
   const [ticketSize, setTicketSize] = useState({ width: 0, height: 0 });
 
-  const coinAnim = useRef(new Animated.Value(1)).current;
-  const coinSpinAnim = useRef(new Animated.Value(1)).current;
+  const coinAnim = useState(() => new Animated.Value(1))[0];
+  const coinSpinAnim = useState(() => new Animated.Value(1))[0];
 
   useEffect(() => {
     let mounted = true;

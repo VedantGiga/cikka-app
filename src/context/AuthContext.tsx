@@ -5,6 +5,7 @@ import { SecurityService } from '../services/security.service';
 import { clearPendingInviteCode, getPendingInviteCode } from '../utils/deepLinks';
 import { AUTH_STORAGE_KEYS, clearUserSessionStorage } from '../utils/sessionStorage';
 
+import { runTryAsync } from '@/utils/tryFlow';
 interface User {
   id: string;
   phone: string;
@@ -41,7 +42,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Load saved session on startup
   useEffect(() => {
     async function loadStorage() {
-      try {
+      return await runTryAsync(async () => {
         const savedToken = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.TOKEN);
         const savedUser = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
 
@@ -63,11 +64,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(parsed);
           }
         }
-      } catch (e) {
+      }, async (e) => {
         console.error('Failed to load auth session:', e);
-      } finally {
+      }, async () => {
         setIsLoading(false);
-      }
+      });
     }
     loadStorage();
   }, []);
@@ -106,12 +107,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       let previousUserId = user?.id;
       if (!previousUserId) {
-        try {
+        await runTryAsync(async () => {
           const prevRaw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
           previousUserId = prevRaw ? JSON.parse(prevRaw)?.id : undefined;
-        } catch {
+        }, async () => {
           previousUserId = undefined;
-        }
+        }, null);
       }
 
       if (previousUserId && previousUserId !== res.user.id) {

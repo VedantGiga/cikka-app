@@ -52,10 +52,10 @@ export const SmartSearchTicker = React.memo(({
   const nextWordIndexRef = useRef(1);
 
   // Each slot has its own independent Animated values on the native driver
-  const slot0Y = useRef(new Animated.Value(0)).current;
-  const slot0Opacity = useRef(new Animated.Value(1)).current;
-  const slot1Y = useRef(new Animated.Value(18)).current;
-  const slot1Opacity = useRef(new Animated.Value(0)).current;
+  const slot0Y = useState(() => new Animated.Value(0))[0];
+  const slot0Opacity = useState(() => new Animated.Value(1))[0];
+  const slot1Y = useState(() => new Animated.Value(18))[0];
+  const slot1Opacity = useState(() => new Animated.Value(0))[0];
 
   const isMountedRef = useRef(true);
   const isAnimatingRef = useRef(false);

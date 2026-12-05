@@ -24,6 +24,7 @@ import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useAuth } from '@/context/AuthContext';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface StatementsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -91,7 +92,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
-    try {
+    return await runTryAsync(async () => {
       const [billsResult, ordersResult] = await Promise.allSettled([
         token ? getBillpayHistory() : Promise.resolve([] as BillpayHistoryItem[]),
         token
@@ -146,12 +147,12 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
 
       nextEntries.sort((a, b) => b.timestamp - a.timestamp);
       setEntries(nextEntries);
-    } catch (err) {
+    }, async (err) => {
       console.warn('[StatementsScreen] Failed to fetch statements:', err);
-    } finally {
+    }, async () => {
       setLoading(false);
       setRefreshing(false);
-    }
+    });
   }, [token]);
 
   useEffect(() => {
@@ -192,7 +193,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
     if (exportingPng) return;
     setExportingPng(true);
     const summaryText = `Cikka Payment Receipt\n${entry.title}\nAmount: ${entry.amountDisplay}\nRef: ${entry.reference}\nDate: ${entry.dateLabel}`;
-    try {
+    return await runTryAsync(async () => {
       if (receiptShotRef.current) {
         await new Promise((r) => setTimeout(r, 90));
         const uri = await captureRef(receiptShotRef, {
@@ -210,11 +211,11 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
         }
       }
       await Share.share({ message: summaryText, title: entry.title });
-    } catch {
+    }, async () => {
       await Share.share({ message: summaryText, title: entry.title }).catch(() => {});
-    } finally {
+    }, async () => {
       setExportingPng(false);
-    }
+    });
   };
 
   const handleDispatchEmail = () => {

@@ -32,6 +32,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -45,7 +46,7 @@ const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => v
   value,
   onValueChange,
 }) => {
-  const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const anim = useState(() => new Animated.Value(value ? 1 : 0))[0];
 
   useEffect(() => {
     Animated.timing(anim, {
@@ -163,13 +164,13 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try {
+    return await runTryAsync(async () => {
       await refreshNotifications?.();
-    } catch {
+    }, async () => {
       // Ignore silent refresh error
-    } finally {
+    }, async () => {
       setRefreshing(false);
-    }
+    });
   }, [refreshNotifications]);
 
   const handleMarkAllRead = useCallback(() => {

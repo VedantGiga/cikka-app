@@ -4,6 +4,7 @@ import { apiRequest } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface UserAddressItem {
   id: string;
   name: string;
@@ -122,7 +123,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
 
     setLoading(true);
-    try {
+    return await runTryAsync(async () => {
       const userPhone = user?.phone || '';
       const params = new URLSearchParams();
       if (user?.id) params.append('userId', user.id);
@@ -155,13 +156,13 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
           } catch (_e) {}
         }
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.warn('[AddressContext] Fetch addresses error:', err.message);
-    } finally {
+    }, async () => {
       if (activeUserIdRef.current === requestUserId) {
         setLoading(false);
       }
-    }
+    });
   }, [user?.id, user?.phone, activeUserId, storageKey, persistAddresses]);
 
   // Reset on sign-out / account switch, hydrate user-scoped cache, and sync with server
@@ -200,7 +201,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
     async (input: AddressFormInput): Promise<UserAddressItem> => {
       setLoading(true);
       const targetKey = storageKey || STORAGE_BASE_KEYS.CHECKOUT_ADDRESS;
-      try {
+      return await runTryAsync(async () => {
         const effectivePhone = input.phone || user?.phone || '';
         const effectiveHouseNo = input.flatNo || input.houseNo || '';
         const payload = {
@@ -253,7 +254,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return savedItem;
         }
         throw new Error('Server failed to save address');
-      } catch (err: any) {
+      }, async (err: any) => {
         // Offline / optimistic fallback
         const localId = input.id || `addr_local_${Date.now()}`;
         const localItem: UserAddressItem = {
@@ -292,9 +293,9 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
 
         return localItem;
-      } finally {
+      }, async () => {
         setLoading(false);
-      }
+      });
     },
     [user?.id, user?.phone, addresses.length, storageKey, persistAddresses]
   );

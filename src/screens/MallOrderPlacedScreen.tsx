@@ -102,7 +102,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const [currentStep, setCurrentStep] = useState<'connecting' | 'otp' | 'order-placed' | 'rewards'>(initialStep);
   const [isTrackingView, setIsTrackingView] = useState<boolean>(false);
   const scrollRef = useRef<ScrollView>(null);
-  const animProgress = useRef(new Animated.Value(0)).current;
+  const animProgress = useState(() => new Animated.Value(0))[0];
 
   const SECTION_SWAP_HEIGHT = 285;
 
@@ -185,32 +185,32 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   }, []);
 
   // Spinning animation for Connecting to Bank
-  const spinAnim = useRef(new Animated.Value(0)).current;
+  const spinAnim = useState(() => new Animated.Value(0))[0];
 
   // OTP State
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const otpInputs = useRef<Array<TextInput | null>>([]);
 
   // Continuous Ripple Wave Animations for Order Placed screen
-  const waveAnim1 = useRef(new Animated.Value(0)).current;
-  const waveAnim2 = useRef(new Animated.Value(0)).current;
-  const waveAnim3 = useRef(new Animated.Value(0)).current;
+  const waveAnim1 = useState(() => new Animated.Value(0))[0];
+  const waveAnim2 = useState(() => new Animated.Value(0))[0];
+  const waveAnim3 = useState(() => new Animated.Value(0))[0];
 
   // Floating dots continuous animation for Step 4
-  const dotFloatAnim = useRef(new Animated.Value(0)).current;
+  const dotFloatAnim = useState(() => new Animated.Value(0))[0];
 
   // Staggered Reveal Entrance Animation Refs for Step 4
-  const bgOpacity = useRef(new Animated.Value(0)).current;
-  const checkScale = useRef(new Animated.Value(0)).current;
-  const headerY = useRef(new Animated.Value(24)).current;
-  const headerOpacity = useRef(new Animated.Value(0)).current;
-  const cardY = useRef(new Animated.Value(36)).current;
-  const cardScale = useRef(new Animated.Value(0.92)).current;
-  const cardOpacity = useRef(new Animated.Value(0)).current;
-  const offersY = useRef(new Animated.Value(30)).current;
-  const offersOpacity = useRef(new Animated.Value(0)).current;
-  const btnY = useRef(new Animated.Value(24)).current;
-  const btnOpacity = useRef(new Animated.Value(0)).current;
+  const bgOpacity = useState(() => new Animated.Value(0))[0];
+  const checkScale = useState(() => new Animated.Value(0))[0];
+  const headerY = useState(() => new Animated.Value(24))[0];
+  const headerOpacity = useState(() => new Animated.Value(0))[0];
+  const cardY = useState(() => new Animated.Value(36))[0];
+  const cardScale = useState(() => new Animated.Value(0.92))[0];
+  const cardOpacity = useState(() => new Animated.Value(0))[0];
+  const offersY = useState(() => new Animated.Value(30))[0];
+  const offersOpacity = useState(() => new Animated.Value(0))[0];
+  const btnY = useState(() => new Animated.Value(24))[0];
+  const btnOpacity = useState(() => new Animated.Value(0))[0];
 
   // Merge in-memory placed order snapshot with route data to guarantee 100% data fidelity
   // Only reuse the snapshot when it belongs to the order being shown, otherwise another order's

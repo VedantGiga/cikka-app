@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface RateReviewScreenProps {
@@ -137,7 +138,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
       return;
     }
 
-    try {
+    return await runTryAsync(async () => {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         showToast('⚠️ Storage / Photos permission required');
@@ -166,10 +167,10 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
           return combined;
         });
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.warn('[RateReviewScreen] Image picker error:', err?.message);
       showToast('⚠️ Could not open photo library');
-    }
+    }, null);
   }, [photos.length, showToast]);
 
   const handleRemovePhoto = useCallback((indexToRemove: number) => {
@@ -181,7 +182,7 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
     if (submitting) return;
     setSubmitting(true);
 
-    try {
+    return await runTryAsync(async () => {
       if (product?.id) {
         await apiRequest(`/reviews/${product.id}`, {
           method: 'POST',
@@ -200,10 +201,10 @@ export default function RateReviewScreen({ onNavigate, onBack, data }: RateRevie
           onBack();
         }
       }, 1200);
-    } catch (err: any) {
+    }, async (err: any) => {
       showToast('Failed to submit review');
       setSubmitting(false);
-    }
+    }, null);
   }, [submitting, starRating, reviewText, photos, product, showToast, onBack]);
 
   const ratingLabel = useMemo(() => {

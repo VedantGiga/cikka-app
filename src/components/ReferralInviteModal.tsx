@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { ReferralInviteContent } from './ReferralInviteContent';
 
+import { runTry } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface ReferralInviteModalProps {
@@ -29,8 +30,8 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   onCopyInvite,
   onShare,
 }) => {
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const backdropAnim = useState(() => new Animated.Value(0))[0];
+  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
   const [rendered, setRendered] = useState(visible);
 
   useEffect(() => {
@@ -83,7 +84,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   }, [visible, onClose]);
 
   const handleAction = (rawData: string) => {
-    try {
+    return runTry(() => {
       const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
       if (parsed?.type === 'copy') {
         onCopyInvite();
@@ -92,9 +93,9 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
       } else if (parsed?.type === 'close') {
         onClose();
       }
-    } catch {
+    }, () => {
       // Ignore unrelated messages
-    }
+    }, null);
   };
 
   useEffect(() => {

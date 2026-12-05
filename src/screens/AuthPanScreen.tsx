@@ -20,6 +20,7 @@ import { apiRequest } from '@/api/client';
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { useAuth } from '@/context/AuthContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface AuthPanScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -98,7 +99,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
 
     setLoading(true);
     setServerError(null);
-    try {
+    return await runTryAsync(async () => {
       const res = await apiRequest<any>('/kyc/verify-pan', {
         method: 'POST',
         body: JSON.stringify({
@@ -123,15 +124,15 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
         registeredName,
         category: panData?.category || 'INDIVIDUAL',
       });
-    } catch (err: any) {
+    }, async (err: any) => {
       setServerError(err?.message || 'Unable to verify PAN right now. Please try again.');
-    } finally {
+    }, async () => {
       setLoading(false);
-    }
+    });
   };
 
   // Keyboard elevation animation for Verify button
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const handleKeyboardShow = (e: any) => {

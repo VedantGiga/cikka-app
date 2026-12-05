@@ -1,11 +1,8 @@
 import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
-import {
-  AutoPayScheduleModal,
-  AutoPaySuccessDetails,
-  AutoPaySuccessModal,
-} from '@/components/home/AutoPayScheduleModal';
-import { CardItem, CikkaPayDeck3D } from '@/components/pay/CikkaPayDeck3D';
+import { CardItem, CikkaPayDeck3D, resolveBankGradient } from '@/components/pay/CikkaPayDeck3D';
 import { CikkaPayFlightControls } from '@/components/pay/CikkaPayFlightControls';
+import { CardAtelierStudio, OriginRect } from '@/components/pay/atelier/CardAtelierStudio';
+import { CardArtMap, loadCardArtMap, saveCardArtMap } from '@/constants/cardAtelier';
 import { PayServiceTile } from '@/components/pay/PayServiceTile';
 import { getBillerForBank } from '@/constants/bankBillerMap';
 import { getBankOrBillerLogo, getBillerFallbackLogoUrl, getExactBillerLogo } from '@/constants/billerLogos';
@@ -98,6 +95,7 @@ const USER_CARDS: CardItem[] = [
 
 import { useCards } from '@/context/CardContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const CUBIC_BEZIER = Easing.bezier(0.16, 1, 0.3, 1);
 
 export interface PayScreenProps {
@@ -120,7 +118,31 @@ export default function PayScreen({
   const { user } = useAuth();
   // Card Art Modal State
   const [cardArtModalVisible, setCardArtModalVisible] = useState(false);
-  const [selectedCardArt, setSelectedCardArt] = useState('Obsidian Titanium');
+  const [cardArtMap, setCardArtMap] = useState<CardArtMap>({});
+  const activeDeckCardRef = useRef<View>(null);
+  const [atelierOrigin, setAtelierOrigin] = useState<OriginRect | null>(null);
+  const [isCardLifted, setIsCardLifted] = useState(false);
+  const openCardAtelier = () => {
+    const node = activeDeckCardRef.current;
+    if (!node) {
+      setAtelierOrigin(null);
+      setCardArtModalVisible(true);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setAtelierOrigin(width > 0 ? { x, y, width, height } : null);
+      setCardArtModalVisible(true);
+    });
+  };
+  useEffect(() => {
+    let alive = true;
+    loadCardArtMap().then((m) => {
+      if (alive) setCardArtMap(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Selected Service Billers (Electricity, Loan Repayment, Insurance)
   const [selectedBillers, setSelectedBillers] = useState<Record<string, SelectedBillerItem>>({});
@@ -214,6 +236,7 @@ export default function PayScreen({
       handlePayBill();
       onClearAction?.();
     } else if (act === 'card-art' || act === 'card art') {
+      setAtelierOrigin(null);
       setCardArtModalVisible(true);
       onClearAction?.();
     }
@@ -257,24 +280,11 @@ export default function PayScreen({
     };
   });
 
-  const autoPayCards = globalCards.map((c, idx) => ({
-    id: idx,
-    name: c.name,
-    last: c.last4,
-    dueAmount: c.dueAmount || c.balance,
-    minDue: c.minDue || '₹1,000.00',
-    dueDate: c.dueDate,
-    dueDay: c.dueDay,
-    dueMonthIdx: c.dueMonthIdx,
-    dueYear: c.dueYear,
-    bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
-  }));
-
   const [currentCardIdx, setCurrentCardIdx] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
   const [isDeckDragging, setIsDeckDragging] = useState(false);
-  const expandProgress = useRef(new Animated.Value(0)).current;
+  const expandProgress = useState(() => new Animated.Value(0))[0];
   const scrollOffsetYRef = useRef(0);
 
   useEffect(() => {
@@ -294,11 +304,6 @@ export default function PayScreen({
     setIsExpanded((prev) => !prev);
   };
 
-  // AutoPay Modal State
-  const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
-  const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
-  const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
-
   // Dedicated Payment History Subpage Modal State
   const [paymentHistoryVisible, setPaymentHistoryVisible] = useState(false);
 
@@ -310,7 +315,7 @@ export default function PayScreen({
   const handleShareReceipt = async (tx: any) => {
     if (sharingReceipt || !tx) return;
     setSharingReceipt(true);
-    try {
+    return await runTryAsync(async () => {
       if (receiptShotRef.current) {
         const uri = await captureRef(receiptShotRef, {
           format: 'png',
@@ -330,16 +335,16 @@ export default function PayScreen({
         message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}\nCategory: ${tx.category}\nPayment Method: ${tx.paymentMethod}\nStatus: ${tx.status}`,
         title: `Cikka Receipt - ${tx.name}`,
       });
-    } catch (_err) {
+    }, async (_err) => {
       try {
         await Share.share({
           message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}`,
           title: `Cikka Receipt - ${tx.name}`,
         });
       } catch (_) { }
-    } finally {
+    }, async () => {
       setSharingReceipt(false);
-    }
+    });
   };
 
   // Card Removal Blurred Confirmation Popup State
@@ -374,13 +379,13 @@ export default function PayScreen({
   // whiteSheet: delay 0.06s, 0.52s cubic-bezier(0.16, 1, 0.3, 1), translateY 24->0, opacity 0->1
   // deckWrapper: delay 0.10s, 0.56s cubic-bezier(0.16, 1, 0.3, 1), translateY 20->0, scale 0.94->1, opacity 0->1
   // Fast instant display — zero latency switching
-  const headerAnim = useRef(new Animated.Value(1)).current;
-  const sheetAnim = useRef(new Animated.Value(1)).current;
-  const deckAnim = useRef(new Animated.Value(1)).current;
-  const item1Anim = useRef(new Animated.Value(1)).current;
-  const item2Anim = useRef(new Animated.Value(1)).current;
-  const item3Anim = useRef(new Animated.Value(1)).current;
-  const item4Anim = useRef(new Animated.Value(1)).current;
+  const headerAnim = useState(() => new Animated.Value(1))[0];
+  const sheetAnim = useState(() => new Animated.Value(1))[0];
+  const deckAnim = useState(() => new Animated.Value(1))[0];
+  const item1Anim = useState(() => new Animated.Value(1))[0];
+  const item2Anim = useState(() => new Animated.Value(1))[0];
+  const item3Anim = useState(() => new Animated.Value(1))[0];
+  const item4Anim = useState(() => new Animated.Value(1))[0];
 
   useEffect(() => {
     headerAnim.setValue(1);
@@ -694,6 +699,9 @@ export default function PayScreen({
               onToggleExpand={handleToggleExpand}
               onDragStart={() => setIsDeckDragging(true)}
               onDragEnd={() => setIsDeckDragging(false)}
+              artMap={cardArtMap}
+              activeCardRef={activeDeckCardRef}
+              hideActiveCard={isCardLifted}
             />
           </Animated.View>
         </Animated.View>
@@ -757,7 +765,7 @@ export default function PayScreen({
                 onPayBill={handlePayBill}
                 onViewDetails={() => setIsCardFlipped((prev) => !prev)}
                 onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
-                onCardArt={() => setCardArtModalVisible(true)}
+                onCardArt={openCardAtelier}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}
                 onClose={() => setIsExpanded(false)}
@@ -1131,24 +1139,6 @@ export default function PayScreen({
         </Animated.View>
       </ScrollView>
 
-      {/* AutoPay Modals */}
-      <AutoPayScheduleModal
-        visible={autoPayModalVisible}
-        cards={autoPayCards}
-        onClose={() => setAutoPayModalVisible(false)}
-        onSuccess={(details: AutoPaySuccessDetails) => {
-          setAutoPayModalVisible(false);
-          setAutoPaySuccessDetails(details);
-          setAutoPaySuccessModalVisible(true);
-        }}
-      />
-
-      <AutoPaySuccessModal
-        visible={autoPaySuccessModalVisible}
-        details={autoPaySuccessDetails}
-        onClose={() => setAutoPaySuccessModalVisible(false)}
-      />
-
       {/* ── 1. PAYMENT HISTORY SUBPAGE MODAL (EXACT FROM SCREENS.HTML) ── */}
       <Modal
         visible={paymentHistoryVisible}
@@ -1221,96 +1211,25 @@ export default function PayScreen({
           </View>
         </View>
       </Modal>
-      {/* ── 3. CARD ART & THEMES MODAL (Matching Screens.html) ── */}
-      <Modal
+      {/* ── 3. CARD ATELIER STUDIO (premium card customization) ── */}
+      <CardAtelierStudio
         visible={cardArtModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCardArtModalVisible(false)}
-      >
-        <View style={styles.blurModalOverlay}>
-          <TouchableWithoutFeedback onPress={() => setCardArtModalVisible(false)}>
-            <BlurView
-              intensity={12}
-              tint="dark"
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-          </TouchableWithoutFeedback>
-
-          <View style={[styles.cardArtSheet, isTablet && { maxWidth: 560, borderRadius: 34, paddingHorizontal: 28, paddingBottom: 32 }]}>
-            <View style={styles.sheetHandleBar} />
-            <View style={styles.cardArtHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardArtTitle, isTablet && { fontSize: 22 }]}>Card Art &amp; Themes</Text>
-                <Text style={[styles.cardArtSubtitle, isTablet && { fontSize: 15, lineHeight: 22 }]}>
-                  Personalize your luxury digital card surfaces with curated finishes.
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.cardArtCloseBtn, isTablet && { width: 40, height: 40, borderRadius: 20 }]}
-                onPress={() => setCardArtModalVisible(false)}
-              >
-                <Svg width={isTablet ? 22 : 18} height={isTablet ? 22 : 18} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2}>
-                  <Line x1="18" y1="6" x2="6" y2="18" />
-                  <Line x1="6" y1="6" x2="18" y2="18" />
-                </Svg>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.cardArtList}>
-              {[
-                {
-                  id: 'obsidian',
-                  title: 'Obsidian Titanium',
-                  desc: 'Signature luxury finish with subtle grain',
-                  tag: selectedCardArt === 'Obsidian Titanium' ? 'Active' : 'Apply',
-                  gradient: ['#1e1b4b', '#0f172a'],
-                },
-                {
-                  id: 'violet',
-                  title: 'Cosmic Violet Radiance',
-                  desc: 'Subtle ambient lavender glow with chrome accents',
-                  tag: selectedCardArt === 'Cosmic Violet Radiance' ? 'Active' : 'Apply',
-                  gradient: ['#31103f', '#0c0814'],
-                },
-                {
-                  id: 'carbon',
-                  title: 'Monochrome Carbon',
-                  desc: 'Deep woven carbon texture with stealth typography',
-                  tag: selectedCardArt === 'Monochrome Carbon' ? 'Active' : 'Apply',
-                  gradient: ['#18181b', '#09090b'],
-                },
-              ].map((art) => {
-                const isSelected = selectedCardArt === art.title;
-                return (
-                  <View key={art.id} style={styles.cardArtItem}>
-                    <LinearGradient
-                      colors={art.gradient as any}
-                      style={styles.cardArtThumb}
-                    />
-                    <View style={styles.cardArtInfo}>
-                      <Text style={styles.cardArtItemTitle}>{art.title}</Text>
-                      <Text style={styles.cardArtItemDesc}>{art.desc}</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.cardArtBtn, isSelected && styles.cardArtBtnActive]}
-                      onPress={() => {
-                        setSelectedCardArt(art.title);
-                        try { Vibration.vibrate(10); } catch (_) { }
-                      }}
-                    >
-                      <Text style={[styles.cardArtBtnText, isSelected && styles.cardArtBtnTextActive]}>
-                        {isSelected ? 'Active' : 'Apply'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-      </Modal>
+        cardName={currentCard?.name}
+        last4={currentCard?.last4}
+        initialArt={currentCard ? cardArtMap[currentCard.id] : null}
+        originRect={atelierOrigin}
+        originColors={currentCard && !cardArtMap[currentCard.id] ? resolveBankGradient(currentCard) : undefined}
+        onLiftChange={setIsCardLifted}
+        onClose={() => setCardArtModalVisible(false)}
+        onSave={(art) => {
+          if (!currentCard) return;
+          setCardArtMap((prev) => {
+            const next = { ...prev, [currentCard.id]: art };
+            saveCardArtMap(next);
+            return next;
+          });
+        }}
+      />
 
       {/* ── 4. RECENT HISTORY DETAILED RECEIPT MODAL SHEET (Matching PaymentHistoryScreen) ── */}
       <Modal

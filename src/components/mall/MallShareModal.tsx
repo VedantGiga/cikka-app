@@ -29,6 +29,7 @@ import Svg, {
 } from 'react-native-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 const CI_COIN_IMAGE = require('../../../assets/images/ci-coin.png');
@@ -57,8 +58,8 @@ export function MallShareModal({
   const [sharingPass, setSharingPass] = useState(false);
   const shareCardCanvasRef = useRef<any>(null);
 
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useState(() => new Animated.Value(0.92))[0];
+  const opacityAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (visible) {
@@ -185,7 +186,7 @@ export function MallShareModal({
 
   const shareToWhatsApp = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       await copyToClipboard(shareText);
       const encoded = encodeURIComponent(shareText);
       const waUrl = `whatsapp://send?text=${encoded}`;
@@ -201,16 +202,16 @@ export function MallShareModal({
           await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
         }
       }
-    } catch (_) {
+    }, async (_) => {
       await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
-    } finally {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareToInstagram = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       const uri = await captureAestheticSharePass();
       await copyToClipboard(shareText);
 
@@ -228,15 +229,15 @@ export function MallShareModal({
       if (supported) {
         await Linking.openURL(igUrl);
       }
-    } catch (_) {
-    } finally {
+    }, async (_) => {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareToX = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       await copyToClipboard(shareText);
       const encoded = encodeURIComponent(shareText);
       const xUrl = `twitter://post?message=${encoded}`;
@@ -246,26 +247,26 @@ export function MallShareModal({
       } else {
         await Linking.openURL(`https://twitter.com/intent/tweet?text=${encoded}`);
       }
-    } catch (_) {
+    }, async (_) => {
       await Share.share({ message: shareText, url: fullUrl, title: shareTitle });
-    } finally {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const shareMore = async () => {
     setSharingPass(true);
-    try {
+    return await runTryAsync(async () => {
       await copyToClipboard(shareText);
       await Share.share({
         title: shareTitle,
         message: shareText,
         url: fullUrl,
       });
-    } catch (_) {
-    } finally {
+    }, async (_) => {
+    }, async () => {
       setSharingPass(false);
-    }
+    });
   };
 
   const renderCardContent = () => (

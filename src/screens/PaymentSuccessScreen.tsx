@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, Animated, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,23 +13,23 @@ export interface PaymentSuccessScreenProps {
 export default function PaymentSuccessScreen({ onNavigate, data }: PaymentSuccessScreenProps) {
   const insets = useSafeAreaInsets();
   // Staggered Entrance Animation Values
-  const bgOpacity = useRef(new Animated.Value(0)).current;
-  const checkScale = useRef(new Animated.Value(0)).current;
+  const bgOpacity = useState(() => new Animated.Value(0))[0];
+  const checkScale = useState(() => new Animated.Value(0))[0];
   
-  const headerY = useRef(new Animated.Value(24)).current;
-  const headerOpacity = useRef(new Animated.Value(0)).current;
+  const headerY = useState(() => new Animated.Value(24))[0];
+  const headerOpacity = useState(() => new Animated.Value(0))[0];
 
-  const cardY = useRef(new Animated.Value(36)).current;
-  const cardScale = useRef(new Animated.Value(0.92)).current;
-  const cardOpacity = useRef(new Animated.Value(0)).current;
+  const cardY = useState(() => new Animated.Value(36))[0];
+  const cardScale = useState(() => new Animated.Value(0.92))[0];
+  const cardOpacity = useState(() => new Animated.Value(0))[0];
 
-  const offersY = useRef(new Animated.Value(30)).current;
-  const offersOpacity = useRef(new Animated.Value(0)).current;
+  const offersY = useState(() => new Animated.Value(30))[0];
+  const offersOpacity = useState(() => new Animated.Value(0))[0];
 
-  const btnY = useRef(new Animated.Value(24)).current;
-  const btnOpacity = useRef(new Animated.Value(0)).current;
+  const btnY = useState(() => new Animated.Value(24))[0];
+  const btnOpacity = useState(() => new Animated.Value(0))[0];
 
-  const dotFloatAnim = useRef(new Animated.Value(0)).current;
+  const dotFloatAnim = useState(() => new Animated.Value(0))[0];
 
   const paymentMethod = data?.paymentMethod || 'HDFC Regalia Credit card';
   const cashbackVal = data?.cashback || (data?.cashback_earned !== undefined ? `₹${data.cashback_earned}` : '₹10');

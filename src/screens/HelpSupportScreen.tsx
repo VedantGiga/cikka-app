@@ -37,6 +37,7 @@ import {
   Minus,
 } from 'lucide-react-native';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const renderTicketIcon = (iconName: string, size: number = 20, color: string = '#0F172A') => {
   switch (iconName) {
     case 'Landmark':
@@ -419,7 +420,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     const cleanTopic = selectedTopic.trim();
     const imgs = [...attachedImages];
 
-    try {
+    return await runTryAsync(async () => {
       const res = await apiRequest<{ success: boolean; ticket: any }>('/support/tickets', {
         method: 'POST',
         body: JSON.stringify({
@@ -460,15 +461,15 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         topic: cleanTopic || 'Support Request',
       });
       setTicketSuccessModal(true);
-    } catch (err: any) {
+    }, async (err: any) => {
       setCustomAlertModal({
         visible: true,
         title: 'Submission Failed',
         message: err?.message || 'Unable to submit ticket right now. Please try again.',
       });
-    } finally {
+    }, async () => {
       setSubmittingTicket(false);
-    }
+    });
   };
 
   const handleRequestCallback = () => {

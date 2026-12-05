@@ -32,6 +32,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line } from 'react-native-svg';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddressItem {
@@ -96,8 +97,8 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [resendTimer, setResendTimer] = useState(24);
   const [transactionSession, setTransactionSession] = useState<any>(null);
   const otpInputs = useRef<Array<TextInput | null>>([]);
-  const cardSheetAnim = useRef(new Animated.Value(600)).current;
-  const otpSheetAnim = useRef(new Animated.Value(600)).current;
+  const cardSheetAnim = useState(() => new Animated.Value(600))[0];
+  const otpSheetAnim = useState(() => new Animated.Value(600))[0];
 
   // Authenticated user profile (NSDL PAN verified name & Welcome screen phone)
   const { user } = useAuth();
@@ -158,10 +159,10 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
-  const addressSheetAnim = useRef(new Animated.Value(600)).current;
+  const addressSheetAnim = useState(() => new Animated.Value(600))[0];
 
   // Keyboard avoidance
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
   const [currentKeyboardHeight, setCurrentKeyboardHeight] = useState(0);
 
   // New address form fields
@@ -228,14 +229,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
   // ── Fetch the signed-in user's CI Points (GET /rewards/balance, user token; no phone) ──
   const fetchBalance = React.useCallback(async () => {
-    try {
+    return await runTryAsync(async () => {
       setLoadingPoints(true);
       const res = await apiRequest<{ success: boolean; ci_points?: number; source?: string }>('/rewards/balance');
       if (res.success && typeof res.ci_points === 'number') {
         setUserCiPoints(res.ci_points);
         setBalanceError('');
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       setUserCiPoints(null);
       setBalanceError(
         isApiError(err) && err.status === 401
@@ -243,9 +244,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           : 'Could not load your CI Points balance. Please try again.'
       );
       console.warn(`[Rewards Balance Fetch Notice] ${err.message}`);
-    } finally {
+    }, async () => {
       setLoadingPoints(false);
-    }
+    });
   }, []);
 
   useEffect(() => {
@@ -615,7 +616,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
     const selectedCard = cardsList[selectedCardIdx] || cardsList[0];
     setRedeeming(true);
-    try {
+    return await runTryAsync(async () => {
       if (selectedCard) {
         // Saved card: the server re-prices the reward and checks the card is the caller's.
         // Production answers requires_checkout (no order yet): the fee is then paid in Razorpay
@@ -661,11 +662,11 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         return;
       }
       await openFeeCheckout('Razorpay Checkout');
-    } catch (err: any) {
+    }, async (err: any) => {
       handleRedemptionError(err);
-    } finally {
+    }, async () => {
       setRedeeming(false);
-    }
+    });
   };
 
   const handleVerifyBankOtp = async (otpOverride?: string) => {
@@ -677,7 +678,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     }
     setRedeeming(true);
     setErrorMsg('');
-    try {
+    return await runTryAsync(async () => {
       // 202 {processing: true} is retried; duplicate: true means the redemption already exists.
       const res = await verifyPaymentWithRetry<{
         success: boolean;
@@ -728,12 +729,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       } else {
         setErrorMsg('Bank 3DS OTP verification failed. Please try again.');
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       setErrorMsg(describePaymentError(err, 'OTP authentication failed.'));
-    } finally {
+    }, async () => {
       setInfoMsg('');
       setRedeeming(false);
-    }
+    });
   };
 
   const handlePaymentSuccess = (result: RazorpayCheckoutResult) => {

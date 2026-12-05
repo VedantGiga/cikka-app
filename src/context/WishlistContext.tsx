@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface WishlistContextType {
   wishlist: Set<string>;
   wishlistCount: number;
@@ -43,7 +44,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     let isMounted = true;
     (async () => {
-      try {
+      return await runTryAsync(async () => {
         const saved = await AsyncStorage.getItem(storageKey);
         if (isMounted && activeKeyRef.current === storageKey) {
           if (saved) {
@@ -53,13 +54,13 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           }
         }
-      } catch (err) {
+      }, async (err) => {
         console.warn('Failed to load wishlist:', err);
-      } finally {
+      }, async () => {
         if (isMounted && activeKeyRef.current === storageKey) {
           loadedKeyRef.current = storageKey;
         }
-      }
+      });
     })();
 
     return () => {

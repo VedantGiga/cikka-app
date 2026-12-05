@@ -45,6 +45,10 @@ export interface OnboardingCardScreenProps {
   phone?: string;
 }
 
+/** Max time (from submit) to wait for the BBPS bill fetch before saving the card without it.
+ *  Leaves ~1.2s for saving the card before the reflecting animation completes at 7.25s. */
+const LINKING_DEADLINE_MS = 6000;
+
 export default function OnboardingCardScreen({
   onSuccess,
   registeredName,
@@ -122,7 +126,7 @@ export default function OnboardingCardScreen({
   const scrollViewRef = useRef<ScrollView>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-  const keyboardAnim = useRef(new Animated.Value(0)).current;
+  const keyboardAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const onKeyboardShow = (e: any) => {
@@ -183,9 +187,9 @@ export default function OnboardingCardScreen({
   };
 
   // 3D floating and metallic sheen physics engine
-  const floatAnim = useRef(new Animated.Value(0)).current;
-  const sheenAnim = useRef(new Animated.Value(0)).current;
-  const entranceAnim = useRef(new Animated.Value(0)).current;
+  const floatAnim = useState(() => new Animated.Value(0))[0];
+  const sheenAnim = useState(() => new Animated.Value(0))[0];
+  const entranceAnim = useState(() => new Animated.Value(0))[0];
 
   // Staged entrance animation
   useEffect(() => {
@@ -471,7 +475,19 @@ export default function OnboardingCardScreen({
 
     setReflectingModalVisible(true);
 
-    let phoneToUse = (resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
+    // One overall linking deadline measured from submit (not from session creation), so the
+    // card is always saved before the reflecting animation ends (COMPLETE_AT 7.25s) and the
+    // success splash follows instantly — no empty screen while a slow BBPS fetch finishes.
+    // Bills that miss it are refreshed later by GlobalCardRefetchHost.
+    if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
+    safetyTimerRef.current = setTimeout(() => {
+      if (!hasCompletedLinkingRef.current) {
+        console.warn('[OnboardingCard] Linking deadline reached - continuing onboarding flow');
+        handleCardFetchError('TIMEOUT');
+      }
+    }, LINKING_DEADLINE_MS);
+
+    let phoneToUse =(resolvedPhone || phone || user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
       try {
         const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
@@ -514,15 +530,7 @@ export default function OnboardingCardScreen({
       if (session?.link) {
         console.log('[OnboardingCard] Proxy session active, mounting headless Setu WebView:', session.link);
         setProxySessionUrl(session.link);
-
-        // Safety fallback timer: resolve within 10s so onboarding continues right after animation finishes
-        if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = setTimeout(() => {
-          if (!hasCompletedLinkingRef.current) {
-            console.warn('[OnboardingCard] Proxy session timeout after 10s - continuing onboarding flow');
-            handleCardFetchError('TIMEOUT');
-          }
-        }, 10000);
+        // Fallback deadline already armed at submit (LINKING_DEADLINE_MS).
       } else {
         handleCardFetchError('NO_SESSION');
       }
@@ -920,6 +928,7 @@ export default function OnboardingCardScreen({
       {/* Bank Picker Modal */}
       <BankPickerModal
         visible={showBankPicker}
+        closeOnSelect
         selectedBankId={selectedBank.id}
         onSelectBank={(bank) => {
           setSelectedBank(bank);

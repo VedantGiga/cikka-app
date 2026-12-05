@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest, getActiveBaseUrl } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface AddReviewModalProps {
@@ -70,9 +71,9 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
 
   // Animation drivers
   const [rendered, setRendered] = useState<boolean>(visible);
-  const blurDropAnim = useRef(new Animated.Value(-SCREEN_HEIGHT)).current;
-  const blurOpacityAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const blurDropAnim = useState(() => new Animated.Value(-SCREEN_HEIGHT))[0];
+  const blurOpacityAnim = useState(() => new Animated.Value(0))[0];
+  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
 
   useEffect(() => {
     if (visible) {
@@ -172,7 +173,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
       return;
     }
 
-    try {
+    return await runTryAsync(async () => {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Permission Required', 'Please enable photo & video access to attach unboxing media to your review.');
@@ -206,9 +207,9 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
 
         setMediaList((prev) => [...prev, ...newItems].slice(0, 6));
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       Alert.alert('Selection Error', err.message || 'Unable to open media picker.');
-    }
+    }, null);
   };
 
   const handleRemoveMedia = (index: number) => {
@@ -251,7 +252,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
     }
 
     setSubmitting(true);
-    try {
+    return await runTryAsync(async () => {
       const uploadedPhotos: string[] = [];
       let uploadedVideoUrl: string | undefined = undefined;
 
@@ -298,12 +299,12 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({
       } else {
         throw new Error(res?.message || 'Failed to submit review');
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       Alert.alert('Submission Error', err.message || 'Unable to submit review at this time. Please retry.');
-    } finally {
+    }, async () => {
       setSubmitting(false);
       setUploadProgressText('');
-    }
+    });
   };
 
   if (!visible && !rendered) return null;

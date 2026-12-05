@@ -3,12 +3,14 @@ import {
   BillpaySessionError,
   BillpaySessionErrorCode,
   createBillpaySession,
+  getBillpayStatusBySession,
   saveBillpayReceipt,
 } from '@/api/billpay';
+import SetuPaymentFailureView, { type SetuPaymentFailureData } from '@/components/pay/SetuPaymentFailureView';
+import { SetuPaymentSuccessView, type SetuPaymentSuccessData } from '@/components/pay/SetuPaymentSuccessView';
 import { RewardRevealView } from '@/components/rewards/RewardRevealView';
-import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
-import { type SetuPaymentSuccessData } from '@/components/pay/SetuPaymentSuccessView';
 import { getCardBillParams } from '@/constants/bankBillerMap';
+import { calculateClientCikkaPayRewards } from '@/constants/cikkaPayRewards';
 import { useAuth } from '@/context/AuthContext';
 import { useCards } from '@/context/CardContext';
 import { useWallet } from '@/context/WalletContext';
@@ -49,6 +51,7 @@ import type {
   WebViewNavigation,
 } from 'react-native-webview/lib/WebViewTypes';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface BillpayWebviewScreenProps {
   title: string;
   /** Setu categoryName (already mapped, see constants/billpayCategories.ts); undefined = all categories */
@@ -777,9 +780,61 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
       if (document.documentElement) document.documentElement.setAttribute('data-cikka-page', pageType);
       if (document.body) document.body.setAttribute('data-cikka-page', pageType);
 
-      var shouldHideNav = pageType === 'payment-waiting' || pageType === 'payment-failed' || pageType === 'payment';
-      if (window.__cikkaLastHideNav !== shouldHideNav) {
+      var hasOverlay = false;
+      if (pageType !== 'transactions' && window.__cikkaActiveTab !== 'transactions') {
+        try {
+          var OV_SEL = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [class*="sheet" i], [class*="modal" i], [class*="drawer" i], [class*="popup" i], [class*="dialog" i]';
+          var cand = [];
+          var sm = document.querySelectorAll(OV_SEL);
+          for (var si = 0; si < sm.length; si++) { sm[si].__cikkaSel = true; cand.push(sm[si]); }
+          // Portals usually mount near <body>; catch fixed/absolute layers whatever their class names
+          var shallow = document.querySelectorAll('body > *, body > * > *, body > * > * > *');
+          for (var hi = 0; hi < shallow.length; hi++) {
+            var pos = window.getComputedStyle(shallow[hi]).position;
+            if (pos === 'fixed' || pos === 'sticky') cand.push(shallow[hi]);
+          }
+          var roots = [];
+          for (var oi = 0; oi < cand.length; oi++) {
+            var ov = cand[oi];
+            if (ov === document.body || ov.id === 'root' || ov.id === '__next') continue;
+            if (ov.getAttribute('data-cikka-dup') === '1') continue;
+            var orc = ov.getBoundingClientRect();
+            var ost = window.getComputedStyle(ov);
+            if (orc.width < 40 || orc.height < 40 || ost.display === 'none' || ost.visibility === 'hidden' || ost.opacity === '0') continue;
+            // Ignore full-page layout wrappers
+            if (orc.height >= window.innerHeight * 0.98 && ((ov.innerText || '').length > 600)) continue;
+            var txt = (ov.innerText || '').replace(/\\s+/g, ' ').trim();
+            if (!txt) continue;
+            ov.style.removeProperty('bottom');
+            ov.style.removeProperty('margin-bottom');
+            roots.push({ el: ov, top: orc.top, key: txt.slice(0, 40).toLowerCase() });
+            if (ov.__cikkaSel) hasOverlay = true;
+          }
+          // Group identical popups; keep the top-most copy, hide every other copy
+          var byKey = {};
+          for (var ri = 0; ri < roots.length; ri++) {
+            var r = roots[ri];
+            (byKey[r.key] = byKey[r.key] || []).push(r);
+          }
+          for (var k in byKey) {
+            var grp = byKey[k];
+            if (grp.length < 2) continue;
+            hasOverlay = true;
+            grp.sort(function (a, b) { return a.top - b.top; });
+            var keep = grp[0].el;
+            for (var gi = 1; gi < grp.length; gi++) {
+              var g = grp[gi].el;
+              if (g.contains(keep) || keep.contains(g)) continue;
+              g.setAttribute('data-cikka-dup', '1');
+              g.style.setProperty('display', 'none', 'important');
+            }
+          }
+        } catch (ovErr) {}
+      }
+      var shouldHideNav = pageType === 'payment-waiting' || pageType === 'payment-failed' || pageType === 'payment' || hasOverlay;
+      if (window.__cikkaLastHideNav !== shouldHideNav || window.__cikkaLastPageType !== pageType) {
         window.__cikkaLastHideNav = shouldHideNav;
+        window.__cikkaLastPageType = pageType;
         if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
           window.ReactNativeWebView.postMessage(JSON.stringify({
             type: 'SETU_PAGE_STATE',
@@ -1266,10 +1321,7 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
 
       // F. Lift transaction filter popup / bottom sheet / category button upward above Cikka bottom dock
       try {
-        var isTxOrFilter = (window.__cikkaActiveTab === 'transactions') ||
-                           (pageType === 'transactions') ||
-                           ((document.body && (document.body.innerText || document.body.textContent) || '').toLowerCase().indexOf('transaction') !== -1) ||
-                           Boolean(document.querySelector('[role="dialog"], [class*="sheet" i], [class*="drawer" i], [class*="modal" i], [class*="filter" i]'));
+        var isTxOrFilter = (window.__cikkaActiveTab === 'transactions') || (pageType === 'transactions');
 
         if (isTxOrFilter) {
           // 1. Find all dialogs, sheets, drawers, modals, and popups
@@ -1547,7 +1599,8 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
               name.length > 70 ||
               /^(back|search|clear|cancel|close|proceed|continue|submit|fetch bill|pay now|pay|view all|see all|all billers|filter|sort|help)$/i.test(lowerName) ||
               lowerName.indexOf('search') !== -1 ||
-              lowerName.indexOf('fetch bill') !== -1
+              lowerName.indexOf('fetch bill') !== -1 ||
+              /report|issue|complaint|dispute|grievance|support|feedback/i.test(lowerName)
             ) {
               return;
             }
@@ -1783,6 +1836,11 @@ export function BillpayWebviewScreen({
   const closedRef = useRef(false);
   const autoRecoveryCountRef = useRef(0);
   const handledSuccessTxnRef = useRef<string | null>(null);
+  // Webhook fast-path: Setu session of the current link, and whether this payment's success was handled.
+  const sessionIdRef = useRef<string>('');
+  const paymentHandledRef = useRef(false);
+  const [webhookSuccess, setWebhookSuccess] = useState<SetuPaymentSuccessData | null>(null);
+  const [paymentFailure, setPaymentFailure] = useState<SetuPaymentFailureData | null>(null);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>(
     redirectTo === 'transactions' ? 'transactions' : redirectTo === 'disputes' ? 'complaints' : 'bills'
@@ -2074,12 +2132,12 @@ export function BillpayWebviewScreen({
   }, [onClose]);
 
   const handleSignInAgain = useCallback(async () => {
-    try {
+    return await runTryAsync(async () => {
       await logout();
-    } finally {
+    }, null, async () => {
       closedRef.current = true;
       router.replace('/(auth)/mobile' as any);
-    }
+    });
   }, [logout, router]);
 
   // The Setu link is single-use: request a new one on every open and on every retry.
@@ -2103,8 +2161,10 @@ export function BillpayWebviewScreen({
     };
 
     loadSession()
-      .then(({ link }) => {
+      .then(({ link, sessionId }) => {
         if (cancelled) return;
+        sessionIdRef.current = sessionId || '';
+        paymentHandledRef.current = false;
         setState({ kind: 'ready', link });
         if (isWeb) {
           // react-native-webview has no web implementation: continue in a new tab.
@@ -2182,6 +2242,8 @@ export function BillpayWebviewScreen({
         if (currentSeq !== tabSeqRef.current) return;
 
         if (res?.link) {
+          sessionIdRef.current = res.sessionId || '';
+          paymentHandledRef.current = false;
           setState({ kind: 'ready', link: res.link });
           if (isWeb) {
             setIsSwitchingTab(false);
@@ -2280,6 +2342,135 @@ export function BillpayWebviewScreen({
     // Do not dismiss isSwitchingTab here: nav.loading flickers false before SPA finishes rendering.
   }, [injectedScript]);
 
+  /** Shared success handling for both Setu's success page and the webhook fast-path (runs once). */
+  const processPaymentSuccess = (p: SetuPaymentSuccessData) => {
+    if (paymentHandledRef.current) return;
+    const dedupeKey = p.bConnectTxnId || `${p.amount}_${p.billerName}_${p.completedAt}`;
+    if (handledSuccessTxnRef.current === dedupeKey) return;
+    handledSuccessTxnRef.current = dedupeKey;
+    paymentHandledRef.current = true;
+
+    setIsPreparingQR(false);
+    setQrProxyError(null);
+
+    const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
+    const catStr = String(p.category || setuCategory || 'Bill Payment');
+    const catLower = catStr.toLowerCase();
+    const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
+    const fallbackReward =
+      paidNum > 0
+        ? calculateClientCikkaPayRewards(paidNum, isCreditCardPayment ? 'credit_card' : 'utility')
+        : { cashback: 0, ciPoints: 0 };
+
+    setPendingBillReward({
+      cashbackAmount: fallbackReward.cashback,
+      ciPoints: fallbackReward.ciPoints,
+      billerName: p.billerName || targetBankName || title,
+      amountPaid: paidNum,
+    });
+    if (paidNum > 0 && isCreditCardPayment) {
+      deductCardBalance(
+        {
+          cardId,
+          last4,
+          bankName: targetBankName || p.billerName || title,
+        },
+        paidNum
+      ).catch(() => { });
+    }
+
+    if (paidNum > 0) {
+      saveBillpayReceipt({
+        bbpsTxnId: p.bConnectTxnId || undefined,
+        billerId: billerId || undefined,
+        billerName: p.billerName || targetBankName || title,
+        category: catStr,
+        amountPaid: paidNum,
+        billAmount: paidNum,
+        paidOn: p.completedAt || new Date().toISOString(),
+        customerName: p.customerName || undefined,
+        paidVia: p.paidVia || 'UPI',
+        mobileNumber: mobileNumber || user?.phone || undefined,
+      })
+        .then((saved) => {
+          if (
+            saved?.rewards &&
+            (saved.rewards.ciPointsEarned > 0 || saved.rewards.cashbackEarned > 0)
+          ) {
+            setPendingBillReward((prev) =>
+              prev
+                ? {
+                  ...prev,
+                  cashbackAmount: saved.rewards!.cashbackEarned,
+                  ciPoints: saved.rewards!.ciPointsEarned,
+                }
+                : prev
+            );
+          }
+          refreshWallet().catch(() => { });
+          notifyBillpayClosed();
+        })
+        .catch(() => { });
+    }
+  };
+  const processPaymentSuccessRef = useRef(processPaymentSuccess);
+  processPaymentSuccessRef.current = processPaymentSuccess;
+
+  // Webhook fast-path: while Setu shows its payment / "Waiting for payment" pages, ask our backend
+  // (fed by Setu's bill_payment_success webhook) every 500ms and finish the moment it's SUCCESS,
+  // instead of waiting for Setu's page to poll its own servers.
+  useEffect(() => {
+    if (!hideBottomNavForSetuState || state.kind !== 'ready' || !sessionIdRef.current) return;
+    let stopped = false;
+    let inFlight = false;
+    const startedAt = Date.now();
+    const sid = sessionIdRef.current;
+    const tick = async () => {
+      if (stopped || inFlight || paymentHandledRef.current) return;
+      if (Date.now() - startedAt > 5 * 60 * 1000) return;
+      inFlight = true;
+      try {
+        const pay = await getBillpayStatusBySession(sid);
+        if (stopped || paymentHandledRef.current || sid !== sessionIdRef.current) return;
+        if (pay && pay.status === 'SUCCESS') {
+          const amt = Number(pay.amountPaid || pay.billAmount || 0);
+          const data: SetuPaymentSuccessData = {
+            amount: amt > 0 ? amt.toFixed(2) : '0',
+            title: title || pay.billerName || 'Bill Payment',
+            completedAt: pay.paidOn || pay.updatedAt || new Date().toISOString(),
+            bConnectTxnId: pay.bbpsTxnId || pay.setuOrderId || pay.id,
+            billerName: pay.billerName || targetBankName || title || '',
+            customerName: pay.customerName || '',
+            paidVia: pay.paidVia || 'UPI',
+            category: pay.category || setuCategory || 'Bill Payment',
+          };
+          processPaymentSuccessRef.current(data);
+          setPaymentFailure(null);
+          setWebhookSuccess(data);
+        } else if (pay && pay.status === 'FAILED') {
+          const amt = Number(pay.amountPaid || pay.billAmount || 0);
+          setPaymentFailure({
+            amount: amt > 0 ? amt.toFixed(2) : undefined,
+            billerName: pay.billerName || targetBankName || title || '',
+            reason: pay.errorMessage || undefined,
+            failedAt: pay.updatedAt || new Date().toISOString(),
+            refId: pay.bbpsTxnId || pay.setuOrderId || undefined,
+          });
+        }
+      } catch {
+        // network hiccup — next tick retries; Setu's own page remains the fallback
+      } finally {
+        inFlight = false;
+      }
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
+  }, [hideBottomNavForSetuState, state.kind, title, targetBankName, setuCategory]);
+
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
       const data = event.nativeEvent.data;
@@ -2302,6 +2493,12 @@ export function BillpayWebviewScreen({
         }
         if (parsed && parsed.type === 'SETU_PAGE_STATE') {
           setHideBottomNavForSetuState(Boolean(parsed.hideBottomNav));
+          if (parsed.pageType === 'payment-failed' && !paymentHandledRef.current) {
+            setPaymentFailure((prev) => prev || {
+              billerName: targetBankName || title || '',
+              failedAt: new Date().toISOString(),
+            });
+          }
           return;
         }
         if (parsed && parsed.type === 'SETU_DEBUG') {
@@ -2318,73 +2515,7 @@ export function BillpayWebviewScreen({
           return;
         }
         if (parsed && parsed.type === 'SETU_PAYMENT_SUCCESS' && parsed.payload) {
-          const p = parsed.payload as SetuPaymentSuccessData;
-          const dedupeKey = p.bConnectTxnId || `${p.amount}_${p.billerName}_${p.completedAt}`;
-          if (handledSuccessTxnRef.current === dedupeKey) return;
-          handledSuccessTxnRef.current = dedupeKey;
-
-          setIsPreparingQR(false);
-          setQrProxyError(null);
-
-          const paidNum = parseFloat(String(p.amount || '0').replace(/,/g, '')) || 0;
-          const catStr = String(p.category || setuCategory || 'Bill Payment');
-          const catLower = catStr.toLowerCase();
-          const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
-          const fallbackReward =
-            paidNum > 0
-              ? calculateClientCikkaPayRewards(paidNum, isCreditCardPayment ? 'credit_card' : 'utility')
-              : { cashback: 0, ciPoints: 0 };
-
-          setPendingBillReward({
-            cashbackAmount: fallbackReward.cashback,
-            ciPoints: fallbackReward.ciPoints,
-            billerName: p.billerName || targetBankName || title,
-            amountPaid: paidNum,
-          });
-          if (paidNum > 0 && isCreditCardPayment) {
-            deductCardBalance(
-              {
-                cardId,
-                last4,
-                bankName: targetBankName || p.billerName || title,
-              },
-              paidNum
-            ).catch(() => { });
-          }
-
-          if (paidNum > 0) {
-            saveBillpayReceipt({
-              bbpsTxnId: p.bConnectTxnId || undefined,
-              billerId: billerId || undefined,
-              billerName: p.billerName || targetBankName || title,
-              category: catStr,
-              amountPaid: paidNum,
-              billAmount: paidNum,
-              paidOn: p.completedAt || new Date().toISOString(),
-              customerName: p.customerName || undefined,
-              paidVia: p.paidVia || 'UPI',
-              mobileNumber: mobileNumber || user?.phone || undefined,
-            })
-              .then((saved) => {
-                if (
-                  saved?.rewards &&
-                  (saved.rewards.ciPointsEarned > 0 || saved.rewards.cashbackEarned > 0)
-                ) {
-                  setPendingBillReward((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          cashbackAmount: saved.rewards!.cashbackEarned,
-                          ciPoints: saved.rewards!.ciPointsEarned,
-                        }
-                      : prev
-                  );
-                }
-                refreshWallet().catch(() => { });
-                notifyBillpayClosed();
-              })
-              .catch(() => { });
-          }
+          processPaymentSuccessRef.current(parsed.payload as SetuPaymentSuccessData);
           return;
         }
         if (parsed && parsed.type === 'SETU_TRANSACTIONS_SYNC' && Array.isArray(parsed.transactions)) {
@@ -2849,6 +2980,24 @@ export function BillpayWebviewScreen({
           <Text style={styles.devSimulateBtnText}>DEV: Test Rewards</Text>
         </TouchableOpacity>
       )}
+      {paymentFailure && !webhookSuccess && !paymentHandledRef.current && (
+        <View style={StyleSheet.absoluteFill}>
+          <SetuPaymentFailureView
+            data={paymentFailure}
+            onRetry={() => {
+              setPaymentFailure(null);
+              setHideBottomNavForSetuState(false);
+              handleSessionRecovery();
+            }}
+            onClose={close}
+          />
+        </View>
+      )}
+      {webhookSuccess && !showRewardReveal && (
+        <View style={StyleSheet.absoluteFill}>
+          <SetuPaymentSuccessView data={webhookSuccess} onDone={close} />
+        </View>
+      )}
       {pendingBillReward && !showRewardReveal && (
         <View
           style={[
@@ -2877,7 +3026,7 @@ export function BillpayWebviewScreen({
               if (closedRef.current) return;
               closedRef.current = true;
               notifyBillpayClosed();
-              refreshWallet().catch(() => {});
+              refreshWallet().catch(() => { });
               if (onNavigate) {
                 onNavigate('rewards', {
                   unlockedCashback: pendingBillReward.cashbackAmount,

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polyline, Line, Circle } from 'react-native-svg';
 import { copyToClipboard } from '@/utils/clipboard';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface TransactionCompleteCardProps {
   amount?: string;
   paymentMethod?: string;
@@ -69,7 +70,7 @@ const CasinoDigitReel = React.memo(({
   index: number;
   triggerSeq: number;
 }) => {
-  const stripY = useRef(new Animated.Value(0)).current;
+  const stripY = useState(() => new Animated.Value(0))[0];
 
   const numbers = useMemo(() => {
     const list: number[] = [];
@@ -303,11 +304,11 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
 
   // Animation values matching tranx.html
   const [triggerSeq, setTriggerSeq] = useState(0);
-  const circleScale = useRef(new Animated.Value(0)).current;
-  const checkOpacity = useRef(new Animated.Value(0)).current;
-  const checkScale = useRef(new Animated.Value(0.4)).current;
-  const lowerDetailsOpacity = useRef(new Animated.Value(0)).current;
-  const lowerDetailsY = useRef(new Animated.Value(22)).current;
+  const circleScale = useState(() => new Animated.Value(0))[0];
+  const checkOpacity = useState(() => new Animated.Value(0))[0];
+  const checkScale = useState(() => new Animated.Value(0.4))[0];
+  const lowerDetailsOpacity = useState(() => new Animated.Value(0))[0];
+  const lowerDetailsY = useState(() => new Animated.Value(22))[0];
 
   // Normalized payment method display to prevent duplicate 'UPI UPI'
   const formattedMethod = useMemo(() => {
@@ -430,7 +431,7 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
 
     const receiptSummary = `Cikka Payment Receipt\n\nAmount: ₹${cleanAmount}\nStatus: Transaction Complete\nPayment ID: ${paymentId}\nBank: ${displayBank}\nCategory: ${category}\nPayment Method: ${formattedMethod}\nDate & Time: ${displayTimestamp}\n\nVerified by Cikka`;
 
-    try {
+    return await runTryAsync(async () => {
       if (Platform.OS === 'web' && typeof document !== 'undefined') {
         // 1. Generate high-resolution receipt PNG of that upper dark part
         const blob = await generateReceiptCanvasBlob({
@@ -526,11 +527,11 @@ export const TransactionCompleteCard: React.FC<TransactionCompleteCardProps> = (
           });
         }
       }
-    } catch {
+    }, async () => {
       await copyToClipboard(receiptSummary);
-    } finally {
+    }, async () => {
       setTimeout(() => setCopiedShare(false), 2000);
-    }
+    });
   };
 
   // Rewards press handler with safe fallback to onNavigate

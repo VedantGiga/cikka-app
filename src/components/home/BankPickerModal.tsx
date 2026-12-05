@@ -1,23 +1,30 @@
 import '@/utils/applyGlobalFont';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Animated,
   Dimensions,
-  Easing,
+  FlatList,
   Image,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
+  Keyboard,
+  BackHandler,
+  InteractionManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated, {
+  Easing as REasing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { CikkaIcon } from '../CikkaComponents';
-import CikkaBlurBackdrop from '../common/CikkaBlurBackdrop';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -246,91 +253,247 @@ export interface BankPickerModalProps {
   selectedBankId: string;
   onSelectBank: (bank: BankItem) => void;
   onClose: () => void;
+  /** Slide the sheet away first, then report the selection (parent closes on select). */
+  closeOnSelect?: boolean;
+  /**
+   * Render inside the parent screen instead of a native Modal window. The sheet is
+   * pre-mounted while idle and stays mounted, so opening/closing only runs the
+   * native-driver slide/fade — no dialog window creation or list re-mount.
+   */
+  inline?: boolean;
 }
 
-export const BankPickerModal: React.FC<BankPickerModalProps> = ({
+export interface BankPickerHandle {
+  /** Start the open animation immediately (inline mode) — no parent re-render needed. */
+  open: () => void;
+}
+
+const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalProps>(({
   visible,
   selectedBankId,
-  onSelectBank,
-  onClose,
-}) => {
+  onSelectBank: onSelectBankProp,
+  onClose: onCloseProp,
+  closeOnSelect = false,
+  inline = false,
+}, ref) => {
+  // Stable callbacks: parents pass inline arrows; keep rows from re-rendering on every parent render.
+  const onSelectBankRef = React.useRef(onSelectBankProp);
+  onSelectBankRef.current = onSelectBankProp;
+  const onCloseRef = React.useRef(onCloseProp);
+  onCloseRef.current = onCloseProp;
+  const onSelectBank = useCallback((bank: BankItem) => onSelectBankRef.current(bank), []);
+  const onCloseNotify = useCallback(() => onCloseRef.current(), []);
   const [search, setSearch] = useState('');
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
   const isCompactTabletHeight = isTablet && windowHeight < 850;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  // UI-thread (Reanimated) values: immune to RN-Animated/Fabric commit snapping.
+  const OFFSCREEN_Y = SCREEN_HEIGHT || 750;
+  const backdropOpacity = useSharedValue(0);
+  const sheetY = useSharedValue(OFFSCREEN_Y);
   const [rendered, setRendered] = useState(visible);
+  const selectingRef = React.useRef(false);
+  // Inline mode: open/close are driven purely by native-driver Animated values.
+  // NO React state changes happen while the sheet is moving — on Fabric, re-rendering an
+  // Animated view mid native-animation snaps it back to its JS value for a frame (stutter/flicker).
+  const openRef = React.useRef(false);
+  const pendingOpenRef = React.useRef(false);
+  // 1 = hidden (backdrop moved off-screen so it can't eat touches), 0 = shown.
+  const gate = useSharedValue(1);
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+    transform: [{ translateY: gate.value === 1 ? 20000 : 0 }],
+  }));
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.value }],
+  }));
+
+  const animateIn = useCallback(() => {
+    gate.value = 0;
+    sheetY.value = OFFSCREEN_Y;
+    backdropOpacity.value = 0;
+    backdropOpacity.value = withTiming(1, { duration: 200, easing: REasing.out(REasing.cubic) });
+    sheetY.value = withTiming(0, { duration: 220, easing: REasing.out(REasing.cubic) });
+  }, [OFFSCREEN_Y, backdropOpacity, gate, sheetY]);
+
+  const animateOut = useCallback((done?: () => void) => {
+    backdropOpacity.value = withTiming(0, { duration: 160, easing: REasing.in(REasing.cubic) });
+    sheetY.value = withTiming(
+      OFFSCREEN_Y,
+      { duration: 190, easing: REasing.bezier(0.32, 0, 0.67, 0) },
+      (finished) => {
+        if (finished) {
+          gate.value = 1;
+          if (done) runOnJS(done)();
+        }
+      }
+    );
+  }, [OFFSCREEN_Y, backdropOpacity, gate, sheetY]);
+
+  const inlineOpenNow = useCallback(() => {
+    if (!rendered) {
+      // Tapped before the idle pre-mount finished: mount first, open right after commit.
+      pendingOpenRef.current = true;
+      setRendered(true);
+      return;
+    }
+    selectingRef.current = false;
+    openRef.current = true;
+    animateIn(); // UI-thread animation, no re-render
+  }, [rendered, animateIn]);
+
+  useEffect(() => {
+    if (rendered && pendingOpenRef.current) {
+      pendingOpenRef.current = false;
+      const raf = requestAnimationFrame(() => inlineOpenNow());
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [rendered, inlineOpenNow]);
+
+  /** Runs after the sheet is fully off-screen: now it's safe to touch React state. */
+  const afterInlineClosed = useCallback(() => {
+    setSearch((prev) => (prev === '' ? prev : ''));
+  }, []);
+
+  React.useImperativeHandle(ref, () => ({ open: inlineOpenNow }), [inlineOpenNow]);
+
+  const onClose = useCallback(() => {
+    if (!inline) {
+      onCloseNotify();
+      return;
+    }
+    if (!openRef.current) return;
+    openRef.current = false;
+    Keyboard.dismiss();
+    animateOut(() => {
+      afterInlineClosed();
+      onCloseNotify();
+    });
+  }, [inline, animateOut, onCloseNotify, afterInlineClosed]);
+
+  useEffect(() => {
+    if (!inline || rendered) return;
+    const task = InteractionManager.runAfterInteractions(() => setRendered(true));
+    return () => task.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inline]);
+
+  useEffect(() => {
+    if (!inline) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!openRef.current) return false;
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [inline, onClose]);
 
   // Responsive bottom padding ensuring Done button sits cleanly above Android nav bar & iOS home indicator
   const bottomNavPadding = Math.max(insets.bottom + 16, Platform.OS === 'android' ? 36 : 24);
 
-  const filteredBanks = CIKKA_BANKS.filter((b) =>
-    b.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredBanks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return CIKKA_BANKS;
+    return CIKKA_BANKS.filter((b) => b.name.toLowerCase().includes(q));
+  }, [search]);
 
   useEffect(() => {
+    if (inline) {
+      if (visible && !openRef.current) inlineOpenNow();
+      return;
+    }
     if (visible) {
+      selectingRef.current = false;
+      setSearch('');
       setRendered(true);
-      sheetAnim.setValue(SCREEN_HEIGHT || 750);
-      backdropAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(sheetAnim, {
-          toValue: 0,
-          damping: 28,
-          stiffness: 240,
-          mass: 0.85,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      const raf = requestAnimationFrame(() => animateIn());
+      return () => cancelAnimationFrame(raf);
     } else if (rendered) {
-      Animated.parallel([
-        Animated.timing(backdropAnim, {
-          toValue: 0,
-          duration: 180,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(sheetAnim, {
-          toValue: SCREEN_HEIGHT || 750,
-          duration: 220,
-          easing: Easing.bezier(0.32, 0, 0.67, 0),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setRendered(false);
-      });
+      animateOut(() => setRendered(false));
     }
   }, [visible]);
 
+  const renderBankItem = useCallback(
+    ({ item: bank }: { item: BankItem }) => {
+      const isSelected = bank.id === selectedBankId;
+      return (
+        <TouchableOpacity
+          style={[
+            styles.bankItem,
+            isTablet && styles.bankItemTablet,
+            isSelected && styles.bankItemSelected,
+          ]}
+          onPress={() => {
+            Keyboard.dismiss();
+            if (!closeOnSelect) {
+              onSelectBank(bank);
+              return;
+            }
+            if (selectingRef.current) return;
+            selectingRef.current = true;
+            openRef.current = false;
+            // Close on the UI thread first; every React update (new bank, search reset)
+            // happens only after the sheet is fully off-screen.
+            animateOut(() => {
+              if (inline) afterInlineClosed();
+              onSelectBank(bank);
+            });
+          }}
+          activeOpacity={0.7}
+        >
+          <View style={[styles.bankLeft, isTablet && styles.bankLeftTablet]}>
+            <View style={[styles.logoWrap, isTablet && styles.logoWrapTablet]}>
+              {bank.logoSource || BANK_IMAGE_MAP[bank.id] ? (
+                <Image
+                  source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
+                  style={[styles.bankLogoImg, isTablet && styles.bankLogoImgTablet]}
+                  resizeMode="contain"
+                  fadeDuration={0}
+                />
+              ) : (
+                bank.logoComponent || (
+                  <CikkaIcon name="CreditCard" size={isTablet ? 28 : 24} color="#18181b" />
+                )
+              )}
+            </View>
+            <Text style={[styles.bankName, isTablet && styles.bankNameTablet]} numberOfLines={1}>
+              {bank.name}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.radioCircle,
+              isTablet && styles.radioCircleTablet,
+              isSelected && { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
+            ]}
+          >
+            {isSelected && <CikkaIcon name="Check" size={isTablet ? 14 : 12} color="#fff" />}
+          </View>
+        </TouchableOpacity>
+      );
+    },
+    [selectedBankId, isTablet, onSelectBank, closeOnSelect, inline, animateOut, afterInlineClosed]
+  );
+
   if (!visible && !rendered) return null;
 
-  return (
-    <Modal
-      visible={true}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View style={[styles.overlay, isTablet && styles.overlayTablet]}>
+  const sheetContent = (
+      <View style={[styles.overlay, isTablet && styles.overlayTablet]} pointerEvents="box-none">
         {/* Stationary Ambient Blur Backdrop descending across full screen */}
-        <CikkaBlurBackdrop opacityAnim={backdropAnim} onPress={onClose} />
-        <Animated.View
+        {/* Plain tint backdrop (no live blur) — keeps the popup opening instantly */}
+        <Reanimated.View style={[StyleSheet.absoluteFill, styles.backdropTint, backdropStyle]}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+        </Reanimated.View>
+        <Reanimated.View
           style={[
             styles.sheet,
             isTablet && [
               styles.sheetTablet,
               { maxWidth: Math.min(windowWidth - 72, 640) },
             ],
-            { transform: [{ translateY: sheetAnim }] },
+            sheetStyle,
           ]}
         >
           {/* Header */}
@@ -375,54 +538,20 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
           </View>
 
           {/* List */}
-          <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-            {filteredBanks.map((bank) => {
-              const isSelected = bank.id === selectedBankId;
-              return (
-                <TouchableOpacity
-                  key={bank.id}
-                  style={[
-                    styles.bankItem,
-                    isTablet && styles.bankItemTablet,
-                    isSelected && styles.bankItemSelected,
-                  ]}
-                  onPress={() => {
-                    onSelectBank(bank);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.bankLeft, isTablet && styles.bankLeftTablet]}>
-                    <View style={[styles.logoWrap, isTablet && styles.logoWrapTablet]}>
-                      {bank.logoSource || BANK_IMAGE_MAP[bank.id] ? (
-                        <Image
-                          source={bank.logoSource || BANK_IMAGE_MAP[bank.id]}
-                          style={[styles.bankLogoImg, isTablet && styles.bankLogoImgTablet]}
-                          resizeMode="contain"
-                        />
-                      ) : (
-                        bank.logoComponent || (
-                          <CikkaIcon name="CreditCard" size={isTablet ? 28 : 24} color="#18181b" />
-                        )
-                      )}
-                    </View>
-                    <Text style={[styles.bankName, isTablet && styles.bankNameTablet]} numberOfLines={1}>
-                      {bank.name}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      isTablet && styles.radioCircleTablet,
-                      isSelected && { backgroundColor: '#7c3aed', borderColor: '#7c3aed' },
-                    ]}
-                  >
-                    {isSelected && <CikkaIcon name="Check" size={isTablet ? 14 : 12} color="#fff" />}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+            <FlatList
+            data={filteredBanks}
+            keyExtractor={(item) => item.id}
+            renderItem={renderBankItem}
+            style={styles.list}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            keyboardDismissMode="on-drag"
+                  initialNumToRender={CIKKA_BANKS.length}
+                  maxToRenderPerBatch={CIKKA_BANKS.length}
+                  windowSize={21}
+                  removeClippedSubviews={false}
+                  ListFooterComponent={<View style={{ height: 12 }} />}
+          />
 
           {/* Done CTA Button with Android Nav Bar Safe Area Padding */}
           <View style={[styles.doneBtnWrap, { paddingBottom: bottomNavPadding }]}>
@@ -434,13 +563,49 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               <Text style={[styles.doneBtnText, isTablet && styles.doneBtnTextTablet]}>Done</Text>
             </TouchableOpacity>
           </View>
-        </Animated.View>
+        </Reanimated.View>
       </View>
+  );
+
+  if (inline) {
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, styles.inlineHost]}
+        pointerEvents="box-none"
+      >
+        {sheetContent}
+      </View>
+    );
+  }
+
+  return (
+    <Modal
+      visible={true}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      {sheetContent}
     </Modal>
   );
-};
+});
+
+export const BankPickerModal = React.memo(BankPickerModalImpl, (prev, next) =>
+  prev.visible === next.visible &&
+  prev.selectedBankId === next.selectedBankId &&
+  prev.closeOnSelect === next.closeOnSelect &&
+  prev.inline === next.inline
+);
 
 const styles = StyleSheet.create({
+  inlineHost: {
+    zIndex: 1000,
+    elevation: 1000,
+  },
+  backdropTint: {
+    backgroundColor: 'rgba(0, 0, 0, 0.32)',
+  },
   overlay: {
     flex: 1,
     backgroundColor: 'transparent',

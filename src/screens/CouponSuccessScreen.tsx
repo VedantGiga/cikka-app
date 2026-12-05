@@ -24,11 +24,11 @@ export default function CouponSuccessScreen({ onNavigate, onBack, data }: Coupon
   const [modalType, setModalType] = useState<'none' | 'redeem' | 'terms'>('none');
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isClosingModal, setIsClosingModal] = useState(false);
-  const slideAnim = useRef(new Animated.Value(height)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useState(() => new Animated.Value(height))[0];
+  const fadeAnim = useState(() => new Animated.Value(0))[0];
 
-  const waveAnim = useRef(new Animated.Value(0)).current;
-  const enterAnims = useRef([...Array(5)].map(() => new Animated.Value(0))).current;
+  const waveAnim = useState(() => new Animated.Value(0))[0];
+  const enterAnims = useState(() => [...Array(5)].map(() => new Animated.Value(0)))[0];
 
   useEffect(() => {
     setAndroidNavBarLight();

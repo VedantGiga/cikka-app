@@ -28,6 +28,7 @@ import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTrans
 import { subscribeBillpayClosed } from '@/utils/billpayEvents';
 import { formatReceiptDateTime, parseFlexibleDate } from '@/utils/dateFormat';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export const formatCikkaTxId = (
@@ -406,8 +407,8 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   }, [allTransactions]);
 
   // Smooth entrance animation
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(24)).current;
+  const fadeAnim = useState(() => new Animated.Value(0))[0];
+  const slideAnim = useState(() => new Animated.Value(24))[0];
 
   useEffect(() => {
     Animated.parallel([
@@ -447,7 +448,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   }, []);
 
   const loadTransactions = async () => {
-    try {
+    return await runTryAsync(async () => {
       setIsLoading(true);
       const rawHistory = await getBillpayHistory();
       const history = rawHistory.filter(
@@ -467,13 +468,13 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
       } else {
         setHistoryData(PAYMENT_HISTORY_DATA);
       }
-    } catch (_err) {
+    }, async (_err) => {
       setHistoryData((prev) => (prev.length > 0 ? prev : PAYMENT_HISTORY_DATA));
-    } finally {
+    }, async () => {
       setIsLoading(false);
       initialHistoryLoadedRef.current = true;
       tryOpenInitialGate();
-    }
+    });
   };
 
   // Refresh after the Setu BillPay webview closes (a payment or complaint may have happened)
@@ -514,7 +515,7 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
   const handleShareReceipt = async (tx: PaymentTransaction) => {
     if (sharingReceipt) return;
     setSharingReceipt(true);
-    try {
+    return await runTryAsync(async () => {
       if (receiptShotRef.current) {
         const uri = await captureRef(receiptShotRef, {
           format: 'png',
@@ -534,16 +535,16 @@ export default function PaymentHistoryScreen({ onNavigate, onBack, data }: Payme
         message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}\nCategory: ${tx.category}\nPayment Method: ${tx.paymentMethod}\nStatus: ${tx.status}`,
         title: `Cikka Receipt - ${tx.name}`,
       });
-    } catch (_err) {
+    }, async (_err) => {
       try {
         await Share.share({
           message: `${tx.amount} of ${tx.name} bill has been paid\n\nTransaction ID: ${tx.referenceId}\nDate & Time: ${tx.dateStr}`,
           title: `Cikka Receipt - ${tx.name}`,
         });
       } catch (_) {}
-    } finally {
+    }, async () => {
       setSharingReceipt(false);
-    }
+    });
   };
 
   const renderIcon = (type: PaymentTransaction['iconType'], size: number = 20) => {

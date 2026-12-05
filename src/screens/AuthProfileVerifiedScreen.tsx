@@ -4,6 +4,7 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAuthProfileVerifiedHtml } from '@/components/auth/authProfileVerifiedHtmlSource';
 
+import { runTry } from '@/utils/tryFlow';
 export interface AuthProfileVerifiedScreenProps {
   onContinue?: () => void;
   data?: any;
@@ -16,14 +17,14 @@ export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVer
 
   const handleMessageData = useCallback(
     (rawData: any) => {
-      try {
+      return runTry(() => {
         const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
         if (parsed && (parsed.type === 'CONTINUE' || parsed.type === 'NAVIGATE_CARD')) {
           onContinue?.();
         }
-      } catch {
+      }, () => {
         // Ignore non-json
-      }
+      }, null);
     },
     [onContinue]
   );

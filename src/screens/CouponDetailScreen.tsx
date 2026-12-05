@@ -29,8 +29,8 @@ export default function CouponDetailScreen({ group, onBack }: CouponDetailScreen
   const [copiedType, setCopiedType] = useState<'code' | 'pin' | null>(null);
   const [showPin, setShowPin] = useState(false);
 
-  const cardEnterAnim = useRef(new Animated.Value(0)).current;
-  const cardFloatAnim = useRef(new Animated.Value(0)).current;
+  const cardEnterAnim = useState(() => new Animated.Value(0))[0];
+  const cardFloatAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     cardEnterAnim.setValue(0);

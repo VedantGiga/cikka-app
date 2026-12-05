@@ -23,6 +23,7 @@ import { getInMemoryCatalog } from '@/services/mallService';
 import { apiRequest } from '@/api/client';
 import { AddReviewModal } from '@/components/mall/AddReviewModal';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: SCREEN_W } = Dimensions.get('window');
 
 export interface RatingsReviewsScreenProps {
@@ -192,7 +193,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
-    try {
+    return await runTryAsync(async () => {
       const res = await apiRequest<{
         success: boolean;
         stats?: ReviewStats;
@@ -257,13 +258,13 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           photosCount: 0,
         });
       }
-    } catch (err) {
+    }, async (err) => {
       console.warn('[RatingsReviewsScreen] Error fetching reviews:', err);
       setReviewsList(getFallbackMocks());
-    } finally {
+    }, async () => {
       setLoading(false);
       setRefreshing(false);
-    }
+    });
   }, [product?.id, product.brand, product.title, product.rating, product.reviews]);
 
   useEffect(() => {
