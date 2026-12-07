@@ -654,15 +654,6 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                               <View style={styles.faqAnswerBody}>
                                 <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
                                 <View style={styles.faqActionRow}>
-                                  {item.actionHook?.screen && (
-                                    <TouchableOpacity
-                                      style={styles.faqActionChip}
-                                      activeOpacity={0.8}
-                                      onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
-                                    >
-                                      <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
-                                    </TouchableOpacity>
-                                  )}
                                   <TouchableOpacity
                                     style={styles.faqTicketLinkBtn}
                                     activeOpacity={0.8}
@@ -729,15 +720,6 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                             <View style={styles.faqAnswerBody}>
                               <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
                               <View style={styles.faqActionRow}>
-                                {item.actionHook?.screen && (
-                                  <TouchableOpacity
-                                    style={styles.faqActionChip}
-                                    activeOpacity={0.8}
-                                    onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
-                                  >
-                                    <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
-                                  </TouchableOpacity>
-                                )}
                                 <TouchableOpacity
                                   style={styles.faqTicketLinkBtn}
                                   activeOpacity={0.8}

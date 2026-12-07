@@ -1613,7 +1613,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 10,
-    elevation: 4,
+    elevation: 0,
   },
   heroSlideImage: {
     width: '100%',

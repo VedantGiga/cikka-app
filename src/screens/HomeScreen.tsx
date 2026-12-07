@@ -1125,20 +1125,20 @@ export default function HomeScreen({
           ]}
           pointerEvents="none"
         >
-          {/* Base obsidian depth gradient (#0D0914 top -> #08070B bottom) */}
+          {/* Base obsidian depth gradient with rich upper purple wash */}
           <LinearGradient
-            colors={['#0D0914', '#09070E', '#08070B']}
-            locations={[0, 0.45, 1.0]}
+            colors={['#250B47', '#140826', '#08070B']}
+            locations={[0, 0.48, 1.0]}
             style={StyleSheet.absoluteFill}
           />
-          {/* Vivid top-right purple-orchid diagonal glow + mid-right violet wash */}
+          {/* Broad, rich top-right & right-side atmospheric purple shade extending behind Pay Now & Statements */}
           {Platform.OS === 'web' ? (
             <View
               style={[
                 StyleSheet.absoluteFill,
                 {
                   backgroundImage:
-                    'radial-gradient(ellipse 65% 58% at 92% 48%, rgba(126, 34, 206, 0.34) 0%, rgba(76, 29, 149, 0.14) 50%, rgba(8, 7, 11, 0) 85%), radial-gradient(ellipse 88% 82% at 88% 12%, rgba(168, 85, 247, 0.72) 0%, rgba(139, 92, 246, 0.45) 32%, rgba(91, 33, 182, 0.22) 58%, rgba(8, 7, 11, 0) 85%)',
+                    'radial-gradient(ellipse 68% 46% at 96% 42%, rgba(126, 34, 206, 0.36) 0%, rgba(88, 28, 135, 0.16) 52%, rgba(8, 7, 11, 0) 88%), radial-gradient(ellipse 130% 82% at 90% 20%, rgba(147, 51, 234, 0.78) 0%, rgba(126, 34, 206, 0.54) 30%, rgba(88, 28, 135, 0.28) 58%, rgba(59, 7, 100, 0.10) 84%, rgba(8, 7, 11, 0) 100%)',
                   backgroundRepeat: 'no-repeat',
                   backgroundSize: '100% 100%',
                 } as any,
@@ -1149,32 +1149,33 @@ export default function HomeScreen({
               <Defs>
                 <RadialGradient
                   id="homePlumUpperGlow"
-                  cx="88%"
-                  cy="12%"
-                  rx="88%"
+                  cx="90%"
+                  cy="20%"
+                  rx="130%"
                   ry="82%"
-                  r="85%"
-                  fx="88%"
-                  fy="12%"
+                  r="110%"
+                  fx="90%"
+                  fy="20%"
                 >
-                  <Stop offset="0%" stopColor="#A855F7" stopOpacity={0.72} />
-                  <Stop offset="32%" stopColor="#8B5CF6" stopOpacity={0.45} />
-                  <Stop offset="58%" stopColor="#5B21B6" stopOpacity={0.22} />
-                  <Stop offset="85%" stopColor="#08070B" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#9333EA" stopOpacity={0.78} />
+                  <Stop offset="30%" stopColor="#7E22CE" stopOpacity={0.54} />
+                  <Stop offset="58%" stopColor="#581C87" stopOpacity={0.28} />
+                  <Stop offset="84%" stopColor="#3B0764" stopOpacity={0.10} />
+                  <Stop offset="100%" stopColor="#08070B" stopOpacity={0} />
                 </RadialGradient>
                 <RadialGradient
                   id="homeVioletRightGlow"
-                  cx="92%"
-                  cy="48%"
-                  rx="65%"
-                  ry="58%"
-                  r="62%"
-                  fx="92%"
-                  fy="48%"
+                  cx="96%"
+                  cy="42%"
+                  rx="68%"
+                  ry="46%"
+                  r="60%"
+                  fx="96%"
+                  fy="42%"
                 >
-                  <Stop offset="0%" stopColor="#7E22CE" stopOpacity={0.34} />
-                  <Stop offset="50%" stopColor="#4C1D95" stopOpacity={0.14} />
-                  <Stop offset="85%" stopColor="#08070B" stopOpacity={0} />
+                  <Stop offset="0%" stopColor="#7E22CE" stopOpacity={0.36} />
+                  <Stop offset="52%" stopColor="#581C87" stopOpacity={0.16} />
+                  <Stop offset="88%" stopColor="#08070B" stopOpacity={0} />
                 </RadialGradient>
               </Defs>
               <Rect width="100%" height="100%" fill="url(#homePlumUpperGlow)" />
@@ -1361,7 +1362,7 @@ export default function HomeScreen({
                           height: Math.round(32 * tScale),
                           borderRadius: Math.round(16 * tScale),
                         },
-                        { backgroundColor: '#09090b', alignItems: 'center', justifyContent: 'center' },
+                        { backgroundColor: 'rgba(139, 92, 246, 0.36)', alignItems: 'center', justifyContent: 'center' },
                       ]}
                     >
                       <Text style={{ color: '#ffffff', fontSize: isTablet ? Math.round(12 * tScale) : 12, fontWeight: '700' }}>
@@ -2813,9 +2814,9 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -2823,14 +2824,10 @@ const styles = StyleSheet.create({
       ? ({
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
-        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(0, 0, 0, 0.16)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22)',
       } as any)
       : {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.16,
-        shadowRadius: 8,
-        elevation: 2,
+        elevation: 0,
       }),
   },
   notifDotWrap: {
@@ -2843,20 +2840,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   purpleNotifDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: '#c084fc',
-    borderWidth: 1.5,
-    borderColor: '#09090B',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#D8B4FE',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.75)',
   },
   walletBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -2864,39 +2861,26 @@ const styles = StyleSheet.create({
       ? ({
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
-        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(0, 0, 0, 0.16)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22)',
       } as any)
       : {
-        shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.16,
-        shadowRadius: 8,
-        elevation: 2,
+        elevation: 0,
       }),
   },
   activeBoxBorder: {
     borderColor: '#c084fc',
-    shadowColor: '#c084fc',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 2,
   },
   profileAvatarBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: 'rgba(192, 132, 252, 0.72)',
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.26)',
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#c084fc',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.28,
-    shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   profileAvatarImg: {
     width: 32,
@@ -2976,8 +2960,6 @@ const styles = StyleSheet.create({
     height: 88,
     borderRadius: 22,
     backgroundColor: 'rgba(18, 16, 26, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -3040,8 +3022,6 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 14,
     backgroundColor: 'rgba(18, 16, 26, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
