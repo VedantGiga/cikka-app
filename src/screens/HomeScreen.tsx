@@ -2830,7 +2830,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.16,
         shadowRadius: 8,
-        elevation: 2,
+        elevation: 0,
       }),
   },
   notifDotWrap: {
@@ -2871,7 +2871,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.16,
         shadowRadius: 8,
-        elevation: 2,
+        elevation: 0,
       }),
   },
   activeBoxBorder: {
@@ -2880,7 +2880,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.35,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   profileAvatarBtn: {
     width: 36,
@@ -2896,7 +2896,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.28,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   profileAvatarImg: {
     width: 32,

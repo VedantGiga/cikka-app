@@ -345,12 +345,17 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
       const img =
         it?.image ||
         it?.imageUrl ||
+        it?.frontImage ||
+        it?.thumbnail ||
+        it?.img ||
+        it?.photo ||
         (Array.isArray(it?.images) && it.images[0]) ||
         it?.product?.image ||
         it?.product?.imageUrl ||
+        it?.product?.frontImage ||
+        it?.product?.thumbnail ||
         (Array.isArray(it?.product?.images) && it.product.images[0]) ||
-        effectiveData?.productImage ||
-        effectiveData?.image ||
+        (allOrderItems.length <= 1 ? effectiveData?.productImage || effectiveData?.image : '') ||
         '';
       const title = it?.title || it?.name || it?.product?.title || it?.product?.name || `Item ${idx + 1}`;
       const itemBrand = it?.brand || it?.brandName || it?.product?.brand || it?.product?.brandName || '';
@@ -729,7 +734,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
 
                     return offsets.map((offset, idx) => {
                       const rawPhoto = productPhotos[idx] || productPhotos[0];
-                      const photo = typeof rawPhoto === 'string' ? rawPhoto : (rawPhoto as any)?.uri || productImage;
+                      const photo = typeof rawPhoto === 'string' ? rawPhoto : (rawPhoto as any)?.image || (rawPhoto as any)?.uri || productImage;
                       const rotate =
                         visibleCount === 1
                           ? '0deg'

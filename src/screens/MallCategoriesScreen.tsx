@@ -234,7 +234,7 @@ export default function MallCategoriesScreen({
       <View
         style={[
           styles.header,
-          { paddingTop: Math.max(insets.top + 32, Platform.OS === 'android' ? 56 : 44) },
+          { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 14 : 12) + 8 },
         ]}
       >
         <TouchableOpacity

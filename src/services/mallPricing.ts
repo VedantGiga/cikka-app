@@ -125,6 +125,7 @@ export const buildQuoteItems = (lines: PricingCartLine[]): { items: QuoteItemInp
       productId: line.productId.trim(),
       ...(line.variantId && isDbProductId(line.variantId) ? { variantId: line.variantId } : {}),
       qty,
+      ...((line as any).price ? { price: Number((line as any).price) } : {}),
     });
   }
   return { items, blocked };

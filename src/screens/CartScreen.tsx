@@ -83,6 +83,7 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
         productId: item.product?.id,
         variantId: item.variantId || resolveVariantId(item.product, item.size, item.color),
         qty: item.qty,
+        price: item.product?.price,
         name: item.product?.title,
       })),
     [cartItems]
