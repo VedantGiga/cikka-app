@@ -1,6 +1,6 @@
 import { createBillpaySession } from '@/api/billpay';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
-import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
+import { FloatingBottomNav, getFloatingNavMetrics } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
@@ -210,23 +210,50 @@ export default function HomeScreen({
   const { appWidth, appHeight } = useResponsiveLayout();
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const isTablet = Math.min(appWidth, appHeight) >= 560;
+  const isWideContainer = appWidth >= 600;
+  const isCompactPhoneHeight = !isTablet && appHeight < 780;
   const isCompactTabletHeight = isTablet && appHeight < 860;
   const tScale = isTablet
     ? (isCompactTabletHeight
-      ? Math.min(1.38, Math.max(1.25, Math.min(appWidth, appHeight) / 560))
-      : Math.min(1.55, Math.max(1.35, Math.min(appWidth, appHeight) / 520)))
+      ? Math.min(1.22, Math.max(1.05, Math.min(appWidth, appHeight) / 620))
+      : Math.min(1.55, Math.max(1.3, Math.min(appWidth, appHeight) / 520)))
     : 1;
   const cardWidth = isTablet
     ? (isCompactTabletHeight
-      ? Math.min(400, Math.round(appWidth * 0.52))
+      ? Math.min(380, Math.round(appWidth * 0.50))
       : Math.min(440, Math.round(appWidth * 0.60)))
     : Math.min(296, appWidth - 44);
   const cardHeight = Math.round(cardWidth / 1.586);
   const blackSectionHeight = isTablet
     ? (isCompactTabletHeight
-      ? Math.min(Math.max(Math.round(appHeight * 0.40), 295), 350)
-      : Math.min(Math.max(Math.round(appHeight * 0.40), 400), 470))
-    : Math.min(Math.max(Math.round(appHeight * 0.386), 316), 342);
+      ? Math.min(Math.max(Math.round(appHeight * 0.36), 275), 335)
+      : Math.min(Math.max(Math.round(appHeight * 0.39), 380), 460))
+    : isCompactPhoneHeight
+      ? Math.min(Math.max(Math.round(appHeight * 0.355), 236), 274)
+      : Math.min(Math.max(Math.round(appHeight * 0.386), 316), 342);
+  const navMetrics = getFloatingNavMetrics(appWidth, appHeight, insets.bottom);
+  const availableSheetHeight = Math.max(240, appHeight - blackSectionHeight - navMetrics.reservedBottomSpace);
+  const sheetVerticalScale = isTablet
+    ? Math.min(tScale, Math.max(0.82, (availableSheetHeight - 24) / 400))
+    : isCompactPhoneHeight
+      ? Math.min(1, Math.max(0.7, (availableSheetHeight - 28) / 390))
+      : 1;
+  const sheetResponsivePadTop = Math.round(18 * sheetVerticalScale);
+  const sheetHeadingMarginBottom = Math.round(10 * sheetVerticalScale);
+  const serviceStackGap = Math.max(7, Math.round(12 * sheetVerticalScale));
+  const serviceCardMinH = Math.max(58, Math.round(84 * sheetVerticalScale));
+  const serviceCardPadV = Math.max(10, Math.round(18 * sheetVerticalScale));
+  const addCardBtnH = Math.max(44, Math.round(56 * sheetVerticalScale));
+  const addCardMarginTop = Math.max(8, Math.round(12 * sheetVerticalScale));
+  const sheetCardResponsiveStyle =
+    isTablet || isCompactPhoneHeight
+      ? {
+        minHeight: serviceCardMinH,
+        paddingVertical: serviceCardPadV,
+        paddingHorizontal: Math.round(16 * (isTablet ? tScale : 1)),
+        borderRadius: Math.round(22 * Math.min(1.25, sheetVerticalScale)),
+      }
+      : undefined;
   const { user } = useAuth();
   const formatFirstName = (fullName?: string) => {
     if (!fullName) return 'Member';
@@ -456,47 +483,47 @@ export default function HomeScreen({
 
   // PanResponder to allow buttery smooth dragging of white sheet up to 80% or down to 65%
   const dragPanResponder = useState(() => PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onStartShouldSetPanResponderCapture: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 2,
-      onMoveShouldSetPanResponderCapture: (_, gestureState) => Math.abs(gestureState.dy) > 2,
-      onPanResponderTerminationRequest: () => false, // PREVENTS SCROLLVIEW FROM PREEMPTING GESTURE!
-      onPanResponderGrant: () => {
-        setIsDraggingSheet(true);
-        sheetExpandAnim.stopAnimation((val) => {
-          panStartAnimVal.current = val;
-        });
-      },
-      onPanResponderMove: (_, gestureState) => {
-        // Dragging up (negative dy) increases progress towards 80% (progress = 1)
-        // Dragging down (positive dy) decreases progress towards 65% (progress = 0)
-        const deltaProgress = -gestureState.dy / dragDistance;
-        const nextVal = Math.min(1, Math.max(0, panStartAnimVal.current + deltaProgress));
-        sheetExpandAnim.setValue(nextVal);
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        setIsDraggingSheet(false);
-        if (gestureState.dy < -15 || gestureState.vy < -0.3) {
-          animateSheetExpansion(true);
-        } else if (gestureState.dy > 15 || gestureState.vy > 0.3) {
-          animateSheetExpansion(false);
-        } else if (Math.abs(gestureState.dy) <= 6) {
-          // Tap toggle
-          animateSheetExpansion(!isSheetExpandedRef.current);
-        } else {
-          // Snap to closest boundary
-          sheetExpandAnim.stopAnimation((currentVal) => {
-            animateSheetExpansion(currentVal >= 0.5);
-          });
-        }
-      },
-      onPanResponderTerminate: () => {
-        setIsDraggingSheet(false);
+    onStartShouldSetPanResponder: () => true,
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 2,
+    onMoveShouldSetPanResponderCapture: (_, gestureState) => Math.abs(gestureState.dy) > 2,
+    onPanResponderTerminationRequest: () => false, // PREVENTS SCROLLVIEW FROM PREEMPTING GESTURE!
+    onPanResponderGrant: () => {
+      setIsDraggingSheet(true);
+      sheetExpandAnim.stopAnimation((val) => {
+        panStartAnimVal.current = val;
+      });
+    },
+    onPanResponderMove: (_, gestureState) => {
+      // Dragging up (negative dy) increases progress towards 80% (progress = 1)
+      // Dragging down (positive dy) decreases progress towards 65% (progress = 0)
+      const deltaProgress = -gestureState.dy / dragDistance;
+      const nextVal = Math.min(1, Math.max(0, panStartAnimVal.current + deltaProgress));
+      sheetExpandAnim.setValue(nextVal);
+    },
+    onPanResponderRelease: (_, gestureState) => {
+      setIsDraggingSheet(false);
+      if (gestureState.dy < -15 || gestureState.vy < -0.3) {
+        animateSheetExpansion(true);
+      } else if (gestureState.dy > 15 || gestureState.vy > 0.3) {
+        animateSheetExpansion(false);
+      } else if (Math.abs(gestureState.dy) <= 6) {
+        // Tap toggle
+        animateSheetExpansion(!isSheetExpandedRef.current);
+      } else {
+        // Snap to closest boundary
         sheetExpandAnim.stopAnimation((currentVal) => {
           animateSheetExpansion(currentVal >= 0.5);
         });
-      },
-    }))[0];
+      }
+    },
+    onPanResponderTerminate: () => {
+      setIsDraggingSheet(false);
+      sheetExpandAnim.stopAnimation((currentVal) => {
+        animateSheetExpansion(currentVal >= 0.5);
+      });
+    },
+  }))[0];
 
   // Staged HTML-matching Entrance & Exit Animations
   // blackStage0 entrance: delay 0.04s, 0.48s cubic-bezier(0.16, 1, 0.3, 1), translateY 18->0, scale 0.99->1, opacity 0->1
@@ -1103,13 +1130,18 @@ export default function HomeScreen({
         {...(Platform.OS === 'web' ? { id: 'home-black-section' } : {})}
         style={[
           styles.blackSection,
+          isWideContainer && {
+            paddingHorizontal: Math.min(44, Math.round(appWidth * 0.06)),
+          },
           isTablet && {
-            paddingHorizontal: 36,
             paddingBottom: Math.round(18 * tScale),
+          },
+          isCompactPhoneHeight && {
+            paddingBottom: 12,
           },
           {
             height: blackSectionHeight,
-            paddingTop: topPadding,
+            paddingTop: isCompactPhoneHeight ? Math.max(8, topPadding - 4) : topPadding,
             opacity: headerOpacity,
             transform: [{ translateY: headerTranslateY }, { scale: headerScale }],
           },
@@ -1189,6 +1221,7 @@ export default function HomeScreen({
           <Animated.View
             style={[
               styles.stageView0,
+              isWideContainer && { maxWidth: 680, alignSelf: 'center', width: '100%' },
               {
                 opacity: homeStageOpacity,
                 transform: [
@@ -1204,6 +1237,7 @@ export default function HomeScreen({
               style={[
                 styles.headerRow,
                 isTablet && { paddingTop: Math.round(18 * tScale) },
+                isCompactPhoneHeight && { paddingTop: 4 },
               ]}
             >
               <View style={styles.greetingWrap}>
@@ -1228,6 +1262,10 @@ export default function HomeScreen({
                     isTablet && {
                       fontSize: Math.round(28 * tScale),
                       lineHeight: Math.round(33 * tScale),
+                    },
+                    isCompactPhoneHeight && {
+                      fontSize: 23,
+                      lineHeight: 27,
                     },
                   ]}
                 >
@@ -1405,6 +1443,10 @@ export default function HomeScreen({
                             fontSize: Math.round(58 * tScale),
                             lineHeight: Math.round(62 * tScale),
                           },
+                          isCompactPhoneHeight && {
+                            fontSize: 44,
+                            lineHeight: 48,
+                          },
                         ]}
                         numberOfLines={1}
                         adjustsFontSizeToFit
@@ -1415,6 +1457,7 @@ export default function HomeScreen({
                           style={[
                             styles.duesAmountDecimal,
                             isTablet && { fontSize: Math.round(33 * tScale) },
+                            isCompactPhoneHeight && { fontSize: 26 },
                           ]}
                         >
                           {duesInfo.decimal}
@@ -1463,6 +1506,11 @@ export default function HomeScreen({
                         height: Math.round(94 * tScale),
                         borderRadius: Math.round(24 * tScale),
                       },
+                      isCompactPhoneHeight && {
+                        width: 86,
+                        height: 74,
+                        borderRadius: 18,
+                      },
                     ]}
                     activeOpacity={0.86}
                     onPress={() => onNavigate?.('pay')}
@@ -1489,7 +1537,13 @@ export default function HomeScreen({
               </View>
 
               {/* 3 Sleek Horizontal Glass Utility Pills (Cards, History, Statements) */}
-              <View style={[styles.actionPillsRow, isTablet && { gap: Math.round(12 * tScale), marginTop: Math.round(22 * tScale) }]}>
+              <View
+                style={[
+                  styles.actionPillsRow,
+                  isTablet && { gap: Math.round(12 * tScale), marginTop: Math.round(22 * tScale) },
+                  isCompactPhoneHeight && { marginTop: 10, gap: 8 },
+                ]}
+              >
                 {/* 1. Cards */}
                 <TouchableOpacity
                   style={[
@@ -1499,6 +1553,7 @@ export default function HomeScreen({
                       borderRadius: Math.round(15 * tScale),
                       gap: Math.round(7 * tScale),
                     },
+                    isCompactPhoneHeight && { height: 38, borderRadius: 12 },
                   ]}
                   activeOpacity={0.85}
                   onPress={() => setSavedCardsDrawerVisible(true)}
@@ -1535,6 +1590,7 @@ export default function HomeScreen({
                       borderRadius: Math.round(15 * tScale),
                       gap: Math.round(7 * tScale),
                     },
+                    isCompactPhoneHeight && { height: 38, borderRadius: 12 },
                   ]}
                   activeOpacity={0.85}
                   onPress={() => onNavigate?.('payment-history', { from: 'home' })}
@@ -1571,6 +1627,7 @@ export default function HomeScreen({
                       borderRadius: Math.round(15 * tScale),
                       gap: Math.round(7 * tScale),
                     },
+                    isCompactPhoneHeight && { height: 38, borderRadius: 12 },
                   ]}
                   activeOpacity={0.85}
                   onPress={() => onNavigate?.('statements')}
@@ -1859,12 +1916,12 @@ export default function HomeScreen({
           style={styles.sheetScroll}
           contentContainerStyle={[
             styles.sheetScrollContent,
-            isTablet && {
-              paddingHorizontal: 36,
-              paddingTop: Math.round(18 * tScale),
-              paddingBottom: Math.round(115 * tScale),
+            isWideContainer && { paddingHorizontal: Math.min(44, Math.round(appWidth * 0.06)) },
+            {
+              paddingTop: sheetResponsivePadTop,
+              paddingBottom: 160 + navMetrics.reservedBottomSpace + 16,
             },
-            isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 80 : 180 },
+            isAddCardMode && { paddingBottom: keyboardHeight > 0 ? keyboardHeight + 180 : 320 },
           ]}
           showsVerticalScrollIndicator={false}
           scrollEnabled={!isDraggingSheet}
@@ -1877,7 +1934,7 @@ export default function HomeScreen({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          <View style={{ position: 'relative', width: '100%' }}>
+          <View style={[{ position: 'relative', width: '100%' }, isWideContainer && { maxWidth: 680, alignSelf: 'center' }]}>
             {/* TAB VIEW 0: EXPLORE HUB */}
             {(!isAddCardMode || isAddCardMounted) && (
               <Animated.View
@@ -1895,23 +1952,15 @@ export default function HomeScreen({
                 pointerEvents={isAddCardMode ? 'none' : 'auto'}
               >
                 {/* Section Heading: EXPLORE */}
-                <View style={[styles.sectionHeadingRow, isTablet && { marginBottom: Math.round(10 * tScale) }]}>
+                <View style={[styles.sectionHeadingRow, { marginBottom: sheetHeadingMarginBottom }]}>
                   <Text style={[styles.sectionHeadingText, isTablet && { fontSize: Math.round(11 * tScale) }]}>EXPLORE</Text>
                 </View>
 
                 {/* 3 Explore Service Cards */}
-                <View style={[styles.serviceStack, isTablet && { gap: Math.round(12 * tScale) }]}>
+                <View style={[styles.serviceStack, { gap: serviceStackGap }]}>
                   {/* 1. Cikka Pay */}
                   <TouchableOpacity
-                    style={[
-                      styles.serviceCard,
-                      isTablet && {
-                        minHeight: Math.round(84 * tScale),
-                        paddingVertical: Math.round(18 * tScale),
-                        paddingHorizontal: Math.round(16 * tScale),
-                        borderRadius: Math.round(22 * tScale),
-                      },
-                    ]}
+                    style={[styles.serviceCard, sheetCardResponsiveStyle]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('pay')}
                   >
@@ -1984,15 +2033,7 @@ export default function HomeScreen({
 
                   {/* 2. Cikka Mall */}
                   <TouchableOpacity
-                    style={[
-                      styles.serviceCard,
-                      isTablet && {
-                        minHeight: Math.round(84 * tScale),
-                        paddingVertical: Math.round(18 * tScale),
-                        paddingHorizontal: Math.round(16 * tScale),
-                        borderRadius: Math.round(22 * tScale),
-                      },
-                    ]}
+                    style={[styles.serviceCard, sheetCardResponsiveStyle]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('mall')}
                   >
@@ -2063,15 +2104,7 @@ export default function HomeScreen({
 
                   {/* 3. Rewards Store */}
                   <TouchableOpacity
-                    style={[
-                      styles.serviceCard,
-                      isTablet && {
-                        minHeight: Math.round(84 * tScale),
-                        paddingVertical: Math.round(18 * tScale),
-                        paddingHorizontal: Math.round(16 * tScale),
-                        borderRadius: Math.round(22 * tScale),
-                      },
-                    ]}
+                    style={[styles.serviceCard, sheetCardResponsiveStyle]}
                     activeOpacity={0.85}
                     onPress={() => onNavigate?.('rewards')}
                   >
@@ -2147,11 +2180,11 @@ export default function HomeScreen({
                 <TouchableOpacity
                   style={[
                     styles.addCardBtn,
-                    isTablet && {
-                      height: Math.round(56 * tScale),
-                      borderRadius: Math.round(20 * tScale),
-                      gap: Math.round(8 * tScale),
-                      marginTop: Math.round(12 * tScale),
+                    (isTablet || isCompactPhoneHeight) && {
+                      height: addCardBtnH,
+                      borderRadius: Math.round(20 * Math.min(1.2, sheetVerticalScale)),
+                      gap: Math.round(8 * (isTablet ? tScale : 1)),
+                      marginTop: addCardMarginTop,
                     },
                   ]}
                   onPress={openAddCard}

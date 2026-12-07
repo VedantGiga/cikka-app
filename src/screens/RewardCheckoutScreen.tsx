@@ -32,6 +32,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useAddress } from '@/context/AddressContext';
 import { useCards } from '@/context/CardContext';
+import { useCart } from '@/context/CartContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useRewardCart } from '@/context/RewardCartContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -165,6 +166,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   const { wallet, isLoading: isWalletLoading, refreshWallet } = useWallet();
   const { refreshNotifications, addNotification } = useNotifications();
   const { cartItem, clearCart } = useRewardCart();
+  const { clearCart: clearMallCart } = useCart();
   const panName = user?.name || '';
   const welcomePhone = user?.phone || '';
   const userEmail = user?.email || 'customer@cikka.club';
@@ -849,6 +851,22 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     });
   };
 
+  const serializedRedemptionItems = React.useMemo(
+    () =>
+      checkoutItems.map((ci) => {
+        const vId = resolveVariantId({ variants: ci?.variants }, ci?.selectedSize, ci?.selectedColor);
+        return {
+          productId: String(ci.id),
+          ...(vId ? { variantId: vId } : {}),
+          qty: Math.max(1, Number(ci?.qty || 1)),
+          ...(ci?.selectedSize ? { selected_size: ci.selectedSize } : {}),
+          ...(ci?.selectedColor ? { selected_color: ci.selectedColor } : {}),
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [parsedCheckoutItems.length, rewardProductId, rewardVariantId]
+  );
+
   /** Shipping + reward fields shared by pay-with-card and initiate-redemption. */
   const buildRedemptionBody = () => {
     const combinedName = `${inputFirstName} ${inputLastName}`.trim();
@@ -857,20 +875,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
       ...((item as any)?.selectedSize ? { selected_size: (item as any).selectedSize } : {}),
       ...((item as any)?.selectedColor ? { selected_color: (item as any).selectedColor } : {}),
-      ...(isMultiItemCheckout
-        ? {
-            items: checkoutItems.map((ci) => {
-              const vId = resolveVariantId({ variants: ci?.variants }, ci?.selectedSize, ci?.selectedColor);
-              return {
-                productId: String(ci.id),
-                ...(vId ? { variantId: vId } : {}),
-                qty: Math.max(1, Number(ci?.qty || 1)),
-                ...(ci?.selectedSize ? { selected_size: ci.selectedSize } : {}),
-                ...(ci?.selectedColor ? { selected_color: ci.selectedColor } : {}),
-              };
-            }),
-          }
-        : {}),
+      ...(isMultiItemCheckout ? { items: serializedRedemptionItems } : {}),
       ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
       // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
       pointsRequired: ptsRequired,
@@ -1066,7 +1071,12 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
-          product_name: item.title,
+          productId: rewardProductId,
+          ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+          ...(isMultiItemCheckout ? { items: serializedRedemptionItems } : {}),
+          product_name: isMultiItemCheckout
+            ? `${item.title} +${checkoutItems.length - 1} more`
+            : item.title,
           product_value: productValue,
           points_burned: ptsRequired,
           customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
@@ -1101,12 +1111,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         }
         const rewardOrderNum = res.order_id || transactionSession.order_id;
         const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
-        const rewardTitle = item?.title || 'Rewards Store Item';
+        const rewardTitle = isMultiItemCheckout
+          ? `${item?.title || 'Rewards Store Item'} +${checkoutItems.length - 1} more`
+          : item?.title || 'Rewards Store Item';
         addNotification({
           category: 'orders',
           type: 'ORDER_PLACED',
           title: rewardTitle,
-          desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
+          desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • ${checkoutItems.length} ${checkoutItems.length > 1 ? 'items' : 'item'}`,
           actionText: 'Track Order',
           actionScreen: 'orders',
           actionParams: { highlightOrderId: rewardOrderNum, orderNumber: rewardOrderNum },
@@ -1117,6 +1129,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           },
         });
         clearCart().catch(() => { });
+        if (data?.fromMall === 'true' || data?.fromMall === true) {
+          try { clearMallCart(); } catch { }
+        }
         onNavigate?.('reward-order-placed', {
           step: 'order-placed',
           orderId: res.order_id || transactionSession.order_id,
@@ -1149,6 +1164,9 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     refreshWallet();
     refreshNotifications?.().catch(() => { });
     clearCart().catch(() => { });
+    if (data?.fromMall === 'true' || data?.fromMall === true) {
+      try { clearMallCart(); } catch { }
+    }
 
     const usedCard = selectedCardIdx >= 0 ? cardsList[selectedCardIdx] : null;
     if (usedCard?.last) {
@@ -1169,12 +1187,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
       );
     }
     const rewardImg = (item as any)?.image || (Array.isArray((item as any)?.images) ? (item as any).images[0] : '') || '';
-    const rewardTitle = item?.title || 'Rewards Store Item';
+    const rewardTitle = isMultiItemCheckout
+      ? `${item?.title || 'Rewards Store Item'} +${checkoutItems.length - 1} more`
+      : item?.title || 'Rewards Store Item';
     addNotification({
       category: 'orders',
       type: 'ORDER_PLACED',
       title: rewardTitle,
-      desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • 1 item`,
+      desc: `Reward order placed · ${ptsRequired.toLocaleString('en-IN')} CI Pts • ${checkoutItems.length} ${checkoutItems.length > 1 ? 'items' : 'item'}`,
       actionText: 'Track Order',
       actionScreen: 'orders',
       actionParams: { highlightOrderId: finalOrderId, orderNumber: finalOrderId },
@@ -2398,6 +2418,14 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         userPhone={activeAddress?.phone || welcomePhone || ''}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
+          productId: rewardProductId,
+          ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+          ...(isMultiItemCheckout ? { items: serializedRedemptionItems } : {}),
+          product_name: isMultiItemCheckout
+            ? `${item.title} +${checkoutItems.length - 1} more`
+            : item.title,
+          product_value: productValue,
+          points_burned: ptsRequired,
           customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
           customer_email: inputEmail.trim() || userEmail,
           customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',

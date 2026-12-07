@@ -33,6 +33,7 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import { getFloatingNavMetrics } from './home/FloatingBottomNav';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 
 import { runTryAsync } from '@/utils/tryFlow';
@@ -745,17 +746,28 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const { width: screenWidth } = useWindowDimensions();
 
   const metrics = useMemo(() => {
-    const w = Math.min(242, Math.max(176, screenWidth * 0.56)) * itemSize;
+    const preferredW =
+      screenWidth >= 900
+        ? Math.min(340, screenWidth * 0.34)
+        : screenWidth >= 560
+          ? Math.min(285, screenWidth * 0.42)
+          : Math.min(242, Math.max(166, screenWidth * 0.56));
+    const titleH = showTitles ? (screenWidth >= 760 ? 48 : 42) : 7;
+    const maxWFromHeight = Math.max(
+      146,
+      (containerHeight - titleH - 34) * Math.max(0.68, itemAspect)
+    );
+    const w = Math.min(preferredW, maxWFromHeight) * itemSize;
     const h = Math.round(w / Math.max(0.68, itemAspect));
-    const pad = 7;
+    const pad = w >= 260 ? 9 : 7;
     const frameW = w + pad * 2;
-    const footerH = showTitles ? 42 : pad;
+    const footerH = showTitles ? (w >= 260 ? 48 : 42) : pad;
     const frameH = h + pad + footerH;
     const spacing = frameW * (1 + gap);
     const outerRadius = Math.max(26, borderRadius * Math.min(w, h) + 16);
     const innerRadius = Math.max(19, outerRadius - pad);
     return { w, h, pad, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
-  }, [screenWidth, itemSize, itemAspect, gap, borderRadius, showTitles]);
+  }, [screenWidth, containerHeight, itemSize, itemAspect, gap, borderRadius, showTitles]);
 
   const scrollRef = useRef(0);
   const targetRef = useRef(0);
@@ -1195,8 +1207,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const navMetrics = getFloatingNavMetrics(winWidth, winHeight, insets.bottom);
   const isTablet = Math.min(winWidth, winHeight) >= 560;
-  const rScale = isTablet ? Math.min(1.26, Math.max(1.16, Math.min(winWidth, winHeight) / 620)) : 1;
+  const isCompactPhone = winHeight < 760;
+  const rScale = isTablet
+    ? Math.min(1.52, Math.max(1.12, Math.min(winWidth, winHeight) / 620))
+    : isCompactPhone
+      ? 0.88
+      : 1;
+  const floatScale = isTablet ? Math.min(1.65, rScale * 1.15) : isCompactPhone ? 0.84 : 1;
   const gridCols = isTablet ? 5 : 3;
   const searchGridCols = isTablet ? 5 : 4;
   const batchSize = isTablet ? 10 : 6;
@@ -3135,10 +3154,20 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showHelpSupport;
-  const { height: windowHeight } = useWindowDimensions();
-  const isCompactPhone = !isTablet && windowHeight < 760;
-  const heroStageHeight = isTablet ? 256 : isCompactPhone ? 192 : 214;
-  const carouselContainerHeight = isTablet ? 390 : isCompactPhone ? 292 : 324;
+  const topHeroPad = isCompactPhone
+    ? Math.max(insets.top + 6, Platform.OS === 'web' ? 14 : 22)
+    : Math.max(insets.top + 8, isTablet ? 36 : 44);
+  const bottomDockPad = navMetrics.reservedBottomSpace + (isCompactPhone ? 8 : 14);
+  const usableVerticalSpace = Math.max(
+    360,
+    winHeight - topHeroPad - bottomDockPad
+  );
+  const nonStageChrome = isTablet ? 198 : isCompactPhone ? 154 : 172;
+  const stagePool = Math.max(240, usableVerticalSpace - nonStageChrome);
+  const heroStageHeight = isTablet
+    ? Math.min(390, Math.round(stagePool * 0.38))
+    : Math.min(220, Math.round(stagePool * 0.37));
+  const carouselContainerHeight = Math.max(210, stagePool - heroStageHeight);
 
   const isLiveSearching = searchTerm.trim().length > 0;
 
@@ -3305,21 +3334,21 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     <View style={styles.container}>
       {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
       <View style={styles.contentContainer}>
-        {/* Main Feed */}
+        {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
         <ScrollView
           ref={gridScrollRef}
-          style={styles.mainFeedWrap}
+          style={[styles.mainFeedWrap, { overflow: 'hidden' }]}
           contentContainerStyle={{
-            paddingTop: Math.max(insets.top + 8, 44),
-            paddingBottom: isTablet ? 120 : 108,
-            flexGrow: 1,
+            height: winHeight,
+            paddingTop: topHeroPad,
+            paddingBottom: bottomDockPad,
+            justifyContent: 'space-between',
           }}
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          onScroll={onScrollHandler}
-          scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
         >
           {/* 1. Blurry Glassmorphism Pill Search Bar */}
           <View
@@ -3331,15 +3360,35 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <View
               style={[
                 styles.whiteSearchOnlyPill,
-                isTablet && { width: Math.round(224 * rScale), height: Math.round(54 * rScale), paddingLeft: 6, paddingRight: 16 },
+                isTablet && {
+                  width: Math.round(230 * rScale),
+                  height: Math.round(52 * Math.min(1.28, rScale)),
+                  paddingLeft: 6,
+                  paddingRight: 18,
+                },
+                isCompactPhone && { width: 176, height: 42 },
               ]}
             >
-              <View style={styles.whiteSearchIconCircle}>
-                <CikkaIcon name="Search" size={16} color="#2B8AE8" />
+              <View
+                style={[
+                  styles.whiteSearchIconCircle,
+                  isTablet && {
+                    width: Math.round(40 * Math.min(1.22, rScale)),
+                    height: Math.round(40 * Math.min(1.22, rScale)),
+                    borderRadius: Math.round(20 * Math.min(1.22, rScale)),
+                  },
+                  isCompactPhone && { width: 32, height: 32, borderRadius: 16 },
+                ]}
+              >
+                <CikkaIcon name="Search" size={isTablet ? Math.round(16 * Math.min(1.2, rScale)) : isCompactPhone ? 14 : 16} color="#2B8AE8" />
               </View>
               <TextInput
                 ref={searchInputRef}
-                style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(16 * rScale) }]}
+                style={[
+                  styles.whiteSearchOnlyInput,
+                  isTablet && { fontSize: Math.round(16 * Math.min(1.2, rScale)) },
+                  isCompactPhone && { fontSize: 13.5 },
+                ]}
                 value={searchTerm}
                 placeholder="Search"
                 placeholderTextColor="rgba(255, 255, 255, 0.92)"
@@ -3380,7 +3429,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetBurger,
-                isTablet && { width: 158, height: 146, left: -4, top: -24 },
+                {
+                  width: Math.round(118 * floatScale),
+                  height: Math.round(110 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  top: Math.round(-12 * floatScale),
+                },
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
               ]}
             >
@@ -3397,7 +3451,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetAirplane,
-                isTablet && { width: 244, height: 158, right: -30, top: -22 },
+                {
+                  width: Math.round(196 * floatScale),
+                  height: Math.round(128 * floatScale),
+                  right: isTablet ? Math.round(-10) : -32,
+                  top: Math.round(-16 * floatScale),
+                },
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
               ]}
             >
@@ -3414,7 +3473,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetTravelBag,
-                isTablet && { width: 128, height: 178, left: -4, bottom: -48 },
+                {
+                  width: Math.round(98 * floatScale),
+                  height: Math.round(132 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  bottom: Math.round(-44 * floatScale),
+                },
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
               ]}
             >
@@ -3431,7 +3495,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetController,
-                isTablet && { width: 168, height: 146, right: -8, bottom: -42 },
+                {
+                  width: Math.round(128 * floatScale),
+                  height: Math.round(112 * floatScale),
+                  right: isTablet ? Math.round(winWidth * 0.02) : -16,
+                  bottom: Math.round(-38 * floatScale),
+                },
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
               ]}
             >
@@ -3446,21 +3515,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
             {/* Center Points Hero matching Reference Screenshot */}
             <View style={styles.heroCenterStats} pointerEvents="none">
-              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: 15 }]}>
+              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: Math.round(14 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 12 }]}>
                 Available CI Points
               </Text>
               <Text
                 style={[
                   styles.heroPointsBigValue,
-                  isCompactPhone && { fontSize: 58, lineHeight: 62 },
-                  isTablet && { fontSize: 78, lineHeight: 84 },
+                  isCompactPhone && { fontSize: 52, lineHeight: 56 },
+                  isTablet && {
+                    fontSize: Math.round(72 * Math.min(1.32, rScale)),
+                    lineHeight: Math.round(78 * Math.min(1.32, rScale)),
+                  },
                 ]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
               >
                 {availablePointsFormatted}
               </Text>
-              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: 14 }]}>
+              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 11.5 }]}>
                 {availableCiPoints > 0
                   ? `≈ ₹${approxRupeesFormatted} instant value`
                   : '140+ partner vouchers'}
@@ -3492,9 +3564,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 activeOpacity={0.8}
                 onPress={() => handleSelectCategoryShortcut('All Categories')}
               >
-                <CikkaIcon name="ChevronLeft" size={14} color="#FFFFFF" />
-                <Text style={styles.categoryBreadcrumbText}>
-                  All Coupons  •  {activeCategory} ({realCouponSource.length})
+                <CikkaIcon name="ChevronLeft" size={isTablet ? 16 : 14} color="#FFFFFF" />
+                <Text
+                  style={[
+                    styles.categoryBreadcrumbText,
+                    isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
+                  ]}
+                >
+                  All Coupons  •  {allCatalogBrands.length > 0 ? allCatalogBrands.length : realCouponSource.length} Brands
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -3583,17 +3660,42 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* Primary Pill CTA Button matching Image 2 */}
               {activeCarouselItem && (
                 <TouchableOpacity
-                  style={styles.primaryCtaPillBtn}
+                  style={[
+                    styles.primaryCtaPillBtn,
+                    isTablet && {
+                      paddingLeft: Math.round(20 * Math.min(1.25, rScale)),
+                      paddingRight: Math.round(14 * Math.min(1.25, rScale)),
+                      paddingVertical: Math.round(10 * Math.min(1.25, rScale)),
+                      gap: 10,
+                    },
+                  ]}
                   activeOpacity={0.88}
                   onPress={handlePrimaryCtaPress}
                 >
-                  <Text style={styles.primaryCtaPillText} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.primaryCtaPillText,
+                      isTablet && {
+                        fontSize: Math.round(14 * Math.min(1.25, rScale)),
+                        maxWidth: 280,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
                     {activeCarouselItem.cardMode === 'category'
                       ? `Explore ${activeCarouselItem.text || 'category'}`
                       : `Redeem ${activeCarouselItem.text || 'voucher'}`}
                   </Text>
-                  <View style={styles.primaryCtaArrowBox}>
-                    <CikkaIcon name="ArrowRight" size={11} color="#0A4BFF" />
+                  <View
+                    style={[
+                      styles.primaryCtaArrowBox,
+                      isTablet && {
+                        width: Math.round(21 * Math.min(1.2, rScale)),
+                        height: Math.round(21 * Math.min(1.2, rScale)),
+                      },
+                    ]}
+                  >
+                    <CikkaIcon name="ArrowRight" size={isTablet ? 13 : 11} color="#0A4BFF" />
                   </View>
                 </TouchableOpacity>
               )}
@@ -4239,6 +4341,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <ScrollView
                 contentContainerStyle={[
                   styles.detailScrollContent,
+                  isTablet && {
+                    maxWidth: 430,
+                    width: '100%',
+                    alignSelf: 'center',
+                    flexGrow: 1,
+                    justifyContent: 'center',
+                  },
                   { paddingBottom: Math.max(insets.bottom + 36, 44) },
                 ]}
                 showsVerticalScrollIndicator={false}
