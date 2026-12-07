@@ -623,7 +623,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   useEffect(() => {
     if (data?.openDrawer === 'statements') {
-      openStatementsPage();
+      openStatementsPage(data?.from === 'home');
     } else if (data?.openDrawer === 'support') {
       openSupportPage();
     } else if (data?.openDrawer === 'addresses') {
@@ -688,84 +688,89 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         } catch { }
       }
 
-      const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
+      const res = await apiRequest<{ success: boolean; orders?: any[]; data?: { orders?: any[] }; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
       if (activeUserIdRef.current !== requestUserId) {
         return;
       }
-      if (res && res.success && Array.isArray(res.orders)) {
-        const liveOrders: UserOrderItem[] = res.orders.map((o: any) => ({
-          id: o.id,
-          internalId: o.internalId,
-          totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
-          isLive: true,
-          type: 'PRODUCT',
-          shippingAddress: o.shippingAddress
-            ? [
-              o.shippingAddress,
-              o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
-            ]
-              .filter(Boolean)
-              .join(', ')
-            : null,
-          title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
-          brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
-          variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
-          image: o.image || '',
-          price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
-          cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
-          date: (() => {
-            const parsed = parseFlexibleDate(o.createdAt || o.date);
-            if (parsed) {
-              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-            }
-            return o.date || 'Recent';
-          })(),
-          deliveredDate: (() => {
-            if (!o.deliveredDate && !o.deliveredAt) return undefined;
-            const parsed = parseFlexibleDate(o.deliveredAt || o.deliveredDate);
-            if (parsed) {
-              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-            }
-            return o.deliveredDate;
-          })(),
-          returnWindowEnded: o.returnWindowEnded ?? false,
-          status: (o.status === 'DELIVERED'
-            ? 'DELIVERED'
-            : o.status === 'CANCELLED' || o.status === 'RETURNED'
-              ? 'CANCELLED'
-              : o.status === 'EXCHANGE'
-                ? 'EXCHANGE_IN_PROGRESS'
-                : 'IN_TRANSIT') as UserOrderItem['status'],
-          statusText: o.statusText || 'In transit',
-          statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
-          rewardWithdrawn: Boolean(
-            o.rewardWithdrawn ||
-            withdrawnOrderIds.includes(String(o.id)) ||
-            (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
-            withdrawnOrderIds.includes(String(o.orderNumber || ''))
-          ),
-          courier: cleanCourierDisplay(o.courier),
-          trackingNumber: o.trackingNumber || null,
-          shipwayOrderId: o.shipwayOrderId || o.id || null,
-          shipwayShipmentId: o.shipwayShipmentId || null,
-          shippingLabelUrl: o.shippingLabelUrl || null,
-          trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
-            ? o.trackingHistory
-            : [
-              { step: 'Order Confirmed', date: 'Confirmed', done: true },
-              { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
-              { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
-              { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
-            ],
-        }));
-        setUserOrders(liveOrders);
-      }
+          const rawOrders = Array.isArray(res?.orders)
+            ? res.orders
+            : Array.isArray(res?.data?.orders)
+              ? res.data.orders
+              : null;
+          if(res && res.success && rawOrders) {
+          const liveOrders: UserOrderItem[] = rawOrders.map((o: any) => ({
+            id: o.id,
+            internalId: o.internalId,
+            totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
+            isLive: true,
+            type: 'PRODUCT',
+            shippingAddress: o.shippingAddress
+              ? [
+                o.shippingAddress,
+                o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+              : null,
+            title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
+            brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
+            variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
+            image: o.image || '',
+            price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+            cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+            date: (() => {
+              const parsed = parseFlexibleDate(o.createdAt || o.date);
+              if (parsed) {
+                return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              }
+              return o.date || 'Recent';
+            })(),
+            deliveredDate: (() => {
+              if (!o.deliveredDate && !o.deliveredAt) return undefined;
+              const parsed = parseFlexibleDate(o.deliveredAt || o.deliveredDate);
+              if (parsed) {
+                return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              }
+              return o.deliveredDate;
+            })(),
+            returnWindowEnded: o.returnWindowEnded ?? false,
+            status: (o.status === 'DELIVERED'
+              ? 'DELIVERED'
+              : o.status === 'CANCELLED' || o.status === 'RETURNED'
+                ? 'CANCELLED'
+                : o.status === 'EXCHANGE'
+                  ? 'EXCHANGE_IN_PROGRESS'
+                  : 'IN_TRANSIT') as UserOrderItem['status'],
+            statusText: o.statusText || 'In transit',
+            statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
+            rewardWithdrawn: Boolean(
+              o.rewardWithdrawn ||
+              withdrawnOrderIds.includes(String(o.id)) ||
+              (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
+              withdrawnOrderIds.includes(String(o.orderNumber || ''))
+            ),
+            courier: cleanCourierDisplay(o.courier),
+            trackingNumber: o.trackingNumber || null,
+            shipwayOrderId: o.shipwayOrderId || o.id || null,
+            shipwayShipmentId: o.shipwayShipmentId || null,
+            shippingLabelUrl: o.shippingLabelUrl || null,
+            trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
+              ? o.trackingHistory
+              : [
+                { step: 'Order Confirmed', date: 'Confirmed', done: true },
+                { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+                { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+                { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+              ],
+          }));
+          setUserOrders(liveOrders);
+        }
     } catch (err: any) {
-      console.warn('[ProfileScreen] Orders fetch notice:', err.message);
-    }
-    // Re-fetch when the signed-in account changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.id, user?.phone]);
+        console.warn('[ProfileScreen] Orders fetch notice:', err.message);
+      }
+      // Re-fetch when the signed-in account changes
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token, user?.id, user?.phone]);
 
   const lastAuthUserIdRef = useRef<string | null>(token && user?.id ? user.id : null);
   useEffect(() => {
@@ -837,8 +842,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const slideAnim = useState(() => new Animated.Value(0))[0];
 
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
-  const statementsSlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
-  const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(false);
+  const statementsSlideAnim = useState(
+    () => new Animated.Value(data?.openDrawer === 'statements' && data?.from === 'home' ? 0 : SCREEN_WIDTH)
+  )[0];
+  const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(
+    () => data?.openDrawer === 'statements'
+  );
   const [billpayReceipts, setBillpayReceipts] = useState<BillpayHistoryItem[]>([]);
   const [statementsSyncKey, setStatementsSyncKey] = useState(0);
   const [isSyncingStatements, setIsSyncingStatements] = useState(false);
@@ -1054,12 +1063,16 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     return subscribeBillpayClosed(refreshBillpayReceipts);
   }, [refreshBillpayReceipts]);
 
-  const openStatementsPage = () => {
+  const openStatementsPage = (instant = false) => {
     refreshBillpayReceipts();
     setSelectedStatementMonthKey(null);
     setStatementMonthFilter('all');
     setStatementsSyncKey((k) => k + 1);
     setIsStatementsPageOpen(true);
+    if (instant) {
+      statementsSlideAnim.setValue(0);
+      return;
+    }
     statementsSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(statementsSlideAnim, {
       toValue: 0,
@@ -1070,6 +1083,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const closeStatementsPage = () => {
+    if (data?.from === 'home') {
+      setIsStatementsPageOpen(false);
+      onNavigate?.('home');
+      return;
+    }
     Animated.timing(statementsSlideAnim, {
       toValue: SCREEN_WIDTH,
       duration: 260,
@@ -1077,6 +1095,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       useNativeDriver: true,
     }).start(() => {
       setIsStatementsPageOpen(false);
+      if (data?.from === 'home') {
+        onNavigate?.('home');
+      }
     });
   };
 
@@ -2293,35 +2314,35 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
           <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
             <View style={{ gap: 12, paddingVertical: 4 }}>
-                {/* Account 1: HDFC Bank Salary A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.hdfc} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 4912 • Holding HDFC Regalia (•••• 4821)</Text>
-                  </View>
-                  <Text style={styles.primaryAccountTag}>• Primary</Text>
+              {/* Account 1: HDFC Bank Salary A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.hdfc} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 4912 • Holding HDFC Regalia (•••• 4821)</Text>
                 </View>
+                <Text style={styles.primaryAccountTag}>• Primary</Text>
+              </View>
 
-                {/* Account 2: ICICI Bank Wealth A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.icici} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 8820 • Holding ICICI Platinum (•••• 9012)</Text>
-                  </View>
-                  <Text style={styles.verifiedTag}>Verified</Text>
+              {/* Account 2: ICICI Bank Wealth A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.icici} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 8820 • Holding ICICI Platinum (•••• 9012)</Text>
                 </View>
+                <Text style={styles.verifiedTag}>Verified</Text>
+              </View>
 
-                {/* Account 3: Axis Bank Privilege A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.axis} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 3311 • Holding Axis Vistara (•••• 3341)</Text>
-                  </View>
-                  <Text style={styles.verifiedTag}>Verified</Text>
+              {/* Account 3: Axis Bank Privilege A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.axis} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 3311 • Holding Axis Vistara (•••• 3341)</Text>
                 </View>
+                <Text style={styles.verifiedTag}>Verified</Text>
+              </View>
             </View>
           </ScrollView>
 
@@ -3886,14 +3907,21 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {isStatementsPageOpen && (
+        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && data?.from === 'home')) && (
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
               {
                 backgroundColor: '#f8fafc',
                 zIndex: 60,
-                transform: [{ translateX: statementsSlideAnim }],
+                transform: [
+                  {
+                    translateX:
+                      data?.openDrawer === 'statements' && data?.from === 'home' && !isStatementsPageOpen
+                        ? 0
+                        : statementsSlideAnim,
+                  },
+                ],
               },
             ]}
           >

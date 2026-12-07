@@ -17,10 +17,18 @@ import {
 import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
 import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
-import HomeRoute from './home';
-import MallRoute from './mall';
-import PayRoute from './pay';
-import RewardsRoute from './rewards';
+import HomeRouteRaw from './home';
+import MallRouteRaw from './mall';
+import PayRouteRaw from './pay';
+import RewardsRouteRaw from './rewards';
+
+// Memoized so a tab switch only re-renders the cheap layer wrappers first; the
+// heavy screens re-render afterwards via the deferred `contentTab` below.
+const HomeRoute = React.memo(HomeRouteRaw);
+const PayRoute = React.memo(PayRouteRaw);
+const MallRoute = React.memo(MallRouteRaw);
+const RewardsRoute = React.memo(RewardsRouteRaw);
+const ProfileRoute = React.memo(ProfileScreen);
 export { getGlobalLastActiveTab, setGlobalLastActiveTab, subscribeGlobalActiveTab };
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
@@ -446,16 +454,19 @@ function TabsLayoutInner() {
     }
   }, [handleTabPress, router]);
 
+  // Visual layer swap uses `activeTab` (urgent, instant). Screens get `isActive`
+  // from the deferred value, so their heavy re-render runs after the switch paints
+  // instead of blocking the tap and the nav pill slide.
+  const contentTab = React.useDeferredValue(activeTab);
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    StatusBar.setBarStyle(tabStatusBarStyle, true);
-    if (Platform.OS === 'android') {
-      StatusBar.setTranslucent(true);
-    }
+    // Bar style only; translucency is set once by the declarative <StatusBar translucent />.
+    // Re-calling setTranslucent on every tab switch forces an Android insets relayout.
+    StatusBar.setBarStyle(tabStatusBarStyle, false);
   }, [isTabsFocused, tabStatusBarStyle]);
 
   const getLayerVisibilityStyle = (isVisible: boolean, zIndex: number): any => ({
@@ -500,7 +511,7 @@ function TabsLayoutInner() {
           >
             <HomeRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'home'}
+              isActive={contentTab === 'home'}
               isAddCardOpen={isAddCardOpen}
               onToggleAddCard={handleToggleAddCard}
               fromWelcome={isFromWelcome}
@@ -521,7 +532,7 @@ function TabsLayoutInner() {
           >
             <PayRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'pay'}
+              isActive={contentTab === 'pay'}
               action={payInitialAction}
               onClearAction={handleClearPayAction}
               onToggleAddCard={handleToggleAddCard}
@@ -542,7 +553,7 @@ function TabsLayoutInner() {
           >
             <MallRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'mall'}
+              isActive={contentTab === 'mall'}
               routeData={mallRouteData}
               onClearRouteData={handleClearMallRouteData}
             />
@@ -562,7 +573,7 @@ function TabsLayoutInner() {
           >
             <RewardsRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'rewards'}
+              isActive={contentTab === 'rewards'}
               action={rewardsInitialAction}
               onClearAction={handleClearRewardsAction}
               routeData={rewardsRouteData}
@@ -582,8 +593,8 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'profile'}
             importantForAccessibility={activeTab === 'profile' ? 'auto' : 'no-hide-descendants'}
           >
-            <ProfileScreen
-              isActive={activeTab === 'profile'}
+            <ProfileRoute
+              isActive={contentTab === 'profile'}
               data={profileRouteData}
               onNavigate={handleProfileNavigate}
               onBack={handleProfileBack}

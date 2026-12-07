@@ -107,16 +107,23 @@ export async function setAndroidNavBarStyle(style: 'dark' | 'light' = 'dark'): P
  * Schedules applying navbar style immediately and at staggered intervals to survive
  * Android native fragment transitions, keyboard dismissal, and window inset recalculations.
  */
-function scheduleNavBarStyle(style: 'dark' | 'light'): void {
+let lastScheduledStyle: 'dark' | 'light' | null = null;
+
+function scheduleNavBarStyle(style: 'dark' | 'light', force = false): void {
   if (Platform.OS !== 'android') return;
+
+  // Already applied: skip. Every native system-bar call can trigger an Android
+  // window-insets relayout, which drops frames mid tab-switch animation.
+  if (!force && hasInitializedBarLayout && lastScheduledStyle === style) return;
+  lastScheduledStyle = style;
 
   clearNavBarTimers();
 
   // Immediate execution
   setAndroidNavBarStyle(style).catch(() => {});
 
-  // Staggered retries for native fragment animation completion (0ms, 80ms, 250ms, 500ms)
-  const delays = [80, 250, 500];
+  // One late retry after transitions settle (survives fragment/keyboard inset changes)
+  const delays = [450];
   delays.forEach((delay) => {
     const timer = setTimeout(() => {
       setAndroidNavBarStyle(style).catch(() => {});
@@ -180,7 +187,7 @@ export function useAdaptiveAndroidNavBar(screenOrTheme?: string | boolean): void
 if (Platform.OS === 'android') {
   AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
     if (nextAppState === 'active') {
-      scheduleNavBarStyle(currentAppliedStyle);
+      scheduleNavBarStyle(currentAppliedStyle, true);
     }
   });
 }
