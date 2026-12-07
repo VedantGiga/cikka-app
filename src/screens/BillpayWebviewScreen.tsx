@@ -161,6 +161,12 @@ body[data-cikka-page="biller-list"] [role="listbox"] {
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
+}
+*:focus, *:focus-visible, button:focus, button:focus-visible, a:focus, [role="button"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  box-shadow: none !important;
   border-radius: 0px !important;
   background-color: transparent !important;
 }
@@ -195,6 +201,12 @@ body[data-cikka-page="biller-list"] [data-biller-id] * {
   outline: none !important;
   box-shadow: none !important;
 }
+*:focus, *:focus-visible, button:focus, button:focus-visible, a:focus, [role="button"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  box-shadow: none !important;
+}
 
 /* Clean single hairline bottom separator ONLY on the outermost biller list items */
 html[data-cikka-page="biller-list"] ul > li,
@@ -212,6 +224,12 @@ body[data-cikka-page="biller-list"] li:not(li li) {
   border-top: none !important;
   border-bottom: 1px solid #F1F5F9 !important;
   outline: none !important;
+  box-shadow: none !important;
+}
+*:focus, *:focus-visible, button:focus, button:focus-visible, a:focus, [role="button"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
   box-shadow: none !important;
   border-radius: 0px !important;
   background-color: transparent !important;
@@ -238,6 +256,12 @@ html[data-cikka-page="biller-list"] [role="listitem"]:focus-within {
   outline: none !important;
   box-shadow: none !important;
 }
+*:focus, *:focus-visible, button:focus, button:focus-visible, a:focus, [role="button"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  box-shadow: none !important;
+}
 
 /* ── PRESERVE & RESTORE SEARCH BAR PILL & SEARCH ICON SHADOW (STRICTLY ON BILLER LIST ONLY) ── */
 html[data-cikka-page="biller-list"] [class*="search" i]:not(input),
@@ -255,6 +279,12 @@ body[data-cikka-page="biller-list"] div:has(> div > input[placeholder*="search" 
   background-color: #FFFFFF !important;
   border: none !important;
   outline: none !important;
+  box-shadow: none !important;
+}
+*:focus, *:focus-visible, button:focus, button:focus-visible, a:focus, [role="button"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent !important;
 }
 
 /* ── STRICTLY PRESERVE NATIVE DEFAULT SETU FORM AND FIELDS ON FETCH BILL / CONSUMER FORM ── */
@@ -2332,6 +2362,11 @@ export function BillpayWebviewScreen({
       try {
         let res;
         if (tab === 'bills') {
+          if (!setuCategory) {
+            setIsSwitchingTab(false);
+            close();
+            return;
+          }
           res = await createBillpaySession({
             categoryName: setuCategory,
             billerId,
@@ -3069,31 +3104,7 @@ export function BillpayWebviewScreen({
           </View>
         </View>
       )}
-      {__DEV__ && !pendingBillReward && !showRewardReveal && (
-        <TouchableOpacity
-          style={[styles.devSimulateBtn, { top: Math.max(insets.top + 10, 18) }]}
-          activeOpacity={0.85}
-          onPress={() => {
-            const sampleAmt = Number(autoPayAmount) > 0 ? Number(autoPayAmount) : 5000;
-            const catLower = String(setuCategory || title || '').toLowerCase();
-            const isCreditCardPayment = catLower.includes('credit') || Boolean(cardId || last4);
-            const reward = calculateClientCikkaPayRewards(
-              sampleAmt,
-              isCreditCardPayment ? 'credit_card' : 'utility'
-            );
-            setIsPreparingQR(false);
-            setQrProxyError(null);
-            setPendingBillReward({
-              cashbackAmount: reward.cashback,
-              ciPoints: reward.ciPoints,
-              billerName: targetBankName || title || 'Demo Biller',
-              amountPaid: sampleAmt,
-            });
-          }}
-        >
-          <Text style={styles.devSimulateBtnText}>DEV: Test Rewards</Text>
-        </TouchableOpacity>
-      )}
+
 
       {paymentFailure && !webhookSuccess && !paymentHandledRef.current && (
         <View style={StyleSheet.absoluteFill}>

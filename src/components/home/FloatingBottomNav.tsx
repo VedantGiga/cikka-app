@@ -470,10 +470,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const moveToTab = useCallback((targetIdx: number, force = false) => {
     if (!force && targetTabRef.current === targetIdx) return;
     targetTabRef.current = targetIdx;
-    pillTranslateX.value = withSpring(targetIdx * tabWidthRef.current, {
-      damping: 20,
-      stiffness: 260,
-      mass: 0.8,
+    pillTranslateX.value = withTiming(targetIdx * tabWidthRef.current, {
+      duration: 210,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
   }, [pillTranslateX]);
 
@@ -481,7 +480,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   moveToTabRef.current = moveToTab;
 
   useEffect(() => {
-    moveToTab(activeTab, true);
+    moveToTab(activeTab); // no-op if the tap already started this slide (avoids mid-slide restart)
   }, [activeTab, moveToTab]);
 
   useEffect(() => {
@@ -828,8 +827,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           Math.abs(gestureState.dx) < Math.max(tabWidthRef.current * 0.9, 60) &&
           Math.abs(gestureState.dy) < 48;
         if (isTap) {
+          // Start the pill on the UI thread first, then switch the screen on the next
+          // frame so the JS render can't delay the slide; both now animate together.
           moveToTabRef.current(tabIdx);
-          callbacksRef.current.onTabPress(tabIdx);
+          requestAnimationFrame(() => callbacksRef.current.onTabPress(tabIdx));
         }
       },
       onPanResponderTerminate: () => {

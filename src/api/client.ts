@@ -41,7 +41,7 @@ const extractHost = (str?: string | null): string | null => {
 
 export const PRODUCTION_API_URL = 'https://api.cikka.club/api';
 
-const isLocalBackendEnabled = (): boolean =>
+export const isLocalBackendEnabled = (): boolean =>
   process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ||
   (Platform.OS === 'web' &&
     typeof window !== 'undefined' &&

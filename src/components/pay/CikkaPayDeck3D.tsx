@@ -187,7 +187,6 @@ export function CikkaPayDeck3D({
         if (isExpandedRef.current) return;
         isDraggingRef.current = true;
         hasMovedRef.current = false;
-        setIsDraggingState(true);
         onDragStart?.();
         animX.stopAnimation();
       },
@@ -232,7 +231,6 @@ export function CikkaPayDeck3D({
         }
 
         isDraggingRef.current = false;
-        setIsDraggingState(false);
         animatingToIndexRef.current = nextIndex;
         onDragEnd?.();
 
@@ -257,7 +255,6 @@ export function CikkaPayDeck3D({
         const curIdx = currentIndexRef.current;
         const activeSpacing = spacingRef.current;
         isDraggingRef.current = false;
-        setIsDraggingState(false);
         animatingToIndexRef.current = curIdx;
         onDragEnd?.();
 

@@ -77,6 +77,7 @@ export interface MallCheckoutScreenProps {
 // ── Official Authentic Bank Logos (High-Res Asset Maps + Pixel-Perfect Vectors) ──
 const BANK_PNG_MAP: Record<string, any> = {
   hdfc: require('../../assets/images/banks/hdfc.png'),
+  hdfc_pixel: require('../../assets/images/banks/hdfc_pixel.png'),
   icici: require('../../assets/images/banks/icici.png'),
   axis: require('../../assets/images/banks/axis.png'),
   sbi: require('../../assets/images/banks/sbi.png'),
@@ -87,15 +88,19 @@ const BANK_PNG_MAP: Record<string, any> = {
   baroda: require('../../assets/images/banks/baroda.png'),
   federal: require('../../assets/images/banks/federal.png'),
   rbl: require('../../assets/images/banks/rbl.png'),
-  amex: require('../../assets/images/banks/amex.png'),
   canara: require('../../assets/images/banks/canara.png'),
   union: require('../../assets/images/banks/union.png'),
   pnb: require('../../assets/images/banks/pnb.png'),
   boi: require('../../assets/images/banks/boi.png'),
   hsbc: require('../../assets/images/banks/hsbc.png'),
-  scb: require('../../assets/images/banks/scb.png'),
   au: require('../../assets/images/banks/au.png'),
-  sib: require('../../assets/images/banks/sib.png'),
+  sbm: require('../../assets/images/banks/sbm.png'),
+  dbs: require('../../assets/images/banks/dbs.png'),
+  indian: require('../../assets/images/banks/indian.png'),
+  iob: require('../../assets/images/banks/iob.png'),
+  csb_one: require('../../assets/images/banks/csb_one.png'),
+  idbi: require('../../assets/images/banks/idbi.png'),
+  bandhan: require('../../assets/images/banks/bandhan.png'),
 };
 
 export const BankLogo = ({ name, size = 36 }: { name: string; size?: number }) => {

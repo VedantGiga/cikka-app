@@ -1,7 +1,7 @@
 /**
  * Mapping between Cikka Bank IDs (from BankPickerModal / CIKKA_BANKS)
  * and NPCI Bharat Connect / Setu BBPS Biller IDs for Credit Card bill payment.
- * Verified with Setu live production COU biller database.
+ * Verified against Setu live production COU Credit Card biller database.
  */
 
 export interface BankBillerMeta {
@@ -13,183 +13,71 @@ export interface BankBillerMeta {
   paramKey: string;
 }
 
+const entry = (
+  billerId: string,
+  name: string,
+  mobileParamName: string,
+  cardParamName: string
+): BankBillerMeta => ({
+  billerId,
+  name,
+  mobileParamName,
+  cardParamName,
+  paramName: cardParamName,
+  paramKey: 'last4',
+});
+
 export const BANK_BILLER_MAP: Record<string, BankBillerMeta> = {
-  hdfc: {
-    billerId: 'HDFC00000NATW1',
-    name: 'HDFC Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Primary Credit Card Number',
-    paramName: 'Last 4 digits of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  sbi: {
-    billerId: 'SBIC00000NATDN',
-    name: 'SBI Card',
-    mobileParamName: 'Mobile Number',
-    cardParamName: 'Last 4 digit of primary credit card number',
-    paramName: 'Last 4 digit of primary credit card number',
-    paramKey: 'last4',
-  },
-  icici: {
-    billerId: 'ICIC00000NATSI',
-    name: 'ICICI Credit card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  axis: {
-    billerId: 'AXIS00000NATKF',
-    name: 'Axis Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  kotak: {
-    billerId: 'KOTA00000NATED',
-    name: 'Kotak Mahindra Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  idfc: {
-    billerId: 'IDFC00000NATFQ',
-    name: 'IDFC FIRST Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Primary Credit Card Number',
-    paramName: 'Last 4 digits of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  bob: {
-    billerId: 'BANK00000NATKB',
-    name: 'BoB Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  rbl: {
-    billerId: 'RBLB00000NATN3',
-    name: 'RBL Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digit of Primary Credit Card Number',
-    paramName: 'Last 4 digit of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  indusind: {
-    billerId: 'INDU00000NATL1',
-    name: 'IndusInd Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of primary creditcard',
-    paramName: 'Last 4 digits of primary creditcard',
-    paramKey: 'last4',
-  },
-  au: {
-    billerId: 'AUBA00000NAT3Q',
-    name: 'AU Bank Credit Card',
-    mobileParamName: 'Registered Mobile No',
-    cardParamName: 'Last 4 Digits of Credit Card',
-    paramName: 'Last 4 Digits of Credit Card',
-    paramKey: 'last4',
-  },
-  federal: {
-    billerId: 'FEDE00000NATDL',
-    name: 'Federal Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card',
-    paramName: 'Last 4 digits of Credit Card',
-    paramKey: 'last4',
-  },
-  yes: {
-    billerId: 'YESB00000NAT8U',
-    name: 'Yes Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Primary Credit Card Number',
-    paramName: 'Last 4 digits of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  hsbc: {
-    billerId: 'HSBC00000NAT4M',
-    name: 'HSBC Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 Digit of Primary Credit Card Number',
-    paramName: 'Last 4 Digit of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  canara: {
-    billerId: 'CANA00000NATDO',
-    name: 'Canara Credit Card',
-    mobileParamName: 'Mobile number',
-    cardParamName: 'Last 4 Digits Of Credit Card',
-    paramName: 'Last 4 Digits Of Credit Card',
-    paramKey: 'last4',
-  },
-  pnb: {
-    billerId: 'PUNJ00000NATEY',
-    name: 'Punjab National Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  union: {
-    billerId: 'UNIO00000NATG9',
-    name: 'Union Bank of India Credit Card',
-    mobileParamName: 'Mobile Number',
-    cardParamName: 'Last 4 Digits of Primary Credit Card',
-    paramName: 'Last 4 Digits of Primary Credit Card',
-    paramKey: 'last4',
-  },
-  boi: {
-    billerId: 'BANK00026NATRG',
-    name: 'Bank of India Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
-  slice: {
-    billerId: 'SLIC00016NAT9L',
-    name: 'SLICE Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'last 4 digits of card',
-    paramName: 'last 4 digits of card',
-    paramKey: 'last4',
-  },
-  sib: {
-    billerId: 'SOUT00000NAT68',
-    name: 'SIB One Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Primary Credit Card Number',
-    paramName: 'Last 4 digits of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  bandhan: {
-    billerId: 'BAND00010NATWS',
-    name: 'Bandhan Bank Credit Card',
-    mobileParamName: 'Registered Mobile Number',
-    cardParamName: 'Last 4 digits of Primary Credit Card Number',
-    paramName: 'Last 4 digits of Primary Credit Card Number',
-    paramKey: 'last4',
-  },
-  dbs: {
-    billerId: 'DBSB00000NATPR',
-    name: 'DBS Bank Credit Card',
-    mobileParamName: 'Mobile Number',
-    cardParamName: 'Last 4 digits of Credit Card Number',
-    paramName: 'Last 4 digits of Credit Card Number',
-    paramKey: 'last4',
-  },
+  hdfc: entry('HDFC00000NATW1', 'HDFC Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  hdfc_pixel: entry('HDFC00000NATBH', 'HDFC Bank Pixel Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  sbi: entry('SBIC00000NATDN', 'SBI Card', 'Mobile Number', 'Last 4 digit of primary credit card number'),
+  icici: entry('ICIC00000NATSI', 'ICICI Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  axis: entry('AXIS00000NATKF', 'Axis Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  idfc: entry('IDFC00000NATFQ', 'IDFC FIRST Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  kotak: entry('KOTA00000NATED', 'Kotak Mahindra Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  rbl: entry('RBLB00000NATN3', 'RBL Bank Credit Card', 'Registered Mobile Number', 'Last 4 digit of Primary Credit Card Number'),
+  bob: entry('BANK00000NATKB', 'BoB Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  yes: entry('YESB00000NAT8U', 'YES Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  indusind: entry('INDU00000NATL1', 'IndusInd Credit Card', 'Registered Mobile Number', 'Last 4 digits of primary creditcard'),
+  federal: entry('FEDE00000NATDL', 'Federal Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card'),
+  canara: entry('CANA00000NATDO', 'Canara Credit Card', 'Mobile number', 'Last 4 Digits Of Credit Card'),
+  au: entry('AUBA00000NAT3Q', 'AU Bank Credit Card', 'Registered Mobile No', 'Last 4 Digits of Credit Card'),
+  pnb: entry('PUNJ00000NATEY', 'Punjab National Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  hsbc: entry('HSBC00000NAT4M', 'HSBC Credit Card', 'Registered Mobile Number', 'Last 4 Digit of Primary Credit Card Number'),
+  sbm: entry('SBMB00000NATX5', 'SBM Bank India Limited', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  union: entry('UNIO00000NATG9', 'Union Bank of India Credit Card', 'Mobile Number', 'Last 4 Digits of Primary Credit Card'),
+  dbs: entry('DBSB00000NATPR', 'DBS Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
+  indian: entry('INDI00000NATFA', 'Indian Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  iob: entry('IOBC00000NATI3', 'IOB Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  csb_one: entry('CSBO00026NATWL', 'CSB One Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  boi: entry('BANK00026NATRG', 'Bank of India Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  idbi: entry('IDBI00000NAT7G', 'IDBI Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Credit Card Number'),
+  bandhan: entry('BAND00010NATWS', 'Bandhan Bank Credit Card', 'Registered Mobile Number', 'Last 4 digits of Primary Credit Card Number'),
 };
+
+// Sort keys longest-first so compound keys (e.g. hdfc_pixel, csb_one) match before base prefixes
+const SORTED_BANK_KEYS = Object.keys(BANK_BILLER_MAP).sort((a, b) => b.length - a.length);
 
 export const getBillerForBank = (bankId: string): BankBillerMeta => {
   const normalized = (bankId || '').toLowerCase().trim();
-  const matchedKey =
-    BANK_BILLER_MAP[normalized]
-      ? normalized
-      : Object.keys(BANK_BILLER_MAP).find((key) => normalized.includes(key));
+  if (BANK_BILLER_MAP[normalized]) {
+    return BANK_BILLER_MAP[normalized];
+  }
+
+  // Exact biller name or billerId match first
+  const byNameOrId = Object.values(BANK_BILLER_MAP).find(
+    (m) => m.name.toLowerCase() === normalized || m.billerId.toLowerCase() === normalized
+  );
+  if (byNameOrId) return byNameOrId;
+
+  // Common display-name aliases (most specific first)
+  if (normalized.includes('pixel')) return BANK_BILLER_MAP.hdfc_pixel;
+  if (normalized.includes('csb')) return BANK_BILLER_MAP.csb_one;
+  if (normalized.includes('bank of baroda') || normalized.includes('bobcard')) return BANK_BILLER_MAP.bob;
+  if (normalized.includes('indian overseas') || normalized.includes('iob')) return BANK_BILLER_MAP.iob;
+  if (normalized.includes('bank of india')) return BANK_BILLER_MAP.boi;
+
+  const matchedKey = SORTED_BANK_KEYS.find((key) => normalized.includes(key));
   return (
     (matchedKey ? BANK_BILLER_MAP[matchedKey] : undefined) || {
       billerId: 'HDFC00000NATW1',
