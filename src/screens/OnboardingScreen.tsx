@@ -78,12 +78,10 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   const canvasRef = useRef<Cikka3DCanvasRef>(null);
 
   // Text + pagination animations kept cleanly synced with the 720ms 3D cross-morph
-  const textOpacity = useRef(new Animated.Value(1)).current;
-  const textTranslateX = useRef(new Animated.Value(0)).current;
-  const textTranslateY = useRef(new Animated.Value(0)).current;
-  const dotAnims = useRef(
-    ONBOARDING_PAGES.map((_, idx) => new Animated.Value(idx === 0 ? 1 : 0))
-  ).current;
+  const textOpacity = useState(() => new Animated.Value(1))[0];
+  const textTranslateX = useState(() => new Animated.Value(0))[0];
+  const textTranslateY = useState(() => new Animated.Value(0))[0];
+  const dotAnims = useState(() => ONBOARDING_PAGES.map((_, idx) => new Animated.Value(idx === 0 ? 1 : 0)))[0];
   const transitionAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const dotAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
@@ -198,8 +196,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
   }, [goToPage]);
 
   // Allow swiping left/right across the lower copy & controls card as well as on the 3D viewport
-  const swipePanResponder = useRef(
-    PanResponder.create({
+  const swipePanResponder = useState(() => PanResponder.create({
       onMoveShouldSetPanResponder: (_evt, gesture) =>
         Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4,
       onPanResponderRelease: (_evt, gesture) => {
@@ -218,8 +215,7 @@ export default function OnboardingScreen({ onNavigate }: OnboardingScreenProps) 
           }
         }
       },
-    })
-  ).current;
+    }))[0];
 
   const handleStartAuth = useCallback(() => {
     try {

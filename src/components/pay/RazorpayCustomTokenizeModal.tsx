@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { runTryAsync } from '@/utils/tryFlow';
+import { runTry } from '@/utils/tryFlow';
 export interface TokenizeCardPayload {
   number: string;
   expiryMonth: string;
@@ -72,7 +74,7 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
     startedRef.current = true;
 
     (async () => {
-      try {
+      return await runTryAsync(async () => {
         setStatusText('Initializing ₹1 refundable verification...');
         const res = await apiRequest<{
           success: boolean;
@@ -96,10 +98,10 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
 
         setInitData(res);
         setStatusText('Opening bank 3D Secure verification...');
-      } catch (err: any) {
+      }, async (err: any) => {
         const msg = err?.message || 'Unable to start Razorpay card verification.';
         setErrorText(msg);
-      }
+      }, null);
     })();
   }, [visible, cardData, phone, email]);
 
@@ -109,7 +111,7 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
     razorpay_signature: string;
   }) => {
     setStatusText('Saving card token & refunding ₹1...');
-    try {
+    return await runTryAsync(async () => {
       const res = await apiRequest<{ success: boolean; error?: string }>('/cards/tokenize-complete', {
         method: 'POST',
         body: JSON.stringify({
@@ -123,11 +125,11 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
         throw new Error(res?.error || 'Could not save tokenized card.');
       }
       onSuccess();
-    } catch (err: any) {
+    }, async (err: any) => {
       const msg = err?.message || 'Failed to save card token.';
       setErrorText(msg);
       onError(msg);
-    }
+    }, null);
   };
 
   if (!visible) return null;
@@ -263,7 +265,7 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
             domStorageEnabled
             originWhitelist={['*']}
             onMessage={(event: any) => {
-              try {
+              return runTry(() => {
                 const msg = JSON.parse(event.nativeEvent.data);
                 if (msg.type === 'SUCCESS' && msg.data?.razorpay_payment_id) {
                   handleComplete(msg.data);
@@ -271,9 +273,9 @@ export const RazorpayCustomTokenizeModal: React.FC<RazorpayCustomTokenizeModalPr
                   const errMsg = msg.error || 'Card verification failed';
                   setErrorText(errMsg);
                 }
-              } catch {
+              }, () => {
                 // Ignore malformed messages
-              }
+              }, null);
             }}
           />
         )}

@@ -171,9 +171,9 @@ function SmoothDrawerModal({
   const insets = useSafeAreaInsets();
   const context = useContext(ProfileToastContext);
   const toastMsg = propToastMsg !== undefined ? propToastMsg : context?.toastMsg;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const backdropAnim = useState(() => new Animated.Value(0))[0];
+  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
+  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
   const [rendered, setRendered] = useState(visible);
 
   useEffect(() => {
@@ -424,7 +424,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [cardToRemove, setCardToRemove] = useState<{ id: string; name: string } | null>(null);
   const [addressToRemove, setAddressToRemove] = useState<{ id: string; name?: string; tag?: string } | null>(null);
   const [deletingAddress, setDeletingAddress] = useState(false);
-  const [mandateToCancel, setMandateToCancel] = useState<string | null>(null);
   const [confirmSignOutVisible, setConfirmSignOutVisible] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -626,7 +625,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   useEffect(() => {
     if (data?.openDrawer === 'statements') {
-      openStatementsPage();
+      openStatementsPage(data?.from === 'home');
     } else if (data?.openDrawer === 'support') {
       openSupportPage();
     } else if (data?.openDrawer === 'addresses') {
@@ -637,7 +636,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   }, [data?.openDrawer]);
 
   // Sub-states
-  const [bankSegment, setBankSegment] = useState<'accounts' | 'autopay'>('accounts');
   const [orderFilterTab, setOrderFilterTab] = useState<'all' | 'transit' | 'delivered'>('all');
   const [stmtFilterCategory, setStmtFilterCategory] = useState<'all' | 'monthly' | 'card' | 'annual'>('all');
   const [autoEmailStmt, setAutoEmailStmt] = useState(true);
@@ -692,84 +690,89 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         } catch { }
       }
 
-      const res = await apiRequest<{ success: boolean; orders: any[]; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
+      const res = await apiRequest<{ success: boolean; orders?: any[]; data?: { orders?: any[] }; next_cursor?: string | null }>('/user/orders/my-orders?limit=50');
       if (activeUserIdRef.current !== requestUserId) {
         return;
       }
-      if (res && res.success && Array.isArray(res.orders)) {
-        const liveOrders: UserOrderItem[] = res.orders.map((o: any) => ({
-          id: o.id,
-          internalId: o.internalId,
-          totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
-          isLive: true,
-          type: 'PRODUCT',
-          shippingAddress: o.shippingAddress
-            ? [
-              o.shippingAddress,
-              o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
-            ]
-              .filter(Boolean)
-              .join(', ')
-            : null,
-          title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
-          brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
-          variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
-          image: o.image || '',
-          price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
-          cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
-          date: (() => {
-            const parsed = parseFlexibleDate(o.createdAt || o.date);
-            if (parsed) {
-              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-            }
-            return o.date || 'Recent';
-          })(),
-          deliveredDate: (() => {
-            if (!o.deliveredDate && !o.deliveredAt) return undefined;
-            const parsed = parseFlexibleDate(o.deliveredAt || o.deliveredDate);
-            if (parsed) {
-              return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-            }
-            return o.deliveredDate;
-          })(),
-          returnWindowEnded: o.returnWindowEnded ?? false,
-          status: (o.status === 'DELIVERED'
-            ? 'DELIVERED'
-            : o.status === 'CANCELLED' || o.status === 'RETURNED'
-              ? 'CANCELLED'
-              : o.status === 'EXCHANGE'
-                ? 'EXCHANGE_IN_PROGRESS'
-                : 'IN_TRANSIT') as UserOrderItem['status'],
-          statusText: o.statusText || 'In transit',
-          statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
-          rewardWithdrawn: Boolean(
-            o.rewardWithdrawn ||
-            withdrawnOrderIds.includes(String(o.id)) ||
-            (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
-            withdrawnOrderIds.includes(String(o.orderNumber || ''))
-          ),
-          courier: cleanCourierDisplay(o.courier),
-          trackingNumber: o.trackingNumber || null,
-          shipwayOrderId: o.shipwayOrderId || o.id || null,
-          shipwayShipmentId: o.shipwayShipmentId || null,
-          shippingLabelUrl: o.shippingLabelUrl || null,
-          trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
-            ? o.trackingHistory
-            : [
-              { step: 'Order Confirmed', date: 'Confirmed', done: true },
-              { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
-              { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
-              { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
-            ],
-        }));
-        setUserOrders(liveOrders);
-      }
+          const rawOrders = Array.isArray(res?.orders)
+            ? res.orders
+            : Array.isArray(res?.data?.orders)
+              ? res.data.orders
+              : null;
+          if(res && res.success && rawOrders) {
+          const liveOrders: UserOrderItem[] = rawOrders.map((o: any) => ({
+            id: o.id,
+            internalId: o.internalId,
+            totalAmount: typeof o.totalAmount === 'number' ? o.totalAmount : undefined,
+            isLive: true,
+            type: 'PRODUCT',
+            shippingAddress: o.shippingAddress
+              ? [
+                o.shippingAddress,
+                o.pincode && !String(o.shippingAddress).includes(String(o.pincode)) ? o.pincode : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+              : null,
+            title: o.title || (o.items && o.items[0]?.name) || 'Cikka Mall order',
+            brand: o.brand || (String(o.id || '').startsWith('ORD-RW-') ? 'Rewards Store' : 'Cikka Mall'),
+            variant: (o.items && o.items.length > 1 ? `${o.items.length} items` : o.variant) || 'Standard Delivery',
+            image: o.image || '',
+            price: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+            cashPaid: o.price || `₹${(o.totalAmount || 0).toLocaleString('en-IN')}`,
+            date: (() => {
+              const parsed = parseFlexibleDate(o.createdAt || o.date);
+              if (parsed) {
+                return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              }
+              return o.date || 'Recent';
+            })(),
+            deliveredDate: (() => {
+              if (!o.deliveredDate && !o.deliveredAt) return undefined;
+              const parsed = parseFlexibleDate(o.deliveredAt || o.deliveredDate);
+              if (parsed) {
+                return parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+              }
+              return o.deliveredDate;
+            })(),
+            returnWindowEnded: o.returnWindowEnded ?? false,
+            status: (o.status === 'DELIVERED'
+              ? 'DELIVERED'
+              : o.status === 'CANCELLED' || o.status === 'RETURNED'
+                ? 'CANCELLED'
+                : o.status === 'EXCHANGE'
+                  ? 'EXCHANGE_IN_PROGRESS'
+                  : 'IN_TRANSIT') as UserOrderItem['status'],
+            statusText: o.statusText || 'In transit',
+            statusSubtext: cleanShippingSubtext(o.statusSubtext || o.courier || ''),
+            rewardWithdrawn: Boolean(
+              o.rewardWithdrawn ||
+              withdrawnOrderIds.includes(String(o.id)) ||
+              (o.internalId && withdrawnOrderIds.includes(String(o.internalId))) ||
+              withdrawnOrderIds.includes(String(o.orderNumber || ''))
+            ),
+            courier: cleanCourierDisplay(o.courier),
+            trackingNumber: o.trackingNumber || null,
+            shipwayOrderId: o.shipwayOrderId || o.id || null,
+            shipwayShipmentId: o.shipwayShipmentId || null,
+            shippingLabelUrl: o.shippingLabelUrl || null,
+            trackingHistory: Array.isArray(o.trackingHistory) && o.trackingHistory.length > 0
+              ? o.trackingHistory
+              : [
+                { step: 'Order Confirmed', date: 'Confirmed', done: true },
+                { step: 'Packed & Dispatched', date: 'Dispatched', done: o.status !== 'PENDING' },
+                { step: 'In Transit', date: 'On the way', done: o.status === 'SHIPPED' || o.status === 'DELIVERED', current: o.status === 'SHIPPED' },
+                { step: 'Delivered', date: 'Completed', done: o.status === 'DELIVERED' },
+              ],
+          }));
+          setUserOrders(liveOrders);
+        }
     } catch (err: any) {
-      console.warn('[ProfileScreen] Orders fetch notice:', err.message);
-    }
-    // Re-fetch when the signed-in account changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.id, user?.phone]);
+        console.warn('[ProfileScreen] Orders fetch notice:', err.message);
+      }
+      // Re-fetch when the signed-in account changes
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [token, user?.id, user?.phone]);
 
   const lastAuthUserIdRef = useRef<string | null>(token && user?.id ? user.id : null);
   useEffect(() => {
@@ -838,11 +841,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   });
 
   // Fast instant positioning for Profile screen
-  const slideAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useState(() => new Animated.Value(0))[0];
 
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
-  const statementsSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
-  const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(false);
+  const statementsSlideAnim = useState(
+    () => new Animated.Value(data?.openDrawer === 'statements' && data?.from === 'home' ? 0 : SCREEN_WIDTH)
+  )[0];
+  const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(
+    () => data?.openDrawer === 'statements'
+  );
   const [billpayReceipts, setBillpayReceipts] = useState<BillpayHistoryItem[]>([]);
   const [statementsSyncKey, setStatementsSyncKey] = useState(0);
   const [isSyncingStatements, setIsSyncingStatements] = useState(false);
@@ -1058,12 +1065,16 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     return subscribeBillpayClosed(refreshBillpayReceipts);
   }, [refreshBillpayReceipts]);
 
-  const openStatementsPage = () => {
+  const openStatementsPage = (instant = false) => {
     refreshBillpayReceipts();
     setSelectedStatementMonthKey(null);
     setStatementMonthFilter('all');
     setStatementsSyncKey((k) => k + 1);
     setIsStatementsPageOpen(true);
+    if (instant) {
+      statementsSlideAnim.setValue(0);
+      return;
+    }
     statementsSlideAnim.setValue(SCREEN_WIDTH);
     Animated.timing(statementsSlideAnim, {
       toValue: 0,
@@ -1074,6 +1085,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const closeStatementsPage = () => {
+    if (data?.from === 'home') {
+      setIsStatementsPageOpen(false);
+      onNavigate?.('home');
+      return;
+    }
     Animated.timing(statementsSlideAnim, {
       toValue: SCREEN_WIDTH,
       duration: 260,
@@ -1081,11 +1097,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       useNativeDriver: true,
     }).start(() => {
       setIsStatementsPageOpen(false);
+      if (data?.from === 'home') {
+        onNavigate?.('home');
+      }
     });
   };
 
   // Dedicated slide animation for full-screen Payment History Page (matching Statements)
-  const historySlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const historySlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
   const [isHistoryPageOpen, setIsHistoryPageOpen] = useState(false);
 
   const openHistoryPage = () => {
@@ -1111,7 +1130,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   }, [historySlideAnim]);
 
   // Dedicated slide animation for full-screen 24/7 Support & Concierge Page
-  const supportSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const supportSlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
   const [isSupportPageOpen, setIsSupportPageOpen] = useState(false);
 
   const openSupportPage = () => {
@@ -1146,11 +1165,11 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   }, [isSupportPageOpen]);
 
   // Dedicated slide animation for full-screen Saved Delivery Addresses Page
-  const addressesSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const addressesSlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
   const [isAddressesPageOpen, setIsAddressesPageOpen] = useState(false);
 
   // Dedicated slide animation for full-screen Add / Edit Delivery Address Page
-  const addAddressSlideAnim = useRef(new Animated.Value(SCREEN_WIDTH)).current;
+  const addAddressSlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
   const [addAddressFormData, setAddAddressFormData] = useState<AddAddressScreenData | null>(null);
   const addAddressClosingRef = useRef(false);
 
@@ -1487,77 +1506,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     showToast(`✓ Pickup address set to: ${next.startsWith('Home') ? 'Home' : 'Office'}`);
   };
 
-  // Mandates State & Cancellation Flow
-  interface ProfileMandateItem {
-    id: string;
-    title: string;
-    sub: string;
-    amount: string;
-    date: string;
-    status: 'Active' | 'Cancelled';
-    umn: string;
-    frequency: string;
-    bankKey: string;
-    debitAccount: string;
-  }
-
-  const [mandates, setMandates] = useState<ProfileMandateItem[]>([
-    {
-      id: 'man-1',
-      title: 'HDFC Regalia Statement Auto-Debit',
-      sub: 'Debits from HDFC Salary A/c (•••• 4912)',
-      amount: '₹45,230.50',
-      date: '19 Sep 2026',
-      status: 'Active',
-      umn: 'UMN-884920194821',
-      frequency: 'Monthly on bill generation',
-      bankKey: 'hdfc',
-      debitAccount: 'HDFC Salary A/c (•••• 4912)',
-    },
-    {
-      id: 'man-2',
-      title: 'Tata Power Electricity Mandate',
-      sub: 'Debits from ICICI Wealth A/c (•••• 8820)',
-      amount: '₹3,420.00',
-      date: '10 Oct 2026',
-      status: 'Active',
-      umn: 'UMN-552019283711',
-      frequency: 'Monthly',
-      bankKey: 'icici',
-      debitAccount: 'ICICI Wealth A/c (•••• 8820)',
-    },
-    {
-      id: 'man-3',
-      title: 'Airtel Fiber Broadband',
-      sub: 'Debits from HDFC Salary A/c (•••• 4920)',
-      amount: '₹1,179.00',
-      date: '02 Oct 2026',
-      status: 'Active',
-      umn: 'UMN-441029384729',
-      frequency: 'Monthly',
-      bankKey: 'hdfc',
-      debitAccount: 'HDFC Salary A/c (•••• 4920)',
-    },
-  ]);
-  const [selectedMandate, setSelectedMandate] = useState<ProfileMandateItem | null>(null);
-
-  const handleCancelMandate = (mandateId: string) => {
-    setMandateToCancel(mandateId);
-  };
-
-  const handleConfirmCancelMandate = () => {
-    if (!mandateToCancel) return;
-    const mandateId = mandateToCancel;
-    setMandates((prev) =>
-      prev.map((m) => (m.id === mandateId ? { ...m, status: 'Cancelled' as const } : m))
-    );
-    if (selectedMandate && selectedMandate.id === mandateId) {
-      setSelectedMandate((prev) => (prev ? { ...prev, status: 'Cancelled' as const } : null));
-    }
-    setMandateToCancel(null);
-    showToast('✓ AutoPay mandate successfully cancelled');
-  };
-
   const referralShotRef = useRef<any>(null);
   const [sharingReferral, setSharingReferral] = useState(false);
 
@@ -1661,7 +1609,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </View>
 
         {/* ── Toast Feedback Notification (Root level when no modal drawer is active) ── */}
-        {toastMsg && activeDrawer === 'none' && !photoSheetVisible && !cardToRemove && !addressToRemove && !mandateToCancel && !confirmSignOutVisible && (
+        {toastMsg && activeDrawer === 'none' && !photoSheetVisible && !cardToRemove && !addressToRemove && !confirmSignOutVisible && (
           <View style={styles.toastBanner}>
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
@@ -2338,7 +2286,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         </SmoothDrawerModal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {/* ── BANK ACCOUNTS & AUTOPAY MODAL DRAWER ── */}
+        {/* ── BANK ACCOUNTS MODAL DRAWER ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
         <SmoothDrawerModal
           visible={activeDrawer === 'bankAccounts'}
@@ -2347,7 +2295,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         >
           {/* Header: Title on left, circular close button on right */}
           <View style={styles.bankDrawerHeader}>
-            <Text style={styles.bankSheetTitle}>Bank Accounts &amp; AutoPay</Text>
+            <Text style={styles.bankSheetTitle}>Bank Accounts</Text>
             <TouchableOpacity
               onPress={() => setActiveDrawer('none')}
               style={styles.modalCloseBtn}
@@ -2360,100 +2308,48 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </TouchableOpacity>
           </View>
 
-          {/* Segmented Bar */}
-          <View style={styles.segmentedBar}>
-            <TouchableOpacity
-              style={[styles.segmentBtn, bankSegment === 'accounts' && styles.segmentBtnActive]}
-              activeOpacity={0.8}
-              onPress={() => setBankSegment('accounts')}
-            >
-              <Text style={[styles.segmentBtnText, bankSegment === 'accounts' && styles.segmentBtnTextActive]}>
-                Bank Accounts (3)
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.segmentBtn, bankSegment === 'autopay' && styles.segmentBtnActive]}
-              activeOpacity={0.8}
-              onPress={() => setBankSegment('autopay')}
-            >
-              <Text style={[styles.segmentBtnText, bankSegment === 'autopay' && styles.segmentBtnTextActive]}>
-                AutoPays &amp; Mandates (3)
-              </Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Section Subheader Row (Matching Reference Screenshot) */}
           <View style={styles.bankSubheaderRow}>
             <Text style={styles.bankSubheaderLeft}>
-              {bankSegment === 'accounts' ? 'LINKED BANK ACCOUNTS' : 'ACTIVE AUTOPAY MANDATES'}
+              LINKED BANK ACCOUNTS
             </Text>
             <Text style={styles.bankSubheaderRight}>
-              {bankSegment === 'accounts' ? 'RBI Tokenized' : '3 Active'}
+              RBI Tokenized
             </Text>
           </View>
 
           <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-            {bankSegment === 'accounts' ? (
-              <View style={{ gap: 12, paddingVertical: 4 }}>
-                {/* Account 1: HDFC Bank Salary A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.hdfc} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 4912 • Holding HDFC Regalia (•••• 4821)</Text>
-                  </View>
-                  <Text style={styles.primaryAccountTag}>• Primary</Text>
+            <View style={{ gap: 12, paddingVertical: 4 }}>
+              {/* Account 1: HDFC Bank Salary A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.hdfc} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>HDFC Bank Salary A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 4912 • Holding HDFC Regalia (•••• 4821)</Text>
                 </View>
-
-                {/* Account 2: ICICI Bank Wealth A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.icici} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 8820 • Holding ICICI Platinum (•••• 9012)</Text>
-                  </View>
-                  <Text style={styles.verifiedTag}>Verified</Text>
-                </View>
-
-                {/* Account 3: Axis Bank Privilege A/c */}
-                <View style={styles.bankAccountRow}>
-                  <Image source={BANK_IMAGE_MAP.axis} style={{ width: 34, height: 34 }} contentFit="contain" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
-                    <Text style={styles.bankAccountSub}>A/c •••• 3311 • Holding Axis Vistara (•••• 3341)</Text>
-                  </View>
-                  <Text style={styles.verifiedTag}>Verified</Text>
-                </View>
+                <Text style={styles.primaryAccountTag}>• Primary</Text>
               </View>
-            ) : (
-              <View style={{ gap: 12, paddingVertical: 4 }}>
-                {mandates.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={styles.autoPayCard}
-                    activeOpacity={0.82}
-                    onPress={() => setSelectedMandate(item)}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={styles.autoPayTitle}>{item.title}</Text>
-                        <Text style={styles.autoPaySub}>{item.sub}</Text>
-                      </View>
-                      <Text style={styles.autoPayAmount}>{item.amount}</Text>
-                    </View>
-                    <View style={styles.autoPayFooter}>
-                      <Text style={styles.autoPayDate}>Scheduled: {item.date}</Text>
-                      <View style={[styles.activePill, item.status === 'Cancelled' && styles.cancelledPill]}>
-                        <View style={[styles.greenDot, item.status === 'Cancelled' && styles.redDot]} />
-                        <Text style={[styles.activePillText, item.status === 'Cancelled' && styles.cancelledPillText]}>
-                          {item.status}
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+
+              {/* Account 2: ICICI Bank Wealth A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.icici} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>ICICI Bank Wealth A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 8820 • Holding ICICI Platinum (•••• 9012)</Text>
+                </View>
+                <Text style={styles.verifiedTag}>Verified</Text>
               </View>
-            )}
+
+              {/* Account 3: Axis Bank Privilege A/c */}
+              <View style={styles.bankAccountRow}>
+                <Image source={BANK_IMAGE_MAP.axis} style={{ width: 34, height: 34 }} contentFit="contain" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bankAccountName}>Axis Bank Privilege A/c</Text>
+                  <Text style={styles.bankAccountSub}>A/c •••• 3311 • Holding Axis Vistara (•••• 3341)</Text>
+                </View>
+                <Text style={styles.verifiedTag}>Verified</Text>
+              </View>
+            </View>
           </ScrollView>
 
           {/* Bottom Sticky Done Button */}
@@ -2465,99 +2361,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.cardsDoneBtnText}>Done</Text>
           </TouchableOpacity>
         </SmoothDrawerModal>
-
-        {/* ── MANDATE DETAILS & CANCELLATION FULL SCREEN (Pure white bg, minimal aesthetic fintech) ── */}
-        <Modal
-          visible={!!selectedMandate}
-          animationType="slide"
-          presentationStyle="fullScreen"
-          onRequestClose={() => setSelectedMandate(null)}
-        >
-          {selectedMandate && (
-            <View style={[styles.mandateFullScreenContainer, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28) }]}>
-              {/* Header bar with Back Chevron and Title */}
-              <View style={styles.mandateScreenHeaderBar}>
-                <TouchableOpacity
-                  onPress={() => setSelectedMandate(null)}
-                  style={styles.mandateScreenBackBtn}
-                  activeOpacity={0.7}
-                >
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#09090b" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-                    <Line x1="19" y1="12" x2="5" y2="12" />
-                    <Polyline points="12 19 5 12 12 5" />
-                  </Svg>
-                </TouchableOpacity>
-                <Text style={styles.mandateScreenHeaderTitle}>Mandate Details</Text>
-                <View style={{ width: 36 }} />
-              </View>
-
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 32 }}
-                showsVerticalScrollIndicator={false}
-              >
-                {/* Authentic Logo directly with NO box and NO circle */}
-                <View style={styles.mandateLogoDirectWrap}>
-                  <Image
-                    source={BANK_IMAGE_MAP[selectedMandate.bankKey] || BANK_IMAGE_MAP.hdfc}
-                    style={{ width: 64, height: 64 }}
-                    contentFit="contain"
-                  />
-                </View>
-
-                <Text style={styles.mandateTitleText}>{selectedMandate.title}</Text>
-                <Text style={styles.mandateAmountText}>{selectedMandate.amount}</Text>
-
-                {/* Status Indicator (Minimal text, no frame) */}
-                <View style={styles.mandateStatusRow}>
-                  <View style={[styles.greenDot, selectedMandate.status === 'Cancelled' && styles.redDot]} />
-                  <Text style={[styles.mandateStatusText, selectedMandate.status === 'Cancelled' && styles.mandateCancelledText]}>
-                    {selectedMandate.status === 'Active' ? 'Active AutoPay Mandate' : 'Mandate Cancelled'}
-                  </Text>
-                </View>
-
-                {/* Minimal Clean Details Box */}
-                <View style={styles.mandateInfoBox}>
-                  <View style={styles.mandateInfoRow}>
-                    <Text style={styles.mandateInfoLabel}>Unique Mandate Number</Text>
-                    <Text style={styles.mandateInfoValue}>{selectedMandate.umn}</Text>
-                  </View>
-                  <View style={styles.detailDivider} />
-                  <View style={styles.mandateInfoRow}>
-                    <Text style={styles.mandateInfoLabel}>Debit Account</Text>
-                    <Text style={styles.mandateInfoValue}>{selectedMandate.debitAccount}</Text>
-                  </View>
-                  <View style={styles.detailDivider} />
-                  <View style={styles.mandateInfoRow}>
-                    <Text style={styles.mandateInfoLabel}>Debit Frequency</Text>
-                    <Text style={styles.mandateInfoValue}>{selectedMandate.frequency}</Text>
-                  </View>
-                  <View style={styles.detailDivider} />
-                  <View style={styles.mandateInfoRow}>
-                    <Text style={styles.mandateInfoLabel}>Next Debit Date</Text>
-                    <Text style={styles.mandateInfoValue}>{selectedMandate.date}</Text>
-                  </View>
-                  <View style={styles.detailDivider} />
-                  <View style={styles.mandateInfoRow}>
-                    <Text style={styles.mandateInfoLabel}>Authentication</Text>
-                    <Text style={styles.mandateInfoValue}>NPCI e-NACH (RBI Regulated)</Text>
-                  </View>
-                </View>
-
-                {/* Cancel Mandate Button (White background, neutral border, dark text - NO red color or border) */}
-                {selectedMandate.status === 'Active' ? (
-                  <TouchableOpacity
-                    style={styles.whiteCancelMandateBtn}
-                    activeOpacity={0.85}
-                    onPress={() => handleCancelMandate(selectedMandate.id)}
-                  >
-                    <Text style={styles.whiteCancelMandateBtnText}>Cancel Mandate</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </ScrollView>
-            </View>
-          )}
-        </Modal>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── EMAIL STATEMENT DIALOG ── */}
@@ -4110,14 +3913,21 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {isStatementsPageOpen && (
+        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && data?.from === 'home')) && (
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
               {
                 backgroundColor: '#F3F3F6',
                 zIndex: 60,
-                transform: [{ translateX: statementsSlideAnim }],
+                transform: [
+                  {
+                    translateX:
+                      data?.openDrawer === 'statements' && data?.from === 'home' && !isStatementsPageOpen
+                        ? 0
+                        : statementsSlideAnim,
+                  },
+                ],
               },
             ]}
           >
@@ -4572,24 +4382,6 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           tone: 'plum',
           confirmDisabled: deletingAddress,
           onConfirm: handleConfirmDeleteAddress,
-        })}
-
-        {/* ── MANDATE CANCELLATION CUSTOM POPUP ── */}
-        {renderConfirmModal({
-          visible: !!mandateToCancel,
-          onClose: () => setMandateToCancel(null),
-          icon: (
-            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#2E1065" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
-              <Circle cx="12" cy="12" r="10" />
-              <Line x1="15" y1="9" x2="9" y2="15" />
-              <Line x1="9" y1="9" x2="15" y2="15" />
-            </Svg>
-          ),
-          title: 'Cancel AutoPay Mandate',
-          description: 'Are you sure you want to cancel this AutoPay mandate? Future automatic debits will be paused.',
-          confirmLabel: 'Confirm Cancellation',
-          tone: 'plum',
-          onConfirm: handleConfirmCancelMandate,
         })}
 
         {/* ── SIGN OUT CONFIRMATION POPUP (Web & Native) ── */}
@@ -5481,36 +5273,6 @@ const styles = StyleSheet.create({
   },
 
   /* ── Segmented Bar ── */
-  segmentedBar: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 12,
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 10,
-  },
-  segmentBtnActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  segmentBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  segmentBtnTextActive: {
-    fontWeight: '700',
-    color: '#0f172a',
-  },
 
   /* ── Bank Accounts Modal Headers & Rows (Exact match to Reference Screenshot) ── */
   bankDrawerHeader: {
@@ -5589,65 +5351,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  /* ── AutoPay ── */
-  autoPayCard: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 10,
-  },
-  autoPayTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#0f172a',
-    letterSpacing: -0.2,
-  },
-  autoPaySub: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  autoPayAmount: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  autoPayFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    paddingTop: 10,
-  },
-  autoPayDate: {
-    fontSize: 11.5,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  activePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  greenDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
-  },
-  activePillText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#059669',
-  },
 
   /* ── Filter Chips ── */
   filterChip: {
@@ -6811,17 +6514,6 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
   },
-  cancelledPill: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fee2e2',
-  },
-  cancelledPillText: {
-    color: '#ef4444',
-  },
-  redDot: {
-    backgroundColor: '#ef4444',
-  },
   receiptTopHandle: {
     width: 40,
     height: 4,
@@ -6835,170 +6527,6 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
 
-  /* ── Minimal Mandate Details Modal ── */
-  mandateDetailsCard: {
-    width: '100%',
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 22,
-    paddingTop: 14,
-    alignItems: 'center',
-  },
-  mandateHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginBottom: 8,
-  },
-  mandateLogoBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mandateTitleText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#09090b',
-    textAlign: 'center',
-    marginTop: 6,
-  },
-  mandateAmountText: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: '#09090b',
-    marginTop: 4,
-    letterSpacing: -0.5,
-  },
-  mandateStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    marginBottom: 18,
-  },
-  mandateStatusText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#059669',
-  },
-  mandateCancelledText: {
-    color: '#ef4444',
-  },
-  mandateInfoBox: {
-    width: '100%',
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 16,
-    marginBottom: 20,
-  },
-  mandateInfoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-  },
-  mandateInfoLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  mandateInfoValue: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  mandateFullScreenContainer: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
-  mandateScreenHeaderBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  mandateScreenBackBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  mandateScreenHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#09090b',
-  },
-  mandateLogoDirectWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 16,
-  },
-  whiteCancelMandateBtn: {
-    width: '100%',
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
-    borderWidth: 1.2,
-    borderColor: '#e2e8f0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 12,
-  },
-  whiteCancelMandateBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#09090b',
-  },
-  mandateActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    width: '100%',
-  },
-  cancelMandateBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  cancelMandateBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#09090b',
-  },
-  mandateDoneBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#09090b',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mandateDoneBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
 
   /* ── Minimal Luxury Referral Invite Card Canvas (Off-screen) ── */
   referralCanvasCard: {

@@ -1,6 +1,7 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import {
+  formatRelativeTimeFromIso,
   getTimeBucket,
   isNotificationExpired,
   NotificationItem,
@@ -32,6 +33,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface NotificationsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -45,7 +47,7 @@ const MinimalSwitch: React.FC<{ value: boolean; onValueChange: (v: boolean) => v
   value,
   onValueChange,
 }) => {
-  const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const anim = useState(() => new Animated.Value(value ? 1 : 0))[0];
 
   useEffect(() => {
     Animated.timing(anim, {
@@ -163,13 +165,13 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    try {
+    return await runTryAsync(async () => {
       await refreshNotifications?.();
-    } catch {
+    }, async () => {
       // Ignore silent refresh error
-    } finally {
+    }, async () => {
       setRefreshing(false);
-    }
+    });
   }, [refreshNotifications]);
 
   const handleMarkAllRead = useCallback(() => {
@@ -509,7 +511,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                               <Text style={styles.ccTagText}>BILL DUE</Text>
                             </View>
                           </View>
-                          <Text style={styles.ccTimeText}>{cardItem.time}</Text>
+                                                    <Text style={styles.ccTimeText}>
+                            {cardItem.createdAt ? formatRelativeTimeFromIso(cardItem.createdAt) : cardItem.time}
+                          </Text>
                         </View>
 
                         <Text style={styles.ccBoxTitle} numberOfLines={1}>
@@ -606,7 +610,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                                 {item.title}
                               </Text>
                             </View>
-                            <Text style={styles.rowTime}>{item.time}</Text>
+                                                        <Text style={styles.rowTime}>
+                              {item.createdAt ? formatRelativeTimeFromIso(item.createdAt) : item.time}
+                            </Text>
                           </View>
 
                           {Boolean(item.desc) && (

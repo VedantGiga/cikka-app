@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface UserVoucherItem {
@@ -196,7 +197,7 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
   };
 
   const fetchVouchers = useCallback(async () => {
-    try {
+    return await runTryAsync(async () => {
       setLoading(true);
       const queryParam = user?.phone ? `?phone=${encodeURIComponent(user.phone)}` : '';
       const res = await apiRequest<{
@@ -210,14 +211,14 @@ export default function MyCouponsScreen({ onNavigate, onBack, data }: MyCouponsS
       } else if (__DEV__) {
         setVouchers(DEV_MOCK_VOUCHERS);
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.warn('[MyCouponsScreen] Fetch notice:', err.message);
       if (__DEV__) {
         setVouchers(DEV_MOCK_VOUCHERS);
       }
-    } finally {
+    }, async () => {
       setLoading(false);
-    }
+    });
   }, [user?.phone]);
 
   useEffect(() => {

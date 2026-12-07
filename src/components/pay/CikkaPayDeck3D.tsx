@@ -1,7 +1,7 @@
 import { CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import '@/utils/applyGlobalFont';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { AtelierEmblem, AtelierSkin } from '@/components/pay/atelier/AtelierCardSurface';
+import { CardArtMap, getPalette } from '@/constants/cardAtelier';
 
 export interface CardItem {
   id: string;
@@ -42,6 +44,12 @@ interface CikkaPayDeck3DProps {
   defaultRegisteredNumber?: string;
   onDragStart?: () => void;
   onDragEnd?: () => void;
+  /** Card Atelier styles keyed by card id. */
+  artMap?: CardArtMap;
+  /** Ref attached to the centered (active) card, used for shared-element transitions. */
+  activeCardRef?: React.Ref<View>;
+  /** Hide the active card (while it is "lifted" into another screen). */
+  hideActiveCard?: boolean;
 }
 
 // Sizing: Crisp card deck with clean separation and side peek matching reference image
@@ -49,7 +57,28 @@ export const CARD_W = 280;
 export const CARD_H = 164;
 export const SPACING = 290;
 
+export function resolveBankGradient(card: CardItem): [string, string, ...string[]] {
+  const rawName = (card.name || '').toLowerCase().trim();
+  const rawBank = ((card as any).bankName || '').toLowerCase().trim();
+  const rawType = ((card as any).bankType || '').toLowerCase().trim();
+
+  const match = CIKKA_BANKS.find((b) => {
+    if (b.id === 'other') return false;
+    if (rawType && b.id === rawType) return true;
+    if (rawName && (rawName.includes(b.id) || b.name.toLowerCase().includes(rawName))) return true;
+    if (rawBank && (rawBank.includes(b.id) || b.name.toLowerCase().includes(rawBank))) return true;
+    return false;
+  });
+
+  if (match) return match.bgGradient;
+  if (card.gradient && card.gradient.length >= 2) return card.gradient;
+  return ['#18181b', '#27272a', '#09090b'];
+}
+
 export function CikkaPayDeck3D({
+  artMap,
+  activeCardRef,
+  hideActiveCard = false,
   cards,
   currentIndex,
   onCardChange,
@@ -72,17 +101,19 @@ export function CikkaPayDeck3D({
   const cardH = isTablet ? Math.round(CARD_H * tScale) : CARD_H;
   const spacing = isTablet ? Math.round(SPACING * tScale) : SPACING;
   const spacingRef = useRef(spacing);
-  spacingRef.current = spacing;
 
   // Use mutable refs so PanResponder callbacks ALWAYS see the latest state
   const currentIndexRef = useRef(currentIndex);
-  currentIndexRef.current = currentIndex;
-
   const cardsRef = useRef(cards);
-  cardsRef.current = cards;
-
   const isExpandedRef = useRef(isExpanded);
-  isExpandedRef.current = isExpanded;
+
+  // Sync "latest value" refs right after each commit (before any touch can be handled).
+  useLayoutEffect(() => {
+    spacingRef.current = spacing;
+    currentIndexRef.current = currentIndex;
+    cardsRef.current = cards;
+    isExpandedRef.current = isExpanded;
+  });
 
   const isDraggingRef = useRef(false);
   const hasMovedRef = useRef(false);
@@ -91,9 +122,9 @@ export function CikkaPayDeck3D({
 
   // Continuous carousel position:
   // Card 0: 0, Card 1: -spacing, Card 2: -2 * spacing
-  const animX = useRef(new Animated.Value(-currentIndex * spacing)).current;
-  const expandAnim = useRef(new Animated.Value(isExpanded ? 1 : 0)).current;
-  const flipAnim = useRef(new Animated.Value(isFlipped ? 1 : 0)).current;
+  const animX = useState(() => new Animated.Value(-currentIndex * spacing))[0];
+  const expandAnim = useState(() => new Animated.Value(isExpanded ? 1 : 0))[0];
+  const flipAnim = useState(() => new Animated.Value(isFlipped ? 1 : 0))[0];
 
   // Sync animX if currentIndex or spacing changes
   useEffect(() => {
@@ -131,8 +162,7 @@ export function CikkaPayDeck3D({
     }).start();
   }, [isFlipped]);
 
-  const panResponder = useRef(
-    PanResponder.create({
+  const panResponder = useState(() => PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: (_, gesture) => {
@@ -243,29 +273,23 @@ export function CikkaPayDeck3D({
           hasMovedRef.current = false;
         }, 120);
       },
-    })
-  ).current;
+    }))[0];
 
-  const resolveBankGradient = (card: CardItem): [string, string, ...string[]] => {
-    const rawName = (card.name || '').toLowerCase().trim();
-    const rawBank = ((card as any).bankName || '').toLowerCase().trim();
-    const rawType = ((card as any).bankType || '').toLowerCase().trim();
-
-    const match = CIKKA_BANKS.find((b) => {
-      if (b.id === 'other') return false;
-      if (rawType && b.id === rawType) return true;
-      if (rawName && (rawName.includes(b.id) || b.name.toLowerCase().includes(rawName))) return true;
-      if (rawBank && (rawBank.includes(b.id) || b.name.toLowerCase().includes(rawBank))) return true;
-      return false;
-    });
-
-    if (match) return match.bgGradient;
-    if (card.gradient && card.gradient.length >= 2) return card.gradient;
-    return ['#18181b', '#27272a', '#09090b'];
-  };
 
   const renderCardContent = (card: CardItem) => {
     const cardGradientColors = resolveBankGradient(card);
+    const art = artMap?.[card.id];
+    const artPalette = art ? getPalette(art.paletteId) : null;
+    const deboss =
+      art?.finish === 'metallic'
+        ? {
+            textShadowColor: artPalette?.lightSurface ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.22)',
+            textShadowOffset: { width: 0, height: 1 },
+            textShadowRadius: 0.5,
+          }
+        : null;
+    const ink = artPalette ? { color: artPalette.ink, ...deboss } : null;
+    const inkSoft = artPalette ? { color: artPalette.ink, opacity: 0.72, ...deboss } : null;
 
     return (
       <LinearGradient
@@ -280,13 +304,21 @@ export function CikkaPayDeck3D({
             borderRadius: Math.round(22 * tScale),
             padding: Math.round(16 * tScale),
           },
+          art && { overflow: 'hidden' },
         ]}
       >
+        {art ? <AtelierSkin art={art} /> : null}
+        {art && art.emblem !== 'none' && artPalette ? (
+          <View pointerEvents="none" style={styles.atelierEmblemWrap}>
+            <AtelierEmblem emblem={art.emblem} color={artPalette.accent} scale={0.8} />
+          </View>
+        ) : null}
         {/* Row 1: Bank Name & Due Tag */}
         <View style={styles.cardHeaderRow}>
           <Text
             style={[
               styles.cardNameText,
+              ink,
               isTablet && {
                 fontSize: Math.round(12.5 * tScale),
                 maxWidth: Math.round(170 * tScale),
@@ -296,7 +328,7 @@ export function CikkaPayDeck3D({
           >
             {card.name.toUpperCase()}
           </Text>
-          <Text style={[styles.dueTagText, isTablet && { fontSize: Math.round(12 * tScale) }]}>
+          <Text style={[styles.dueTagText, inkSoft, isTablet && { fontSize: Math.round(12 * tScale) }]}>
             {card.dueText ? card.dueText.replace(/^due\s+/i, '') : 'in 4 days'}
           </Text>
         </View>
@@ -305,15 +337,15 @@ export function CikkaPayDeck3D({
         <View style={styles.cardBalanceWrap}>
           <View style={styles.cardBalanceRow}>
             <View>
-              <Text style={[styles.totalDueLabel, isTablet && { fontSize: Math.round(9.5 * tScale) }]}>TOTAL DUE</Text>
-              <Text style={[styles.balanceAmountText, isTablet && { fontSize: Math.round(25 * tScale) }]}>
+              <Text style={[styles.totalDueLabel, inkSoft, isTablet && { fontSize: Math.round(9.5 * tScale) }]}>TOTAL DUE</Text>
+              <Text style={[styles.balanceAmountText, ink, isTablet && { fontSize: Math.round(25 * tScale) }]}>
                 {card.balance || card.dueAmount || '₹0.00'}
               </Text>
             </View>
             {card.minDue && card.minDue !== '₹0.00' && card.minDue !== '₹0' && card.minDue !== '0' ? (
               <View style={styles.minDueWrap}>
-                <Text style={[styles.minDueLabel, isTablet && { fontSize: Math.round(8.5 * tScale) }]}>MIN PAYABLE</Text>
-                <Text style={[styles.minDueAmountText, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>{card.minDue}</Text>
+                <Text style={[styles.minDueLabel, inkSoft, isTablet && { fontSize: Math.round(8.5 * tScale) }]}>MIN PAYABLE</Text>
+                <Text style={[styles.minDueAmountText, ink, isTablet && { fontSize: Math.round(13.5 * tScale) }]}>{card.minDue}</Text>
               </View>
             ) : null}
           </View>
@@ -321,7 +353,7 @@ export function CikkaPayDeck3D({
 
         {/* Row 3: Number & Network Logo */}
         <View style={styles.cardFooterRow}>
-          <Text style={[styles.cardNumberText, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
+          <Text style={[styles.cardNumberText, inkSoft, isTablet && { fontSize: Math.round(14 * tScale), letterSpacing: 2 }]}>
             •••• •••• •••• {card.last4}
           </Text>
           <View style={styles.networkLogoWrap}>
@@ -467,6 +499,8 @@ export function CikkaPayDeck3D({
         return (
           <Animated.View
             key={card.id || index}
+            ref={isCurrentCenter ? (activeCardRef as any) : undefined}
+            collapsable={false}
             style={[
               styles.cardWrapper,
               isTablet && { width: cardW, height: cardH, borderRadius: Math.round(22 * tScale) },
@@ -479,7 +513,7 @@ export function CikkaPayDeck3D({
                   { rotateY },
                   { scale: finalScale },
                 ],
-                opacity: finalOpacity,
+                opacity: isCurrentCenter && hideActiveCard ? 0 : finalOpacity,
                 zIndex,
               },
             ]}
@@ -679,14 +713,18 @@ const styles = StyleSheet.create({
       WebkitUserSelect: 'none',
     } as any)),
   },
+  atelierEmblemWrap: {
+    position: 'absolute',
+    right: 54,
+    bottom: 13,
+    opacity: 0.9,
+  },
   cardGradient: {
     width: CARD_W,
     height: CARD_H,
     borderRadius: 22,
     padding: 16,
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   cardHeaderRow: {
     flexDirection: 'row',

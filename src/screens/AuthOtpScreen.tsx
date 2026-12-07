@@ -44,7 +44,7 @@ export default function AuthOtpScreen({ onNavigate, onBack, loading = false, dat
   const [toastMsg, setToastMsg] = useState('');
 
   // Keyboard elevation animation for Continue button
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
 
   const maskedPhone =
     phone.length >= 10

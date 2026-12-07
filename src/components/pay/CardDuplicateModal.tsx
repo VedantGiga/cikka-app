@@ -1,7 +1,7 @@
 import { BANK_IMAGE_MAP, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -46,15 +46,15 @@ export const CardDuplicateModal: React.FC<CardDuplicateModalProps> = ({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // Detect tablets/iPads by shortest viewport dimension so all phones remain untouched
   const isTablet = Math.min(windowWidth, windowHeight) >= 560;
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const cardSlideAnim = useRef(new Animated.Value(125)).current;
-  const sheenAnim = useRef(new Animated.Value(0)).current;
-  const badgeScaleAnim = useRef(new Animated.Value(0)).current;
-  const badgeOpacityAnim = useRef(new Animated.Value(0)).current;
-  const badgeDropAnim = useRef(new Animated.Value(-24)).current;
-  const badgeRotateAnim = useRef(new Animated.Value(-15)).current;
-  const badgeFloatAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useState(() => new Animated.Value(0.92))[0];
+  const opacityAnim = useState(() => new Animated.Value(0))[0];
+  const cardSlideAnim = useState(() => new Animated.Value(125))[0];
+  const sheenAnim = useState(() => new Animated.Value(0))[0];
+  const badgeScaleAnim = useState(() => new Animated.Value(0))[0];
+  const badgeOpacityAnim = useState(() => new Animated.Value(0))[0];
+  const badgeDropAnim = useState(() => new Animated.Value(-24))[0];
+  const badgeRotateAnim = useState(() => new Animated.Value(-15))[0];
+  const badgeFloatAnim = useState(() => new Animated.Value(0))[0];
   const floatLoopRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {

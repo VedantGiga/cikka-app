@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import AuthMobileScreen from '../../screens/AuthMobileScreen';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export default function MobileRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -11,7 +12,7 @@ export default function MobileRoute() {
 
   const handleSendOtp = async (phone: string) => {
     if (loading) return;
-    try {
+    return await runTryAsync(async () => {
       setLoading(true);
       const res = await sendOtp(phone);
       const devOtp = res?.devOtp || '';
@@ -23,11 +24,11 @@ export default function MobileRoute() {
           devOtp,
         },
       });
-    } catch (err: any) {
+    }, async (err: any) => {
       alert(err.message || 'Failed to send OTP. Please check backend connection.');
-    } finally {
+    }, async () => {
       setLoading(false);
-    }
+    });
   };
 
   return (

@@ -26,6 +26,7 @@ import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useAddress } from '@/context/AddressContext';
 import { setPendingAddressReturn } from '@/utils/addressScreenEvents';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export type AddressTagType = 'HOME' | 'OFFICE' | 'OTHER';
 
 export interface AddAddressScreenData {
@@ -197,7 +198,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
   type FocusFieldKey = 'name' | 'phone' | 'flatNo' | 'street' | 'city' | 'stateVal' | 'pincode';
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardHeightRef = useRef(0);
-  const animatedKbPad = useRef(new Animated.Value(0)).current;
+  const animatedKbPad = useState(() => new Animated.Value(0))[0];
   const focusedFieldRef = useRef<FocusFieldKey | null>(null);
   const lastKbNumericRef = useRef(false);
   const lastTextKbHeightRef = useRef(0);
@@ -474,7 +475,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
     const cleanPin = pincode.replace(/\D/g, '');
 
     setSaving(true);
-    try {
+    return await runTryAsync(async () => {
       await saveAddress({
         id: editingAddressId || undefined,
         name: cleanName,
@@ -499,11 +500,11 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
 
         onBack?.();
       }
-    } catch (e: any) {
+    }, async (e: any) => {
       showToast(e?.message || 'Unable to save address. Please try again.');
-    } finally {
+    }, async () => {
       setSaving(false);
-    }
+    });
   };
 
   const topPadding = Math.max(insets.top, Platform.OS === 'android' ? 24 : 18);

@@ -51,6 +51,7 @@ import {
   UserLiveSnapshot,
 } from '@/services/helpCenter';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface HelpCenterScreenProps {
   onBack?: () => void;
   onNavigate?: (screen: string, data?: any) => void;
@@ -138,14 +139,14 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   useEffect(() => {
     let isMounted = true;
     (async () => {
-      try {
+      return await runTryAsync(async () => {
         const res = await apiRequest<{ success: boolean; orders: any[] }>('/user/orders/my-orders?limit=10');
         if (res?.success && Array.isArray(res.orders) && isMounted) {
           setUserOrders(res.orders);
         }
-      } catch {
+      }, async () => {
         // Safe offline / mock fallback
-      }
+      }, null);
     })();
     return () => {
       isMounted = false;
@@ -164,12 +165,12 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
 
   const scrollViewRef = useRef<ScrollView>(null);
   const textInputRef = useRef<TextInput>(null);
-  const animatedKbPad = useRef(new Animated.Value(0)).current;
+  const animatedKbPad = useState(() => new Animated.Value(0))[0];
   const rootHeightRef = useRef<number>(0);
   const baseRootHeightRef = useRef<number>(0);
 
   // Background Ambient Purple Glow Up/Down Breathing Animation (From Cikka Seller Portal Flow.html)
-  const glowAnim = useRef(new Animated.Value(0)).current;
+  const glowAnim = useState(() => new Animated.Value(0))[0];
 
   const keyboardHeightRef = useRef<number>(0);
 
@@ -293,7 +294,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
     }
 
     (async () => {
-      try {
+      return await runTryAsync(async () => {
         // 1. Try reading profile from storage
         const rawProfile = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
         if (rawProfile && isMounted) {
@@ -337,7 +338,7 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
             setProfilePic(savedPic);
           }
         }
-      } catch { }
+      }, async () => { }, null);
     })();
 
     return () => {
@@ -653,15 +654,6 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                               <View style={styles.faqAnswerBody}>
                                 <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
                                 <View style={styles.faqActionRow}>
-                                  {item.actionHook?.screen && (
-                                    <TouchableOpacity
-                                      style={styles.faqActionChip}
-                                      activeOpacity={0.8}
-                                      onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
-                                    >
-                                      <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
-                                    </TouchableOpacity>
-                                  )}
                                   <TouchableOpacity
                                     style={styles.faqTicketLinkBtn}
                                     activeOpacity={0.8}
@@ -728,15 +720,6 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                             <View style={styles.faqAnswerBody}>
                               <Text style={styles.faqAnswerText} selectable>{answerText}</Text>
                               <View style={styles.faqActionRow}>
-                                {item.actionHook?.screen && (
-                                  <TouchableOpacity
-                                    style={styles.faqActionChip}
-                                    activeOpacity={0.8}
-                                    onPress={() => onNavigate?.(item.actionHook!.screen!, item.actionHook!.params)}
-                                  >
-                                    <Text style={styles.faqActionChipText}>{item.actionHook.label}</Text>
-                                  </TouchableOpacity>
-                                )}
                                 <TouchableOpacity
                                   style={styles.faqTicketLinkBtn}
                                   activeOpacity={0.8}

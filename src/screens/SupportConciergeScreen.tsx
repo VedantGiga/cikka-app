@@ -29,6 +29,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/api/client';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export type SupportTopic =
   | 'Payment & Bill Settlement'
   | 'Gift Card & Voucher'
@@ -450,7 +451,7 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
     const emailText = emailInput.trim() || user?.email || 'member@cikka.app';
     const imgs = attachedImages.length > 0 ? [...attachedImages] : undefined;
 
-    try {
+    return await runTryAsync(async () => {
       const res = await apiRequest<{ success: boolean; ticket: any }>('/support/tickets', {
         method: 'POST',
         body: JSON.stringify({
@@ -486,11 +487,11 @@ export default function SupportConciergeScreen({ onNavigate, onBack, data }: Sup
       setReferenceInput('');
       setDetailsInput('');
       setAttachedImages([]);
-    } catch (err: any) {
+    }, async (err: any) => {
       setFormError(err?.message || 'Unable to submit ticket right now. Please try again.');
-    } finally {
+    }, async () => {
       setSubmittingTicket(false);
-    }
+    });
   };
 
   const handleMarkTicketResolved = (ticketId: string) => {

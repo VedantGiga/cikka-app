@@ -1,5 +1,5 @@
 import { createBillpaySession } from '@/api/billpay';
-import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
+import { BANK_IMAGE_MAP, BankItem, BankPickerHandle, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { CardDuplicateModal } from '@/components/pay/CardDuplicateModal';
 import { HeadlessSetuBillFetcher, type FetchedBillData } from '@/components/pay/HeadlessSetuBillFetcher';
 import { WalletCardRevealModal } from '@/components/pay/WalletCardRevealModal';
@@ -39,6 +39,8 @@ export interface AddCardScreenProps {
   onBack?: () => void;
 }
 
+const NOOP = () => {};
+
 export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps) {
   const insets = useSafeAreaInsets();
   const { appWidth, appHeight } = useResponsiveLayout();
@@ -53,7 +55,9 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   const { user } = useAuth();
 
   const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
-  const [showBankPicker, setShowBankPicker] = useState(false);
+  // Bank picker is opened imperatively so the open animation starts on tap,
+  // without re-rendering this whole screen first.
+  const bankPickerRef = useRef<BankPickerHandle>(null);
   const [duplicateModalVisible, setDuplicateModalVisible] = useState(false);
   const [cardModalType, setCardModalType] = useState<'duplicate' | 'not_found'>('duplicate');
 
@@ -96,13 +100,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   }, [user?.phone]);
 
   // Animation drivers
-  const cardFloatAnim = useRef(new Animated.Value(0)).current;
-  const cardSheenAnim = useRef(new Animated.Value(0)).current;
+  const cardFloatAnim = useState(() => new Animated.Value(0))[0];
+  const cardSheenAnim = useState(() => new Animated.Value(0))[0];
 
   // Sheet Expansion Animation matching Screens.html (0 = 65% height, 1 = 80% height)
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
-  const sheetExpandAnim = useRef(new Animated.Value(0)).current;
+  const sheetExpandAnim = useState(() => new Animated.Value(0))[0];
   const isSheetExpandedRef = useRef(false);
   const panStartAnimVal = useRef(0);
   const sheetScrollRef = useRef<ScrollView>(null);
@@ -122,8 +126,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
   };
 
   // PanResponder to allow buttery smooth dragging of white sheet up to 80% or down to 65%
-  const dragPanResponder = useRef(
-    PanResponder.create({
+  const dragPanResponder = useState(() => PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onStartShouldSetPanResponderCapture: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 2,
@@ -160,8 +163,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
           animateSheetExpansion(currentVal >= 0.5);
         });
       },
-    })
-  ).current;
+    }))[0];
 
   // Keyboard listeners
   useEffect(() => {
@@ -764,7 +766,7 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
               <TouchableOpacity
                 style={styles.bankPickerBtn}
                 activeOpacity={0.8}
-                onPress={() => setShowBankPicker(true)}
+                onPress={() => { Keyboard.dismiss(); bankPickerRef.current?.open(); }}
               >
                 <View style={styles.bankPickerLeft}>
                   <View style={styles.bankPickerLogoBox}>
@@ -831,13 +833,13 @@ export default function AddCardScreen({ onNavigate, onBack }: AddCardScreenProps
 
       {/* Bank Picker Modal */}
       <BankPickerModal
-        visible={showBankPicker}
-        onClose={() => setShowBankPicker(false)}
+        ref={bankPickerRef}
+        visible={false}
+        inline
+        closeOnSelect
+        onClose={NOOP}
         selectedBankId={selectedBank.id}
-        onSelectBank={(bank) => {
-          setSelectedBank(bank);
-          setShowBankPicker(false);
-        }}
+        onSelectBank={setSelectedBank}
       />
 
       {/* Duplicate Card Warning Modal */}

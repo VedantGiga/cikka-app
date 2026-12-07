@@ -1,9 +1,4 @@
 import { createBillpaySession } from '@/api/billpay';
-import {
-  AutoPayScheduleModal,
-  AutoPaySuccessDetails,
-  AutoPaySuccessModal,
-} from '@/components/home/AutoPayScheduleModal';
 import { BANK_IMAGE_MAP, BankItem, BankPickerModal, CIKKA_BANKS } from '@/components/home/BankPickerModal';
 import { FloatingBottomNav } from '@/components/home/FloatingBottomNav';
 import SavedCardsDrawerModal from '@/components/home/SavedCardsDrawerModal';
@@ -290,7 +285,7 @@ export default function HomeScreen({
   const activeProfilePic = user?.profilePic || profilePic;
 
   const { cards, addCard } = useCards();
-  const { hasUnread, notifications } = useNotifications();
+  const { hasUnread, notifications, markAllRead, markAsRead } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
   const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
@@ -381,32 +376,8 @@ export default function HomeScreen({
     };
   }, [cards, nowTick]);
 
-  // AutoPay & Saved Cards Modal State
-  const [autoPayModalVisible, setAutoPayModalVisible] = useState(false);
+  // Saved Cards Modal State
   const [savedCardsDrawerVisible, setSavedCardsDrawerVisible] = useState(false);
-  const [autoPaySuccessModalVisible, setAutoPaySuccessModalVisible] = useState(false);
-  const [autoPaySuccessDetails, setAutoPaySuccessDetails] = useState<AutoPaySuccessDetails | null>(null);
-
-  const homeAutoPayCards = useMemo(() => {
-    if (!cards || cards.length === 0) return undefined;
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    return cards.map((c, idx) => {
-      const res = resolveCardDue(c, now, today);
-      return {
-        id: idx,
-        name: c.name,
-        last: c.last4,
-        dueAmount: c.dueAmount || c.balance || '₹0.00',
-        minDue: c.minDue || '₹1,000.00',
-        dueDate: `${res.dayNum} ${res.monthShort} ${res.target.getFullYear()}`,
-        dueDay: res.dayNum,
-        dueMonthIdx: res.target.getMonth(),
-        dueYear: res.target.getFullYear(),
-        bankType: (c.bankType === 'hdfc' || c.bankType === 'icici' || c.bankType === 'axis' ? c.bankType : 'hdfc') as any,
-      };
-    });
-  }, [cards]);
 
   // Add Card In-Place Mode State & Form Fields
   const [isAddCardMode, setIsAddCardMode] = useState(false);
@@ -459,14 +430,14 @@ export default function HomeScreen({
   }, [user?.phone]);
 
   // Animation drivers for In-Place Add Card Mode
-  const addCardTransitionAnim = useRef(new Animated.Value(0)).current;
-  const cardFloatAnim = useRef(new Animated.Value(0)).current;
-  const cardSheenAnim = useRef(new Animated.Value(0)).current;
+  const addCardTransitionAnim = useState(() => new Animated.Value(0))[0];
+  const cardFloatAnim = useState(() => new Animated.Value(0))[0];
+  const cardSheenAnim = useState(() => new Animated.Value(0))[0];
 
   // Sheet Expansion Animation matching Screens.html (0 = 65% height, 1 = 80% height)
   const [isSheetExpanded, setIsSheetExpanded] = useState(false);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
-  const sheetExpandAnim = useRef(new Animated.Value(0)).current;
+  const sheetExpandAnim = useState(() => new Animated.Value(0))[0];
   const isSheetExpandedRef = useRef(false);
   const panStartAnimVal = useRef(0);
   const dragDistance = Math.round(appHeight * 0.15); // ~120px travel distance between 65% and 80% sheet
@@ -484,8 +455,7 @@ export default function HomeScreen({
   };
 
   // PanResponder to allow buttery smooth dragging of white sheet up to 80% or down to 65%
-  const dragPanResponder = useRef(
-    PanResponder.create({
+  const dragPanResponder = useState(() => PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onStartShouldSetPanResponderCapture: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dy) > 2,
@@ -526,8 +496,7 @@ export default function HomeScreen({
           animateSheetExpansion(currentVal >= 0.5);
         });
       },
-    })
-  ).current;
+    }))[0];
 
   // Staged HTML-matching Entrance & Exit Animations
   // blackStage0 entrance: delay 0.04s, 0.48s cubic-bezier(0.16, 1, 0.3, 1), translateY 18->0, scale 0.99->1, opacity 0->1
@@ -537,12 +506,12 @@ export default function HomeScreen({
   const prevActiveRef = useRef(isActive);
   const sheetScrollRef = useRef<ScrollView>(null);
 
-  const enterHeaderAnim = useRef(new Animated.Value(1)).current;
-  const enterSheetAnim = useRef(new Animated.Value(1)).current;
-  const exitAnim = useRef(new Animated.Value(0)).current;
+  const enterHeaderAnim = useState(() => new Animated.Value(1))[0];
+  const enterSheetAnim = useState(() => new Animated.Value(1))[0];
+  const exitAnim = useState(() => new Animated.Value(0))[0];
 
   // Staged Home reveal when coming from Welcome sequence (Name already docked, other elements assemble)
-  const welcomeStagedAnim = useRef(new Animated.Value(fromWelcome ? 0 : 1)).current;
+  const welcomeStagedAnim = useState(() => new Animated.Value(fromWelcome ? 0 : 1))[0];
 
   useEffect(() => {
     if (!fromWelcome || !isActive) return;
@@ -1288,6 +1257,8 @@ export default function HomeScreen({
                     },
                   ]}
                   onPress={() => {
+                    setHasUnreadNotifs(false);
+                    markAllRead();
                     onNavigate?.('notifications');
                   }}
                   activeOpacity={0.75}
@@ -1322,6 +1293,9 @@ export default function HomeScreen({
                   ]}
                   onPress={async () => {
                     setHasWalletUpdate(false);
+                    notifications
+                      ?.filter((n) => !n.read && n.category === 'rewards')
+                      .forEach((n) => markAsRead(n.id));
                     try {
                       if (walletViewedKey) {
                         await AsyncStorage.setItem(walletViewedKey, 'true');
@@ -2262,34 +2236,7 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 2. Registered Mobile (For BBPS Due Fetch) */}
-                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
-                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
-                  <View
-                    style={[
-                      styles.phoneInputWrap,
-                      isTablet && {
-                        height: Math.round(50 * tScale),
-                        borderRadius: Math.round(16 * tScale),
-                        paddingHorizontal: 18,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.phonePrefixText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>+91</Text>
-                    <TextInput
-                      style={[styles.phoneTextInput, isTablet && { fontSize: Math.round(15 * tScale) }]}
-                      value={resolvedPhone}
-                      onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
-                      keyboardType="phone-pad"
-                      maxLength={10}
-                      placeholder="10-digit mobile number"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(100)}
-                    />
-                  </View>
-                </View>
-
-                {/* 3. Last 4 Digits of Card */}
+                {/* 2. Last 4 Digits of Card */}
                 <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
                   <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>LAST 4 DIGITS OF CARD</Text>
                   <View
@@ -2374,25 +2321,6 @@ export default function HomeScreen({
           />
         )
       }
-
-      {/* AutoPay Schedule Modal */}
-      <AutoPayScheduleModal
-        visible={autoPayModalVisible}
-        cards={homeAutoPayCards}
-        onClose={() => setAutoPayModalVisible(false)}
-        onSuccess={(details: AutoPaySuccessDetails) => {
-          setAutoPayModalVisible(false);
-          setAutoPaySuccessDetails(details);
-          setAutoPaySuccessModalVisible(true);
-        }}
-      />
-
-      {/* AutoPay Success Modal */}
-      <AutoPaySuccessModal
-        visible={autoPaySuccessModalVisible}
-        details={autoPaySuccessDetails}
-        onClose={() => setAutoPaySuccessModalVisible(false)}
-      />
 
       {/* Bank Picker Modal */}
       <BankPickerModal

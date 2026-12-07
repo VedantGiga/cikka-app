@@ -14,6 +14,8 @@ import { WebView } from 'react-native-webview';
 import { X, RefreshCw, ShieldCheck, Tag } from 'lucide-react-native';
 import { HubbleAppService, HubbleSSOResponseData } from '../services/hubbleService';
 
+import { runTryAsync } from '@/utils/tryFlow';
+import { runTry } from '@/utils/tryFlow';
 interface HubbleStoreModalProps {
   visible: boolean;
   onClose: () => void;
@@ -46,7 +48,7 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
   }, [visible]);
 
   const loadHubbleSession = async () => {
-    try {
+    return await runTryAsync(async () => {
       setInitialLoading(true);
       setLoadError(null);
       const data = await HubbleAppService.fetchSSOToken({
@@ -55,12 +57,12 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
         email: userEmail,
       });
       setSsoData(data);
-    } catch (err: any) {
+    }, async (err: any) => {
       console.error('[BrandVoucherModal] Session load failed:', err);
       setLoadError(err.message || 'Failed to connect to Gift Card Store');
-    } finally {
+    }, async () => {
       setInitialLoading(false);
-    }
+    });
   };
 
   const handleReload = () => {
@@ -69,7 +71,7 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
   };
 
   const handleMessage = (event: any) => {
-    try {
+    return runTry(() => {
       const data = JSON.parse(event.nativeEvent.data);
       console.log('[HubbleStoreModal] Message received from Hubble SDK:', data);
 
@@ -87,12 +89,12 @@ export const HubbleStoreModal: React.FC<HubbleStoreModalProps> = ({
       } else if (data.type === 'INSUFFICIENT_COINS') {
         Alert.alert('Coins Update', 'Insufficient Cikka coins to complete this discount redemption.');
       }
-    } catch (e) {
+    }, (e) => {
       // Non-JSON webview message string
       if (event.nativeEvent.data === 'BACK_PRESSED') {
         onClose();
       }
-    }
+    }, null);
   };
 
   const renderWebLoading = () => (

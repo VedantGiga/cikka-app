@@ -403,6 +403,17 @@ export async function getBillpayPayment(id: string): Promise<BillpayHistoryItem 
   }
 }
 
+/**
+ * Webhook-recorded status of the caller's payment in one Setu link session.
+ * `null` while Setu's webhook hasn't reached our backend yet.
+ */
+export async function getBillpayStatusBySession(sessionId: string): Promise<BillpayHistoryItem | null> {
+  const response = await bbpsRequest<{ success: boolean; payment: BillpayHistoryItem | null }>(
+    `/bbps/session/${encodeURIComponent(sessionId)}/status`
+  );
+  return response?.payment || null;
+}
+
 /** Uploads a base64 Setu PDF blob to the temporary relay and returns a direct download URL. */
 export async function createReceiptPdfDownloadUrl(base64: string, filename?: string): Promise<string> {
   const response = await bbpsRequest<{ success: boolean; token?: string }>('/bbps/receipt-pdf', {

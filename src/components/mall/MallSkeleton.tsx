@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -19,7 +19,7 @@ export interface MallSkeletonProps {
 }
 
 export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset = 24, isActive = true }) => {
-  const pulseAnim = useRef(new Animated.Value(0.4)).current;
+  const pulseAnim = useState(() => new Animated.Value(0.4))[0];
 
   useEffect(() => {
     const loop = Animated.loop(

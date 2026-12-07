@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleProp, Vibration, View, ViewStyle } from 'react-native';
 import type { OriginLayout } from './ProductHoldPreviewModal';
 
@@ -20,7 +20,7 @@ export const HoldableCard: React.FC<HoldableCardProps> = React.memo(({
   delayLongPress = 220,
 }) => {
   const containerRef = useRef<View>(null);
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useState(() => new Animated.Value(1))[0];
 
   const handlePressIn = () => {
     Animated.spring(scale, {

@@ -35,6 +35,7 @@ import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
 
+import { runTryAsync } from '@/utils/tryFlow';
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
@@ -1224,8 +1225,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const searchInputRef = useRef<TextInput | null>(null);
 
   // Subtle floating animation for the 4 playful 3D icons on the sky-blue hero
-  const floatAnimA = useRef(new Animated.Value(0)).current;
-  const floatAnimB = useRef(new Animated.Value(0)).current;
+  const floatAnimA = useState(() => new Animated.Value(0))[0];
+  const floatAnimB = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const loopA = Animated.loop(
@@ -1269,9 +1270,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   }, [floatAnimA, floatAnimB]);
 
   // Silky-smooth 60fps native animated values for search bar & overlay
-  const searchOverlayAnim = useRef(new Animated.Value(0)).current;
-  const cancelAnim = useRef(new Animated.Value(0)).current;
-  const tickerOpacityAnim = useRef(new Animated.Value(externalSearch ? 0 : 1)).current;
+  const searchOverlayAnim = useState(() => new Animated.Value(0))[0];
+  const cancelAnim = useState(() => new Animated.Value(0))[0];
+  const tickerOpacityAnim = useState(() => new Animated.Value(externalSearch ? 0 : 1))[0];
 
   // Auto-dismiss keyboard, blur search input, and reset search overlay when tab becomes inactive
   useEffect(() => {
@@ -1808,7 +1809,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setBrands(immediateLocal);
     }
 
-    try {
+    return await runTryAsync(async () => {
       setLoading(immediateLocal.length === 0);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
@@ -1819,14 +1820,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       } else if (immediateLocal.length === 0) {
         setBrands(pool);
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.warn('[HubbleCoupons] Failed to fetch category brands:', sanitizeHubbleError(err));
       if (immediateLocal.length === 0) {
         setBrands(INITIAL_FEATURED_BRANDS);
       }
-    } finally {
+    }, async () => {
       setLoading(false);
-    }
+    });
   };
 
   // Fetch full catalog in background on mount for instant zero-latency search
@@ -2122,7 +2123,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       return;
     }
 
-    try {
+    return await runTryAsync(async () => {
       setIsRedeeming(true);
       setRedeemError(null);
 
@@ -2194,12 +2195,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       } else {
         throw new Error(result.error || 'Failed to generate voucher. Please try again.');
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.error('[HubbleCoupons] Order redemption failed:', err);
       setRedeemError(err.message || 'Redemption request failed.');
-    } finally {
+    }, async () => {
       setIsRedeeming(false);
-    }
+    });
   };
 
   // Copy to clipboard helper

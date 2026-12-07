@@ -5,6 +5,8 @@ import { createBillpaySession, removeConflictingLocalSuccess, saveBillpayReceipt
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
 import { buildSetuTransactionsScraperScript } from '@/utils/setuProxyScript';
 
+import { runTryAsync } from '@/utils/tryFlow';
+import { runTry } from '@/utils/tryFlow';
 interface HeadlessSetuTransactionsSyncProps {
   /** Increment or toggle true to trigger a background sync from Setu's transactions page */
   triggerKey: number;
@@ -60,7 +62,7 @@ export function HeadlessSetuTransactionsSync({
   }, [triggerKey]);
 
   const handleMessage = async (event: WebViewMessageEvent) => {
-    try {
+    return await runTryAsync(async () => {
       const parsed = JSON.parse(event.nativeEvent.data);
       if (parsed?.type === 'SETU_DEBUG' && parsed.log) {
         console.log('[SetuTxSync]', parsed.log);
@@ -98,7 +100,7 @@ export function HeadlessSetuTransactionsSync({
           onSyncComplete?.(syncedCountRef.current);
         }
       }
-    } catch {}
+    }, async () => {}, null);
   };
 
   if (!sessionUrl) return null;
@@ -113,9 +115,9 @@ export function HeadlessSetuTransactionsSync({
         injectedJavaScriptBeforeContentLoaded={buildSetuTransactionsScraperScript()}
         injectedJavaScript={buildSetuTransactionsScraperScript()}
         onLoadEnd={() => {
-          try {
+          return runTry(() => {
             webviewRef.current?.injectJavaScript(buildSetuTransactionsScraperScript());
-          } catch {}
+          }, () => {}, null);
         }}
         onMessage={handleMessage}
         style={styles.hiddenWebView}

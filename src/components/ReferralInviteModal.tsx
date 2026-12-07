@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReferralInviteContent } from './ReferralInviteContent';
 
+import { runTry } from '@/utils/tryFlow';
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 interface ReferralInviteModalProps {
@@ -85,7 +86,7 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
   }, [visible, onClose]);
 
   const handleAction = (rawData: string) => {
-    try {
+    return runTry(() => {
       const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
       if (parsed?.type === 'copy') {
         onCopyInvite();
@@ -94,9 +95,9 @@ export const ReferralInviteModal: React.FC<ReferralInviteModalProps> = ({
       } else if (parsed?.type === 'close') {
         onClose();
       }
-    } catch {
+    }, () => {
       // Ignore unrelated messages
-    }
+    }, null);
   };
 
   useEffect(() => {

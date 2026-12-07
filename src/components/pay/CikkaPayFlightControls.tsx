@@ -1,5 +1,5 @@
 import '@/utils/applyGlobalFont';
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -48,8 +48,8 @@ export function CikkaPayFlightControls({
   const rowIconSize = Math.round(15 * tScale);
 
   // Fluid fallback entrance animation if progressAnim is not passed
-  const slideAnim = useRef(new Animated.Value(0)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useState(() => new Animated.Value(0))[0];
+  const fadeAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (!progressAnim) {

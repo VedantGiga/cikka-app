@@ -882,12 +882,12 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     });
   };
 
-  const tabPanResponders = useRef([
+  const tabPanResponders = useState(() => [
     createTabPanResponder(0),
     createTabPanResponder(1),
     createTabPanResponder(2),
     createTabPanResponder(3),
-  ]).current;
+  ])[0];
 
   // --- Plus Button Press-In / Press-Out (Holding Transition & Quick Action Menu) ---
   const handlePlusPressIn = () => {

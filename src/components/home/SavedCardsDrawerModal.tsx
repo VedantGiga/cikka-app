@@ -52,8 +52,8 @@ export default function SavedCardsDrawerModal({
   const { user } = useAuth();
   const { cards } = useCards();
 
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 750)).current;
+  const backdropAnim = useState(() => new Animated.Value(0))[0];
+  const sheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 750))[0];
   const [rendered, setRendered] = useState(visible);
 
   const defaultCardholder =

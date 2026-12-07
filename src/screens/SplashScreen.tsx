@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, Image, Animated, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -11,9 +11,9 @@ export interface SplashScreenProps {
 }
 
 export default function SplashScreen({ onNavigate }: SplashScreenProps) {
-  const logoScale = useRef(new Animated.Value(0.85)).current;
-  const textOpacity = useRef(new Animated.Value(0)).current;
-  const textTranslateY = useRef(new Animated.Value(8)).current;
+  const logoScale = useState(() => new Animated.Value(0.85))[0];
+  const textOpacity = useState(() => new Animated.Value(0))[0];
+  const textTranslateY = useState(() => new Animated.Value(8))[0];
 
   const onNavigateRef = useRef(onNavigate);
   useEffect(() => {

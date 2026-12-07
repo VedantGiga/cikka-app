@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LucideIcons from 'lucide-react-native';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, Platform, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -191,8 +191,8 @@ export interface CikkaToastProps {
 }
 
 export const CikkaToastAlert = ({ visible, message, type = 'error', onDismiss }: CikkaToastProps) => {
-  const slideAnim = useRef(new Animated.Value(-100)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useState(() => new Animated.Value(-100))[0];
+  const opacityAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     if (visible) {

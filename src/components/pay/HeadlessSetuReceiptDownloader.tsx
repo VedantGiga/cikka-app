@@ -4,6 +4,8 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { BillpayHistoryItem, createBillpaySession, createReceiptPdfDownloadUrl, saveBillpayReceipt } from '@/api/billpay';
 import { buildSetuPdfReceiptDownloadScript } from '@/utils/setuProxyScript';
 
+import { runTryAsync } from '@/utils/tryFlow';
+import { runTry } from '@/utils/tryFlow';
 interface HeadlessSetuReceiptDownloaderProps {
   targetItem: BillpayHistoryItem | null;
   onSuccess: (pdfUrl: string, item: BillpayHistoryItem) => void;
@@ -102,7 +104,7 @@ export function HeadlessSetuReceiptDownloader({
   };
 
   const handleMessage = async (event: WebViewMessageEvent) => {
-    try {
+    return await runTryAsync(async () => {
       const parsed = JSON.parse(event.nativeEvent.data);
       if (parsed?.type === 'SETU_DEBUG' && parsed.log) {
         console.log('[SetuPdf]', parsed.log);
@@ -125,7 +127,7 @@ export function HeadlessSetuReceiptDownloader({
           }
         }
       }
-    } catch {}
+    }, async () => {}, null);
   };
 
   if (!targetItem || !sessionUrl) return null;
@@ -147,9 +149,9 @@ export function HeadlessSetuReceiptDownloader({
         injectedJavaScriptBeforeContentLoaded={script}
         injectedJavaScript={script}
         onLoadEnd={() => {
-          try {
+          return runTry(() => {
             webviewRef.current?.injectJavaScript(script);
-          } catch {}
+          }, () => {}, null);
         }}
         onFileDownload={(e) => {
           const url = e?.nativeEvent?.downloadUrl;

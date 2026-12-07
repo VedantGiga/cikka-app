@@ -1,41 +1,37 @@
-import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
+import { apiRequest } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
+import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
-  Alert,
-  Platform,
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  Landmark,
+  MessageSquare,
+  Minus,
+  Plus,
+  Tag,
+  User,
+  X
+} from 'lucide-react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
   Image,
   Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
-import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '@/context/AuthContext';
-import { apiRequest } from '@/api/client';
-import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
-import { CikkaIcon } from '@/components/CikkaComponents';
-import {
-  ChevronLeft,
-  ChevronDown,
-  ChevronRight,
-  Headphones,
-  Image as ImageIcon,
-  X,
-  Phone,
-  FileText,
-  Check,
-  Bell,
-  Landmark,
-  User,
-  Tag,
-  MessageSquare,
-  Plus,
-  Minus,
-} from 'lucide-react-native';
+import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
 
 const renderTicketIcon = (iconName: string, size: number = 20, color: string = '#0F172A') => {
   switch (iconName) {
@@ -62,7 +58,7 @@ export interface HelpSupportScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
   onClose?: () => void;
-  initialView?: 'faq' | 'contact-desk' | 'ticket-detail';
+  initialView?: 'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail';
   data?: any;
 }
 
@@ -283,10 +279,11 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
   const startView = (data?.view || data?.initialView || initialView || 'contact-desk') as
     | 'faq'
     | 'contact-desk'
+    | 'closed-conversations'
     | 'ticket-detail';
 
   // Navigation view: defaults to 'contact-desk' (Image 2)
-  const [currentView, setCurrentView] = useState<'faq' | 'contact-desk' | 'ticket-detail'>(startView);
+  const [currentView, setCurrentView] = useState<'faq' | 'contact-desk' | 'closed-conversations' | 'ticket-detail'>(startView);
   const [expandedFaqId, setExpandedFaqId] = useState<number | null>(null);
 
   // Tickets
@@ -377,13 +374,11 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
     setDetailsInput(text);
   };
 
-  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  const isEmailValid = EMAIL_REGEX.test(emailInput.trim());
-
   const isFormComplete = Boolean(
     selectedTopic.trim() &&
-    isEmailValid &&
-    detailsInput.trim()
+    emailInput.trim() &&
+    detailsInput.trim() &&
+    attachedImages.length > 0
   );
 
   const handleSubmitTicket = async () => {
@@ -396,11 +391,11 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
       });
       return;
     }
-    if (!isEmailValid) {
+    if (!emailInput.trim()) {
       setCustomAlertModal({
         visible: true,
-        title: 'Valid Email Required',
-        message: 'Please enter a valid email address (e.g. name@example.com) for ticket updates.',
+        title: 'Email Required',
+        message: 'Please enter an email address for ticket updates.',
       });
       return;
     }
@@ -409,6 +404,14 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         visible: true,
         title: 'Ticket Details',
         message: 'Please provide in-depth details about your support ticket.',
+      });
+      return;
+    }
+    if (attachedImages.length === 0) {
+      setCustomAlertModal({
+        visible: true,
+        title: 'Attachment Required',
+        message: 'Please attach at least one image to submit your ticket.',
       });
       return;
     }
@@ -586,11 +589,6 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
               onBlur={() => setIsEmailFocused(false)}
             />
           </TouchableOpacity>
-          {emailInput.trim().length > 0 && !isEmailValid && (
-            <Text style={styles.emailErrorText}>
-              Please enter a valid email address (e.g. name@example.com)
-            </Text>
-          )}
 
           {/* 3. In-depth ticket details */}
           <View style={styles.fieldHeaderRow}>
@@ -617,9 +615,9 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             />
           </TouchableOpacity>
 
-          {/* 4. Image attachments (Optional) */}
+          {/* 4. Image attachments */}
           <View style={styles.fieldHeaderRow}>
-            <Text style={[styles.deskFieldLabel, { marginBottom: 0 }]}>4. Image attachments (Optional)</Text>
+            <Text style={[styles.deskFieldLabel, { marginBottom: 0 }]}>4. Image attachments</Text>
             <Text style={styles.characterCountText}>{attachedImages.length} / 4 attached</Text>
           </View>
           <View style={styles.attachmentDashedBox}>
@@ -693,7 +691,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
                     <X size={18} color="#64748B" />
                   </TouchableOpacity>
                 </View>
-                <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false}>
+                <View>
                   {ISSUE_TOPICS.map((topic, idx) => {
                     const isSelected = selectedTopic === topic;
                     return (
@@ -720,90 +718,59 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
+                </View>
               </View>
             </TouchableOpacity>
           </Modal>
         )}
 
-        {/* ── FULL-SCREEN TICKET SUBMITTED CONFIRMATION ── */}
+        {/* ── CUSTOM TICKET SUBMITTED MODAL DIALOG (WHITE BG, MINIMAL & PREMIUM) ── */}
         <Modal
           visible={ticketSuccessModal}
-          transparent={false}
+          transparent
           animationType="fade"
           statusBarTranslucent={true}
-          onRequestClose={() => {
-            setTicketSuccessModal(false);
-            onBack?.();
-          }}
+          onRequestClose={() => setTicketSuccessModal(false)}
         >
-          <View
-            style={[
-              styles.thankYouScreen,
-              {
-                paddingTop: Math.max(insets.top + 16, Platform.OS === 'android' ? 40 : 28),
-                paddingBottom: Math.max(insets.bottom + 16, 28),
-              },
-            ]}
-          >
-            {/* Soft radial-like lavender glow behind center */}
-            <LinearGradient
-              colors={['#FFFFFF', '#FAF5FF', '#F3E8FF', '#FFFFFF']}
-              locations={[0, 0.35, 0.55, 0.85]}
-              style={StyleSheet.absoluteFillObject}
-              pointerEvents="none"
-            />
-
-            {/* Top Ticket Reference Pill */}
-            <View style={styles.thankYouRefPill}>
-              <Text style={styles.thankYouRefText}>
-                Ticket Ref: {successTicketData?.id || 'CIK-SUP-00000'}
-              </Text>
-            </View>
-
-            {/* Center Content */}
-            <View style={styles.thankYouCenter}>
-              <View style={styles.thankYouLogoBox}>
-                <Image
-                  source={require('../../assets/images/icon.png')}
-                  style={styles.thankYouLogoImg}
-                  resizeMode="cover"
-                />
+          <View style={styles.customDialogOverlay}>
+            <View style={styles.customDialogCard}>
+              {/* Minimal Emerald Check Badge */}
+              <View style={styles.dialogSuccessBadge}>
+                <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Polyline points="20 6 9 17 4 12" />
+                </Svg>
               </View>
 
-              <Text style={styles.thankYouTitle}>Thanks for contacting us.</Text>
+              <Text style={styles.dialogTitle}>Ticket Submitted</Text>
 
-              <Text style={styles.thankYouSub}>
-                Someone from our support team will get back to you as soon as possible.
+              <Text style={styles.dialogSubtitleMinimal}>
+                Ticket <Text style={styles.dialogHighlightId}>{successTicketData?.id}</Text>
               </Text>
 
-              <Text style={styles.thankYouRegardsLabel}>Regards,</Text>
-              <Text style={styles.thankYouTeamText}>Your Cikka Club Support Team</Text>
-            </View>
+              <Text style={styles.dialogNotifyLine}>
+                Updates will be sent to <Text style={styles.dialogHighlightEmail}>{successTicketData?.email}</Text>
+              </Text>
 
-            {/* Bottom Action Buttons */}
-            <View style={styles.thankYouActionsRow}>
-              <TouchableOpacity
-                style={styles.thankYouSecondaryBtn}
-                activeOpacity={0.82}
-                onPress={() => {
-                  setTicketSuccessModal(false);
-                  onBack?.();
-                }}
-              >
-                <Text style={styles.thankYouSecondaryText}>Done</Text>
-              </TouchableOpacity>
+              <View style={styles.dialogActionsRow}>
+                <TouchableOpacity
+                  style={styles.dialogSecondaryBtn}
+                  activeOpacity={0.7}
+                  onPress={() => setTicketSuccessModal(false)}
+                >
+                  <Text style={styles.dialogSecondaryBtnText}>Done</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.thankYouDoneBtn}
-                activeOpacity={0.88}
-                onPress={() => {
-                  setTicketSuccessModal(false);
-                  setCurrentView('ticket-detail');
-                }}
-              >
-                <Text style={styles.thankYouDoneText}>View Ticket</Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.dialogPrimaryBtn}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    setTicketSuccessModal(false);
+                    setCurrentView('ticket-detail');
+                  }}
+                >
+                  <Text style={styles.dialogPrimaryBtnText}>View Ticket</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </Modal>
@@ -844,7 +811,77 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
   }
 
   // =========================================================================
-  // VIEW 2: TICKET DETAIL VIEW
+  // VIEW 2: CLOSED CONVERSATIONS LIST (Screenshot 4)
+  // =========================================================================
+  if (currentView === 'closed-conversations') {
+    return (
+      <View style={styles.closedContainer}>
+        {/* Header */}
+        <View style={[styles.deskHeader, { paddingTop: headerTopPad }]}>
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={() => setCurrentView('faq')}
+            activeOpacity={0.8}
+          >
+            <ChevronLeft color="#0F172A" size={20} />
+          </TouchableOpacity>
+
+          <Text style={styles.deskHeaderTitle}>Closed conversations</Text>
+
+          <TouchableOpacity
+            style={styles.deskCircleBtn}
+            onPress={handleGlobalClose}
+            activeOpacity={0.8}
+          >
+            <X color="#0F172A" size={18} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.closedScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {tickets.map((t) => (
+            <TouchableOpacity
+              key={t.id}
+              style={styles.ticketCard}
+              activeOpacity={0.85}
+              onPress={() => {
+                setSelectedTicket(t);
+                setCurrentView('ticket-detail');
+              }}
+            >
+              {/* Left Rounded Icon */}
+              <View style={styles.ticketIconWrap}>
+                {renderTicketIcon(t.icon, 20, '#0F172A')}
+              </View>
+
+              {/* Title & Subtitle */}
+              <View style={styles.ticketInfoWrap}>
+                <Text style={styles.ticketCardTitle} numberOfLines={1}>
+                  {t.title}
+                </Text>
+                <Text style={styles.ticketCardSubtitle} numberOfLines={1}>
+                  {t.subtitle}
+                </Text>
+              </View>
+
+              {/* Right Side: Date & Checkmark */}
+              <View style={styles.ticketRightWrap}>
+                <Text style={styles.ticketDateText}>{t.date}</Text>
+                <View style={styles.ticketCheckCircle}>
+                  <Check size={12} color="#64748B" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // VIEW 3: TICKET DETAIL VIEW (Screenshot 5)
   // =========================================================================
   if (currentView === 'ticket-detail' && selectedTicket) {
     return (
@@ -853,7 +890,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         <View style={[styles.deskHeader, { backgroundColor: '#FFFFFF', paddingTop: headerTopPad }]}>
           <TouchableOpacity
             style={styles.deskCircleBtn}
-            onPress={() => setCurrentView('contact-desk')}
+            onPress={() => setCurrentView('closed-conversations')}
             activeOpacity={0.8}
           >
             <ChevronLeft color="#0F172A" size={20} />
@@ -903,77 +940,43 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             <Bell size={24} color="#0F172A" />
           </View>
 
-          {/* Ticket Format Card (Dark Purplish Gradient + 2-Column Stacked Fields) */}
-          <LinearGradient
-            colors={['#4C1D95', '#2E1065', '#130724']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.ticketDetailCard}
-          >
-            {/* Ticket Top Stub */}
-            <View style={styles.ticketStubHeader}>
-              <View>
-                <Text style={styles.ticketStubCaption}>SUPPORT TICKET</Text>
-                <Text style={styles.ticketStubId}>{selectedTicket.ticketId}</Text>
-              </View>
-            </View>
+          {/* Metadata Rows */}
+          <View style={styles.detailSection}>
+            <Text style={styles.metaLabel}>Ticket Type</Text>
+            <Text style={styles.metaValue}>{selectedTicket.ticketType}</Text>
 
-            {/* Perforated Ticket Divider with Side Notches */}
-            <View style={styles.ticketPerforationRow}>
-              <View style={styles.ticketNotchLeft} />
-              <View style={styles.ticketDashedLine} />
-              <View style={styles.ticketNotchRight} />
-            </View>
+            <Text style={styles.metaLabel}>Ticket ID</Text>
+            <Text style={styles.metaValue}>{selectedTicket.ticketId}</Text>
 
-            {/* Ticket Details Body (Equally Distributed Left & Right Columns) */}
-            <View style={styles.ticketCardBody}>
-              <View style={styles.ticketGridRow}>
-                <View style={styles.ticketGridCol}>
-                  <Text style={styles.ticketFieldLabel}>Ticket Type</Text>
-                  <Text style={styles.ticketFieldValue}>{selectedTicket.ticketType}</Text>
-                </View>
-                <View style={styles.ticketGridCol}>
-                  <Text style={styles.ticketFieldLabel}>Category</Text>
-                  <Text style={styles.ticketFieldValue}>{selectedTicket.category}</Text>
+            <Text style={styles.metaLabel}>Title</Text>
+            <Text style={styles.metaValue}>{selectedTicket.title}</Text>
+
+            <Text style={styles.metaLabel}>Description</Text>
+            <Text style={styles.metaValue}>{selectedTicket.description}</Text>
+
+            <Text style={styles.metaLabel}>Testing</Text>
+            <Text style={styles.metaValue}>{selectedTicket.category}</Text>
+
+            {selectedTicket.transactionId && (
+              <View style={styles.transactionWrap}>
+                <View style={styles.bulletDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.metaLabelBold}>Transaction ID:</Text>
+                  <Text style={styles.txIdText}>{selectedTicket.transactionId}</Text>
                 </View>
               </View>
+            )}
 
-              <View style={styles.ticketGridRow}>
-                <View style={styles.ticketGridCol}>
-                  <Text style={styles.ticketFieldLabel}>Title</Text>
-                  <Text style={styles.ticketFieldValue}>{selectedTicket.title}</Text>
-                </View>
-                <View style={styles.ticketGridCol}>
-                  <Text style={styles.ticketFieldLabel}>Description</Text>
-                  <Text style={styles.ticketFieldValue}>{selectedTicket.description}</Text>
+            {selectedTicket.orderId && (
+              <View style={styles.transactionWrap}>
+                <View style={styles.bulletDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.metaLabelBold}>Order ID:</Text>
+                  <Text style={styles.txIdText}>{selectedTicket.orderId}</Text>
                 </View>
               </View>
-
-              {(selectedTicket.transactionId || selectedTicket.orderId) && (
-                <View style={[styles.ticketGridRow, styles.ticketFooterMeta]}>
-                  {selectedTicket.transactionId && (
-                    <View style={styles.ticketGridCol}>
-                      <Text style={styles.ticketFieldLabel}>Transaction ID</Text>
-                      <Text style={styles.ticketMonoValue}>{selectedTicket.transactionId}</Text>
-                    </View>
-                  )}
-                  <View style={styles.ticketGridCol}>
-                    {selectedTicket.orderId ? (
-                      <>
-                        <Text style={styles.ticketFieldLabel}>Order ID</Text>
-                        <Text style={styles.ticketMonoValue}>{selectedTicket.orderId}</Text>
-                      </>
-                    ) : (
-                      <>
-                        <Text style={styles.ticketFieldLabel}>Submitted</Text>
-                        <Text style={styles.ticketFieldValue}>{selectedTicket.date}</Text>
-                      </>
-                    )}
-                  </View>
-                </View>
-              )}
-            </View>
-          </LinearGradient>
+            )}
+          </View>
         </ScrollView>
       </View>
     );
@@ -1063,6 +1066,21 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
             <Text style={styles.contactSupportBtnText}>Contact support</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Closed Conversations Row matching Screenshot 3 */}
+        <TouchableOpacity
+          style={styles.closedConvoRow}
+          activeOpacity={0.8}
+          onPress={() => setCurrentView('closed-conversations')}
+        >
+          <View style={styles.closedConvoLeft}>
+            <View style={styles.closedConvoIconWrap}>
+              <MessageSquare size={18} color="#D1D5DB" />
+            </View>
+            <Text style={styles.closedConvoText}>Closed conversations</Text>
+          </View>
+          <ChevronRight size={18} color="#8E8A9F" />
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -1901,217 +1919,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#ffffff',
-  },
-  emailErrorText: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: '#DC2626',
-    marginTop: -8,
-    marginBottom: 12,
-    marginLeft: 4,
-  },
-  ticketDetailCard: {
-    width: '100%',
-    borderRadius: 18,
-    marginTop: 4,
-    overflow: 'hidden',
-    shadowColor: '#09090B',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 6,
-  },
-  ticketStubHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 10,
-  },
-  ticketStubCaption: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: 'rgba(233, 213, 255, 0.72)',
-    letterSpacing: 0.8,
-  },
-  ticketStubId: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginTop: 1,
-  },
-  ticketStatusBadge: {
-    backgroundColor: 'rgba(168, 85, 247, 0.24)',
-    borderWidth: 1,
-    borderColor: 'rgba(216, 180, 254, 0.32)',
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  ticketStatusText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#E9D5FF',
-  },
-  ticketPerforationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 14,
-  },
-  ticketNotchLeft: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#FFFFFF',
-    marginLeft: -7,
-  },
-  ticketDashedLine: {
-    flex: 1,
-    height: 1,
-    borderTopWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    marginHorizontal: 6,
-  },
-  ticketNotchRight: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#FFFFFF',
-    marginRight: -7,
-  },
-  ticketCardBody: {
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    paddingBottom: 14,
-    gap: 12,
-  },
-  ticketGridRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 16,
-  },
-  ticketGridCol: {
-    flex: 1,
-    gap: 2,
-  },
-  ticketFieldLabel: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: 'rgba(233, 213, 255, 0.72)',
-  },
-  ticketFieldValue: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    lineHeight: 18,
-  },
-  ticketFooterMeta: {
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  ticketMonoValue: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#E2E8F0',
-    letterSpacing: 0.3,
-  },
-  thankYouScreen: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 24,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  thankYouRefPill: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  thankYouRefText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#64748B',
-    letterSpacing: 0.2,
-  },
-  thankYouCenter: {
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-  thankYouLogoBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: '#0F172A',
-    marginBottom: 24,
-  },
-  thankYouLogoImg: {
-    width: '100%',
-    height: '100%',
-  },
-  thankYouTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#09090B',
-    textAlign: 'center',
-    letterSpacing: -0.4,
-    marginBottom: 10,
-  },
-  thankYouSub: {
-    fontSize: 14.5,
-    lineHeight: 21,
-    color: '#64748B',
-    textAlign: 'center',
-    maxWidth: 300,
-    marginBottom: 26,
-  },
-  thankYouRegardsLabel: {
-    fontSize: 13,
-    color: '#94A3B8',
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  thankYouTeamText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  thankYouActionsRow: {
-    width: '100%',
-    flexDirection: 'row',
-    gap: 12,
-  },
-  thankYouSecondaryBtn: {
-    flex: 1,
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  thankYouSecondaryText: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#09090B',
-  },
-  thankYouDoneBtn: {
-    flex: 1.4,
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#09090B',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  thankYouDoneText: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
 });
 

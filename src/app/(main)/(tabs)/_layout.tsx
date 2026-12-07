@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import React, { useState } from 'react';
-import { BackHandler, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { BackHandler, InteractionManager, Keyboard, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { FloatingBottomNav } from '../../../components/home/FloatingBottomNav';
 import ProfileScreen from '../../../screens/ProfileScreen';
 import {
@@ -17,10 +17,18 @@ import {
 import '../../../utils/applyGlobalFont';
 import { handleMainNavigate } from '../../../utils/mainNavigation';
 import { setAndroidNavBarDark, setAndroidNavBarLight } from '../../../utils/navigationBar';
-import HomeRoute from './home';
-import MallRoute from './mall';
-import PayRoute from './pay';
-import RewardsRoute from './rewards';
+import HomeRouteRaw from './home';
+import MallRouteRaw from './mall';
+import PayRouteRaw from './pay';
+import RewardsRouteRaw from './rewards';
+
+// Memoized so a tab switch only re-renders the cheap layer wrappers first; the
+// heavy screens re-render afterwards via the deferred `contentTab` below.
+const HomeRoute = React.memo(HomeRouteRaw);
+const PayRoute = React.memo(PayRouteRaw);
+const MallRoute = React.memo(MallRouteRaw);
+const RewardsRoute = React.memo(RewardsRouteRaw);
+const ProfileRoute = React.memo(ProfileScreen);
 export { getGlobalLastActiveTab, setGlobalLastActiveTab, subscribeGlobalActiveTab };
 
 const TAB_INDEX_MAP: { [key: string]: number } = {
@@ -103,21 +111,32 @@ function TabsLayoutInner() {
     };
   });
 
-  // Pre-warm remaining tab layers so tab and page switching is completely instantaneous with zero mount delay
+  // Pre-warm remaining tab layers so tab switching is instant — one tab at a time,
+  // only after running animations/interactions settle, so the first screen never
+  // stutters while four large screens mount at once. (A tab pressed before its turn
+  // still mounts immediately via handleTabPress.)
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setMountedTabs((prev) => {
-        if (prev.home && prev.pay && prev.mall && prev.rewards && prev.profile) return prev;
-        return {
-          home: true,
-          pay: true,
-          mall: true,
-          rewards: true,
-          profile: true,
-        };
+    const order: MainTabName[] = ['pay', 'home', 'mall', 'rewards', 'profile'];
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let task: { cancel: () => void } | null = null;
+
+    const mountNext = (i: number) => {
+      if (cancelled || i >= order.length) return;
+      task = InteractionManager.runAfterInteractions(() => {
+        if (cancelled) return;
+        const tab = order[i];
+        setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+        timer = setTimeout(() => mountNext(i + 1), 180);
       });
-    }, 120);
-    return () => clearTimeout(timer);
+    };
+    timer = setTimeout(() => mountNext(0), 350);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      task?.cancel();
+    };
   }, []);
 
   const [payInitialAction, setPayInitialAction] = useState<string | null>(null);
@@ -435,16 +454,19 @@ function TabsLayoutInner() {
     }
   }, [handleTabPress, router]);
 
+  // Visual layer swap uses `activeTab` (urgent, instant). Screens get `isActive`
+  // from the deferred value, so their heavy re-render runs after the switch paints
+  // instead of blocking the tap and the nav pill slide.
+  const contentTab = React.useDeferredValue(activeTab);
   const isHomeVisible = activeTab === 'home' || activeTab === 'profile';
   const isLightTab = activeTab === 'mall' || activeTab === 'profile';
   const tabStatusBarStyle = isLightTab ? 'dark-content' : 'light-content';
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    StatusBar.setBarStyle(tabStatusBarStyle, true);
-    if (Platform.OS === 'android') {
-      StatusBar.setTranslucent(true);
-    }
+    // Bar style only; translucency is set once by the declarative <StatusBar translucent />.
+    // Re-calling setTranslucent on every tab switch forces an Android insets relayout.
+    StatusBar.setBarStyle(tabStatusBarStyle, false);
   }, [isTabsFocused, tabStatusBarStyle]);
 
   const getLayerVisibilityStyle = (isVisible: boolean, zIndex: number): any => ({
@@ -489,7 +511,7 @@ function TabsLayoutInner() {
           >
             <HomeRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'home'}
+              isActive={contentTab === 'home'}
               isAddCardOpen={isAddCardOpen}
               onToggleAddCard={handleToggleAddCard}
               fromWelcome={isFromWelcome}
@@ -510,7 +532,7 @@ function TabsLayoutInner() {
           >
             <PayRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'pay'}
+              isActive={contentTab === 'pay'}
               action={payInitialAction}
               onClearAction={handleClearPayAction}
               onToggleAddCard={handleToggleAddCard}
@@ -531,7 +553,7 @@ function TabsLayoutInner() {
           >
             <MallRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'mall'}
+              isActive={contentTab === 'mall'}
               routeData={mallRouteData}
               onClearRouteData={handleClearMallRouteData}
             />
@@ -551,7 +573,7 @@ function TabsLayoutInner() {
           >
             <RewardsRoute
               onSelectTab={handleTabPress}
-              isActive={activeTab === 'rewards'}
+              isActive={contentTab === 'rewards'}
               action={rewardsInitialAction}
               onClearAction={handleClearRewardsAction}
               routeData={rewardsRouteData}
@@ -571,8 +593,8 @@ function TabsLayoutInner() {
             accessibilityElementsHidden={activeTab !== 'profile'}
             importantForAccessibility={activeTab === 'profile' ? 'auto' : 'no-hide-descendants'}
           >
-            <ProfileScreen
-              isActive={activeTab === 'profile'}
+            <ProfileRoute
+              isActive={contentTab === 'profile'}
               data={profileRouteData}
               onNavigate={handleProfileNavigate}
               onBack={handleProfileBack}

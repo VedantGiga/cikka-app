@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSecurity } from '../../context/SecurityContext';
 import AuthOtpScreen from '../../screens/AuthOtpScreen';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export default function OtpRoute() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -15,7 +16,7 @@ export default function OtpRoute() {
 
   const handleVerifyOtp = async (phone: string, otp: string) => {
     if (loading) return;
-    try {
+    return await runTryAsync(async () => {
       setLoading(true);
       const res = await verifyOtp(phone, otp);
 
@@ -50,11 +51,11 @@ export default function OtpRoute() {
           params: { phone },
         });
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       alert(err.message || 'OTP verification failed. Please try again.');
-    } finally {
+    }, async () => {
       setLoading(false);
-    }
+    });
   };
 
   return (

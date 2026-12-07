@@ -40,6 +40,7 @@ import Svg, {
 } from 'react-native-svg';
 import { useWallet } from '../context/WalletContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -102,27 +103,27 @@ export default function PaymentOptionsScreen({
   const [timestamp, setTimestamp] = useState('');
 
   // Animated values for overlay
-  const overlayFade = useRef(new Animated.Value(0)).current;
-  const spinAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(0)).current;
+  const overlayFade = useState(() => new Animated.Value(0))[0];
+  const spinAnim = useState(() => new Animated.Value(0))[0];
+  const pulseAnim = useState(() => new Animated.Value(0))[0];
 
   // Full-Screen Multi-Colour Aurora Drift & Sweep Animations
-  const auroraDriftAnim = useRef(new Animated.Value(0)).current;
-  const auroraSweepUp = useRef(new Animated.Value(0)).current;
+  const auroraDriftAnim = useState(() => new Animated.Value(0))[0];
+  const auroraSweepUp = useState(() => new Animated.Value(0))[0];
 
   // Telemetry animations
-  const telemetryFade = useRef(new Animated.Value(0)).current;
-  const telemetryY = useRef(new Animated.Value(24)).current;
+  const telemetryFade = useState(() => new Animated.Value(0))[0];
+  const telemetryY = useState(() => new Animated.Value(24))[0];
 
   // Reward cards spring entrance physics
-  const rewardsFade = useRef(new Animated.Value(0)).current;
-  const rewardCard1Y = useRef(new Animated.Value(120)).current;
-  const rewardCard1Scale = useRef(new Animated.Value(0.7)).current;
-  const rewardCard1Rotate = useRef(new Animated.Value(0)).current;
+  const rewardsFade = useState(() => new Animated.Value(0))[0];
+  const rewardCard1Y = useState(() => new Animated.Value(120))[0];
+  const rewardCard1Scale = useState(() => new Animated.Value(0.7))[0];
+  const rewardCard1Rotate = useState(() => new Animated.Value(0))[0];
 
-  const rewardCard2Y = useRef(new Animated.Value(150)).current;
-  const rewardCard2Scale = useRef(new Animated.Value(0.65)).current;
-  const rewardCard2Rotate = useRef(new Animated.Value(0)).current;
+  const rewardCard2Y = useState(() => new Animated.Value(150))[0];
+  const rewardCard2Scale = useState(() => new Animated.Value(0.65))[0];
+  const rewardCard2Rotate = useState(() => new Animated.Value(0))[0];
 
   // Count-up display numbers & Cikka Pay 11-Slab Rewards
   const walletContext = useWallet();
@@ -230,7 +231,7 @@ export default function PaymentOptionsScreen({
 
     let phoneToUse = (user?.phone || '').replace(/\D/g, '').slice(-10);
     if (!phoneToUse) {
-      try {
+      await runTryAsync(async () => {
         const raw = await AsyncStorage.getItem(AUTH_STORAGE_KEYS.PROFILE);
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -238,7 +239,7 @@ export default function PaymentOptionsScreen({
             phoneToUse = String(parsed.phone).replace(/\D/g, '').slice(-10);
           }
         }
-      } catch { }
+      }, async () => { }, null);
     }
 
     const cleanLast4 = String(data?.last4 || '').replace(/\D/g, '').slice(-4);

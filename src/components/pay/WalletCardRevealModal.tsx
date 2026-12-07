@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { buildWalletCardRevealHtml } from './walletCardRevealHtml';
 
+import { runTry } from '@/utils/tryFlow';
 export interface WalletRevealCardDetails {
   bankId?: string;
   bankName?: string;
@@ -73,11 +74,11 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
     if (typeof resolvedLogoSource === 'string') {
       uri = resolvedLogoSource;
     } else {
-      try {
+      runTry(() => {
         uri = RNImage.resolveAssetSource?.(resolvedLogoSource)?.uri;
-      } catch {
+      }, () => {
         uri = undefined;
-      }
+      }, null);
     }
 
     if (!uri) {
@@ -153,8 +154,8 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
   const [runKey, setRunKey] = useState(0);
   const [webViewReady, setWebViewReady] = useState(false);
 
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetSlideAnim = useRef(new Animated.Value(slideOutOffset)).current;
+  const backdropAnim = useState(() => new Animated.Value(0))[0];
+  const sheetSlideAnim = useState(() => new Animated.Value(slideOutOffset))[0];
 
   useEffect(() => {
     if (visible) {

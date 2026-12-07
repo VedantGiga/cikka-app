@@ -8,6 +8,7 @@ import {
 } from '../services/security.service';
 import { useAuth } from './AuthContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface DeviceLockChoiceResult {
   success: boolean;
   notEnrolled?: boolean;
@@ -95,7 +96,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
       const isColdBoot = !coldBootEvaluatedRef.current;
       coldBootEvaluatedRef.current = true;
 
-      try {
+      return await runTryAsync(async () => {
         const deviceStatus = await SecurityService.getDeviceSecurityStatus();
         if (cancelled) return;
         setHasDeviceLock(deviceStatus.hasDeviceLock);
@@ -122,13 +123,13 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         if (isColdBoot) {
           setIsLocked(Boolean(isConfigured));
         }
-      } catch (err) {
+      }, async (err) => {
         console.warn('[SecurityContext] Init failed:', err);
-      } finally {
+      }, async () => {
         if (!cancelled) {
           setIsLoadingSecurity(false);
         }
-      }
+      });
     })();
 
     return () => {
@@ -139,7 +140,7 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
   const unlockApp = useCallback(async (): Promise<{ success: boolean; notEnrolled?: boolean; error?: string }> => {
     if (isPromptingRef.current) return { success: false };
 
-    try {
+    return await runTryAsync(async () => {
       isPromptingRef.current = true;
       setIsPrompting(true);
 
@@ -158,15 +159,15 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         setHasDeviceLock(false);
       }
       return result;
-    } finally {
+    }, null, async () => {
       isPromptingRef.current = false;
       setIsPrompting(false);
-    }
+    });
   }, []);
 
   const setDeviceLockChoice = useCallback(async (): Promise<DeviceLockChoiceResult> => {
     if (isPromptingRef.current) return { success: false };
-    try {
+    return await runTryAsync(async () => {
       isPromptingRef.current = true;
       setIsPrompting(true);
 
@@ -205,10 +206,10 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
         notEnrolled: result.notEnrolled,
         error: result.error,
       };
-    } finally {
+    }, null, async () => {
       isPromptingRef.current = false;
       setIsPrompting(false);
-    }
+    });
   }, []);
 
   const lockApp = useCallback(() => {

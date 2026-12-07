@@ -135,8 +135,7 @@ export default function InTransitCardStack({
   const midDipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Persistent Animated values for up to 4 cards
-  const cardAnims = useRef(
-    [0, 1, 2, 3].map((cardIdx) => {
+  const cardAnims = useState(() => [0, 1, 2, 3].map((cardIdx) => {
       const initialSlots = ALL_SLOTS_PRESETS[4];
       const initialSlot = initialSlots[cardIdx] || initialSlots[3];
       return {
@@ -145,8 +144,7 @@ export default function InTransitCardStack({
         opacity: new Animated.Value(initialSlot.opacity),
         zIndex: new Animated.Value(initialSlot.zIndex),
       };
-    })
-  ).current;
+    }))[0];
 
   // React state for dynamic z-indices to guarantee Android & Web layered drawing
   const [cardZIndices, setCardZIndices] = useState<number[]>(() => {
@@ -170,7 +168,7 @@ export default function InTransitCardStack({
   }, [count]);
 
   // Gentle idle micro-breathing loop for the front card
-  const idleFloat = useRef(new Animated.Value(0)).current;
+  const idleFloat = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     const floatLoop = Animated.loop(

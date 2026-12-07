@@ -163,7 +163,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
   const [search, setSearch] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
-  const rewardsTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
+  const rewardsTickerOpacity = useState(() => new Animated.Value(search ? 0 : 1))[0];
   const [isCouponsSearchOpen, setIsCouponsSearchOpen] = useState(false);
   const [, startTransition] = useTransition();
 

@@ -672,14 +672,14 @@ const FestHeaderMotionArea = React.memo(({
   isInView = false,
 }: FestHeaderMotionAreaProps) => {
   // Continuous Cloud Animations (Independent continuous horizontal drift & vertical float)
-  const cloudTranslateX = useRef(new Animated.Value(0)).current;
-  const cloudBob = useRef(new Animated.Value(0)).current;
+  const cloudTranslateX = useState(() => new Animated.Value(0))[0];
+  const cloudBob = useState(() => new Animated.Value(0))[0];
 
   // 6-Second Wonder Motion Phase Transitions
-  const phase1Opacity = useRef(new Animated.Value(1)).current;
-  const phase1TranslateY = useRef(new Animated.Value(0)).current;
-  const phase2Opacity = useRef(new Animated.Value(0)).current;
-  const phase2TranslateY = useRef(new Animated.Value(8)).current;
+  const phase1Opacity = useState(() => new Animated.Value(1))[0];
+  const phase1TranslateY = useState(() => new Animated.Value(0))[0];
+  const phase2Opacity = useState(() => new Animated.Value(0))[0];
+  const phase2TranslateY = useState(() => new Animated.Value(8))[0];
 
   const animsRef = useRef<{
     wonderMotion?: Animated.CompositeAnimation;
@@ -1421,7 +1421,7 @@ const MallHeroBannerCarousel = React.memo(({
   const bannerHeight = isTablet ? Math.round(166 * mScale) : 148;
   const santaSize = isTablet ? Math.round(162 * mScale) : 142;
 
-  const windTrailAnim = useRef(new Animated.Value(0)).current;
+  const windTrailAnim = useState(() => new Animated.Value(0))[0];
 
   const scooterExitX = useSharedValue(0);
   const scooterExitOpacity = useSharedValue(1);
@@ -1702,7 +1702,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const [search, setSearch] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
-  const searchTickerOpacity = useRef(new Animated.Value(search ? 0 : 1)).current;
+  const searchTickerOpacity = useState(() => new Animated.Value(search ? 0 : 1))[0];
 
   // Auto-dismiss keyboard, blur search input, and restore placeholder ticker when tab becomes inactive
   useEffect(() => {
@@ -1815,7 +1815,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   const { wishlist, wishlistCount, isFavorite, toggleWishlist } = useWishlist();
   const { cartCount } = useCart();
-  const badgeScaleAnim = useRef(new Animated.Value(1)).current;
+  const badgeScaleAnim = useState(() => new Animated.Value(1))[0];
   const prevWishlistCount = useRef(wishlistCount);
 
   const { insets } = useResponsive();
@@ -1824,7 +1824,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   // Premium Shimmer Skeleton Loading: Displays a clean 350ms shimmer on initial open,
   // then smoothly cross-fades out and guarantees content is 100% visible.
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const skeletonOpacity = useRef(new Animated.Value(1)).current;
+  const skeletonOpacity = useState(() => new Animated.Value(1))[0];
   const hasDismissedSkeletonRef = useRef(false);
 
   useEffect(() => {
@@ -1936,7 +1936,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     checkFestsInView(lastScrollYRef.current, viewportHeightRef.current);
   }, [checkFestsInView]);
 
-  const mallHeaderScrollY = useRef(new Animated.Value(0)).current;
+  const mallHeaderScrollY = useState(() => new Animated.Value(0))[0];
 
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);

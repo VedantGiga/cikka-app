@@ -78,24 +78,24 @@ export default function PaymentProcessingScreen({
   });
 
   // Animation values
-  const spinAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(0)).current;
-  const auroraDriftAnim = useRef(new Animated.Value(0)).current;
-  const auroraSweepUp = useRef(new Animated.Value(0)).current;
+  const spinAnim = useState(() => new Animated.Value(0))[0];
+  const pulseAnim = useState(() => new Animated.Value(0))[0];
+  const auroraDriftAnim = useState(() => new Animated.Value(0))[0];
+  const auroraSweepUp = useState(() => new Animated.Value(0))[0];
 
   // Telemetry entrance animations
-  const telemetryFade = useRef(new Animated.Value(0)).current;
-  const telemetryY = useRef(new Animated.Value(24)).current;
+  const telemetryFade = useState(() => new Animated.Value(0))[0];
+  const telemetryY = useState(() => new Animated.Value(24))[0];
 
   // Rewards entrance animations
-  const rewardsFade = useRef(new Animated.Value(0)).current;
-  const card1Y = useRef(new Animated.Value(120)).current;
-  const card1Scale = useRef(new Animated.Value(0.7)).current;
-  const card1Rotate = useRef(new Animated.Value(-8)).current;
+  const rewardsFade = useState(() => new Animated.Value(0))[0];
+  const card1Y = useState(() => new Animated.Value(120))[0];
+  const card1Scale = useState(() => new Animated.Value(0.7))[0];
+  const card1Rotate = useState(() => new Animated.Value(-8))[0];
 
-  const card2Y = useRef(new Animated.Value(150)).current;
-  const card2Scale = useRef(new Animated.Value(0.65)).current;
-  const card2Rotate = useRef(new Animated.Value(10)).current;
+  const card2Y = useState(() => new Animated.Value(150))[0];
+  const card2Scale = useState(() => new Animated.Value(0.65))[0];
+  const card2Rotate = useState(() => new Animated.Value(10))[0];
 
   // Count-up display numbers
   const isUtilityPayment = data?.category && data.category !== 'Credit Card' && data.category !== 'credit_card';

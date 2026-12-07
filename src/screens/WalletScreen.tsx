@@ -340,14 +340,14 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [forceScenario, setForceScenario] = useState<'single' | 'multiple' | null>(null);
 
   // Hero Card 700ms dynamic color & gradient bloom crossfade
-  const fadeAnim = useRef(new Animated.Value(activeTab === 'points' ? 1 : 0)).current;
+  const fadeAnim = useState(() => new Animated.Value(activeTab === 'points' ? 1 : 0))[0];
 
   // Micro scale bounce on balance value change
-  const textScaleAnim = useRef(new Animated.Value(1)).current;
+  const textScaleAnim = useState(() => new Animated.Value(1))[0];
 
   // Caution Sheet Modal State & Animation (Smooth Spring Slide-Up)
   const [cautionModalVisible, setCautionModalVisible] = useState(false);
-  const cautionTranslateY = useRef(new Animated.Value(600)).current;
+  const cautionTranslateY = useState(() => new Animated.Value(600))[0];
 
   const isMultipleTransit = forceScenario
     ? forceScenario === 'multiple'
@@ -530,7 +530,7 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
-  const sheetTranslateY = useRef(new Animated.Value(600)).current;
+  const sheetTranslateY = useState(() => new Animated.Value(600))[0];
 
   // Withdrawn State for Confirmation Step
   const [confirmedAmount, setConfirmedAmount] = useState('');

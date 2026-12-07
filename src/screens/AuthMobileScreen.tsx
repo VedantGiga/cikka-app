@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { runTryAsync } from '@/utils/tryFlow';
 const { width: WIN_WIDTH, height: WIN_HEIGHT } = Dimensions.get('window');
 const SCREEN_WIDTH = Math.min(WIN_WIDTH || 390, 440);
 const SCREEN_HEIGHT = Math.min(WIN_HEIGHT || 844, 900);
@@ -73,7 +74,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
     let isMounted = true;
 
     const requestSequentialSystemPermissions = async () => {
-      try {
+      return await runTryAsync(async () => {
         // Wait 600ms for Welcome to Cikka entrance animation to settle
         await new Promise((res) => setTimeout(res, 600));
         if (!isMounted) return;
@@ -103,9 +104,9 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
             await Location.requestForegroundPermissionsAsync();
           } catch (e) { }
         }
-      } catch (err) {
+      }, async (err) => {
         console.warn('[Permissions] Sequential error:', err);
-      }
+      }, null);
     };
 
     requestSequentialSystemPermissions();
@@ -116,14 +117,14 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   }, []);
 
   // Animated values for smooth upward glide when keyboard appears
-  const sheetTranslateY = useRef(new Animated.Value(0)).current;
-  const topSectionShift = useRef(new Animated.Value(0)).current;
-  const topSectionOpacity = useRef(new Animated.Value(1)).current;
+  const sheetTranslateY = useState(() => new Animated.Value(0))[0];
+  const topSectionShift = useState(() => new Animated.Value(0))[0];
+  const topSectionOpacity = useState(() => new Animated.Value(1))[0];
 
   // 3-part sequential entrance animation drivers (1: Cards -> 2: Welcome Sheet -> 3: Form Elements)
-  const cardsEntranceAnim = useRef(new Animated.Value(0)).current;
-  const sheetEntranceAnim = useRef(new Animated.Value(0)).current;
-  const elementsEntranceAnim = useRef(new Animated.Value(0)).current;
+  const cardsEntranceAnim = useState(() => new Animated.Value(0))[0];
+  const sheetEntranceAnim = useState(() => new Animated.Value(0))[0];
+  const elementsEntranceAnim = useState(() => new Animated.Value(0))[0];
 
   // Run 3-part sequential entrance animation on screen load
   useEffect(() => {
@@ -198,9 +199,9 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
   const combinedSheetTranslateY = Animated.add(sheetEntranceTranslateY, sheetTranslateY);
 
   // Legal Popups (Terms of Service & Privacy Policy) sheet, backdrop & tab animated values
-  const legalBackdropAnim = useRef(new Animated.Value(0)).current;
-  const legalSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT || 800)).current;
-  const legalTabAnim = useRef(new Animated.Value(0)).current;
+  const legalBackdropAnim = useState(() => new Animated.Value(0))[0];
+  const legalSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT || 800))[0];
+  const legalTabAnim = useState(() => new Animated.Value(0))[0];
   const legalSheetAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const legalTabAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const isClosingLegalRef = useRef(false);

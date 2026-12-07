@@ -4,6 +4,7 @@ import { apiRequest } from '../api/client';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { useAuth } from './AuthContext';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface LedgerItem {
   id: string;
   tx_type: string;
@@ -149,7 +150,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const reqWalletKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET, requestUserId);
     const reqLedgerKey = getUserScopedKey(STORAGE_BASE_KEYS.WALLET_LEDGER, requestUserId);
 
-    try {
+    return await runTryAsync(async () => {
       setIsRefreshing(true);
       const [balRes, ledgerRes] = await Promise.all([
         apiRequest<{ success: boolean; balance: any }>('/wallet/balance', { timeoutMs: 8000 }).catch((err) => {
@@ -218,7 +219,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } else if (currentIsBypass) {
         setLedger((prev) => (prev.length > 0 ? prev : BYPASS_DEFAULT_LEDGER));
       }
-    } catch (err: any) {
+    }, async (err: any) => {
       console.warn('[WalletContext] Error refreshing wallet:', err?.message);
       if (currentIsBypass) {
         setWallet((prev) => ({
@@ -230,12 +231,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           lifetimeEarnedRupees: Math.max(prev.lifetimeEarnedRupees, 10000),
         }));
       }
-    } finally {
+    }, async () => {
       if (activeUserIdRef.current === requestUserId) {
         setIsRefreshing(false);
         setIsLoading(false);
       }
-    }
+    });
   }, [token, activeUserId, user, walletViewedKey]);
 
   // 2. Reset in-memory state on sign-out/account switch, hydrate user-scoped cache, then sync server
@@ -254,7 +255,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsLoading(true);
 
     (async () => {
-      try {
+      return await runTryAsync(async () => {
         const [cachedW, cachedL] = await Promise.all([
           AsyncStorage.getItem(walletCacheKey),
           AsyncStorage.getItem(ledgerCacheKey),
@@ -285,13 +286,13 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             setLedger(BYPASS_DEFAULT_LEDGER);
           }
         }
-      } catch (err) {
+      }, async (err) => {
         console.warn('[WalletContext] Failed to load cache:', err);
-      } finally {
+      }, async () => {
         if (isMounted && activeUserIdRef.current === activeUserId) {
           setIsLoading(false);
         }
-      }
+      });
     })();
 
     fetchWallet();

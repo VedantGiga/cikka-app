@@ -447,15 +447,15 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const fullCardNumbersRef = useRef<Record<string, string>>({});
 
   // Rewards Reveal Staggered Entrance & Float Animations
-  const rewardLeftAnim = useRef(new Animated.Value(0)).current;
-  const rewardRightAnim = useRef(new Animated.Value(0)).current;
-  const rewardCardAnim = useRef(new Animated.Value(0)).current;
-  const rewardBtnAnim = useRef(new Animated.Value(0)).current;
-  const rewardFloatAnim = useRef(new Animated.Value(0)).current;
+  const rewardLeftAnim = useState(() => new Animated.Value(0))[0];
+  const rewardRightAnim = useState(() => new Animated.Value(0))[0];
+  const rewardCardAnim = useState(() => new Animated.Value(0))[0];
+  const rewardBtnAnim = useState(() => new Animated.Value(0))[0];
+  const rewardFloatAnim = useState(() => new Animated.Value(0))[0];
 
   // Pre-OTP Card Details Confirmation Modal State
   const [cardVerifyModalVisible, setCardVerifyModalVisible] = useState(false);
-  const cardVerifySheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const cardVerifySheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const [verifyCardNumber, setVerifyCardNumber] = useState('');
   const [cardPrefixWidth, setCardPrefixWidth] = useState(0);
   const [verifyCardExpiry, setVerifyCardExpiry] = useState('');
@@ -529,13 +529,13 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
   // Bank 3D Secure OTP Modal State
   const [otpModalVisible, setOtpModalVisible] = useState(false);
-  const otpSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const otpSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
 
   // Slider State (Brex-Style "Slide to Pay")
   const [sliderTrackWidth, setSliderTrackWidth] = useState(
     Math.max(280, SCREEN_WIDTH - 40)
   );
-  const slideX = useRef(new Animated.Value(0)).current;
+  const slideX = useState(() => new Animated.Value(0))[0];
 
   // 6-digit OTP state with default auto-fill "482910" for instantaneous testing
   const [otp, setOtp] = useState(['4', '8', '2', '9', '1', '0']);
@@ -650,7 +650,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [selectedAddressIdx, setSelectedAddressIdx] = useState<number>(0);
   const [addressSheetVisible, setAddressSheetVisible] = useState(false);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
-  const addressSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
+  const addressSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
   const [addrSheetKbHeight, setAddrSheetKbHeight] = useState(0);
 
   // New address form fields (prefilled with genuine PAN verified name & phone)
@@ -726,8 +726,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [addCardError, setAddCardError] = useState('');
   const cardExpiryRef = useRef<TextInput>(null);
   const cardHolderRef = useRef<TextInput>(null);
-  const cardSheetAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
-  const keyboardShiftAnim = useRef(new Animated.Value(0)).current;
+  const cardSheetAnim = useState(() => new Animated.Value(SCREEN_HEIGHT))[0];
+  const keyboardShiftAnim = useState(() => new Animated.Value(0))[0];
 
   // Delivery address input refs
   const addrPhoneRef = useRef<TextInput>(null);

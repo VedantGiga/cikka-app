@@ -3,7 +3,7 @@ import { useCards } from '@/context/CardContext';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowRight, CreditCard } from 'lucide-react-native';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -18,6 +18,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { useNavigation } from 'expo-router';
+
+/** Safety start if the navigator never emits transitionEnd (e.g. rendered outside a stack). */
+const ENTRANCE_FALLBACK_MS = 450;
 
 export interface CardSuccessSplashProps {
   onComplete?: () => void;
@@ -26,6 +30,7 @@ export interface CardSuccessSplashProps {
 
 export default function CardSuccessSplash({ onComplete, registeredName }: CardSuccessSplashProps) {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const isTablet = Math.min(winWidth, winHeight) >= 560;
   const isCompactTabletHeight = isTablet && winHeight < 850;
@@ -53,22 +58,36 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
 
   // ── Animation Controllers ──
   // 1. Entrance vertical descent & 3D flip (slow, attractive, emerging from top)
-  const entranceProgress = useRef(new Animated.Value(0)).current;
+  const entranceProgress = useState(() => new Animated.Value(0))[0];
 
   // 2. Card impact cushion on landing
-  const impactScale = useRef(new Animated.Value(1)).current;
+  const impactScale = useState(() => new Animated.Value(1))[0];
 
   // 3. Subtle living movement (weightless float & micro-tilt)
-  const floatAnim = useRef(new Animated.Value(0)).current;
+  const floatAnim = useState(() => new Animated.Value(0))[0];
 
   // 4. Sequential reveals: Headline -> Subheadline -> CTA Button
-  const headlineAnim = useRef(new Animated.Value(0)).current;
-  const subheadlineAnim = useRef(new Animated.Value(0)).current;
-  const buttonAnim = useRef(new Animated.Value(0)).current;
+  const headlineAnim = useState(() => new Animated.Value(0))[0];
+  const subheadlineAnim = useState(() => new Animated.Value(0))[0];
+  const buttonAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
     setAndroidNavBarDark();
 
+    // Start the drop only once this screen is fully on screen (route fade + previous
+    // reflecting overlay finished), so the whole descent from the top is visible.
+    let started = false;
+    const begin = () => {
+      if (started) return;
+      started = true;
+      startEntrance();
+    };
+    const unsubscribeTransition = (navigation as any)?.addListener?.('transitionEnd', (e: any) => {
+      if (!e?.data?.closing) begin();
+    });
+    const fallbackTimer = setTimeout(begin, ENTRANCE_FALLBACK_MS);
+
+    function startEntrance() {
     // Stage 1: Soft tactile sensation as card begins vertical flip descent
     try {
       Vibration.vibrate([16, 24]);
@@ -77,7 +96,7 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
     // Master Entrance Animation: Emerge from top & execute slow, attractive 3D vertical flip
     Animated.timing(entranceProgress, {
       toValue: 1,
-      duration: 2000,
+      duration: 750,
       easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     }).start(({ finished }) => {
@@ -91,13 +110,13 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         Animated.sequence([
           Animated.spring(impactScale, {
             toValue: 1.025,
-            tension: 70,
+            tension: 90,
             friction: 8,
             useNativeDriver: true,
           }),
           Animated.spring(impactScale, {
             toValue: 1.0,
-            tension: 50,
+            tension: 70,
             friction: 8,
             useNativeDriver: true,
           }),
@@ -107,30 +126,30 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         // Card steady -> Card added text -> Your card is ready to earn CI points -> Enter Cikka Club button
         Animated.sequence([
           // Wait for card to settle in place
-          Animated.delay(260),
+          Animated.delay(80),
 
           // Step 1: "Card added" headline appears
           Animated.timing(headlineAnim, {
             toValue: 1,
-            duration: 480,
+            duration: 240,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
 
           // Step 2: "Your card is ready to earn CI Points." subheadline appears
-          Animated.delay(180),
+          Animated.delay(60),
           Animated.timing(subheadlineAnim, {
             toValue: 1,
-            duration: 480,
+            duration: 240,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
 
           // Step 3: "Enter Cikka Club →" button appears
-          Animated.delay(240),
+          Animated.delay(60),
           Animated.timing(buttonAnim, {
             toValue: 1,
-            duration: 520,
+            duration: 260,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
@@ -155,8 +174,11 @@ export default function CardSuccessSplash({ onComplete, registeredName }: CardSu
         ).start();
       }
     });
+    }
 
     return () => {
+      clearTimeout(fallbackTimer);
+      if (typeof unsubscribeTransition === 'function') unsubscribeTransition();
       setAndroidNavBarDark();
     };
   }, []);

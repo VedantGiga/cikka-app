@@ -15,6 +15,7 @@ import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import { useSecurity } from '@/context/SecurityContext';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 
+import { runTryAsync } from '@/utils/tryFlow';
 export interface AppLockScreenProps {
   onUnlockSuccess?: () => void;
 }
@@ -54,7 +55,7 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
     if (isPrompting || isVerifying) return;
     setDeviceNotice('');
     setIsVerifying(true);
-    try {
+    return await runTryAsync(async () => {
       const res = await unlockApp();
       if (res.success) {
         onUnlockSuccess?.();
@@ -66,9 +67,9 @@ export default function AppLockScreen({ onUnlockSuccess }: AppLockScreenProps) {
       } else if (res.error) {
         setDeviceNotice('Could not verify. Try again.');
       }
-    } finally {
+    }, null, async () => {
       setIsVerifying(false);
-    }
+    });
   };
 
   // Auto-prompt native device unlock on mount

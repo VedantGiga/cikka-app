@@ -12,6 +12,7 @@ import {
   ViewStyle
 } from 'react-native';
 
+import { runTry } from '@/utils/tryFlow';
 const DIGIT_CYCLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const REEL_STRIP = [
   ...DIGIT_CYCLE, // Cycle 0: 0..9
@@ -75,7 +76,7 @@ function SingleReel({
   onReelComplete,
 }: SingleReelProps) {
   const currentDigitRef = useRef(digit);
-  const animY = useRef(new Animated.Value(-(10 + digit) * digitHeight)).current;
+  const animY = useState(() => new Animated.Value(-(10 + digit) * digitHeight))[0];
   const isMounted = useRef(false);
 
   useEffect(() => {
@@ -108,9 +109,9 @@ function SingleReel({
       }).start(() => {
         animY.setValue(-(10 + digit) * digitHeight);
         if (enableHaptics) {
-          try {
+          runTry(() => {
             Vibration.vibrate(colIndex === totalDigits - 1 ? 18 : 6);
-          } catch (_) { }
+          }, (_) => { }, null);
         }
         onReelComplete?.(colIndex);
       });
@@ -189,7 +190,7 @@ export default function CasinoSlotCounter({
   }, [value]);
 
   // Subtle clean snap celebration on lock-in
-  const jackpotScale = useRef(new Animated.Value(1)).current;
+  const jackpotScale = useState(() => new Animated.Value(1))[0];
 
   const handleAllComplete = () => {
     Animated.sequence([
