@@ -1620,6 +1620,53 @@ export default function HomeScreen({
               ]}
               pointerEvents={isAddCardMode ? 'auto' : 'none'}
             >
+              {/* Exact upper background matching AddCardScreen */}
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: '#09090B',
+                    ...(Platform.OS === 'web'
+                      ? {
+                        backgroundImage:
+                          'radial-gradient(ellipse 80% 58% at 50% 20%, rgba(139, 92, 246, 0.16) 0%, rgba(124, 58, 237, 0.09) 32%, rgba(91, 33, 182, 0.03) 62%, rgba(9, 9, 11, 0.98) 88%), linear-gradient(180deg, #181028 0%, #140E22 32%, #09090B 85%)',
+                        backgroundRepeat: 'no-repeat',
+                        backgroundSize: '100% 100%',
+                      }
+                      : {}),
+                  } as any,
+                ]}
+                pointerEvents="none"
+              >
+                <LinearGradient
+                  colors={['#181028', '#140E22', '#0D0916', '#09090B']}
+                  locations={[0, 0.32, 0.68, 1.0]}
+                  style={StyleSheet.absoluteFill}
+                />
+                {Platform.OS !== 'web' && (
+                  <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                    <Defs>
+                      <RadialGradient
+                        id="homeAddCardStageGlow"
+                        cx="50%"
+                        cy="20%"
+                        rx="80%"
+                        ry="58%"
+                        r="75%"
+                        fx="50%"
+                        fy="20%"
+                      >
+                        <Stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.16} />
+                        <Stop offset="32%" stopColor="#7C3AED" stopOpacity={0.09} />
+                        <Stop offset="62%" stopColor="#5B21B6" stopOpacity={0.03} />
+                        <Stop offset="88%" stopColor="#09090B" stopOpacity={0} />
+                      </RadialGradient>
+                    </Defs>
+                    <Rect width="100%" height="100%" fill="url(#homeAddCardStageGlow)" />
+                  </Svg>
+                )}
+              </View>
+
               {/* Top Bar: Clean Centered Title matching Screens.html (#add-card-stage-title) */}
               <Animated.View
                 style={[

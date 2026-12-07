@@ -90,6 +90,8 @@ export interface RewardCheckoutScreenProps {
 export default function RewardCheckoutScreen({ onNavigate, onBack, data }: RewardCheckoutScreenProps) {
   const insets = useSafeAreaInsets();
   const [redeeming, setRedeeming] = useState(false);
+  const [activeHeroIdx, setActiveHeroIdx] = useState(0);
+  const [heroCardWidth, setHeroCardWidth] = useState(SCREEN_WIDTH - 24);
   // Razorpay order for the redemption fee (created by POST /rewards/initiate-redemption)
   const [checkoutOrder, setCheckoutOrder] = useState<RazorpayOrderInfo | null>(null);
   const [checkoutCardLabel, setCheckoutCardLabel] = useState('');
@@ -700,6 +702,19 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
   };
 
   let hasCheckoutItem = false;
+  let parsedCheckoutItems: any[] = [];
+  if (data?.items) {
+    if (Array.isArray(data.items)) {
+      parsedCheckoutItems = data.items;
+    } else if (typeof data.items === 'string') {
+      try {
+        const parsed = JSON.parse(data.items);
+        if (Array.isArray(parsed)) parsedCheckoutItems = parsed;
+      } catch (e) {
+        // Safe fallback
+      }
+    }
+  }
   if (data?.item) {
     if (typeof data.item === 'object') {
       item = { ...item, ...data.item };
@@ -715,10 +730,18 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         // Safe fallback
       }
     }
+  } else if (parsedCheckoutItems.length > 0) {
+    item = { ...item, ...parsedCheckoutItems[0] };
+    hasCheckoutItem = true;
   } else if (cartItem) {
     item = { ...item, ...cartItem };
     hasCheckoutItem = true;
   }
+
+  const checkoutItems: any[] =
+    parsedCheckoutItems.length > 0 ? parsedCheckoutItems : [item];
+  const isMultiItemCheckout = checkoutItems.length > 1;
+  const activeHeroItem = checkoutItems[Math.min(activeHeroIdx, checkoutItems.length - 1)] || item;
 
   // Only rewards backed by an ACTIVE database product can be redeemed (no demo catalogue ids).
   const rewardProductId = isDbProductId((item as any)?.id) ? String((item as any).id) : null;
@@ -727,20 +750,32 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     (item as any)?.selectedSize,
     (item as any)?.selectedColor
   );
-  const rewardAvailable = !!rewardProductId && !productUnavailable;
+  const allItemsValidDb = checkoutItems.every((ci) => isDbProductId(ci?.id));
+  const rewardAvailable = !!rewardProductId && allItemsValidDb && !productUnavailable;
 
   // Display values; canonical ratio: 6 CI Points = ₹1 with seller commission discount factor.
   const commRate = (item as any)?.isSpecialSeller
     ? SPECIAL_SELLER_COMMISSION_RATE
     : (item as any)?.commissionRate || NORMAL_SELLER_COMMISSION_RATE;
-  const rawPtsNum = Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
+  const rawPtsNum = isMultiItemCheckout
+    ? Number(data?.totalPts) ||
+      checkoutItems.reduce(
+        (sum, ci) => sum + (Number(ci?.ptsNum || String(ci?.pts || '').replace(/[^0-9]/g, '')) || 0),
+        0
+      )
+    : Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
   const ptsRequired = serverPoints ?? rawPtsNum;
   const productValue =
     serverValue ??
-    (Number(data?.mrpValue) ||
-      Number((item as any)?.mrpPrice) ||
-      Number((item as any)?.price) ||
-      (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
+    (isMultiItemCheckout
+      ? checkoutItems.reduce(
+          (sum, ci) => sum + (Number(ci?.value) || Number(ci?.price || 0) * Math.max(1, Number(ci?.qty || 1))),
+          0
+        )
+      : Number(data?.mrpValue) ||
+        Number((item as any)?.mrpPrice) ||
+        Number((item as any)?.price) ||
+        (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
   const effectiveCiPoints =
     userCiPoints !== null
       ? Math.min(userCiPoints, wallet.ciPoints)
@@ -820,6 +855,22 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     return {
       productId: rewardProductId,
       ...(rewardVariantId ? { variantId: rewardVariantId } : {}),
+      ...((item as any)?.selectedSize ? { selected_size: (item as any).selectedSize } : {}),
+      ...((item as any)?.selectedColor ? { selected_color: (item as any).selectedColor } : {}),
+      ...(isMultiItemCheckout
+        ? {
+            items: checkoutItems.map((ci) => {
+              const vId = resolveVariantId({ variants: ci?.variants }, ci?.selectedSize, ci?.selectedColor);
+              return {
+                productId: String(ci.id),
+                ...(vId ? { variantId: vId } : {}),
+                qty: Math.max(1, Number(ci?.qty || 1)),
+                ...(ci?.selectedSize ? { selected_size: ci.selectedSize } : {}),
+                ...(ci?.selectedColor ? { selected_color: ci.selectedColor } : {}),
+              };
+            }),
+          }
+        : {}),
       ...(activeAddress?.id ? { addressId: activeAddress.id } : {}),
       // Sent so the server can tell us when the price moved (409 PRICE_CHANGED)
       pointsRequired: ptsRequired,
@@ -1243,7 +1294,13 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
 
       {/* ─── FIXED UNSCROLLABLE TOP HERO SHOWCASE (Shrinks smoothly when keyboard opens) ─── */}
       <View style={[styles.fixedHeroWrap, { paddingTop: insets.top + 14 }]}>
-        <Reanimated.View style={[styles.heroCard, heroAnimatedStyle]}>
+        <Reanimated.View
+          style={[styles.heroCard, heroAnimatedStyle]}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0 && Math.abs(w - heroCardWidth) > 1) setHeroCardWidth(w);
+          }}
+        >
           <LinearGradient
             colors={['#E5E7EB', '#D4D7DD', '#B8BCC4']}
             start={{ x: 0.2, y: 0 }}
@@ -1251,7 +1308,39 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             style={StyleSheet.absoluteFill}
           />
 
-          {itemImageUri ? (
+          {isMultiItemCheckout ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              style={StyleSheet.absoluteFill}
+              onMomentumScrollEnd={(e) => {
+                const offsetX = e.nativeEvent.contentOffset.x;
+                const idx = Math.round(offsetX / Math.max(1, heroCardWidth));
+                setActiveHeroIdx(Math.max(0, Math.min(checkoutItems.length - 1, idx)));
+              }}
+            >
+              {checkoutItems.map((ci, slideIdx) => {
+                const slideUri = ci?.image || (Array.isArray(ci?.images) && ci.images[0]) || '';
+                return (
+                  <View key={`${ci?.id || 'item'}-${slideIdx}`} style={{ width: heroCardWidth, height: '100%' }}>
+                    {slideUri ? (
+                      <Image
+                        source={{ uri: slideUri }}
+                        style={StyleSheet.absoluteFill}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
+                    ) : (
+                      <View style={[StyleSheet.absoluteFill, styles.heroFallbackBg]}>
+                        <CikkaIcon name={ci?.icon || 'Package'} size={54} color="#374151" />
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+          ) : itemImageUri ? (
             <Image
               source={{ uri: itemImageUri }}
               style={StyleSheet.absoluteFill}
@@ -1264,13 +1353,70 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
             </View>
           )}
 
+          {isMultiItemCheckout ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: 'rgba(9, 9, 11, 0.58)',
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+              }}
+            >
+              {checkoutItems.map((_, dotIdx) => (
+                <View
+                  key={dotIdx}
+                  style={{
+                    width: dotIdx === activeHeroIdx ? 14 : 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: dotIdx === activeHeroIdx ? '#ffffff' : 'rgba(255,255,255,0.4)',
+                  }}
+                />
+              ))}
+              <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '700', marginLeft: 2 }}>
+                {activeHeroIdx + 1}/{checkoutItems.length}
+              </Text>
+            </View>
+          ) : null}
+
           {/* 4 Frosted Circular Product Detail Pills at bottom of Hero Image */}
-          <Reanimated.View style={[styles.orbsRow, orbsAnimatedStyle]}>
+          <Reanimated.View style={[styles.orbsRow, orbsAnimatedStyle]} pointerEvents="none">
             {[
-              { label: 'Category', value: heroCategoryLabel, minScale: 0.7 },
-              { label: 'Color', value: resolvedProductColor, minScale: 0.68 },
-              { label: 'Size', value: resolvedProductSize, minScale: 0.7 },
-              { label: 'Value', value: `₹${productValue.toLocaleString('en-IN')}`, minScale: 0.7 },
+              {
+                label: 'Category',
+                value: isMultiItemCheckout
+                  ? String(activeHeroItem?.cat || activeHeroItem?.category || 'REWARD').toUpperCase()
+                  : heroCategoryLabel,
+                minScale: 0.7,
+              },
+              {
+                label: 'Color',
+                value: isMultiItemCheckout
+                  ? activeHeroItem?.selectedColor || activeHeroItem?.color || 'Standard'
+                  : resolvedProductColor,
+                minScale: 0.68,
+              },
+              {
+                label: 'Size',
+                value: isMultiItemCheckout
+                  ? activeHeroItem?.selectedSize || activeHeroItem?.size || 'Free'
+                  : resolvedProductSize,
+                minScale: 0.7,
+              },
+              {
+                label: 'Value',
+                value: isMultiItemCheckout
+                  ? `₹${(Number(activeHeroItem?.price || activeHeroItem?.value || 0)).toLocaleString('en-IN')}`
+                  : `₹${productValue.toLocaleString('en-IN')}`,
+                minScale: 0.7,
+              },
             ].map((orb) => (
               <View
                 key={orb.label}
@@ -1393,18 +1539,26 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
               />
 
               <View style={styles.ticketBody}>
-                {/* Line 1: Reward Item */}
-                <View style={styles.ticketItemRow}>
-                  <View style={styles.ticketItemLeft}>
-                    <Text style={styles.ticketItemName} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.ticketItemQty}> ×1</Text>
-                  </View>
-                  <Text style={styles.ticketItemAmount}>
-                    ₹{productValue.toLocaleString('en-IN')}
-                  </Text>
-                </View>
+                {/* Line 1: Reward Item(s) */}
+                {checkoutItems.map((ci, rowIdx) => {
+                  const qty = Math.max(1, Number(ci?.qty || 1));
+                  const lineVal = isMultiItemCheckout
+                    ? Number(ci?.value) || Number(ci?.price || 0) * qty
+                    : productValue;
+                  return (
+                    <View key={`${ci?.id || 'row'}-${rowIdx}`} style={styles.ticketItemRow}>
+                      <View style={styles.ticketItemLeft}>
+                        <Text style={styles.ticketItemName} numberOfLines={1}>
+                          {ci?.title || item.title}
+                        </Text>
+                        <Text style={styles.ticketItemQty}> ×{qty}</Text>
+                      </View>
+                      <Text style={styles.ticketItemAmount}>
+                        ₹{lineVal.toLocaleString('en-IN')}
+                      </Text>
+                    </View>
+                  );
+                })}
 
                 {/* Line 2: CI Points Redeemed */}
                 <View style={styles.ticketItemRow}>

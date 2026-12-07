@@ -2155,12 +2155,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             })
             .toLowerCase();
 
-        const randomCard = Array.from({ length: 4 }, () => Math.floor(1000 + Math.random() * 9000)).join('');
-        const randomPin = String(Math.floor(100000 + Math.random() * 900000));
-
         const successData = {
-          cardNumber: v.cardNumber || randomCard,
-          cardPin: v.cardPin || (v.pin ? String(v.pin) : randomPin),
+          cardNumber: v.cardNumber || '',
+          cardPin: v.cardPin || (v.pin ? String(v.pin) : ''),
           validTill: 'Never Expires',
           amount: denomination,
           timestamp: formattedDate,
