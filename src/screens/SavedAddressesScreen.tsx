@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Platform,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect, Line, Circle, Polyline } from 'react-native-svg';
 
@@ -75,6 +76,12 @@ export default function SavedAddressesScreen({
 
   return (
     <View style={styles.root}>
+      <LinearGradient
+        colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+        locations={[0, 0.2, 0.42, 0.72]}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
       {/* Top Full-Screen Header */}
       <View style={[styles.topHeader, { paddingTop: Math.max(insets.top + 8, 18) }]}>
         <TouchableOpacity
@@ -251,7 +258,7 @@ export default function SavedAddressesScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F3F6',
   },
   topHeader: {
     flexDirection: 'row',
@@ -259,20 +266,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingBottom: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    backgroundColor: 'transparent',
     gap: 10,
   },
   backCircleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
   headerTitle: {
     flex: 1,
@@ -304,9 +312,9 @@ const styles = StyleSheet.create({
   },
   subtitleText: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#475569',
     lineHeight: 19,
-    fontWeight: '400',
+    fontWeight: '500',
     marginBottom: 18,
   },
   listGap: {
@@ -472,9 +480,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'rgba(243, 243, 246, 0.94)',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: 'rgba(226, 232, 240, 0.7)',
     paddingHorizontal: 18,
     paddingTop: 12,
   },

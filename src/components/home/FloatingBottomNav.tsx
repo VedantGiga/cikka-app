@@ -367,9 +367,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const navVisibleProgressSV = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
-    navVisibleProgressSV.value = withTiming(visible ? 1 : 0, {
-      duration: visible ? 260 : 190,
-      easing: ReanimatedEasing.bezier(0.16, 1, 0.3, 1),
+    navVisibleProgressSV.value = withSpring(visible ? 1 : 0, {
+      damping: 26,
+      stiffness: 240,
+      mass: 0.85,
     });
   }, [visible, navVisibleProgressSV]);
 
@@ -466,14 +467,14 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
     pillTranslateX.value = targetTabRef.current * tabWidth;
   }, [tabWidth, tabWidthSV, pillTranslateX]);
 
-  // Smooth UI-thread spring pill slide; always syncs when activeTab changes
+  // Smooth UI-thread spring pill slide; avoids restarting an in-flight spring to the same tab
   const moveToTab = useCallback((targetIdx: number, force = false) => {
     if (!force && targetTabRef.current === targetIdx) return;
     targetTabRef.current = targetIdx;
     pillTranslateX.value = withSpring(targetIdx * tabWidthRef.current, {
-      damping: 20,
-      stiffness: 260,
-      mass: 0.8,
+      damping: 25,
+      stiffness: 270,
+      mass: 0.82,
     });
   }, [pillTranslateX]);
 
@@ -481,7 +482,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   moveToTabRef.current = moveToTab;
 
   useEffect(() => {
-    moveToTab(activeTab, true);
+    moveToTab(activeTab); // no-op if the tap already started this slide (avoids mid-slide restart)
   }, [activeTab, moveToTab]);
 
   useEffect(() => {
@@ -706,13 +707,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         hoveredGenieIdxRef.current = -1;
         hoveredGenieIdxSV.value = -1;
 
-        if (Platform.OS !== 'web') {
-          try { Vibration.vibrate(10); } catch (_) { }
-        }
-
         const scaleSV = tabScalesRef.current[tabIdx];
         if (scaleSV) {
-          scaleSV.value = withTiming(0.95, { duration: 60 });
+          scaleSV.value = withTiming(0.95, { duration: 75 });
         }
 
         if (quickMenuOpenRef.current) {
@@ -736,6 +733,23 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
       },
       onPanResponderMove: (_evt, gestureState) => {
         const items = GENIE_CONFIG[tabIdx] || [];
+        const isHorizontalScrub =
+          !tabHoldTriggeredRef.current &&
+          !genieOpenRef.current &&
+          Math.abs(gestureState.dx) > 10 &&
+          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.2;
+
+        if (isHorizontalScrub) {
+          if (tabHoldTimerRef.current) {
+            clearTimeout(tabHoldTimerRef.current);
+            tabHoldTimerRef.current = null;
+          }
+          const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
+          const clampedX = Math.max(0, Math.min(3 * curTabW, tabIdx * curTabW + gestureState.dx));
+          pillTranslateX.value = clampedX;
+          return;
+        }
+
         if (items.length === 0) return;
 
         // Intentional upward drag reveals popup and initiates scrubbing on UI thread
@@ -750,7 +764,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           }
           if (!genieOpenRef.current || genieTabRef.current !== tabIdx) {
             if (Platform.OS !== 'web') {
-              try { Vibration.vibrate(12); } catch (_) {}
+              try { Vibration.vibrate(12); } catch (_) { }
             }
             callbacksRef.current.openGenieCapsule(tabIdx);
           }
@@ -820,16 +834,33 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           return;
         }
 
-        // CASE 3: Quick tap -> close any open popup and switch tab immediately
+        // CASE 3: Horizontal scrub across tabs or quick tap -> slide pill smoothly on UI thread
         if (genieOpenRef.current) callbacksRef.current.closeGenieCapsule();
         if (quickMenuOpenRef.current) callbacksRef.current.closeQuickMenuInstantly();
+
+        const isHorizontalDrag =
+          Math.abs(gestureState.dx) > 10 &&
+          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.1;
+
+        if (isHorizontalDrag) {
+          const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
+          const clampedX = Math.max(0, Math.min(3 * curTabW, tabIdx * curTabW + gestureState.dx));
+          const targetIdx = Math.max(0, Math.min(3, Math.round(clampedX / curTabW)));
+          moveToTabRef.current(targetIdx, true);
+          requestAnimationFrame(() => callbacksRef.current.onTabPress(targetIdx));
+          return;
+        }
 
         const isTap =
           Math.abs(gestureState.dx) < Math.max(tabWidthRef.current * 0.9, 60) &&
           Math.abs(gestureState.dy) < 48;
         if (isTap) {
+          // Start the pill on the UI thread first, then switch the screen on the next
+          // frame so the JS render can't delay the slide; both now animate together.
           moveToTabRef.current(tabIdx);
-          callbacksRef.current.onTabPress(tabIdx);
+          requestAnimationFrame(() => callbacksRef.current.onTabPress(tabIdx));
+        } else {
+          moveToTabRef.current(targetTabRef.current, true);
         }
       },
       onPanResponderTerminate: () => {
@@ -848,6 +879,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
         if (scaleSV) {
           scaleSV.value = withTiming(1, { duration: 110 });
         }
+        moveToTabRef.current(targetTabRef.current, true);
       },
     });
   };

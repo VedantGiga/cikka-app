@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseFlexibleDate } from '@/utils/dateFormat';
-import { apiRequest, ApiRequestOptions, getActiveBaseUrl, isApiError, PRODUCTION_API_URL } from './client';
+import { apiRequest, ApiRequestOptions, getActiveBaseUrl, isApiError, isLocalBackendEnabled, PRODUCTION_API_URL } from './client';
 
 /** Dedicated base URL for Cikka Pay BBPS (Setu) endpoints. */
 const BBPS_API_BASE_URL = PRODUCTION_API_URL;
@@ -9,7 +9,7 @@ const bbpsRequest = <T = any>(path: string, options: ApiRequestOptions = {}) =>
   apiRequest<T>(path, {
     timeoutMs: options.timeoutMs ?? 25000,
     ...options,
-    baseUrlOverride: process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' ? undefined : BBPS_API_BASE_URL,
+    baseUrlOverride: isLocalBackendEnabled() ? undefined : BBPS_API_BASE_URL,
   });
 
 /**

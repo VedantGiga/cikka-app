@@ -73,10 +73,12 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
       z-index: 10;
       width: 100%;
       max-width: 340px;
-      display: flex;
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      opacity: 0;
+      pointer-events: none;
       transform: translateY(-4px);
       transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -792,256 +794,8 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
         document.documentElement.style.setProperty('--s', tabletScale.toFixed(3));
       }
 
-      const R = 125 * tabletScale;
-      const anglePay = -Math.PI / 2;
-      const angleRewards = Math.PI / 6;
-      const angleMall = 5 * Math.PI / 6;
-
-      const origPay = { x: -130 * tabletScale, y: -140 * tabletScale };
-      const origRewards = { x: -140 * tabletScale, y: 0 };
-      const origMall = { x: -140 * tabletScale, y: 100 * tabletScale };
-
-      const targetPay = { x: R * Math.cos(anglePay), y: R * Math.sin(anglePay) };
-      const targetRewards = { x: R * Math.cos(angleRewards), y: R * Math.sin(angleRewards) };
-      const targetMall = { x: R * Math.cos(angleMall), y: R * Math.sin(angleMall) };
-
-      const WHITE_THEME = {
-        wing: [[255, 255, 255], [244, 240, 250], [226, 215, 242], [216, 200, 237], [207, 189, 233]],
-        body: [[233, 213, 255], [221, 214, 254], [203, 190, 239], [189, 164, 225]],
-        dot: [[255, 255, 255], [238, 231, 250], [221, 214, 254]]
-      };
-      const PURPLE_THEME = {
-        wing: [[209, 192, 234], [178, 149, 220], [147, 106, 206], [116, 63, 192], [85, 19, 178]],
-        body: [[178, 149, 220], [147, 106, 206], [116, 63, 192], [85, 19, 177]],
-        dot: [[209, 192, 234], [178, 149, 220], [141, 94, 203]]
-      };
-
-      const wingStops = document.querySelectorAll('#cinemaWingGrad stop');
-      const bodyStops = document.querySelectorAll('#cinemaBodyGrad stop');
-      const dotStops = document.querySelectorAll('#cinemaDotGrad stop');
-
-      function lerpColor(c1, c2, t) {
-        const r = Math.round(c1[0] + (c2[0] - c1[0]) * t);
-        const g = Math.round(c1[1] + (c2[1] - c1[1]) * t);
-        const b = Math.round(c1[2] + (c2[2] - c1[2]) * t);
-        return 'rgb(' + r + ', ' + g + ', ' + b + ')';
-      }
-
-      function setLogoColorProgress(progress) {
-        const p = Math.max(0, Math.min(1, progress));
-        wingStops.forEach((stop, i) => {
-          if (WHITE_THEME.wing[i] && PURPLE_THEME.wing[i]) {
-            stop.setAttribute('stop-color', lerpColor(WHITE_THEME.wing[i], PURPLE_THEME.wing[i], p));
-          }
-        });
-        bodyStops.forEach((stop, i) => {
-          if (WHITE_THEME.body[i] && PURPLE_THEME.body[i]) {
-            stop.setAttribute('stop-color', lerpColor(WHITE_THEME.body[i], PURPLE_THEME.body[i], p));
-          }
-        });
-        dotStops.forEach((stop, i) => {
-          if (WHITE_THEME.dot[i] && PURPLE_THEME.dot[i]) {
-            stop.setAttribute('stop-color', lerpColor(WHITE_THEME.dot[i], PURPLE_THEME.dot[i], p));
-          }
-        });
-      }
-
-      setLogoColorProgress(0);
-
-      const startTime = performance.now();
-      const T_POP_START = 800;
-      const T_POP_END = 1800;
-      const T_READ_STOP_END = 4000;
-      const T_ORBIT_END = 6700;
-      const T_MERGE_END = 7500;
-      const T_PULSE_END = 7800;
-
-      const soundFlags = {
-        reveal: false,
-        sat0: false,
-        sat1: false,
-        sat2: false,
-        orbit: false,
-        orbitMid: false,
-        merge: false,
-        pulse: false,
-        wordmark: false
-      };
-
-      let hasTriggeredWelcome = false;
-
-      function renderFrame(now) {
-        const elapsed = now - startTime;
-
-        // Phase 1: Logo Reveal
-        if (!soundFlags.reveal && window.CikkaAudio) {
-          soundFlags.reveal = true;
-          window.CikkaAudio.playCinematicReveal();
-          triggerNativeVibrate(22);
-        }
-
-        // Phase 2: 3 Satellites Pop Up
-        if (elapsed >= T_POP_START && elapsed < T_POP_END) {
-          if (!soundFlags.sat0 && window.CikkaAudio) {
-            soundFlags.sat0 = true;
-            window.CikkaAudio.playSatellitePop(0);
-            triggerNativeVibrate(20);
-          }
-          if (elapsed >= T_POP_START + 240 && !soundFlags.sat1 && window.CikkaAudio) {
-            soundFlags.sat1 = true;
-            window.CikkaAudio.playSatellitePop(1);
-            triggerNativeVibrate(20);
-          }
-          if (elapsed >= T_POP_START + 480 && !soundFlags.sat2 && window.CikkaAudio) {
-            soundFlags.sat2 = true;
-            window.CikkaAudio.playSatellitePop(2);
-            triggerNativeVibrate(25);
-          }
-
-          const p = (elapsed - T_POP_START) / (T_POP_END - T_POP_START);
-          const ep = easeOutBack(p);
-          const opacity = Math.min(1, p * 2.5);
-          const scale = 0.2 + (0.8 * ep);
-
-          const xPay = origPay.x + (targetPay.x - origPay.x) * ep;
-          const yPay = origPay.y + (targetPay.y - origPay.y) * ep;
-          satPay.style.transform = 'translate(' + xPay + 'px, ' + yPay + 'px) scale(' + scale + ')';
-          satPay.style.opacity = String(opacity);
-
-          const xRew = origRewards.x + (targetRewards.x - origRewards.x) * ep;
-          const yRew = origRewards.y + (targetRewards.y - origRewards.y) * ep;
-          satRewards.style.transform = 'translate(' + xRew + 'px, ' + yRew + 'px) scale(' + scale + ')';
-          satRewards.style.opacity = String(opacity);
-
-          const xMall = origMall.x + (targetMall.x - origMall.x) * ep;
-          const yMall = origMall.y + (targetMall.y - origMall.y) * ep;
-          satMall.style.transform = 'translate(' + xMall + 'px, ' + yMall + 'px) scale(' + scale + ')';
-          satMall.style.opacity = String(opacity);
-        }
-
-        // Phase 3: Dedicated 2.2s Read-Hold
-        if (elapsed >= T_POP_END && elapsed < T_READ_STOP_END) {
-          satPay.style.transform = 'translate(' + targetPay.x + 'px, ' + targetPay.y + 'px) scale(1)';
-          satPay.style.opacity = '1';
-          satRewards.style.transform = 'translate(' + targetRewards.x + 'px, ' + targetRewards.y + 'px) scale(1)';
-          satRewards.style.opacity = '1';
-          satMall.style.transform = 'translate(' + targetMall.x + 'px, ' + targetMall.y + 'px) scale(1)';
-          satMall.style.opacity = '1';
-        }
-
-        // Phase 4: Synchronized 360° Orbit + Logo Coloration (Revolving Cards)
-        if (elapsed >= T_READ_STOP_END && elapsed < T_ORBIT_END) {
-          if (!soundFlags.orbit && window.CikkaAudio) {
-            soundFlags.orbit = true;
-            window.CikkaAudio.playCelestialOrbit();
-            triggerNativeVibrate([0, 25, 50, 25]);
-          }
-
-          if (elapsed >= T_READ_STOP_END + 1350 && !soundFlags.orbitMid) {
-            soundFlags.orbitMid = true;
-            triggerNativeVibrate([0, 20, 45, 20]);
-          }
-
-          const p = (elapsed - T_READ_STOP_END) / (T_ORBIT_END - T_READ_STOP_END);
-          const ep = easeInOutQuad(p);
-          const rot = ep * 2 * Math.PI;
-
-          const aP = anglePay + rot;
-          satPay.style.transform = 'translate(' + (R * Math.cos(aP)) + 'px, ' + (R * Math.sin(aP)) + 'px) scale(1)';
-          satPay.style.opacity = '1';
-
-          const aR = angleRewards + rot;
-          satRewards.style.transform = 'translate(' + (R * Math.cos(aR)) + 'px, ' + (R * Math.sin(aR)) + 'px) scale(1)';
-          satRewards.style.opacity = '1';
-
-          const aM = angleMall + rot;
-          satMall.style.transform = 'translate(' + (R * Math.cos(aM)) + 'px, ' + (R * Math.sin(aM)) + 'px) scale(1)';
-          satMall.style.opacity = '1';
-
-          setLogoColorProgress(p * 0.35);
-        }
-
-        // Phase 5: Inward Spiral Vortex Collapse
-        if (elapsed >= T_ORBIT_END && elapsed < T_MERGE_END) {
-          if (!soundFlags.merge && window.CikkaAudio) {
-            soundFlags.merge = true;
-            window.CikkaAudio.playInwardMerge();
-            triggerNativeVibrate([0, 25, 40, 25]);
-          }
-
-          const p = (elapsed - T_ORBIT_END) / (T_MERGE_END - T_ORBIT_END);
-          const ep = easeInCubic(p);
-          const currentR = R * (1 - ep);
-          const currentScale = Math.max(0, 1 - ep);
-          const currentOpacity = Math.max(0, 1 - ep);
-          const spiralAngle = ep * (Math.PI / 3);
-
-          const aP = anglePay + (2 * Math.PI) + spiralAngle;
-          satPay.style.transform = 'translate(' + (currentR * Math.cos(aP)) + 'px, ' + (currentR * Math.sin(aP)) + 'px) scale(' + currentScale + ')';
-          satPay.style.opacity = String(currentOpacity);
-
-          const aR = angleRewards + (2 * Math.PI) + spiralAngle;
-          satRewards.style.transform = 'translate(' + (currentR * Math.cos(aR)) + 'px, ' + (currentR * Math.sin(aR)) + 'px) scale(' + currentScale + ')';
-          satRewards.style.opacity = String(currentOpacity);
-
-          const aM = angleMall + (2 * Math.PI) + spiralAngle;
-          satMall.style.transform = 'translate(' + (currentR * Math.cos(aM)) + 'px, ' + (currentR * Math.sin(aM)) + 'px) scale(' + currentScale + ')';
-          satMall.style.opacity = String(currentOpacity);
-
-          setLogoColorProgress(0.35 + (p * 0.65));
-        }
-
-        // Phase 6: Absorption Halo Burst
-        if (elapsed >= T_MERGE_END && elapsed < T_PULSE_END) {
-          if (!soundFlags.pulse) {
-            soundFlags.pulse = true;
-            if (window.CikkaAudio) window.CikkaAudio.playHaloBurst();
-            triggerNativeVibrate([0, 35, 45, 35]);
-          }
-
-          satPay.style.display = 'none';
-          satRewards.style.display = 'none';
-          satMall.style.display = 'none';
-          setLogoColorProgress(1.0);
-
-          const p = (elapsed - T_MERGE_END) / (T_PULSE_END - T_MERGE_END);
-          const pulseScale = p < 0.5 ? 1 + (0.12 * (p / 0.5)) : 1.12 - (0.12 * ((p - 0.5) / 0.5));
-          cikkaLogo.style.transform = 'scale(' + pulseScale + ')';
-
-          haloPulse.style.opacity = String(0.85 * (1 - p));
-          haloPulse.style.transform = 'scale(' + (1 + (1.3 * p)) + ')';
-        }
-
-        if (elapsed >= T_PULSE_END) {
-          satPay.style.display = 'none';
-          satRewards.style.display = 'none';
-          satMall.style.display = 'none';
-          cikkaLogo.style.transform = 'scale(1)';
-          haloPulse.style.opacity = '0';
-          setLogoColorProgress(1.0);
-        }
-
-        // Phase 7: Wordmark Chime
-        if (elapsed >= T_MERGE_END) {
-          if (typoWrap) typoWrap.style.opacity = '1';
-          if (elapsed >= 7800 && !soundFlags.wordmark && window.CikkaAudio) {
-            soundFlags.wordmark = true;
-            window.CikkaAudio.playWordmarkChime();
-            triggerNativeVibrate(24);
-          }
-        }
-
-        // Phase 8: Shift to Welcome Screen
-        if (elapsed >= 9500 && !hasTriggeredWelcome) {
-          hasTriggeredWelcome = true;
-          transitionToWelcomeScreen();
-          return;
-        }
-
-        requestAnimationFrame(renderFrame);
-      }
-
-      requestAnimationFrame(renderFrame);
+      // Skip the logo/satellite orbit animation and go directly to the Welcome Onboard screen
+      transitionToWelcomeScreen();
     }
 
     function transitionToWelcomeScreen() {
@@ -1084,7 +838,7 @@ export function getAuthWelcomeFilmHtml(topInset = 44, bottomInset = 34, userName
           transitionUserNameToDashboard(userName);
         }, 2500);
 
-      }, 350);
+      }, 60);
     }
 
     function transitionUserNameToDashboard(userName) {

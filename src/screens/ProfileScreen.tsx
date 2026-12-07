@@ -2,6 +2,7 @@ import { BillpayHistoryItem, getBillpayHistory } from '@/api/billpay';
 import { apiRequest } from '@/api/client';
 import { CikkaLogo } from '@/components/auth/CikkaLogo';
 import CikkaBlurBackdrop from '@/components/common/CikkaBlurBackdrop';
+import LegalTermsModal from '@/components/common/LegalTermsModal';
 import { BANK_IMAGE_MAP } from '@/components/home/BankPickerModal';
 import { HeadlessSetuReceiptDownloader } from '@/components/pay/HeadlessSetuReceiptDownloader';
 import { HeadlessSetuTransactionsSync } from '@/components/pay/HeadlessSetuTransactionsSync';
@@ -424,6 +425,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [addressToRemove, setAddressToRemove] = useState<{ id: string; name?: string; tag?: string } | null>(null);
   const [deletingAddress, setDeletingAddress] = useState(false);
   const [confirmSignOutVisible, setConfirmSignOutVisible] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   // Load user-specific profile photo whenever active user session changes
@@ -1312,12 +1314,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         () => setActiveDrawer('none')
       );
     } else if (itemKey === 'Terms') {
-      openDetail(
-        'Privacy Policy & Terms',
-        'All credit card bill payments and tokenized account data are governed in strict accordance with Reserve Bank of India (RBI) directions. Sensitive data is protected via 256-bit AES encryption with zero storage of CVVs or banking PINs.',
-        'I Understand',
-        () => setActiveDrawer('none')
-      );
+      setLegalModalOpen(true);
     } else if (itemKey === 'Logout') {
       setConfirmSignOutVisible(true);
     }
@@ -1352,6 +1349,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     onConfirm,
     confirmDisabled = false,
     confirmVariant = 'primary',
+    tone = 'danger',
   }: {
     visible: boolean;
     onClose: () => void;
@@ -1362,8 +1360,10 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     onConfirm: () => void;
     confirmDisabled?: boolean;
     confirmVariant?: 'primary' | 'destructive';
+    tone?: 'danger' | 'plum';
   }) => {
     if (!visible) return null;
+    const isPlum = tone === 'plum';
     return (
       <View
         style={[StyleSheet.absoluteFill, { zIndex: 10000, elevation: 10000 }]}
@@ -1371,12 +1371,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       >
         <View style={styles.blurModalOverlay}>
           <CikkaBlurBackdrop
-            blurIntensity={12}
-            darkness="rgba(0, 0, 0, 0.16)"
+            blurIntensity={24}
+            darkness="rgba(15, 23, 42, 0.54)"
             onPress={onClose}
           />
 
-          <View style={styles.warningCardSheet}>
+          <LinearGradient
+            colors={['#FFFFFF', '#F8FAFC']}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.warningCardSheet}
+          >
             <View style={styles.warningIconCircle}>
               {icon}
             </View>
@@ -1384,11 +1389,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             <Text style={styles.warningSheetTitle}>{title}</Text>
             <Text style={styles.warningSheetDesc}>{description}</Text>
 
-            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+            <View style={{ width: '100%', gap: 10, marginTop: 22 }}>
               <TouchableOpacity
                 style={[
                   styles.warningConfirmBtn,
-                  confirmVariant === 'destructive' && styles.warningConfirmBtnDestructive,
+                  confirmVariant === 'destructive' && !isPlum && styles.warningConfirmBtnDestructive,
+                  isPlum && styles.warningConfirmBtnPlum,
                   confirmDisabled && { opacity: 0.6 },
                 ]}
                 activeOpacity={0.88}
@@ -1400,14 +1406,14 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
               <TouchableOpacity
                 style={styles.warningCancelBtn}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 disabled={confirmDisabled}
                 onPress={onClose}
               >
                 <Text style={styles.warningCancelBtnText}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </LinearGradient>
 
           {toastMsg && (
             <View
@@ -3912,7 +3918,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             style={[
               StyleSheet.absoluteFill,
               {
-                backgroundColor: '#f8fafc',
+                backgroundColor: '#F3F3F6',
                 zIndex: 60,
                 transform: [
                   {
@@ -3925,6 +3931,12 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
               },
             ]}
           >
+            <LinearGradient
+              colors={['#B89FFA', '#CEC0FA', '#EAE5F5', '#F3F3F6']}
+              locations={[0, 0.2, 0.42, 0.72]}
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
             {/* Top Navigation Bar */}
             <View style={[styles.statementsTopBar, { paddingTop: Math.max(insets.top, Platform.OS === 'android' ? 24 : 18) }]}>
               <TouchableOpacity
@@ -4317,7 +4329,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           visible: !!cardToRemove,
           onClose: () => setCardToRemove(null),
           icon: (
-            <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#2E1065" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M10.29 3.86L1.82 18a2 2 0 0 1 1.71 3h16.94a2 2 0 0 1 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               <Line x1="12" y1="9" x2="12" y2="13" />
               <Line x1="12" y1="17" x2="12.01" y2="17" />
@@ -4330,6 +4342,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </>
           ),
           confirmLabel: 'OK, understand',
+          tone: 'plum',
           onConfirm: () => {
             if (cardToRemove) {
               handleRemoveSavedCard(cardToRemove.id);
@@ -4347,7 +4360,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             }
           },
           icon: (
-            <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="#2E1065" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M3 6h18" />
               <Path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
               <Path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
@@ -4366,7 +4379,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             </>
           ),
           confirmLabel: deletingAddress ? 'Deleting...' : 'Delete',
-          confirmVariant: 'destructive',
+          tone: 'plum',
           confirmDisabled: deletingAddress,
           onConfirm: handleConfirmDeleteAddress,
         })}
@@ -4380,7 +4393,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
             }
           },
           icon: (
-            <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+            <Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="#2E1065" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
               <Path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <Path d="M16 17l5-5-5-5" />
               <Line x1="21" y1="12" x2="9" y2="12" />
@@ -4391,7 +4404,15 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
           confirmLabel: signingOut ? 'Signing Out...' : 'Sign Out',
           onConfirm: handleConfirmSignOut,
           confirmDisabled: signingOut,
+          confirmVariant: 'primary',
+          tone: 'plum',
         })}
+
+        <LegalTermsModal
+          visible={legalModalOpen}
+          initialTab="terms"
+          onClose={() => setLegalModalOpen(false)}
+        />
       </Animated.View>
     </ProfileToastContext.Provider>
   );
@@ -4486,74 +4507,87 @@ const styles = StyleSheet.create({
   },
   warningCardSheet: {
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 336,
     borderRadius: 28,
-    backgroundColor: '#ffffff',
-    padding: 24,
+    backgroundColor: '#FFFFFF',
+    paddingTop: 26,
+    paddingBottom: 20,
+    paddingHorizontal: 22,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
-    elevation: 24,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
+    elevation: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
+    borderColor: 'rgba(226, 232, 240, 0.95)',
   },
   warningIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#fee2e2',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#E5DEFF',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   warningSheetTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.3,
-    marginBottom: 8,
+    color: '#0F172A',
+    letterSpacing: -0.4,
+    marginBottom: 6,
     textAlign: 'center',
   },
   warningSheetDesc: {
-    fontSize: 14,
-    color: '#4b5563',
-    lineHeight: 20,
+    fontSize: 13.5,
+    color: '#64748B',
+    lineHeight: 19.5,
     textAlign: 'center',
     fontWeight: '500',
+    paddingHorizontal: 6,
   },
   warningConfirmBtn: {
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#09090b',
+    backgroundColor: '#0F172A',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
     elevation: 4,
   },
   warningConfirmBtnDestructive: {
-    backgroundColor: '#dc2626',
-    shadowColor: '#dc2626',
+    backgroundColor: '#EF4444',
+    shadowColor: '#EF4444',
+    shadowOpacity: 0.24,
+  },
+  warningConfirmBtnPlum: {
+    backgroundColor: '#160C28',
+    shadowColor: '#160C28',
+    shadowOpacity: 0.24,
   },
   warningConfirmBtnText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.2,
+    color: '#FFFFFF',
+    letterSpacing: 0.15,
   },
   warningCancelBtn: {
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
+    height: 46,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   warningCancelBtnText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#475569',
   },
@@ -5348,20 +5382,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 14,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    backgroundColor: 'transparent',
     zIndex: 10,
   },
   circleNavBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
   statementsPageTitle: {
     fontFamily: 'Inter_800ExtraBold',

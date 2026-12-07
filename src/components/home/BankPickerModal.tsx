@@ -1,9 +1,12 @@
 import '@/utils/applyGlobalFont';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BackHandler,
   Dimensions,
   FlatList,
   Image,
+  InteractionManager,
+  Keyboard,
   Modal,
   Platform,
   StyleSheet,
@@ -12,11 +15,7 @@ import {
   TouchableOpacity,
   View,
   useWindowDimensions,
-  Keyboard,
-  BackHandler,
-  InteractionManager,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, {
   Easing as REasing,
   runOnJS,
@@ -24,6 +23,7 @@ import Reanimated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CikkaIcon } from '../CikkaComponents';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -35,30 +35,36 @@ export interface BankItem {
   bgGradient: [string, string, string];
   logoComponent: React.ReactNode;
   logoSource?: any;
+  aliases?: string;
 }
 
-// ── Official Authentic Bank Logo Asset Map ──
+// ── Official Authentic Bank Logo Asset Map (all 96x96 optimized PNGs <= 21 KB) ──
 export const BANK_IMAGE_MAP: Record<string, any> = {
   hdfc: require('../../../assets/images/banks/hdfc.png'),
+  hdfc_pixel: require('../../../assets/images/banks/hdfc_pixel.png'),
   sbi: require('../../../assets/images/banks/sbi.png'),
   icici: require('../../../assets/images/banks/icici.png'),
   axis: require('../../../assets/images/banks/axis.png'),
-  kotak: require('../../../assets/images/banks/kotak.png'),
   idfc: require('../../../assets/images/banks/idfc.png'),
+  kotak: require('../../../assets/images/banks/kotak.png'),
   rbl: require('../../../assets/images/banks/rbl.png'),
-  indusind: require('../../../assets/images/banks/indusind.png'),
-  yes: require('../../../assets/images/banks/yes.png'),
-  federal: require('../../../assets/images/banks/federal.png'),
   bob: require('../../../assets/images/banks/baroda.png'),
+  yes: require('../../../assets/images/banks/yes.png'),
+  indusind: require('../../../assets/images/banks/indusind.png'),
+  federal: require('../../../assets/images/banks/federal.png'),
   canara: require('../../../assets/images/banks/canara.png'),
-  union: require('../../../assets/images/banks/union.png'),
-  pnb: require('../../../assets/images/banks/pnb.png'),
-  boi: require('../../../assets/images/banks/boi.png'),
-  amex: require('../../../assets/images/banks/amex.png'),
-  hsbc: require('../../../assets/images/banks/hsbc.png'),
-  scb: require('../../../assets/images/banks/scb.png'),
   au: require('../../../assets/images/banks/au.png'),
-  sib: require('../../../assets/images/banks/sib.png'),
+  pnb: require('../../../assets/images/banks/pnb.png'),
+  hsbc: require('../../../assets/images/banks/hsbc.png'),
+  sbm: require('../../../assets/images/banks/sbm.png'),
+  union: require('../../../assets/images/banks/union.png'),
+  dbs: require('../../../assets/images/banks/dbs.png'),
+  indian: require('../../../assets/images/banks/indian.png'),
+  iob: require('../../../assets/images/banks/iob.png'),
+  csb_one: require('../../../assets/images/banks/csb_one.png'),
+  boi: require('../../../assets/images/banks/boi.png'),
+  idbi: require('../../../assets/images/banks/idbi.png'),
+  bandhan: require('../../../assets/images/banks/bandhan.png'),
 };
 
 export const RealBankLogo: React.FC<{
@@ -87,6 +93,15 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="hdfc" size={26} />,
   },
   {
+    id: 'hdfc_pixel',
+    name: 'HDFC Bank Pixel',
+    network: 'VISA',
+    bgGradient: ['#0c1026', '#312e81', '#090d1f'],
+    logoSource: BANK_IMAGE_MAP.hdfc_pixel,
+    logoComponent: <RealBankLogo bankId="hdfc_pixel" size={26} />,
+    aliases: 'pixel play born digital hdfc',
+  },
+  {
     id: 'sbi',
     name: 'SBI Card',
     network: 'MASTERCARD',
@@ -111,20 +126,20 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="axis" size={26} />,
   },
   {
-    id: 'kotak',
-    name: 'Kotak Mahindra Bank',
-    network: 'VISA',
-    bgGradient: ['#210909', '#c41212', '#3b0b0b'],
-    logoSource: BANK_IMAGE_MAP.kotak,
-    logoComponent: <RealBankLogo bankId="kotak" size={26} />,
-  },
-  {
     id: 'idfc',
     name: 'IDFC FIRST Bank',
     network: 'VISA',
     bgGradient: ['#29080c', '#80101f', '#3d0a10'],
     logoSource: BANK_IMAGE_MAP.idfc,
     logoComponent: <RealBankLogo bankId="idfc" size={26} />,
+  },
+  {
+    id: 'kotak',
+    name: 'Kotak Mahindra Bank',
+    network: 'VISA',
+    bgGradient: ['#210909', '#c41212', '#3b0b0b'],
+    logoSource: BANK_IMAGE_MAP.kotak,
+    logoComponent: <RealBankLogo bankId="kotak" size={26} />,
   },
   {
     id: 'rbl',
@@ -135,12 +150,13 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="rbl" size={26} />,
   },
   {
-    id: 'indusind',
-    name: 'IndusInd Bank',
-    network: 'VISA',
-    bgGradient: ['#240b08', '#7d1c13', '#360f0a'],
-    logoSource: BANK_IMAGE_MAP.indusind,
-    logoComponent: <RealBankLogo bankId="indusind" size={26} />,
+    id: 'bob',
+    name: 'BoB',
+    network: 'RUPAY',
+    bgGradient: ['#2e1206', '#c45508', '#381607'],
+    logoSource: BANK_IMAGE_MAP.bob,
+    logoComponent: <RealBankLogo bankId="bob" size={26} />,
+    aliases: 'bank of baroda bobcard',
   },
   {
     id: 'yes',
@@ -151,20 +167,20 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="yes" size={26} />,
   },
   {
+    id: 'indusind',
+    name: 'IndusInd Bank',
+    network: 'VISA',
+    bgGradient: ['#240b08', '#7d1c13', '#360f0a'],
+    logoSource: BANK_IMAGE_MAP.indusind,
+    logoComponent: <RealBankLogo bankId="indusind" size={26} />,
+  },
+  {
     id: 'federal',
     name: 'Federal Bank',
     network: 'VISA',
     bgGradient: ['#083344', '#0d9488', '#042f2e'],
     logoSource: BANK_IMAGE_MAP.federal,
     logoComponent: <RealBankLogo bankId="federal" size={26} />,
-  },
-  {
-    id: 'bob',
-    name: 'Bank of Baroda (BOBCARD)',
-    network: 'RUPAY',
-    bgGradient: ['#2e1206', '#c45508', '#381607'],
-    logoSource: BANK_IMAGE_MAP.bob,
-    logoComponent: <RealBankLogo bankId="bob" size={26} />,
   },
   {
     id: 'canara',
@@ -175,6 +191,40 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="canara" size={26} />,
   },
   {
+    id: 'au',
+    name: 'AU Bank',
+    network: 'VISA',
+    bgGradient: ['#240b28', '#771a8a', '#360a3d'],
+    logoSource: BANK_IMAGE_MAP.au,
+    logoComponent: <RealBankLogo bankId="au" size={26} />,
+    aliases: 'au small finance bank',
+  },
+  {
+    id: 'pnb',
+    name: 'Punjab National Bank',
+    network: 'RUPAY',
+    bgGradient: ['#2b0b14', '#91183c', '#3d0c1b'],
+    logoSource: BANK_IMAGE_MAP.pnb,
+    logoComponent: <RealBankLogo bankId="pnb" size={26} />,
+  },
+  {
+    id: 'hsbc',
+    name: 'HSBC',
+    network: 'VISA',
+    bgGradient: ['#1f0b0d', '#94131d', '#2e090b'],
+    logoSource: BANK_IMAGE_MAP.hsbc,
+    logoComponent: <RealBankLogo bankId="hsbc" size={26} />,
+  },
+  {
+    id: 'sbm',
+    name: 'SBM Bank India Limited',
+    network: 'VISA',
+    bgGradient: ['#0c192b', '#1e3a8a', '#081221'],
+    logoSource: BANK_IMAGE_MAP.sbm,
+    logoComponent: <RealBankLogo bankId="sbm" size={26} />,
+    aliases: 'sbm credilio niyo stepup',
+  },
+  {
     id: 'union',
     name: 'Union Bank of India',
     network: 'RUPAY',
@@ -183,68 +233,63 @@ export const CIKKA_BANKS: BankItem[] = [
     logoComponent: <RealBankLogo bankId="union" size={26} />,
   },
   {
-    id: 'pnb',
-    name: 'Punjab National Bank (PNB)',
+    id: 'dbs',
+    name: 'DBS Bank',
+    network: 'MASTERCARD',
+    bgGradient: ['#24090b', '#b91c1c', '#330b0d'],
+    logoSource: BANK_IMAGE_MAP.dbs,
+    logoComponent: <RealBankLogo bankId="dbs" size={26} />,
+    aliases: 'digibank',
+  },
+  {
+    id: 'indian',
+    name: 'Indian Bank',
     network: 'RUPAY',
-    bgGradient: ['#2b0b14', '#91183c', '#3d0c1b'],
-    logoSource: BANK_IMAGE_MAP.pnb,
-    logoComponent: <RealBankLogo bankId="pnb" size={26} />,
+    bgGradient: ['#0b1a33', '#1e40af', '#071226'],
+    logoSource: BANK_IMAGE_MAP.indian,
+    logoComponent: <RealBankLogo bankId="indian" size={26} />,
+  },
+  {
+    id: 'iob',
+    name: 'IOB',
+    network: 'VISA',
+    bgGradient: ['#091c33', '#1d4ed8', '#071529'],
+    logoSource: BANK_IMAGE_MAP.iob,
+    logoComponent: <RealBankLogo bankId="iob" size={26} />,
+    aliases: 'indian overseas bank',
+  },
+  {
+    id: 'csb_one',
+    name: 'CSB One',
+    network: 'VISA',
+    bgGradient: ['#161822', '#2d3748', '#0d1117'],
+    logoSource: BANK_IMAGE_MAP.csb_one,
+    logoComponent: <RealBankLogo bankId="csb_one" size={26} />,
+    aliases: 'onecard catholic syrian bank',
   },
   {
     id: 'boi',
-    name: 'Bank of India (BOI)',
+    name: 'Bank of India',
     network: 'RUPAY',
     bgGradient: ['#241408', '#945314', '#381d09'],
     logoSource: BANK_IMAGE_MAP.boi,
     logoComponent: <RealBankLogo bankId="boi" size={26} />,
   },
   {
-    id: 'amex',
-    name: 'American Express (AmEx)',
-    network: 'AMEX',
-    bgGradient: ['#111827', '#1f2937', '#030712'],
-    logoSource: BANK_IMAGE_MAP.amex,
-    logoComponent: <RealBankLogo bankId="amex" size={26} />,
-  },
-  {
-    id: 'hsbc',
-    name: 'HSBC India',
+    id: 'idbi',
+    name: 'IDBI Bank',
     network: 'VISA',
-    bgGradient: ['#1f0b0d', '#94131d', '#2e090b'],
-    logoSource: BANK_IMAGE_MAP.hsbc,
-    logoComponent: <RealBankLogo bankId="hsbc" size={26} />,
+    bgGradient: ['#09211d', '#047857', '#071c18'],
+    logoSource: BANK_IMAGE_MAP.idbi,
+    logoComponent: <RealBankLogo bankId="idbi" size={26} />,
   },
   {
-    id: 'scb',
-    name: 'Standard Chartered Bank',
-    network: 'MASTERCARD',
-    bgGradient: ['#091c21', '#0e5b66', '#072026'],
-    logoSource: BANK_IMAGE_MAP.scb,
-    logoComponent: <RealBankLogo bankId="scb" size={26} />,
-  },
-  {
-    id: 'au',
-    name: 'AU Small Finance Bank',
+    id: 'bandhan',
+    name: 'Bandhan Bank',
     network: 'VISA',
-    bgGradient: ['#240b28', '#771a8a', '#360a3d'],
-    logoSource: BANK_IMAGE_MAP.au,
-    logoComponent: <RealBankLogo bankId="au" size={26} />,
-  },
-  {
-    id: 'sib',
-    name: 'South Indian Bank',
-    network: 'VISA',
-    bgGradient: ['#290a12', '#87162b', '#360913'],
-    logoSource: BANK_IMAGE_MAP.sib,
-    logoComponent: <RealBankLogo bankId="sib" size={26} />,
-  },
-  {
-    id: 'other',
-    name: 'Other Bank',
-    network: 'VISA',
-    bgGradient: ['#18181b', '#27272a', '#09090b'],
-    logoSource: null,
-    logoComponent: <CikkaIcon name="CreditCard" size={24} color="#FFFFFF" />,
+    bgGradient: ['#0a162b', '#00478f', '#071224'],
+    logoSource: BANK_IMAGE_MAP.bandhan,
+    logoComponent: <RealBankLogo bankId="bandhan" size={26} />,
   },
 ];
 
@@ -395,7 +440,12 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
   const filteredBanks = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return CIKKA_BANKS;
-    return CIKKA_BANKS.filter((b) => b.name.toLowerCase().includes(q));
+    return CIKKA_BANKS.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        (b.aliases && b.aliases.includes(q))
+    );
   }, [search]);
 
   useEffect(() => {
@@ -480,91 +530,91 @@ const BankPickerModalImpl = React.forwardRef<BankPickerHandle, BankPickerModalPr
   if (!visible && !rendered) return null;
 
   const sheetContent = (
-      <View style={[styles.overlay, isTablet && styles.overlayTablet]} pointerEvents="box-none">
-        {/* Stationary Ambient Blur Backdrop descending across full screen */}
-        {/* Plain tint backdrop (no live blur) — keeps the popup opening instantly */}
-        <Reanimated.View style={[StyleSheet.absoluteFill, styles.backdropTint, backdropStyle]}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
-        </Reanimated.View>
-        <Reanimated.View
-          style={[
-            styles.sheet,
-            isTablet && [
-              styles.sheetTablet,
-              { maxWidth: Math.min(windowWidth - 72, 640) },
-            ],
-            sheetStyle,
-          ]}
-        >
-          {/* Header */}
-          <View style={[styles.header, isTablet && styles.headerTablet]}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text
-                style={[
-                  styles.title,
-                  isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
-                ]}
-              >
-                Select Bank Issuer
-              </Text>
-              <Text
-                style={[
-                  styles.subtitle,
-                  isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
-                ]}
-              >
-                Select your credit card issuing bank
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={[styles.closeBtn, isTablet && styles.closeBtnTablet]}
-              activeOpacity={0.7}
+    <View style={[styles.overlay, isTablet && styles.overlayTablet]} pointerEvents="box-none">
+      {/* Stationary Ambient Blur Backdrop descending across full screen */}
+      {/* Plain tint backdrop (no live blur) — keeps the popup opening instantly */}
+      <Reanimated.View style={[StyleSheet.absoluteFill, styles.backdropTint, backdropStyle]}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+      </Reanimated.View>
+      <Reanimated.View
+        style={[
+          styles.sheet,
+          isTablet && [
+            styles.sheetTablet,
+            { maxWidth: Math.min(windowWidth - 72, 640) },
+          ],
+          sheetStyle,
+        ]}
+      >
+        {/* Header */}
+        <View style={[styles.header, isTablet && styles.headerTablet]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text
+              style={[
+                styles.title,
+                isTablet && (isCompactTabletHeight ? styles.titleTabletCompact : styles.titleTablet),
+              ]}
             >
-              <CikkaIcon name="X" size={isTablet ? 22 : 18} color="#666" />
-            </TouchableOpacity>
+              Select Bank Issuer
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                isTablet && (isCompactTabletHeight ? styles.subtitleTabletCompact : styles.subtitleTablet),
+              ]}
+            >
+              Select your credit card issuing bank
+            </Text>
           </View>
+          <TouchableOpacity
+            onPress={onClose}
+            style={[styles.closeBtn, isTablet && styles.closeBtnTablet]}
+            activeOpacity={0.7}
+          >
+            <CikkaIcon name="X" size={isTablet ? 22 : 18} color="#666" />
+          </TouchableOpacity>
+        </View>
 
-          {/* Search */}
-          <View style={[styles.searchBox, isTablet && styles.searchBoxTablet]}>
-            <CikkaIcon name="Search" size={isTablet ? 19 : 16} color="#999" />
-            <TextInput
-              style={[styles.searchInput, isTablet && styles.searchInputTablet]}
-              placeholder="Search bank..."
-              placeholderTextColor="#999"
-              value={search}
-              onChangeText={setSearch}
-            />
-          </View>
-
-          {/* List */}
-            <FlatList
-            data={filteredBanks}
-            keyExtractor={(item) => item.id}
-            renderItem={renderBankItem}
-            style={styles.list}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="always"
-            keyboardDismissMode="on-drag"
-                  initialNumToRender={CIKKA_BANKS.length}
-                  maxToRenderPerBatch={CIKKA_BANKS.length}
-                  windowSize={21}
-                  removeClippedSubviews={false}
-                  ListFooterComponent={<View style={{ height: 12 }} />}
+        {/* Search */}
+        <View style={[styles.searchBox, isTablet && styles.searchBoxTablet]}>
+          <CikkaIcon name="Search" size={isTablet ? 19 : 16} color="#999" />
+          <TextInput
+            style={[styles.searchInput, isTablet && styles.searchInputTablet]}
+            placeholder="Search bank..."
+            placeholderTextColor="#999"
+            value={search}
+            onChangeText={setSearch}
           />
+        </View>
 
-          {/* Done CTA Button with Android Nav Bar Safe Area Padding */}
-          <View style={[styles.doneBtnWrap, { paddingBottom: bottomNavPadding }]}>
-            <TouchableOpacity
-              style={[styles.doneBtn, isTablet && styles.doneBtnTablet]}
-              onPress={onClose}
-              activeOpacity={0.88}
-            >
-              <Text style={[styles.doneBtnText, isTablet && styles.doneBtnTextTablet]}>Done</Text>
-            </TouchableOpacity>
-          </View>
-        </Reanimated.View>
-      </View>
+        {/* List */}
+        <FlatList
+          data={filteredBanks}
+          keyExtractor={(item) => item.id}
+          renderItem={renderBankItem}
+          style={styles.list}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+          keyboardDismissMode="on-drag"
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          ListFooterComponent={<View style={{ height: 12 }} />}
+        />
+
+        {/* Done CTA Button with Android Nav Bar Safe Area Padding */}
+        <View style={[styles.doneBtnWrap, { paddingBottom: bottomNavPadding }]}>
+          <TouchableOpacity
+            style={[styles.doneBtn, isTablet && styles.doneBtnTablet]}
+            onPress={onClose}
+            activeOpacity={0.88}
+          >
+            <Text style={[styles.doneBtnText, isTablet && styles.doneBtnTextTablet]}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      </Reanimated.View>
+    </View>
   );
 
   if (inline) {

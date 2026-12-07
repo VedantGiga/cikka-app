@@ -764,7 +764,7 @@ export default function PayScreen({
               <CikkaPayFlightControls
                 onPayBill={handlePayBill}
                 onViewDetails={() => setIsCardFlipped((prev) => !prev)}
-                onStatement={() => onNavigate?.('payment-options', { from: 'pay' })}
+                onStatement={() => onNavigate?.('profile', { openDrawer: 'statements', from: 'pay' })}
                 onCardArt={openCardAtelier}
                 canRemoveCard={cards.length > 1}
                 onRemoveCard={cards.length > 1 ? () => setCardToRemove(currentCard) : undefined}

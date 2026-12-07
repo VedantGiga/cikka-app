@@ -747,13 +747,14 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const metrics = useMemo(() => {
     const w = Math.min(242, Math.max(176, screenWidth * 0.56)) * itemSize;
     const h = Math.round(w / Math.max(0.68, itemAspect));
-    const frameW = w + 10;
-    const footerH = showTitles ? 40 : 5;
-    const frameH = h + 5 + footerH;
+    const pad = 7;
+    const frameW = w + pad * 2;
+    const footerH = showTitles ? 42 : pad;
+    const frameH = h + pad + footerH;
     const spacing = frameW * (1 + gap);
-    const outerRadius = Math.max(24, borderRadius * Math.min(w, h) + 14);
-    const innerRadius = Math.max(19, outerRadius - 5);
-    return { w, h, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
+    const outerRadius = Math.max(26, borderRadius * Math.min(w, h) + 16);
+    const innerRadius = Math.max(19, outerRadius - pad);
+    return { w, h, pad, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
   }, [screenWidth, itemSize, itemAspect, gap, borderRadius, showTitles]);
 
   const scrollRef = useRef(0);
@@ -919,20 +920,11 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
         const yawDeg = `${-Math.sign(x) * Math.min(14, distNorm * 10)}deg`;
         const slotZIndex = Math.round(60 - distNorm * 35);
-        const slotElevation = Math.max(2, Math.round(14 - distNorm * 10));
-        const glassGradientColors = (
-          Platform.OS === 'web'
-            ? [
-              'rgba(255, 255, 255, 0.36)',
-              'rgba(255, 255, 255, 0.14)',
-              'rgba(205, 232, 255, 0.22)',
-            ]
-            : [
-              'rgba(174, 218, 255, 0.96)',
-              'rgba(136, 198, 252, 0.96)',
-              'rgba(114, 186, 250, 0.98)',
-            ]
-        ) as [string, string, string];
+        const glassGradientColors = [
+          'rgba(255, 255, 255, 0.42)',
+          'rgba(218, 240, 255, 0.24)',
+          'rgba(130, 198, 255, 0.28)',
+        ] as [string, string, string];
         const initials = (item.text || 'CI')
           .replace(/[^a-zA-Z0-9]/g, '')
           .slice(0, 2)
@@ -949,7 +941,6 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                 left: screenWidth / 2 - metrics.frameW / 2,
                 top: Math.max(4, containerHeight / 2 - metrics.frameH / 2 - 14),
                 zIndex: slotZIndex,
-                elevation: slotElevation,
                 transform: [
                   { perspective: 950 },
                   { translateX: x },
@@ -970,22 +961,31 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                   width: metrics.frameW,
                   height: metrics.frameH,
                   borderRadius: metrics.outerRadius,
-                  elevation: slotElevation,
                 },
               ]}
             >
               <LinearGradient
                 colors={glassGradientColors}
-                start={{ x: 0.1, y: 0 }}
-                end={{ x: 0.9, y: 1 }}
+                locations={[0, 0.55, 1]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
                 style={[
                   cgStyles.glassFrame,
                   {
+                    paddingTop: metrics.pad,
+                    paddingHorizontal: metrics.pad,
                     borderRadius: metrics.outerRadius,
                   },
                 ]}
               >
-                <View pointerEvents="none" style={cgStyles.glassTopSheen} />
+                {Platform.OS === 'ios' && (
+                  <BlurView
+                    intensity={26}
+                    tint="light"
+                    pointerEvents="none"
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                )}
                 {isCategoryCard ? (
                   <View
                     style={[
@@ -1032,7 +1032,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                       {
                         height: metrics.h,
                         borderRadius: metrics.innerRadius,
-                        backgroundColor: '#0F172A',
+                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
                       },
                     ]}
                   >
@@ -1042,7 +1042,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
                           source={{ uri: item.image }}
                           style={[
                             StyleSheet.absoluteFillObject,
-                            { transform: [{ scale: 1.18 }] },
+                            { transform: [{ scale: 1.35 }] },
                           ]}
                           contentFit="cover"
                           blurRadius={55}
@@ -1093,42 +1093,29 @@ const cgStyles = StyleSheet.create({
     alignItems: 'center',
   },
   glassFrameShadow: {
-    shadowColor: '#0A3D8F',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.24,
-    shadowRadius: 20,
-    elevation: 7,
+    shadowColor: '#0A4B9C',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    elevation: 0,
   },
   glassFrame: {
     flex: 1,
-    paddingTop: 5,
-    paddingHorizontal: 5,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.42)',
     overflow: 'hidden',
     position: 'relative',
     ...(Platform.OS === 'web'
       ? ({
-        backdropFilter: 'blur(24px) saturate(150%)',
-        WebkitBackdropFilter: 'blur(24px) saturate(150%)',
-        boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.55)',
+        backdropFilter: 'blur(22px) saturate(135%)',
+        WebkitBackdropFilter: 'blur(22px) saturate(135%)',
       } as any)
       : {}),
-  },
-  glassTopSheen: {
-    position: 'absolute',
-    top: 0,
-    left: 14,
-    right: 14,
-    height: 1.5,
-    borderRadius: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.65)',
-    zIndex: 10,
   },
   cardBox: {
     width: '100%',
     overflow: 'hidden',
-    backgroundColor: '#1E293B',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     position: 'relative',
   },
   categoryTopScrim: {
@@ -1188,8 +1175,8 @@ const cgStyles = StyleSheet.create({
     color: '#FFFFFF',
   },
   titleText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
     textAlign: 'center',
     letterSpacing: 0.1,
   },
@@ -1981,6 +1968,27 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
+  const swipeTextOpacity = useRef(
+    swipeTranslateX.interpolate({
+      inputRange: [0, 20, 110],
+      outputRange: [1, 0.85, 0],
+      extrapolate: 'clamp',
+    })
+  ).current;
+  const swipeTextTranslateX = useRef(
+    swipeTranslateX.interpolate({
+      inputRange: [0, 110],
+      outputRange: [0, 14],
+      extrapolate: 'clamp',
+    })
+  ).current;
+  const swipeChevronsOpacity = useRef(
+    swipeTranslateX.interpolate({
+      inputRange: [0, 70, 160],
+      outputRange: [1, 0.45, 0],
+      extrapolate: 'clamp',
+    })
+  ).current;
   const swipeTrackWidthRef = useRef(280);
   const openConfirmModalRef = useRef(openConfirmModal);
   openConfirmModalRef.current = openConfirmModal;
@@ -2164,6 +2172,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
           brand: selectedBrand,
         };
 
+        setTicketBackSide('none');
+        ticketFlipAnim.setValue(0);
         setGeneratedVoucher(successData);
         closeConfirmModal();
         closeDetailModal();
@@ -3321,34 +3331,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <View
               style={[
                 styles.whiteSearchOnlyPill,
-                isTablet && { height: Math.round(52 * rScale), paddingHorizontal: 18 },
+                isTablet && { width: Math.round(224 * rScale), height: Math.round(54 * rScale), paddingLeft: 6, paddingRight: 16 },
               ]}
             >
-              <BlurView
-                intensity={36}
-                tint="light"
-                style={StyleSheet.absoluteFillObject}
-                pointerEvents="none"
-              />
-              <LinearGradient
-                colors={[
-                  'rgba(255, 255, 255, 0.34)',
-                  'rgba(255, 255, 255, 0.16)',
-                  'rgba(215, 238, 255, 0.24)',
-                ]}
-                start={{ x: 0.1, y: 0 }}
-                end={{ x: 0.9, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-                pointerEvents="none"
-              />
-              <View pointerEvents="none" style={styles.glassSearchTopSheen} />
-              <CikkaIcon name="Search" size={18} color="#FFFFFF" />
+              <View style={styles.whiteSearchIconCircle}>
+                <CikkaIcon name="Search" size={16} color="#2B8AE8" />
+              </View>
               <TextInput
                 ref={searchInputRef}
-                style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(15 * rScale) }]}
+                style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(16 * rScale) }]}
                 value={searchTerm}
-                placeholder="Search coupons, food, fashion, cafe..."
-                placeholderTextColor="rgba(255, 255, 255, 0.84)"
+                placeholder="Search"
+                placeholderTextColor="rgba(255, 255, 255, 0.92)"
                 cursorColor="#FFFFFF"
                 selectionColor="rgba(255, 255, 255, 0.35)"
                 onChangeText={(text) => {
@@ -3374,7 +3368,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   activeOpacity={0.7}
                   style={styles.whiteSearchClearBtn}
                 >
-                  <CikkaIcon name="X" size={14} color="#FFFFFF" />
+                  <CikkaIcon name="X" size={12} color="#FFFFFF" />
                 </TouchableOpacity>
               )}
             </View>
@@ -3599,7 +3593,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                       : `Redeem ${activeCarouselItem.text || 'voucher'}`}
                   </Text>
                   <View style={styles.primaryCtaArrowBox}>
-                    <CikkaIcon name="ArrowRight" size={13} color="#0A4BFF" />
+                    <CikkaIcon name="ArrowRight" size={11} color="#0A4BFF" />
                   </View>
                 </TouchableOpacity>
               )}
@@ -3701,281 +3695,281 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     ]}
                   >
                     {/* SECTION 1: Top Image + Brand Route + Amount & Denominations */}
-                  <View style={styles.ticketTopSection}>
-                    <View style={[styles.ticketHeroImageWrap, isCompactPhone && { height: 148 }]}>
-                      {ticketHeroUri ? (
-                        <>
-                          {/* Seamless left & right edge-color extension so contain never shows a seam or partition */}
-                          <View
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: '50%',
-                              overflow: 'hidden',
-                            }}
-                            pointerEvents="none"
-                          >
-                            <ExpoImage
-                              source={{ uri: ticketHeroUri }}
+                    <View style={styles.ticketTopSection}>
+                      <View style={[styles.ticketHeroImageWrap, isCompactPhone && { height: 148 }]}>
+                        {ticketHeroUri ? (
+                          <>
+                            {/* Seamless left & right edge-color extension so contain never shows a seam or partition */}
+                            <View
                               style={{
                                 position: 'absolute',
                                 left: 0,
                                 top: 0,
                                 bottom: 0,
-                                width: 2400,
+                                width: '50%',
+                                overflow: 'hidden',
                               }}
-                              contentFit="fill"
-                              blurRadius={4}
-                              cachePolicy="memory-disk"
-                            />
-                          </View>
-                          <View
-                            style={{
-                              position: 'absolute',
-                              right: 0,
-                              top: 0,
-                              bottom: 0,
-                              width: '50%',
-                              overflow: 'hidden',
-                            }}
-                            pointerEvents="none"
-                          >
-                            <ExpoImage
-                              source={{ uri: ticketHeroUri }}
+                              pointerEvents="none"
+                            >
+                              <ExpoImage
+                                source={{ uri: ticketHeroUri }}
+                                style={{
+                                  position: 'absolute',
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 2400,
+                                }}
+                                contentFit="fill"
+                                blurRadius={4}
+                                cachePolicy="memory-disk"
+                              />
+                            </View>
+                            <View
                               style={{
                                 position: 'absolute',
                                 right: 0,
                                 top: 0,
                                 bottom: 0,
-                                width: 2400,
+                                width: '50%',
+                                overflow: 'hidden',
                               }}
-                              contentFit="fill"
-                              blurRadius={4}
+                              pointerEvents="none"
+                            >
+                              <ExpoImage
+                                source={{ uri: ticketHeroUri }}
+                                style={{
+                                  position: 'absolute',
+                                  right: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 2400,
+                                }}
+                                contentFit="fill"
+                                blurRadius={4}
+                                cachePolicy="memory-disk"
+                              />
+                            </View>
+                            <ExpoImage
+                              source={{ uri: ticketHeroUri }}
+                              style={StyleSheet.absoluteFillObject}
+                              contentFit="contain"
                               cachePolicy="memory-disk"
                             />
+                          </>
+                        ) : (
+                          <View style={styles.ticketHeroFallback}>
+                            {renderBrandLogo(selectedBrand, true)}
                           </View>
-                          <ExpoImage
-                            source={{ uri: ticketHeroUri }}
-                            style={StyleSheet.absoluteFillObject}
-                            contentFit="contain"
-                            cachePolicy="memory-disk"
-                          />
-                        </>
-                      ) : (
-                        <View style={styles.ticketHeroFallback}>
-                          {renderBrandLogo(selectedBrand, true)}
+                        )}
+                        <LinearGradient
+                          colors={['transparent', 'rgba(15, 23, 42, 0.52)']}
+                          style={StyleSheet.absoluteFillObject}
+                          pointerEvents="none"
+                        />
+                        <View style={styles.ticketHeroTagPill}>
+                          <Text style={styles.ticketHeroTagText}>
+                            {(selectedBrand.redemptionType || 'Online').toUpperCase()} VOUCHER
+                          </Text>
                         </View>
-                      )}
-                      <LinearGradient
-                        colors={['transparent', 'rgba(15, 23, 42, 0.52)']}
-                        style={StyleSheet.absoluteFillObject}
-                        pointerEvents="none"
-                      />
-                      <View style={styles.ticketHeroTagPill}>
-                        <Text style={styles.ticketHeroTagText}>
-                          {(selectedBrand.redemptionType || 'Online').toUpperCase()} VOUCHER
+                      </View>
+
+                      {/* Route-style Title Row */}
+                      <View style={styles.ticketRouteRow}>
+                        <Text style={styles.ticketRouteOrigin}>CI Points</Text>
+                        <View style={styles.ticketRouteConnector}>
+                          <View style={styles.ticketRouteDashedLine} />
+                          <CikkaIcon name="Gift" size={14} color="#0F172A" />
+                          <View style={styles.ticketRouteDashedLine} />
+                        </View>
+                        <Text style={styles.ticketRouteDest} numberOfLines={1}>
+                          {selectedBrand.title}
                         </Text>
                       </View>
-                    </View>
 
-                    {/* Route-style Title Row */}
-                    <View style={styles.ticketRouteRow}>
-                      <Text style={styles.ticketRouteOrigin}>CI Points</Text>
-                      <View style={styles.ticketRouteConnector}>
-                        <View style={styles.ticketRouteDashedLine} />
-                        <CikkaIcon name="Gift" size={14} color="#0F172A" />
-                        <View style={styles.ticketRouteDashedLine} />
+                      {/* Gift Card Value Input Row */}
+                      <View style={styles.ticketValueBlock}>
+                        <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
+                        <TouchableOpacity
+                          style={styles.heroAmountRow}
+                          activeOpacity={1}
+                          onPress={() => customInputRef.current?.focus()}
+                          accessibilityLabel="Gift Card Value"
+                        >
+                          <Text style={styles.heroAmountCurrency}>₹</Text>
+                          <TextInput
+                            ref={customInputRef}
+                            style={[
+                              styles.heroAmountTextInput,
+                              {
+                                width: Math.max(
+                                  64,
+                                  ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
+                                ),
+                              },
+                            ]}
+                            value={isAmountFocused ? customAmountInput : String(denomination)}
+                            onChangeText={handleInlineAmountChange}
+                            onFocus={() => {
+                              setIsAmountFocused(true);
+                              setCustomAmountInput(String(denomination));
+                            }}
+                            onBlur={handleInlineAmountBlur}
+                            keyboardType="number-pad"
+                            maxLength={6}
+                            selectTextOnFocus
+                            placeholder="100"
+                            placeholderTextColor="#94A3B8"
+                            underlineColorAndroid="transparent"
+                            returnKeyType="done"
+                            onSubmitEditing={() => {
+                              Keyboard.dismiss();
+                              handleInlineAmountBlur();
+                            }}
+                          />
+                          {!isAmountFocused && (
+                            <TouchableOpacity
+                              style={styles.heroEditPencilWrap}
+                              activeOpacity={0.7}
+                              onPress={() => customInputRef.current?.focus()}
+                              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                              accessibilityLabel="Edit Amount"
+                            >
+                              <CikkaIcon name="Edit2" size={13} color="#475569" />
+                            </TouchableOpacity>
+                          )}
+                        </TouchableOpacity>
+                        {customAmountError ? (
+                          <Text style={styles.heroAmountErrorText}>{customAmountError}</Text>
+                        ) : null}
                       </View>
-                      <Text style={styles.ticketRouteDest} numberOfLines={1}>
-                        {selectedBrand.title}
-                      </Text>
+
+                      {/* Popular Denominations Pills */}
+                      <View style={styles.detailDenomSection}>
+                        <Text style={styles.presetPillsLabel}>SELECT DENOMINATION</Text>
+                        <View style={styles.customPresetPillsRow}>
+                          {PRESET_AMOUNTS.map((amt) => {
+                            const isSelected = denomination === amt;
+                            return (
+                              <TouchableOpacity
+                                key={amt}
+                                style={[
+                                  styles.customPresetPill,
+                                  isSelected && styles.customPresetPillActive,
+                                ]}
+                                activeOpacity={0.75}
+                                onPress={() => {
+                                  setDenomination(amt);
+                                  setCustomAmountInput(String(amt));
+                                  setCustomAmountError(null);
+                                  setIsAmountFocused(false);
+                                  Keyboard.dismiss();
+                                }}
+                              >
+                                <Text
+                                  style={[
+                                    styles.customPresetPillText,
+                                    isSelected && styles.customPresetPillTextActive,
+                                  ]}
+                                >
+                                  ₹{amt.toLocaleString()}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
                     </View>
 
-                    {/* Gift Card Value Input Row */}
-                    <View style={styles.ticketValueBlock}>
-                      <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
-                      <TouchableOpacity
-                        style={styles.heroAmountRow}
-                        activeOpacity={1}
-                        onPress={() => customInputRef.current?.focus()}
-                        accessibilityLabel="Gift Card Value"
-                      >
-                        <Text style={styles.heroAmountCurrency}>₹</Text>
-                        <TextInput
-                          ref={customInputRef}
-                          style={[
-                            styles.heroAmountTextInput,
-                            {
-                              width: Math.max(
-                                64,
-                                ((isAmountFocused ? customAmountInput : String(denomination)).length || 1) * 23 + 12
-                              ),
-                            },
-                          ]}
-                          value={isAmountFocused ? customAmountInput : String(denomination)}
-                          onChangeText={handleInlineAmountChange}
-                          onFocus={() => {
-                            setIsAmountFocused(true);
-                            setCustomAmountInput(String(denomination));
-                          }}
-                          onBlur={handleInlineAmountBlur}
-                          keyboardType="number-pad"
-                          maxLength={6}
-                          selectTextOnFocus
-                          placeholder="100"
-                          placeholderTextColor="#94A3B8"
-                          underlineColorAndroid="transparent"
-                          returnKeyType="done"
-                          onSubmitEditing={() => {
-                            Keyboard.dismiss();
-                            handleInlineAmountBlur();
-                          }}
-                        />
-                        {!isAmountFocused && (
-                          <TouchableOpacity
-                            style={styles.heroEditPencilWrap}
-                            activeOpacity={0.7}
-                            onPress={() => customInputRef.current?.focus()}
-                            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                            accessibilityLabel="Edit Amount"
+                    {/* PERFORATION 1 */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#77C2F5' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#77C2F5' }]} />
+                    </View>
+
+                    {/* SECTION 2: Points Breakdown, Validity & Usage Details */}
+                    <View style={styles.ticketMiddleSection}>
+                      <View style={styles.ticketTimingRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.ticketBigStat}>{calculatedPts.toLocaleString()} Pts</Text>
+                          <Text style={styles.ticketSubStat}>
+                            <Text style={styles.ticketOldPtsText}>{originalPts.toLocaleString()} Pts</Text>
+                            {' · Special Offer'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.ticketMidDurationWrap}>
+                          <Text style={styles.ticketDurationText}>Instant</Text>
+                        </View>
+
+                        <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                          <Text style={styles.ticketBigStat}>{availableCiPoints.toLocaleString()}</Text>
+                          <Text
+                            style={[
+                              styles.ticketSubStat,
+                              { color: hasSufficientPoints ? '#10B981' : '#EF4444', fontWeight: '700' },
+                            ]}
                           >
-                            <CikkaIcon name="Edit2" size={13} color="#475569" />
-                          </TouchableOpacity>
-                        )}
-                      </TouchableOpacity>
-                      {customAmountError ? (
-                        <Text style={styles.heroAmountErrorText}>{customAmountError}</Text>
+                            {hasSufficientPoints ? 'Available Pts' : `Need ${pointsShortfall.toLocaleString()} more`}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.ticketMetaGrid}>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>REDEEM</Text>
+                          <Text style={styles.ticketMetaValue}>{selectedBrand.redemptionType || 'Online'}</Text>
+                        </View>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
+                          <Text style={styles.ticketMetaValue}>Never Expires</Text>
+                        </View>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>USAGE</Text>
+                          <Text style={styles.ticketMetaValue}>Multiple times</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.ticketInfoLinksRow}>
+                        <TouchableOpacity
+                          style={styles.ticketInfoLinkPill}
+                          activeOpacity={0.75}
+                          onPress={() => flipTicketTo('redeem')}
+                        >
+                          <CikkaIcon name="HelpCircle" size={14} color="#0A4BFF" />
+                          <Text style={styles.ticketInfoLinkText}>How to redeem</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.ticketInfoLinkPill}
+                          activeOpacity={0.75}
+                          onPress={() => flipTicketTo('terms')}
+                        >
+                          <CikkaIcon name="FileText" size={14} color="#0A4BFF" />
+                          <Text style={styles.ticketInfoLinkText}>Terms & conditions</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    {/* PERFORATION 2 */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
+                    </View>
+
+                    {/* SECTION 3: Bottom Ticket Barcode Strip */}
+                    <View style={styles.ticketBarcodeSection}>
+                      <ExpoImage
+                        source={TICKET_BARCODE_IMG}
+                        style={{ width: '100%', height: 42 }}
+                        contentFit="fill"
+                        cachePolicy="memory-disk"
+                      />
+                      {redeemError ? (
+                        <Text style={styles.redeemErrorText}>{redeemError}</Text>
                       ) : null}
                     </View>
-
-                    {/* Popular Denominations Pills */}
-                    <View style={styles.detailDenomSection}>
-                      <Text style={styles.presetPillsLabel}>SELECT DENOMINATION</Text>
-                      <View style={styles.customPresetPillsRow}>
-                        {PRESET_AMOUNTS.map((amt) => {
-                          const isSelected = denomination === amt;
-                          return (
-                            <TouchableOpacity
-                              key={amt}
-                              style={[
-                                styles.customPresetPill,
-                                isSelected && styles.customPresetPillActive,
-                              ]}
-                              activeOpacity={0.75}
-                              onPress={() => {
-                                setDenomination(amt);
-                                setCustomAmountInput(String(amt));
-                                setCustomAmountError(null);
-                                setIsAmountFocused(false);
-                                Keyboard.dismiss();
-                              }}
-                            >
-                              <Text
-                                style={[
-                                  styles.customPresetPillText,
-                                  isSelected && styles.customPresetPillTextActive,
-                                ]}
-                              >
-                                ₹{amt.toLocaleString()}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* PERFORATION 1 */}
-                  <View style={styles.ticketPerforationRow}>
-                    <View style={[styles.ticketNotchLeft, { backgroundColor: '#77C2F5' }]} />
-                    <View style={styles.ticketDashedDivider} />
-                    <View style={[styles.ticketNotchRight, { backgroundColor: '#77C2F5' }]} />
-                  </View>
-
-                  {/* SECTION 2: Points Breakdown, Validity & Usage Details */}
-                  <View style={styles.ticketMiddleSection}>
-                    <View style={styles.ticketTimingRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.ticketBigStat}>{calculatedPts.toLocaleString()} Pts</Text>
-                        <Text style={styles.ticketSubStat}>
-                          <Text style={styles.ticketOldPtsText}>{originalPts.toLocaleString()} Pts</Text>
-                          {' · Special Offer'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.ticketMidDurationWrap}>
-                        <Text style={styles.ticketDurationText}>Instant</Text>
-                      </View>
-
-                      <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                        <Text style={styles.ticketBigStat}>{availableCiPoints.toLocaleString()}</Text>
-                        <Text
-                          style={[
-                            styles.ticketSubStat,
-                            { color: hasSufficientPoints ? '#10B981' : '#EF4444', fontWeight: '700' },
-                          ]}
-                        >
-                          {hasSufficientPoints ? 'Available Pts' : `Need ${pointsShortfall.toLocaleString()} more`}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.ticketMetaGrid}>
-                      <View style={styles.ticketMetaCol}>
-                        <Text style={styles.ticketMetaLabel}>REDEEM</Text>
-                        <Text style={styles.ticketMetaValue}>{selectedBrand.redemptionType || 'Online'}</Text>
-                      </View>
-                      <View style={styles.ticketMetaCol}>
-                        <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
-                        <Text style={styles.ticketMetaValue}>Never Expires</Text>
-                      </View>
-                      <View style={styles.ticketMetaCol}>
-                        <Text style={styles.ticketMetaLabel}>USAGE</Text>
-                        <Text style={styles.ticketMetaValue}>Multiple times</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.ticketInfoLinksRow}>
-                      <TouchableOpacity
-                        style={styles.ticketInfoLinkPill}
-                        activeOpacity={0.75}
-                        onPress={() => flipTicketTo('redeem')}
-                      >
-                        <CikkaIcon name="HelpCircle" size={14} color="#0A4BFF" />
-                        <Text style={styles.ticketInfoLinkText}>How to redeem</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.ticketInfoLinkPill}
-                        activeOpacity={0.75}
-                        onPress={() => flipTicketTo('terms')}
-                      >
-                        <CikkaIcon name="FileText" size={14} color="#0A4BFF" />
-                        <Text style={styles.ticketInfoLinkText}>Terms & conditions</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* PERFORATION 2 */}
-                  <View style={styles.ticketPerforationRow}>
-                    <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
-                    <View style={styles.ticketDashedDivider} />
-                    <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
-                  </View>
-
-                  {/* SECTION 3: Bottom Ticket Barcode Strip */}
-                  <View style={styles.ticketBarcodeSection}>
-                    <ExpoImage
-                      source={TICKET_BARCODE_IMG}
-                      style={{ width: '100%', height: 42 }}
-                      contentFit="fill"
-                      cachePolicy="memory-disk"
-                    />
-                    {redeemError ? (
-                      <Text style={styles.redeemErrorText}>{redeemError}</Text>
-                    ) : null}
-                  </View>
                   </Animated.View>
 
                   {/* BACKSIDE OF TICKET (3D flipped left for Terms, right for How to Redeem) */}
@@ -4069,6 +4063,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                     style={[
                       styles.ticketDockBadge,
                       {
+                        zIndex: 2,
                         transform: [{ translateX: swipeTranslateX }],
                         cursor: hasSufficientPoints ? 'grab' : 'default',
                       } as any,
@@ -4076,14 +4071,26 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                   >
                     <CikkaIcon name="ChevronRight" size={24} color="#33A1EE" />
                   </Animated.View>
-                  <Text style={styles.ticketDockMainText} numberOfLines={1}>
+                  <Animated.Text
+                    style={[
+                      styles.ticketDockMainText,
+                      {
+                        opacity: swipeTextOpacity,
+                        transform: [{ translateX: swipeTextTranslateX }],
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
                     {hasSufficientPoints ? 'Swipe to Redeem' : 'Insufficient CI Points'}
-                  </Text>
-                  <View style={styles.ticketDockChevrons} pointerEvents="none">
+                  </Animated.Text>
+                  <Animated.View
+                    style={[styles.ticketDockChevrons, { opacity: swipeChevronsOpacity }]}
+                    pointerEvents="none"
+                  >
                     <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.55)" />
                     <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.8)" />
                     <CikkaIcon name="ChevronRight" size={16} color="#FFFFFF" />
-                  </View>
+                  </Animated.View>
                 </View>
               </View>
 
@@ -4091,9 +4098,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 <View style={styles.nestedConfirmOverlay}>
                   <CikkaBlurBackdrop
                     onPress={closeConfirmModal}
-                    blurIntensity={28}
+                    blurIntensity={22}
                     blurRadius={8}
-                    darkness="rgba(8, 6, 16, 0.72)"
+                    darkness="rgba(12, 48, 92, 0.48)"
                   />
 
                   <Animated.View style={[styles.confirmSheetWrap, { transform: [{ translateY: slideAnim }] }]}>
@@ -4105,7 +4112,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
                       <View style={styles.confirmShieldBox}>
                         <View style={styles.shieldIconWrap}>
-                          <CikkaIcon name="ShieldCheck" size={24} color="#A78BFA" />
+                          <CikkaIcon name="ShieldCheck" size={24} color="#0A4BFF" />
                         </View>
                         <Text style={styles.confirmShieldText}>
                           You are exchanging your CI points for this premium reward.
@@ -4176,216 +4183,321 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
         animationType="slide"
         transparent={false}
       >
-        {generatedVoucher && (
-          <View style={styles.successScreenContainer}>
-            {/* Header */}
-            <View style={styles.detailHeader}>
-              <TouchableOpacity
-                style={styles.detailCircleBtn}
-                onPress={() => setGeneratedVoucher(null)}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="ChevronLeft" size={20} color="#FFFFFF" />
-              </TouchableOpacity>
+        {generatedVoucher && (() => {
+          const frontRotateY = ticketFlipAnim.interpolate({
+            inputRange: [-1, 0, 1],
+            outputRange: ['-180deg', '0deg', '180deg'],
+          });
+          const backRotateY = ticketFlipAnim.interpolate({
+            inputRange: [-1, 0, 1],
+            outputRange: ['0deg', '180deg', '360deg'],
+          });
+          const frontOpacity = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            outputRange: [0, 0, 1, 1, 1, 0, 0],
+          });
+          const backOpacity = ticketFlipAnim.interpolate({
+            inputRange: [-1, -0.501, -0.5, 0, 0.5, 0.501, 1],
+            outputRange: [1, 1, 0, 0, 0, 1, 1],
+          });
+          const activeBackSide = ticketBackSide === 'terms' ? 'terms' : 'redeem';
+          const backItems =
+            activeBackSide === 'terms'
+              ? getBrandTerms(generatedVoucher.brand)
+              : getBrandRedeemInstructions(generatedVoucher.brand);
+          const closeSuccessModal = () => {
+            setTicketBackSide('none');
+            ticketFlipAnim.setValue(0);
+            setGeneratedVoucher(null);
+          };
+          return (
+            <View style={styles.successScreenContainer}>
+              <LinearGradient
+                colors={['#33A1EE', '#6FBDF5', '#B2D9FA', '#62B2ED', '#39A0ED']}
+                locations={[0, 0.16, 0.36, 0.76, 1]}
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
 
-              <Text style={styles.detailHeaderTitle}>{generatedVoucher.brand.title}</Text>
+              {/* Header over Sky Blue */}
+              <View style={[styles.detailHeader, { paddingTop: Math.max(insets.top + 10, 44) }]}>
+                <View style={{ width: 38 }} />
 
-              <TouchableOpacity
-                style={styles.detailCircleBtn}
-                onPress={() => setGeneratedVoucher(null)}
-                activeOpacity={0.8}
-              >
-                <CikkaIcon name="X" size={18} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
+                <Text style={styles.detailHeaderTitle} numberOfLines={1}>
+                  {generatedVoucher.brand.title}
+                </Text>
 
-            <ScrollView
-              contentContainerStyle={styles.detailScrollContent}
-              showsVerticalScrollIndicator={false}
-              style={[
-                confirmModalVisible && {
-                  opacity: 0.18,
-                  ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
-                },
-              ]}
-            >
-              {/* Title Header */}
-              <View style={styles.successHeader}>
-                <Text style={styles.successSubHeader}>CARD SUCCESSFULLY GENERATED</Text>
-                <Text style={styles.successMainHeader}>Your card is ready to use</Text>
-                <Text style={styles.successTimestamp}>{generatedVoucher.timestamp}</Text>
+                <TouchableOpacity
+                  style={styles.detailCircleBtn}
+                  onPress={closeSuccessModal}
+                  activeOpacity={0.8}
+                >
+                  <CikkaIcon name="X" size={18} color="#FFFFFF" />
+                </TouchableOpacity>
               </View>
 
-              {/* Purple Hero Card */}
-              <LinearGradient
-                colors={['#241544', '#150E28']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.successHeroCard}
+              <ScrollView
+                contentContainerStyle={[
+                  styles.detailScrollContent,
+                  { paddingBottom: Math.max(insets.bottom + 36, 44) },
+                ]}
+                showsVerticalScrollIndicator={false}
+                style={[
+                  confirmModalVisible && {
+                    opacity: 0.18,
+                    ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
+                  },
+                ]}
               >
-                {renderBrandLogo(generatedVoucher.brand, true)}
+                {/* 3D Flippable Crisp White Perforated Ticket Card */}
+                <View style={styles.ticketFlipStage}>
+                  <Animated.View
+                    pointerEvents={ticketBackSide === 'none' ? 'auto' : 'none'}
+                    style={[
+                      styles.ticketCardShell,
+                      {
+                        backfaceVisibility: 'hidden',
+                        opacity: frontOpacity,
+                        transform: [{ perspective: 1200 }, { rotateY: frontRotateY }],
+                      },
+                    ]}
+                  >
+                    {/* SECTION 1: Heading + Brand + Card Worth */}
+                    <View style={[styles.ticketTopSection, { alignItems: 'center', paddingTop: 22, paddingBottom: 16 }]}>
+                      <Text style={styles.successMainHeader}>Your card is ready to use</Text>
+                      <Text style={styles.successTimestamp}>{generatedVoucher.timestamp}</Text>
 
-                <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
-                <Text style={styles.successCardWorth}>₹{generatedVoucher.amount.toLocaleString()}</Text>
-              </LinearGradient>
+                      <View style={{ marginTop: 14, marginBottom: 6 }}>
+                        {renderBrandLogo(generatedVoucher.brand, true)}
+                      </View>
 
-              {/* Card No. & PIN Credentials Card */}
-              <View style={styles.credentialsCard}>
-                <View style={styles.credentialRow}>
-                  <Text style={styles.credentialLabel}>Card no.</Text>
-                  <View style={styles.credentialValueWrap}>
-                    <Text style={styles.credentialValue}>{generatedVoucher.cardNumber}</Text>
-                    <TouchableOpacity
-                      onPress={() => handleCopy(generatedVoucher.cardNumber, 'card')}
-                      activeOpacity={0.7}
-                      style={styles.copyBtn}
-                    >
-                      <CikkaIcon
-                        name={copiedField === 'card' ? 'Check' : 'Copy'}
-                        size={16}
-                        color={copiedField === 'card' ? '#10B981' : '#A1A1AA'}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                </View>
+                      <Text style={styles.heroCardSubtitle}>GIFT CARD WORTH</Text>
+                      <Text style={styles.successCardWorth}>₹{generatedVoucher.amount.toLocaleString()}</Text>
+                    </View>
 
-                {generatedVoucher.cardPin ? (
-                  <>
-                    <View style={styles.credentialDivider} />
-                    <View style={styles.credentialRow}>
-                      <Text style={styles.credentialLabel}>PIN</Text>
-                      <View style={styles.credentialValueWrap}>
-                        <Text style={styles.credentialValue}>{generatedVoucher.cardPin}</Text>
+                    {/* PERFORATION 1 */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#81C6F7' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#81C6F7' }]} />
+                    </View>
+
+                    {/* SECTION 2: Credentials, Share, Meta Grid & Info Links */}
+                    <View style={styles.ticketMiddleSection}>
+                      {/* Card No. & PIN Credentials Box */}
+                      <View style={styles.credentialsCard}>
+                        <View style={styles.credentialRow}>
+                          <Text style={styles.credentialLabel}>Card no.</Text>
+                          <View style={styles.credentialValueWrap}>
+                            <Text style={styles.credentialValue}>{generatedVoucher.cardNumber}</Text>
+                            <TouchableOpacity
+                              onPress={() => handleCopy(generatedVoucher.cardNumber, 'card')}
+                              activeOpacity={0.7}
+                              style={styles.copyBtn}
+                            >
+                              <CikkaIcon
+                                name={copiedField === 'card' ? 'Check' : 'Copy'}
+                                size={16}
+                                color={copiedField === 'card' ? '#10B981' : '#0A4BFF'}
+                              />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+
+                        {generatedVoucher.cardPin ? (
+                          <>
+                            <View style={styles.credentialDivider} />
+                            <View style={styles.credentialRow}>
+                              <Text style={styles.credentialLabel}>PIN</Text>
+                              <View style={styles.credentialValueWrap}>
+                                <Text style={styles.credentialValue}>{generatedVoucher.cardPin}</Text>
+                                <TouchableOpacity
+                                  onPress={() => handleCopy(generatedVoucher.cardPin!, 'pin')}
+                                  activeOpacity={0.7}
+                                  style={styles.copyBtn}
+                                >
+                                  <CikkaIcon
+                                    name={copiedField === 'pin' ? 'Check' : 'Copy'}
+                                    size={16}
+                                    color={copiedField === 'pin' ? '#10B981' : '#0A4BFF'}
+                                  />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          </>
+                        ) : null}
+                      </View>
+
+                      {/* Share Pill Button */}
+                      <TouchableOpacity
+                        style={styles.shareBtn}
+                        activeOpacity={0.8}
+                        onPress={handleShare}
+                      >
+                        <CikkaIcon name="Share2" size={15} color="#0A4BFF" />
+                        <Text style={styles.shareBtnText}>Share Voucher</Text>
+                      </TouchableOpacity>
+
+                      {/* 3 Info Meta Columns matching Detail Ticket */}
+                      <View style={styles.ticketMetaGrid}>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>REDEEM</Text>
+                          <Text style={styles.ticketMetaValue}>{generatedVoucher.brand.redemptionType || 'Online'}</Text>
+                        </View>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>VALIDITY</Text>
+                          <Text style={styles.ticketMetaValue}>Never Expires</Text>
+                        </View>
+                        <View style={styles.ticketMetaCol}>
+                          <Text style={styles.ticketMetaLabel}>USAGE</Text>
+                          <Text style={styles.ticketMetaValue}>Multiple times</Text>
+                        </View>
+                      </View>
+
+                      {/* Info Links Pills (3D Flip) */}
+                      <View style={[styles.ticketInfoLinksRow, { marginBottom: 8 }]}>
                         <TouchableOpacity
-                          onPress={() => handleCopy(generatedVoucher.cardPin!, 'pin')}
-                          activeOpacity={0.7}
-                          style={styles.copyBtn}
+                          style={styles.ticketInfoLinkPill}
+                          activeOpacity={0.75}
+                          onPress={() => flipTicketTo('redeem')}
                         >
-                          <CikkaIcon
-                            name={copiedField === 'pin' ? 'Check' : 'Copy'}
-                            size={16}
-                            color={copiedField === 'pin' ? '#10B981' : '#A1A1AA'}
-                          />
+                          <CikkaIcon name="HelpCircle" size={14} color="#0A4BFF" />
+                          <Text style={styles.ticketInfoLinkText}>How to redeem</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.ticketInfoLinkPill}
+                          activeOpacity={0.75}
+                          onPress={() => flipTicketTo('terms')}
+                        >
+                          <CikkaIcon name="FileText" size={14} color="#0A4BFF" />
+                          <Text style={styles.ticketInfoLinkText}>Terms & conditions</Text>
                         </TouchableOpacity>
                       </View>
+
+                      <TouchableOpacity
+                        style={[styles.ticketInfoLinkPill, { width: '100%', flex: 0 }]}
+                        activeOpacity={0.75}
+                        onPress={() => setShowHelpSupport(true)}
+                      >
+                        <CikkaIcon name="MessageSquare" size={14} color="#0A4BFF" />
+                        <Text style={styles.ticketInfoLinkText}>Contact support</Text>
+                      </TouchableOpacity>
                     </View>
-                  </>
-                ) : null}
-              </View>
 
-              {/* Share Button */}
-              <TouchableOpacity
-                style={styles.shareBtn}
-                activeOpacity={0.8}
-                onPress={handleShare}
-              >
-                <CikkaIcon name="Share2" size={17} color="#FFFFFF" />
-                <Text style={styles.shareBtnText}>Share</Text>
-              </TouchableOpacity>
+                    {/* PERFORATION 2 */}
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
+                    </View>
 
-              {/* 3 Info Feature Tiles */}
-              <View style={styles.infoTilesRow}>
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Monitor" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>REDEEM</Text>
-                  <Text style={styles.infoTileValue}>Online</Text>
+                    {/* SECTION 3: Bottom Ticket Barcode Strip */}
+                    <View style={styles.ticketBarcodeSection}>
+                      <ExpoImage
+                        source={TICKET_BARCODE_IMG}
+                        style={{ width: '100%', height: 42 }}
+                        contentFit="fill"
+                        cachePolicy="memory-disk"
+                      />
+                    </View>
+                  </Animated.View>
+
+                  {/* BACKSIDE OF TICKET (3D flipped left for Terms, right for How to Redeem) */}
+                  <Animated.View
+                    pointerEvents={ticketBackSide !== 'none' ? 'auto' : 'none'}
+                    style={[
+                      styles.ticketBackShell,
+                      {
+                        backfaceVisibility: 'hidden',
+                        opacity: backOpacity,
+                        transform: [{ perspective: 1200 }, { rotateY: backRotateY }],
+                      },
+                    ]}
+                  >
+                    <View style={styles.ticketBackTopSection}>
+                      <View style={styles.ticketBackHeaderRow}>
+                        <View style={styles.ticketBackTitleWrap}>
+                          <Text style={styles.ticketBackBrandEyebrow} numberOfLines={1}>
+                            {generatedVoucher.brand.title.toUpperCase()} · TICKET DETAILS
+                          </Text>
+                          <Text style={styles.ticketBackTitle}>
+                            {activeBackSide === 'terms' ? 'Terms & conditions' : 'How to redeem'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#77C2F5' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#77C2F5' }]} />
+                    </View>
+
+                    <ScrollView
+                      style={styles.ticketBackScroll}
+                      contentContainerStyle={styles.ticketBackScrollContent}
+                      showsVerticalScrollIndicator={false}
+                      nestedScrollEnabled
+                    >
+                      {backItems.map((item, idx) => (
+                        <View key={`success_back_item_${idx}`} style={styles.ticketBackStepRow}>
+                          <View style={styles.ticketBackStepBadge}>
+                            <Text style={styles.ticketBackStepNum}>{idx + 1}</Text>
+                          </View>
+                          <Text style={styles.ticketBackStepText}>{item}</Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+
+                    <View style={styles.ticketPerforationRow}>
+                      <View style={[styles.ticketNotchLeft, { backgroundColor: '#5FB1EE' }]} />
+                      <View style={styles.ticketDashedDivider} />
+                      <View style={[styles.ticketNotchRight, { backgroundColor: '#5FB1EE' }]} />
+                    </View>
+
+                    <View style={styles.ticketBackFooter}>
+                      <Text style={styles.ticketBackFooterMeta} numberOfLines={1}>
+                        {generatedVoucher.brand.title}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.ticketBackDoneBtn}
+                        activeOpacity={0.85}
+                        onPress={flipTicketBack}
+                      >
+                        <Text style={styles.ticketBackDoneText}>Back to ticket</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </Animated.View>
                 </View>
+              </ScrollView>
 
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="Infinity" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>VALIDITY</Text>
-                  <Text style={styles.infoTileValue}>Never Expires</Text>
+              {/* ========================================================================= */}
+              {/* INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) – in success screen  */}
+              {/* ========================================================================= */}
+              {renderInfoBottomSheet(generatedVoucher?.brand || null)}
+
+              {/* BRAND VOUCHER SHARE MODAL */}
+              {isShareModalOpen && (
+                <View style={styles.nestedConfirmOverlay}>
+                  <CikkaBlurBackdrop
+                    onPress={() => setIsShareModalOpen(false)}
+                    blurIntensity={16}
+                    blurRadius={6}
+                    darkness="rgba(8, 6, 16, 0.5)"
+                    inModal={true}
+                  />
+                  <BrandVoucherShareModal
+                    visible={isShareModalOpen}
+                    onClose={() => setIsShareModalOpen(false)}
+                    brand={generatedVoucher?.brand || selectedBrand || null}
+                    voucher={generatedVoucher}
+                    isDirectContent={true}
+                  />
                 </View>
-
-                <View style={styles.infoTile}>
-                  <View style={styles.infoTileIconWrap}>
-                    <CikkaIcon name="RefreshCw" size={18} color="#A78BFA" />
-                  </View>
-                  <Text style={styles.infoTileLabel}>USAGE</Text>
-                  <Text style={styles.infoTileValue}>Multiple times</Text>
-                </View>
-              </View>
-
-              {/* Chevrons List */}
-              <View style={styles.detailLinksContainer}>
-                <TouchableOpacity
-                  style={styles.detailLinkRow}
-                  activeOpacity={0.7}
-                  onPress={() => openInfoModal('redeem')}
-                >
-                  <View style={styles.detailLinkLeft}>
-                    <View style={styles.detailLinkIconWrap}>
-                      <CikkaIcon name="HelpCircle" size={15} color="#A78BFA" />
-                    </View>
-                    <Text style={styles.detailLinkText}>How to redeem</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
-                </TouchableOpacity>
-
-                <View style={styles.detailLinkDivider} />
-
-                <TouchableOpacity
-                  style={styles.detailLinkRow}
-                  activeOpacity={0.7}
-                  onPress={() => openInfoModal('terms')}
-                >
-                  <View style={styles.detailLinkLeft}>
-                    <View style={styles.detailLinkIconWrap}>
-                      <CikkaIcon name="FileText" size={15} color="#A78BFA" />
-                    </View>
-                    <Text style={styles.detailLinkText}>Terms & conditions</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
-                </TouchableOpacity>
-
-                <View style={styles.detailLinkDivider} />
-
-                <TouchableOpacity
-                  style={styles.detailLinkRow}
-                  activeOpacity={0.7}
-                  onPress={() => setShowHelpSupport(true)}
-                >
-                  <View style={styles.detailLinkLeft}>
-                    <View style={styles.detailLinkIconWrap}>
-                      <CikkaIcon name="MessageSquare" size={15} color="#A78BFA" />
-                    </View>
-                    <Text style={styles.detailLinkText}>Contact support</Text>
-                  </View>
-                  <CikkaIcon name="ChevronRight" size={16} color="rgba(255,255,255,0.4)" />
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-
-            {/* ========================================================================= */}
-            {/* INFO BOTTOM SHEET OVERLAY (How to redeem / Terms) – in success screen  */}
-            {/* ========================================================================= */}
-            {renderInfoBottomSheet(generatedVoucher?.brand || null)}
-
-            {/* BRAND VOUCHER SHARE MODAL */}
-            {isShareModalOpen && (
-              <View style={styles.nestedConfirmOverlay}>
-                <CikkaBlurBackdrop
-                  onPress={() => setIsShareModalOpen(false)}
-                  blurIntensity={16}
-                  blurRadius={6}
-                  darkness="rgba(8, 6, 16, 0.5)"
-                  inModal={true}
-                />
-                <BrandVoucherShareModal
-                  visible={isShareModalOpen}
-                  onClose={() => setIsShareModalOpen(false)}
-                  brand={generatedVoucher?.brand || selectedBrand || null}
-                  voucher={generatedVoucher}
-                  isDirectContent={true}
-                />
-              </View>
-            )}
-          </View>
-        )}
+              )}
+            </View>
+          );
+        })()}
       </Modal>
 
       {/* ========================================================================= */}
@@ -4580,31 +4692,33 @@ const styles = StyleSheet.create({
     zIndex: 25,
   },
   whiteSearchOnlyPill: {
-    width: '100%',
-    maxWidth: 360,
-    height: 48,
+    width: 196,
+    height: 50,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.58)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.48)',
     overflow: 'hidden',
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingLeft: 5,
+    paddingRight: 14,
     gap: 10,
     shadowColor: '#0A4B9C',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    elevation: 5,
-    ...(Platform.OS === 'web'
-      ? ({
-        backdropFilter: 'blur(22px) saturate(160%)',
-        WebkitBackdropFilter: 'blur(22px) saturate(160%)',
-        boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.6)',
-      } as any)
-      : {}),
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 0,
+  },
+  whiteSearchIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   glassSearchTopSheen: {
     position: 'absolute',
@@ -4618,10 +4732,11 @@ const styles = StyleSheet.create({
   },
   whiteSearchOnlyInput: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
     color: '#FFFFFF',
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     paddingVertical: 0,
     ...(Platform.OS === 'web'
       ? ({
@@ -4633,10 +4748,10 @@ const styles = StyleSheet.create({
       : {}),
   },
   whiteSearchClearBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.26)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -5114,12 +5229,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.45)',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
   },
   categoryBreadcrumbText: {
     color: '#FFFFFF',
@@ -5153,11 +5264,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
     backgroundColor: '#0A4BFF',
-    paddingLeft: 22,
-    paddingRight: 14,
-    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 10,
+    paddingVertical: 8,
     borderRadius: 999,
     shadowColor: '#072E9E',
     shadowOffset: { width: 0, height: 6 },
@@ -5167,15 +5278,15 @@ const styles = StyleSheet.create({
   },
   primaryCtaPillText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: '700',
     letterSpacing: 0.1,
-    maxWidth: 210,
+    maxWidth: 185,
   },
   primaryCtaArrowBox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 5,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -6308,35 +6419,36 @@ const styles = StyleSheet.create({
     maxWidth: 420,
   },
   confirmSheetCard: {
-    backgroundColor: '#141222',
+    backgroundColor: '#FFFFFF',
     borderRadius: 26,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
+    borderColor: 'rgba(255, 255, 255, 0.92)',
     padding: 24,
     alignItems: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.6,
-    shadowRadius: 32,
+    shadowOpacity: 0.22,
+    shadowRadius: 24,
     elevation: 16,
   },
   confirmPointsTitle: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: '#0F172A',
   },
   confirmSubtitle: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#8E8A9F',
+    color: '#64748B',
     letterSpacing: 1.2,
     marginTop: 4,
     marginBottom: 20,
   },
   confirmShieldBox: {
-    backgroundColor: '#100E1C',
+    backgroundColor: '#F8FAFC',
     borderRadius: 16,
-    borderWidth: 0,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     padding: 16,
     alignItems: 'center',
     width: '100%',
@@ -6346,13 +6458,15 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
   confirmShieldText: {
-    color: '#D1D5DB',
+    color: '#334155',
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -6366,7 +6480,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   confirmRedeemNowBtn: {
-    backgroundColor: '#5046E5',
+    backgroundColor: '#0A4BFF',
     width: '100%',
     height: 50,
     borderRadius: 25,
@@ -6374,6 +6488,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    shadowColor: '#0A4BFF',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 6,
   },
   confirmRedeemNowText: {
     color: '#FFFFFF',
@@ -6384,56 +6503,71 @@ const styles = StyleSheet.create({
   // Success Screen
   successScreenContainer: {
     flex: 1,
-    backgroundColor: '#090810',
+    backgroundColor: '#33A1EE',
     width: '100%',
+  },
+  successStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 8,
   },
   successHeader: {
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 14,
   },
   successSubHeader: {
-    color: '#8E8A9F',
+    color: '#059669',
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1.2,
-    marginBottom: 4,
+    letterSpacing: 1,
   },
   successMainHeader: {
-    color: '#FFFFFF',
-    fontSize: 24,
+    color: '#0F172A',
+    fontSize: 21,
     fontWeight: '900',
-    marginBottom: 6,
+    letterSpacing: -0.3,
+    marginBottom: 4,
+    textAlign: 'center',
   },
   successTimestamp: {
-    color: '#6B7280',
+    color: '#64748B',
     fontSize: 12,
     fontWeight: '600',
   },
   successHeroCard: {
-    borderRadius: 24,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+    borderRadius: 20,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: 'rgba(139, 92, 246, 0.2)',
-    marginBottom: 16,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
   },
   successCardWorth: {
-    color: '#FFFFFF',
+    color: '#0F172A',
     fontSize: 32,
     fontWeight: '900',
-    marginTop: 6,
+    letterSpacing: -0.8,
+    marginTop: 2,
   },
 
   // Credentials Card
   credentialsCard: {
-    backgroundColor: '#12111E',
-    borderRadius: 18,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    marginBottom: 16,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
   },
   credentialRow: {
     flexDirection: 'row',
@@ -6441,28 +6575,28 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   credentialLabel: {
-    color: '#8E8A9F',
-    fontSize: 13,
+    color: '#64748B',
+    fontSize: 12.5,
     fontWeight: '600',
   },
   credentialValueWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   credentialValue: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: '#0F172A',
+    fontSize: 14.5,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   copyBtn: {
-    padding: 6,
+    padding: 5,
   },
   credentialDivider: {
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    marginVertical: 10,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 9,
   },
 
   // Share button
@@ -6470,13 +6604,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    marginBottom: 20,
+    gap: 7,
+    paddingVertical: 8,
+    marginBottom: 14,
   },
   shareBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+    color: '#0A4BFF',
+    fontSize: 13.5,
     fontWeight: '700',
   },
 
