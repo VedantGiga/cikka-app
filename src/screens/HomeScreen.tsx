@@ -285,7 +285,7 @@ export default function HomeScreen({
   const activeProfilePic = user?.profilePic || profilePic;
 
   const { cards, addCard } = useCards();
-  const { hasUnread, notifications } = useNotifications();
+  const { hasUnread, notifications, markAllRead, markAsRead } = useNotifications();
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
   const [hasWalletUpdate, setHasWalletUpdate] = useState(false);
 
@@ -1256,6 +1256,8 @@ export default function HomeScreen({
                     },
                   ]}
                   onPress={() => {
+                    setHasUnreadNotifs(false);
+                    markAllRead();
                     onNavigate?.('notifications');
                   }}
                   activeOpacity={0.75}
@@ -1290,6 +1292,9 @@ export default function HomeScreen({
                   ]}
                   onPress={async () => {
                     setHasWalletUpdate(false);
+                    notifications
+                      ?.filter((n) => !n.read && n.category === 'rewards')
+                      .forEach((n) => markAsRead(n.id));
                     try {
                       if (walletViewedKey) {
                         await AsyncStorage.setItem(walletViewedKey, 'true');
@@ -2230,34 +2235,7 @@ export default function HomeScreen({
                   </TouchableOpacity>
                 </View>
 
-                {/* 2. Registered Mobile (For BBPS Due Fetch) */}
-                <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
-                  <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>REGISTERED MOBILE (FOR BBPS DUE FETCH)</Text>
-                  <View
-                    style={[
-                      styles.phoneInputWrap,
-                      isTablet && {
-                        height: Math.round(50 * tScale),
-                        borderRadius: Math.round(16 * tScale),
-                        paddingHorizontal: 18,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.phonePrefixText, isTablet && { fontSize: Math.round(14.5 * tScale) }]}>+91</Text>
-                    <TextInput
-                      style={[styles.phoneTextInput, isTablet && { fontSize: Math.round(15 * tScale) }]}
-                      value={resolvedPhone}
-                      onChangeText={(val) => setResolvedPhone(val.replace(/\D/g, '').slice(0, 10))}
-                      keyboardType="phone-pad"
-                      maxLength={10}
-                      placeholder="10-digit mobile number"
-                      placeholderTextColor="#94a3b8"
-                      onFocus={() => handleInputFocus(100)}
-                    />
-                  </View>
-                </View>
-
-                {/* 3. Last 4 Digits of Card */}
+                {/* 2. Last 4 Digits of Card */}
                 <View style={[styles.formGroup, isTablet && { marginBottom: Math.round(12 * tScale) }]}>
                   <Text style={[styles.formLabel, isTablet && { fontSize: Math.round(10.5 * tScale), marginBottom: 8 }]}>LAST 4 DIGITS OF CARD</Text>
                   <View

@@ -16,7 +16,7 @@ import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
  * Toggle to include mock preview notifications alongside real server notifications.
  * Flip to `false` before production launch to show only real user notifications.
  */
-export const INCLUDE_MOCK_NOTIFICATIONS = true;
+export const INCLUDE_MOCK_NOTIFICATIONS = false;
 
 export interface NotificationItem {
   id: string;
@@ -410,7 +410,7 @@ const defaultContext: NotificationContextType = {
 
 const NotificationContext = createContext<NotificationContextType>(defaultContext);
 
-function formatRelativeTimeFromIso(iso?: string): string {
+export function formatRelativeTimeFromIso(iso?: string): string {
   if (!iso) return 'Recently';
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return 'Recently';

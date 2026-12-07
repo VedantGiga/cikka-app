@@ -1,6 +1,7 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import {
+  formatRelativeTimeFromIso,
   getTimeBucket,
   isNotificationExpired,
   NotificationItem,
@@ -510,7 +511,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                               <Text style={styles.ccTagText}>BILL DUE</Text>
                             </View>
                           </View>
-                          <Text style={styles.ccTimeText}>{cardItem.time}</Text>
+                                                    <Text style={styles.ccTimeText}>
+                            {cardItem.createdAt ? formatRelativeTimeFromIso(cardItem.createdAt) : cardItem.time}
+                          </Text>
                         </View>
 
                         <Text style={styles.ccBoxTitle} numberOfLines={1}>
@@ -607,7 +610,9 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                                 {item.title}
                               </Text>
                             </View>
-                            <Text style={styles.rowTime}>{item.time}</Text>
+                                                        <Text style={styles.rowTime}>
+                              {item.createdAt ? formatRelativeTimeFromIso(item.createdAt) : item.time}
+                            </Text>
                           </View>
 
                           {Boolean(item.desc) && (

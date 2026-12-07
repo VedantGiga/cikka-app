@@ -38,6 +38,11 @@ function HomeRoute({
       case 'wallet':
         router.push('/(main)/wallet');
         break;
+      case 'statements':
+        setGlobalLastActiveTab('profile', { openDrawer: 'statements', from: 'home' });
+        if (onSelectTab) onSelectTab('profile');
+        else navigateToMainTab(router, 'profile', { openDrawer: 'statements', from: 'home' });
+        break;
       case 'add-card':
         if (onToggleAddCard) {
           onToggleAddCard(true);

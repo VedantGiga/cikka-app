@@ -40,6 +40,7 @@ import {
   useWindowDimensions,
   Vibration,
   View,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg';
@@ -606,6 +607,58 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
   function detectSetuPageType() {
     try {
       var bodyRaw = (document.body && (document.body.innerText || document.body.textContent) || '').toLowerCase();
+      // Payment outcome pages first: their text also contains 'bill amount', 'consumer number',
+      // 'transactions' etc., which would otherwise classify them as consumer-form/transactions.
+      // Check for Payment Failed screen (hide bottom nav)
+      var curHref = (window.location.href || '').toLowerCase();
+      var onListTab = window.__cikkaActiveTab === 'transactions' || window.__cikkaActiveTab === 'complaints';
+      try {
+        if (!window.__cikkaSawPayment && sessionStorage.getItem('cikkaSawPayment') === '1') window.__cikkaSawPayment = true;
+        if (!onListTab && (curHref.indexOf('/payment') !== -1 || bodyRaw.indexOf('make payment') !== -1 ||
+            bodyRaw.indexOf('waiting for payment') !== -1 || bodyRaw.indexOf('pay using upi') !== -1 ||
+            bodyRaw.indexOf('choose payment') !== -1)) {
+          window.__cikkaSawPayment = true;
+          sessionStorage.setItem('cikkaSawPayment', '1');
+        }
+      } catch (spErr) {}
+      if (!onListTab && window.__cikkaSawPayment && (
+        curHref.indexOf('/failed') !== -1 ||
+        curHref.indexOf('/failure') !== -1 ||
+        bodyRaw.indexOf('payment failed') !== -1 ||
+        bodyRaw.indexOf('transaction failed') !== -1 ||
+        bodyRaw.indexOf('payment unsuccessful') !== -1 ||
+        bodyRaw.indexOf('payment declined') !== -1 ||
+        bodyRaw.indexOf('payment cancelled') !== -1 ||
+        bodyRaw.indexOf('payment canceled') !== -1 ||
+        bodyRaw.indexOf('transaction cancelled') !== -1 ||
+        bodyRaw.indexOf('payment not completed') !== -1 ||
+        bodyRaw.indexOf('payment was not completed') !== -1 ||
+        bodyRaw.indexOf('payment could not be completed') !== -1 ||
+        bodyRaw.indexOf('payment expired') !== -1 ||
+        bodyRaw.indexOf('payment timed out') !== -1
+      )) {
+        try { sessionStorage.removeItem('cikkaSawPayment'); } catch (rmErr) {}
+        return 'payment-failed';
+      }
+
+      // Check for Waiting for Payment / UPI / QR / Verifying screen (hide bottom nav)
+      if (!onListTab && (
+        bodyRaw.indexOf('waiting for payment') !== -1 ||
+        bodyRaw.indexOf('waiting for confirmation') !== -1 ||
+        bodyRaw.indexOf('awaiting payment') !== -1 ||
+        bodyRaw.indexOf('complete your payment') !== -1 ||
+        bodyRaw.indexOf('checking payment status') !== -1 ||
+        bodyRaw.indexOf('verifying payment') !== -1 ||
+        bodyRaw.indexOf('payment in progress') !== -1 ||
+        bodyRaw.indexOf('payment pending') !== -1 ||
+        bodyRaw.indexOf('scan qr') !== -1 ||
+        bodyRaw.indexOf('scan & pay') !== -1 ||
+        bodyRaw.indexOf('pay using upi') !== -1
+      )) {
+        window.__cikkaSawPayment = true;
+        return 'payment-waiting';
+      }
+
       // Check for Consumer ID / Fetch Bill form screen (must remain 100% native with all input borders)
       if (
         bodyRaw.indexOf('fetch bill') !== -1 ||
@@ -645,36 +698,6 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         return 'transactions';
       }
 
-      // Check for Payment Failed screen (hide bottom nav)
-      var curHref = (window.location.href || '').toLowerCase();
-      if (
-        curHref.indexOf('/failed') !== -1 ||
-        curHref.indexOf('/failure') !== -1 ||
-        bodyRaw.indexOf('payment failed') !== -1 ||
-        bodyRaw.indexOf('transaction failed') !== -1 ||
-        bodyRaw.indexOf('payment unsuccessful') !== -1 ||
-        bodyRaw.indexOf('payment declined') !== -1
-      ) {
-        return 'payment-failed';
-      }
-
-      // Check for Waiting for Payment / UPI / QR / Verifying screen (hide bottom nav)
-      if (
-        bodyRaw.indexOf('waiting for payment') !== -1 ||
-        bodyRaw.indexOf('waiting for confirmation') !== -1 ||
-        bodyRaw.indexOf('awaiting payment') !== -1 ||
-        bodyRaw.indexOf('complete your payment') !== -1 ||
-        bodyRaw.indexOf('checking payment status') !== -1 ||
-        bodyRaw.indexOf('verifying payment') !== -1 ||
-        bodyRaw.indexOf('payment in progress') !== -1 ||
-        bodyRaw.indexOf('payment pending') !== -1 ||
-        bodyRaw.indexOf('scan qr') !== -1 ||
-        bodyRaw.indexOf('scan & pay') !== -1 ||
-        bodyRaw.indexOf('pay using upi') !== -1
-      ) {
-        return 'payment-waiting';
-      }
-
       // Check for Payment / Choose Payment Mode / QR screen (must preserve Make payment button styling!)
       if (
         curHref.indexOf('/payment') !== -1 ||
@@ -682,6 +705,7 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
         bodyRaw.indexOf('choose payment') !== -1 ||
         bodyRaw.indexOf('payment mode') !== -1
       ) {
+        window.__cikkaSawPayment = true;
         return 'payment';
       }
 
@@ -780,6 +804,21 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
       if (document.documentElement) document.documentElement.setAttribute('data-cikka-page', pageType);
       if (document.body) document.body.setAttribute('data-cikka-page', pageType);
 
+      try {
+        var bodyTxtIR = (document.body && document.body.innerText || '').toLowerCase();
+        var issueOpen = bodyTxtIR.indexOf('issue reported') !== -1;
+        if (issueOpen !== Boolean(window.__cikkaIssueOpen)) {
+          window.__cikkaIssueOpen = issueOpen;
+          var irMsg = '';
+          if (issueOpen) {
+            var mIR = (document.body.innerText || '').match(/issue reported!?\\s*([^\\n]*\\n?[^\\n]*)/i);
+            irMsg = mIR ? mIR[1].replace(/\\s+/g, ' ').replace(/\\bdone\\b.*$/i, '').trim() : '';
+          }
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SETU_ISSUE_REPORTED', open: issueOpen, message: irMsg }));
+          }
+        }
+      } catch (irErr) {}
       var hasOverlay = false;
       if (pageType !== 'transactions' && window.__cikkaActiveTab !== 'transactions') {
         try {
@@ -831,7 +870,27 @@ const getInjectedSetuScript = (category?: string, activeTab?: string, displayTit
           }
         } catch (ovErr) {}
       }
-      var shouldHideNav = pageType === 'payment-waiting' || pageType === 'payment-failed' || pageType === 'payment' || hasOverlay;
+      var _bodyTxt = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+      var _hasIssueReported = _bodyTxt.indexOf('issue reported') !== -1;
+      var isReportingIssue = _hasIssueReported || _bodyTxt.indexOf('what went wrong') !== -1 || _bodyTxt.indexOf('report issue') !== -1;
+      var shouldHideNav = pageType === 'payment-waiting' || pageType === 'payment-failed' || pageType === 'payment' || hasOverlay || isReportingIssue;
+      if (_hasIssueReported) {
+        try {
+          var _issueNodes = document.querySelectorAll('[role="dialog"], [class*="modal" i], [class*="sheet" i], [class*="drawer" i]');
+          var _issueBoxes = [];
+          for (var _in = 0; _in < _issueNodes.length; _in++) {
+            var _el = _issueNodes[_in];
+            if (_el && _el.innerText && _el.innerText.toLowerCase().indexOf('issue reported') !== -1) {
+              _issueBoxes.push(_el);
+            }
+          }
+          if (_issueBoxes.length > 1) {
+            for (var _ib = 0; _ib < _issueBoxes.length - 1; _ib++) {
+              _issueBoxes[_ib].style.setProperty('display', 'none', 'important');
+            }
+          }
+        } catch (e) {}
+      }
       if (window.__cikkaLastHideNav !== shouldHideNav || window.__cikkaLastPageType !== pageType) {
         window.__cikkaLastHideNav = shouldHideNav;
         window.__cikkaLastPageType = pageType;
@@ -1841,6 +1900,56 @@ export function BillpayWebviewScreen({
   const paymentHandledRef = useRef(false);
   const [webhookSuccess, setWebhookSuccess] = useState<SetuPaymentSuccessData | null>(null);
   const [paymentFailure, setPaymentFailure] = useState<SetuPaymentFailureData | null>(null);
+  const [issueReported, setIssueReported] = useState<string | null>(null);
+  const lastPageTypeRef = useRef<string>('');
+  const leftForUpiRef = useRef(false);
+  const abandonTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // User backs out of the UPI app: Setu just keeps spinning on "Waiting for payment".
+  // Detect the round-trip ourselves; if nothing confirms the payment shortly after the
+  // user returns, show our failure screen (a late SUCCESS still replaces it).
+  useEffect(() => {
+    const clearAbandonTimer = () => {
+      if (abandonTimerRef.current) {
+        clearTimeout(abandonTimerRef.current);
+        abandonTimerRef.current = null;
+      }
+    };
+    const sub = AppState.addEventListener('change', (next) => {
+      const pt = lastPageTypeRef.current;
+      const onPaymentStep = pt === 'payment' || pt === 'payment-waiting';
+      if (next === 'background' || next === 'inactive') {
+        if (onPaymentStep && !paymentHandledRef.current) leftForUpiRef.current = true;
+        clearAbandonTimer();
+        return;
+      }
+      if (next !== 'active' || !leftForUpiRef.current) return;
+      leftForUpiRef.current = false;
+      clearAbandonTimer();
+      abandonTimerRef.current = setTimeout(() => {
+        abandonTimerRef.current = null;
+        if (paymentHandledRef.current) return;
+        if (lastPageTypeRef.current !== 'payment-waiting') return;
+        setPaymentFailure((prev) => prev || {
+          billerName: targetBankName || title || '',
+          reason: "Payment wasn't completed in your UPI app",
+          failedAt: new Date().toISOString(),
+        });
+      }, 6000);
+    });
+    return () => {
+      sub.remove();
+      clearAbandonTimer();
+    };
+  }, [targetBankName, title]);
+  const dismissIssueReported = useCallback(() => {
+    setIssueReported(null);
+    webviewRef.current?.injectJavaScript(`(function(){try{
+      var b=document.querySelectorAll('button, [role="button"], a');
+      for(var i=0;i<b.length;i++){var t=(b[i].innerText||'').trim().toLowerCase(); if(t==='done'||t==='okay'||t==='ok'){b[i].click();}}
+      window.__cikkaIssueOpen=false;
+    }catch(e){}})();true;`);
+  }, []);
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   const [activeNavTab, setActiveNavTab] = useState<'bills' | 'transactions' | 'complaints'>(
     redirectTo === 'transactions' ? 'transactions' : redirectTo === 'disputes' ? 'complaints' : 'bills'
@@ -2491,8 +2600,13 @@ export function BillpayWebviewScreen({
           openExternally(String(parsed.url));
           return;
         }
+        if (parsed && parsed.type === 'SETU_ISSUE_REPORTED') {
+          setIssueReported(parsed.open ? (String(parsed.message || '') || 'In case of any extra amount debited from your account, it will be refunded in 5 working days.') : null);
+          return;
+        }
         if (parsed && parsed.type === 'SETU_PAGE_STATE') {
           setHideBottomNavForSetuState(Boolean(parsed.hideBottomNav));
+          lastPageTypeRef.current = String(parsed.pageType || '');
           if (parsed.pageType === 'payment-failed' && !paymentHandledRef.current) {
             setPaymentFailure((prev) => prev || {
               billerName: targetBankName || title || '',
@@ -2861,7 +2975,7 @@ export function BillpayWebviewScreen({
       </View>
 
       {/* Floating navigation dock (hidden during direct Credit Card QR checkout, payment/waiting/failed screens, or payment success) */}
-      {!autoFetchToQR && !pendingBillReward && !hideBottomNavForSetuState && (
+      {!autoFetchToQR && !pendingBillReward && !hideBottomNavForSetuState && !issueReported && (
         <View
           style={[
             styles.floatingNavWrapper,
@@ -2980,6 +3094,7 @@ export function BillpayWebviewScreen({
           <Text style={styles.devSimulateBtnText}>DEV: Test Rewards</Text>
         </TouchableOpacity>
       )}
+
       {paymentFailure && !webhookSuccess && !paymentHandledRef.current && (
         <View style={StyleSheet.absoluteFill}>
           <SetuPaymentFailureView
@@ -3045,6 +3160,13 @@ export function BillpayWebviewScreen({
 }
 
 const styles = StyleSheet.create({
+  irBackdrop: { backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, zIndex: 130 },
+  irCard: { width: '100%', maxWidth: 380, backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 22, paddingTop: 26, paddingBottom: 20, alignItems: 'center' },
+  irIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#16A34A', alignItems: 'center', justifyContent: 'center' },
+  irTitle: { marginTop: 14, fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  irBody: { marginTop: 8, fontSize: 14, lineHeight: 20, color: '#475569', textAlign: 'center' },
+  irBtn: { marginTop: 20, alignSelf: 'stretch', height: 50, borderRadius: 14, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center' },
+  irBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
