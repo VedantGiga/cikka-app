@@ -40,7 +40,7 @@ import Reanimated, {
   withSequence,
   withTiming
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, LinearGradient as SvgLinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { SmartSearchTicker } from '../components/common/SmartSearchTicker';
 import { useNavScrollHandlers } from '../context/NavVisibilityContext';
 import { useResponsive } from '../hooks/useResponsive';

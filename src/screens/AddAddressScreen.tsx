@@ -20,6 +20,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
 import { useAddress } from '@/context/AddressContext';
@@ -138,6 +139,21 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
   const [tag, setTag] = useState<AddressTagType>(() =>
     normalizeTag(existingAddress?.tag || data?.tag)
   );
+  const [tagBarWidth, setTagBarWidth] = useState(0);
+  const tagSlideAnim = useRef(
+    new Animated.Value(tag === 'OFFICE' ? 1 : tag === 'OTHER' ? 2 : 0)
+  ).current;
+
+  useEffect(() => {
+    const idx = tag === 'OFFICE' ? 1 : tag === 'OTHER' ? 2 : 0;
+    Animated.spring(tagSlideAnim, {
+      toValue: idx,
+      damping: 22,
+      stiffness: 260,
+      mass: 0.78,
+      useNativeDriver: true,
+    }).start();
+  }, [tag, tagSlideAnim]);
   const [name, setName] = useState<string>(() =>
     existingAddress?.name ?? (isEditMode ? data?.name || '' : '')
   );
@@ -505,7 +521,15 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
       }}
     >
       <Animated.View style={[styles.container, { paddingBottom: animatedKbPad }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <LinearGradient
+        colors={['#BAE6FD', '#DBEAFE', '#EFF6FF']}
+        locations={[0, 0.4, 1]}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
 
       {/* Top Header Bar */}
       <Pressable
@@ -619,15 +643,44 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
         {/* Save Address As */}
         <View style={styles.fieldGroup}>
           <Text style={styles.inputLabel}>SAVE ADDRESS AS *</Text>
-          <View style={styles.tagPillsRow}>
+          <View
+            style={styles.tagPillsRow}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0) setTagBarWidth(w);
+            }}
+          >
+            {tagBarWidth > 8 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.tagSegmentActivePill,
+                  {
+                    width: (tagBarWidth - 8) / 3,
+                    transform: [
+                      {
+                        translateX: tagSlideAnim.interpolate({
+                          inputRange: [0, 1, 2],
+                          outputRange: [
+                            0,
+                            (tagBarWidth - 8) / 3,
+                            ((tagBarWidth - 8) / 3) * 2,
+                          ],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            )}
             {(['HOME', 'OFFICE', 'OTHER'] as const).map((item) => {
               const active = tag === item;
-              const iconColor = active ? '#ffffff' : '#334155';
+              const iconColor = active ? '#0F172A' : '#334155';
               const label = item === 'HOME' ? 'Home' : item === 'OFFICE' ? 'Office' : 'Other';
               return (
                 <TouchableOpacity
                   key={item}
-                  style={[styles.tagPill, active && styles.tagPillActive]}
+                  style={styles.tagPill}
                   activeOpacity={0.8}
                   onPress={() => setTag(item)}
                 >
@@ -842,7 +895,7 @@ export default function AddAddressScreen({ onBack, onSaveSuccess, data }: AddAdd
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#EFF6FF',
   },
   topBar: {
     flexDirection: 'row',
@@ -850,19 +903,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 14,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    backgroundColor: 'transparent',
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
   },
   headerTitle: {
     fontSize: 17,
@@ -922,9 +976,27 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   tagPillsRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.10)',
+    borderRadius: 14,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.07)',
+  },
+  tagSegmentActivePill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 3,
   },
   tagPill: {
     flex: 1,
@@ -932,24 +1004,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 42,
-    paddingHorizontal: 12,
-    borderRadius: 21,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  tagPillActive: {
-    backgroundColor: '#09090b',
-    borderColor: '#09090b',
+    height: 38,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: 'transparent',
+    zIndex: 1,
   },
   tagPillText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#1e293b',
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
   },
   tagPillTextActive: {
-    color: '#ffffff',
+    fontWeight: '700',
+    color: '#0f172a',
   },
   textInput: {
     height: 50,
@@ -1001,9 +1069,9 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'rgba(239, 246, 255, 0.95)',
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: 'rgba(191, 219, 254, 0.85)',
   },
   saveBtn: {
     width: '100%',
@@ -1014,7 +1082,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.14,
     shadowRadius: 8,
     elevation: 3,
   },
