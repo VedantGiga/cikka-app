@@ -31,6 +31,33 @@ export interface FloatingBottomNavProps {
   visible?: boolean;
 }
 
+export function getFloatingNavMetrics(width: number, height: number, bottomInset: number) {
+  const minDim = Math.min(width, height);
+  const isTabletDevice = minDim >= 560;
+  const isCompactHeight = height < 760;
+  const isFoldableWidth = width >= 500 && !isTabletDevice;
+  const dockHeight = isTabletDevice ? (height < 840 ? 70 : 82) : (isCompactHeight ? 60 : 68);
+  const dockGap = isTabletDevice ? 14 : 10;
+  const totalNavWidth = isTabletDevice
+    ? Math.min(width - 72, 580)
+    : isFoldableWidth
+      ? Math.min(width - 48, 440)
+      : Math.min(width - 28, 440);
+  const navBottomOffset = isCompactHeight
+    ? Math.max(bottomInset + 8, Platform.OS === 'android' ? 18 : 14)
+    : Math.max(bottomInset + 10, Platform.OS === 'android' ? 36 : 26);
+
+  return {
+    isTabletDevice,
+    isCompactHeight,
+    dockHeight,
+    dockGap,
+    totalNavWidth,
+    navBottomOffset,
+    reservedBottomSpace: navBottomOffset + dockHeight,
+  };
+}
+
 interface GenieItem {
   id: string;
   label: string;
@@ -424,21 +451,17 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   });
 
   const { width, height, insets } = useResponsive();
-  const isTabletDevice = Math.min(width, height) >= 560;
-  const dockHeight = isTabletDevice ? 82 : 68;
-  const dockGap = isTabletDevice ? 14 : 10;
-  const navIconSize = isTabletDevice ? 29 : 24;
-  const plusIconSize = isTabletDevice ? 26 : 22;
-
-  // Responsive dock geometry:
-  // On phones: width - 28px margin
-  // On tablets & ipads: scaled up to match tablet Home screen proportions while staying centered
-  const totalNavWidth = isTabletDevice
-    ? Math.min(width - 72, 580)
-    : Math.min(width - 28, 440);
+  const {
+    isTabletDevice,
+    dockHeight,
+    dockGap,
+    totalNavWidth,
+    navBottomOffset,
+  } = getFloatingNavMetrics(width, height, insets.bottom);
+  const navIconSize = isTabletDevice ? (dockHeight < 76 ? 25 : 29) : (dockHeight < 64 ? 22 : 24);
+  const plusIconSize = isTabletDevice ? (dockHeight < 76 ? 23 : 26) : (dockHeight < 64 ? 20 : 22);
   const navOffsetLeft = (width - totalNavWidth) / 2;
   const navOffsetRight = navOffsetLeft;
-  const navBottomOffset = Math.max(insets.bottom + 10, Platform.OS === 'android' ? 36 : 26);
 
   // Circle diameter: dockHeight (68px phone, 82px tablet). Gap: dockGap.
   const dockWidth = totalNavWidth - dockHeight - dockGap;
@@ -1038,7 +1061,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           <View
             style={[
               styles.dockPill,
-              isTabletDevice && { height: dockHeight, borderRadius: dockHeight / 2 },
+              (isTabletDevice || dockHeight !== 68) && { height: dockHeight, borderRadius: dockHeight / 2 },
             ]}
           >
             <View
@@ -1053,7 +1076,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
               <Reanimated.View
                 style={[
                   styles.activePill,
-                  isTabletDevice && { borderRadius: dockHeight / 2 - 5 },
+                  (isTabletDevice || dockHeight !== 68) && { borderRadius: dockHeight / 2 - 5 },
                   activePillStyle,
                 ]}
                 pointerEvents="none"
@@ -1098,7 +1121,7 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             <TouchableOpacity
               style={[
                 styles.circleActionBtn,
-                isTabletDevice && {
+                (isTabletDevice || dockHeight !== 68) && {
                   width: dockHeight,
                   height: dockHeight,
                   borderRadius: dockHeight / 2,

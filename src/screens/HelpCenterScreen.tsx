@@ -13,6 +13,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -162,6 +163,10 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isTablet = Math.min(winWidth, winHeight) >= 560;
+  const isWide = winWidth >= 600;
+  const hScale = isTablet ? Math.min(1.25, Math.max(1.08, Math.min(winWidth, winHeight) / 680)) : 1;
 
   const scrollViewRef = useRef<ScrollView>(null);
   const textInputRef = useRef<TextInput>(null);
@@ -748,15 +753,15 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                 </View>
               ) : (
                 /* ── SUPPORT HOME VIEW (Screenshot Layout + Dark Purple Glow BG) ── */
-                <View style={styles.supportHomeWrap}>
+                <View style={[styles.supportHomeWrap, isWide && { maxWidth: 740, width: '100%', alignSelf: 'center' }]}>
                   {/* Header Title: Help Center */}
-                  <View style={styles.supportHeroWrap}>
-                    <Text style={styles.supportTitleText}>Help Center</Text>
+                  <View style={[styles.supportHeroWrap, isTablet && { paddingVertical: Math.round(14 * hScale) }]}>
+                    <Text style={[styles.supportTitleText, isTablet && { fontSize: Math.round(28 * hScale) }]}>Help Center</Text>
                   </View>
 
                   <View style={styles.whiteSheetContainer}>
                     {/* Two Featured Purple Gradient Cards (Matching Reference Screenshot) */}
-                    <View style={styles.featuredCardsRow}>
+                    <View style={[styles.featuredCardsRow, isTablet && { gap: Math.round(14 * hScale) }]}>
                       <TouchableOpacity
                         style={styles.featuredCardWrap}
                         activeOpacity={0.85}
@@ -769,12 +774,12 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                           colors={['#3F3169', '#2A1F4B']}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
-                          style={styles.featuredCardGradient}
+                          style={[styles.featuredCardGradient, isTablet && { minHeight: Math.round(126 * hScale), padding: Math.round(18 * hScale) }]}
                         >
-                          <Text style={styles.featuredCardTitle}>Bill Settlement{'\n'}& BBPS UTR</Text>
-                          <Text style={styles.featuredCardSub}>15–30 min timelines</Text>
+                          <Text style={[styles.featuredCardTitle, isTablet && { fontSize: Math.round(15 * hScale), lineHeight: Math.round(20 * hScale) }]}>Bill Settlement{'\n'}& BBPS UTR</Text>
+                          <Text style={[styles.featuredCardSub, isTablet && { fontSize: Math.round(12 * hScale) }]}>15–30 min timelines</Text>
                           <View style={styles.featuredCardIconBg}>
-                            <CreditCard size={34} color="rgba(255,255,255,0.28)" />
+                            <CreditCard size={isTablet ? 40 : 34} color="rgba(255,255,255,0.28)" />
                           </View>
                         </LinearGradient>
                       </TouchableOpacity>
@@ -791,12 +796,12 @@ export default function HelpCenterScreen({ onBack, onNavigate }: HelpCenterScree
                           colors={['#472B6B', '#2E1A47']}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
-                          style={styles.featuredCardGradient}
+                          style={[styles.featuredCardGradient, isTablet && { minHeight: Math.round(126 * hScale), padding: Math.round(18 * hScale) }]}
                         >
-                          <Text style={styles.featuredCardTitle}>Redeeming{'\n'}CI Points</Text>
-                          <Text style={styles.featuredCardSub}>Vouchers & cashback</Text>
+                          <Text style={[styles.featuredCardTitle, isTablet && { fontSize: Math.round(15 * hScale), lineHeight: Math.round(20 * hScale) }]}>Redeeming{'\n'}CI Points</Text>
+                          <Text style={[styles.featuredCardSub, isTablet && { fontSize: Math.round(12 * hScale) }]}>Vouchers & cashback</Text>
                           <View style={styles.featuredCardIconBg}>
-                            <Gift size={34} color="rgba(255,255,255,0.28)" />
+                            <Gift size={isTablet ? 40 : 34} color="rgba(255,255,255,0.28)" />
                           </View>
                         </LinearGradient>
                       </TouchableOpacity>
