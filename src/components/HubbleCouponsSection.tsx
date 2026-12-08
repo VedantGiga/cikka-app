@@ -1253,7 +1253,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const floatAnimA = useState(() => new Animated.Value(0))[0];
   const floatAnimB = useState(() => new Animated.Value(0))[0];
 
+  // Only animate while the Rewards/coupons tab is actually on screen; a hidden tab's
+  // infinite loops would otherwise keep stealing UI-thread frames from navigation.
   useEffect(() => {
+    if (!isActive) return;
     const loopA = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnimA, {
@@ -1292,7 +1295,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       loopA.stop();
       loopB.stop();
     };
-  }, [floatAnimA, floatAnimB]);
+  }, [isActive, floatAnimA, floatAnimB]);
 
   // Silky-smooth 60fps native animated values for search bar & overlay
   const searchOverlayAnim = useState(() => new Animated.Value(0))[0];

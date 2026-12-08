@@ -10,7 +10,35 @@ import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import '@/utils/applyGlobalFont';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+// ── Fest section visibility store ────────────────────────────────────────────
+// Which curated "fest" sections are on screen. Kept OUTSIDE React state so that a
+// section scrolling in/out re-renders only that section, not the whole MallScreen.
+const festVisibility = (() => {
+  let state: Record<string, boolean> = {};
+  const listeners = new Set<() => void>();
+  return {
+    get: (key: string) => Boolean(state[key]),
+    getAll: () => state,
+    set: (next: Record<string, boolean>) => {
+      state = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+})();
+
+function useFestVisible(key: string): boolean {
+  return useSyncExternalStore(
+    festVisibility.subscribe,
+    () => festVisibility.get(key),
+    () => false
+  );
+}
 import {
   Animated,
   Dimensions,
@@ -1111,7 +1139,7 @@ const CuratedCategoryGroupSection = React.memo(({
   onToggleWishlist,
   onProductShare,
   onCategoryPress,
-  isInView = false,
+  isInView: isScreenActive = false,
   onSectionLayout,
   customTheme,
   customThemeKey,
@@ -1128,6 +1156,9 @@ const CuratedCategoryGroupSection = React.memo(({
   }
   const theme = customTheme || CATEGORY_STRIPE_THEMES[themeKey] || CATEGORY_STRIPE_THEMES.beauty;
   const brandNames = brands.map((b) => b.name);
+  // Only this section re-renders when its own visibility changes.
+  const festVisible = useFestVisible(themeKey);
+  const isInView = isScreenActive && festVisible;
 
   // Top Deals item (Left hero card)
   const topDeal = essentials[0] || {
@@ -1890,8 +1921,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
   // Viewport visibility tracking for Curated Category Fests (Beauty, Fashion, etc.)
   // Ensures animations (wonder motion & deal slider) only run when the user scrolls to each section
-  const [visibleFests, setVisibleFests] = useState<Record<string, boolean>>({});
-  const visibleFestsRef = useRef<Record<string, boolean>>({});
+  const visibleFestsRef = useRef<Record<string, boolean>>(festVisibility.getAll());
   const curatedContainerYRef = useRef(0);
   const festOffsetsRef = useRef<Record<string, { relativeY: number; height: number }>>({});
   const lastScrollYRef = useRef(0);
@@ -1922,7 +1952,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
     if (changed) {
       visibleFestsRef.current = nextVisible;
-      setVisibleFests({ ...nextVisible });
+      festVisibility.set({ ...nextVisible });
     }
   }, []);
 
@@ -2983,7 +3013,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={Boolean(isActive && visibleFests.beauty)}
+                    isInView={isActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3003,7 +3033,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={Boolean(isActive && visibleFests.fashion)}
+                    isInView={isActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3023,7 +3053,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={Boolean(isActive && visibleFests.bags)}
+                    isInView={isActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3043,7 +3073,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={Boolean(isActive && visibleFests.shoeswear)}
+                    isInView={isActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3063,7 +3093,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                     onToggleWishlist={toggleWishlist}
                     onProductShare={handleProductShare}
                     onCategoryPress={handleCategoryPress}
-                    isInView={Boolean(isActive && visibleFests.perfumes)}
+                    isInView={isActive}
                     onSectionLayout={handleFestLayout}
                     isTablet={isTablet}
                     mScale={mScale}
@@ -3090,7 +3120,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                         onToggleWishlist={toggleWishlist}
                         onProductShare={handleProductShare}
                         onCategoryPress={handleCategoryPress}
-                        isInView={Boolean(isActive && visibleFests[group.themeKey])}
+                        isInView={isActive}
                         onSectionLayout={handleFestLayout}
                         customTheme={group.theme}
                         customThemeKey={group.themeKey}
