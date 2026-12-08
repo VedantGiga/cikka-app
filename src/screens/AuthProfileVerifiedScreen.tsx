@@ -7,10 +7,11 @@ import { getAuthProfileVerifiedHtml } from '@/components/auth/authProfileVerifie
 import { runTry } from '@/utils/tryFlow';
 export interface AuthProfileVerifiedScreenProps {
   onContinue?: () => void;
+  onRetry?: () => void;
   data?: any;
 }
 
-export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVerifiedScreenProps) {
+export default function AuthProfileVerifiedScreen({ onContinue, onRetry, data }: AuthProfileVerifiedScreenProps) {
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -19,14 +20,16 @@ export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVer
     (rawData: any) => {
       return runTry(() => {
         const parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-        if (parsed && (parsed.type === 'CONTINUE' || parsed.type === 'NAVIGATE_CARD')) {
+        if (parsed && parsed.type === 'RETRY') {
+          onRetry?.();
+        } else if (parsed && (parsed.type === 'CONTINUE' || parsed.type === 'NAVIGATE_CARD')) {
           onContinue?.();
         }
       }, () => {
         // Ignore non-json
       }, null);
     },
-    [onContinue]
+    [onContinue, onRetry]
   );
 
   useEffect(() => {
@@ -42,9 +45,18 @@ export default function AuthProfileVerifiedScreen({ onContinue }: AuthProfileVer
     };
   }, [handleMessageData]);
 
+  const cleanPhone = String(data?.phone || '').replace(/\D/g, '').slice(-10);
+  const cleanPan = String(data?.pan || '').trim().toUpperCase();
+  const isFailed =
+    data?.failed === 'true' ||
+    data?.failed === true ||
+    cleanPhone === '9999900000' ||
+    cleanPan === 'FAILP0000F';
+
   const htmlContent = getAuthProfileVerifiedHtml(
     Math.max(insets.top, 24),
-    Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 24)
+    Math.max(insets.bottom, Platform.OS === 'android' ? 36 : 24),
+    isFailed
   );
 
   return (

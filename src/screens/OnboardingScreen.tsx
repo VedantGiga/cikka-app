@@ -28,33 +28,33 @@ export interface OnboardingPageConfig {
 const ONBOARDING_PAGES: OnboardingPageConfig[] = [
   {
     id: 0,
-    headline: 'Intelligence for your everyday capital.',
+    headline: 'Power up your credit card ecosystem.',
     description:
-      'A unified financial ecosystem engineered to streamline how you hold, move, and grow value.',
+      'Earn CI Points, and shop the most rewarding store all inside Cikka.',
     cta: 'Continue',
     mode: 'cikka',
   },
   {
     id: 1,
-    headline: 'Curated lifestyle. Native privileges.',
+    headline: 'Smarter rewards for your everyday bills.',
     description:
-      'Discover exclusive brand collaborations and dynamic rewards woven seamlessly into each transaction.',
+      'One seamless place to manage payments, earn CI Points, and unlock curated value.',
     cta: 'Continue',
     mode: 'rupee',
   },
   {
     id: 2,
-    headline: 'Cikka Mall. Luxury commerce redefined.',
+    headline: 'The most rewarding shopping platform',
     description:
-      'Explore curated premier luxury brands, dynamic checkout privileges, and seamless global shopping.',
+      'Shop curated brands at Cikka Mall, redeem your CI Points at checkout, and earn high-value returns on every order.',
     cta: 'Continue',
     mode: 'mall',
   },
   {
     id: 3,
-    headline: 'Reward Store. Realize your true value.',
+    headline: 'No gimmicks in rewards. Just the brands you want.',
     description:
-      'Unlock bespoke reward tiers, milestone privileges, and instant value redemptions tailored for you.',
+      'Step into the Reward Store, where your CI Points turn directly into real brand vouchers with zero strings attached.',
     cta: 'Get Started',
     mode: 'reward',
   },

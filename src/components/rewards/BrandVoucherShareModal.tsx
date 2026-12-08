@@ -369,7 +369,7 @@ export default function BrandVoucherShareModal({
       {/* Top Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <CikkaIcon name="Share2" size={18} color="#FFFFFF" />
+          <CikkaIcon name="Share2" size={18} color="#0A4BFF" />
           <Text style={styles.headerTitle}>Share Gift Card</Text>
         </View>
 
@@ -379,7 +379,7 @@ export default function BrandVoucherShareModal({
           onPress={handleClose}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <CikkaIcon name="X" size={15} color="#94A3B8" />
+          <CikkaIcon name="X" size={15} color="#334155" />
         </TouchableOpacity>
       </View>
 
@@ -754,25 +754,25 @@ const styles = StyleSheet.create({
   shareCard: {
     width: '100%',
     maxWidth: 350,
-    backgroundColor: '#0d0c15',
+    backgroundColor: '#FFFFFF',
     borderRadius: 26,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    shadowColor: '#000000',
+    borderColor: 'rgba(226, 232, 240, 0.95)',
+    shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.18,
     shadowRadius: 28,
-    elevation: 24,
+    elevation: 16,
     gap: 14,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 6,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomColor: '#E2E8F0',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -780,16 +780,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headerTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#0F172A',
     letterSpacing: -0.2,
   },
   closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -798,11 +800,11 @@ const styles = StyleSheet.create({
   tabSwitcher: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 3.5,
+    padding: 4,
     borderRadius: 12,
-    backgroundColor: '#1E1A30',
+    backgroundColor: '#F1F5F9',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: '#E2E8F0',
   },
   tabBtn: {
     flex: 1,
@@ -812,20 +814,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabBtnActive: {
-    backgroundColor: '#7C3AED',
-    shadowColor: '#7C3AED',
+    backgroundColor: '#0A4BFF',
+    shadowColor: '#0A4BFF',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.24,
     shadowRadius: 4,
     elevation: 3,
   },
   tabBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#64748B',
   },
   tabBtnTextActive: {
-    color: '#09090b',
+    color: '#FFFFFF',
   },
 
   /* Product Compact Card */
@@ -835,9 +837,9 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 14,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: '#E2E8F0',
   },
   cleanLogoOnlyWrap: {
     width: 48,
@@ -855,7 +857,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#7c3aed',
+    backgroundColor: '#0A4BFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -904,21 +906,21 @@ const styles = StyleSheet.create({
   brandNameText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#0F172A',
     letterSpacing: -0.1,
   },
   verifiedBadge: {
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   productWorthText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#C4B5FD',
+    color: '#0A4BFF',
   },
   cardMaskRow: {
     flexDirection: 'row',
@@ -929,18 +931,18 @@ const styles = StyleSheet.create({
   cardMaskText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#9CA3AF',
+    color: '#475569',
     letterSpacing: 0.5,
   },
   pinMaskText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#6B7280',
+    color: '#64748B',
   },
   validityBadgeText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#9CA3AF',
+    color: '#64748B',
     marginTop: 2,
   },
 
@@ -955,7 +957,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#64748B',
     letterSpacing: 0.8,
   },
   linkBar: {
@@ -966,22 +968,22 @@ const styles = StyleSheet.create({
     paddingRight: 5,
     paddingVertical: 5,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: '#E2E8F0',
   },
   linkText: {
     flex: 1,
     fontSize: 12.5,
     fontWeight: '500',
-    color: '#E2E8F0',
+    color: '#0F172A',
     marginRight: 10,
   },
   copyPillBtn: {
     paddingHorizontal: 14,
     paddingVertical: 6.5,
     borderRadius: 8,
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#0A4BFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1022,7 +1024,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   socialIconBoxMore: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#334155',
   },
   socialIconImg: {
     width: '100%',
@@ -1031,7 +1033,7 @@ const styles = StyleSheet.create({
   socialLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#94A3B8',
+    color: '#475569',
     textAlign: 'center',
   },
 
@@ -1045,7 +1047,7 @@ const styles = StyleSheet.create({
   qrHeaderLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#64748B',
     letterSpacing: 0.8,
   },
   qrMatrixWrap: {
@@ -1057,9 +1059,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    shadowColor: '#7C3AED',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 4,
   },
@@ -1070,7 +1074,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#EDE9FE',
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -1082,27 +1086,27 @@ const styles = StyleSheet.create({
   qrSubtitle: {
     fontSize: 10.5,
     fontWeight: '500',
-    color: '#94A3B8',
+    color: '#64748B',
     textAlign: 'center',
   },
   qrCopyFullBtn: {
     width: '100%',
     height: 46,
     borderRadius: 14,
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#0A4BFF',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
-    shadowColor: '#7C3AED',
+    shadowColor: '#0A4BFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },
   qrCopyFullBtnText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#09090b',
+    color: '#FFFFFF',
     letterSpacing: 0.1,
   },
   offscreenVoucherCapture: {

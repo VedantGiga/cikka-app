@@ -33,7 +33,9 @@ import HelpSupportScreen from '../screens/HelpSupportScreen';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { CikkaIcon } from './CikkaComponents';
 import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import { getFloatingNavMetrics } from './home/FloatingBottomNav';
 import BrandVoucherShareModal from './rewards/BrandVoucherShareModal';
+import { playCouponScrollFeedback, preloadCouponFeedback } from '../utils/couponFeedback';
 
 import { runTryAsync } from '@/utils/tryFlow';
 if (Platform.OS === 'android' && !(global as any).nativeFabricUIManager && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -745,17 +747,28 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const { width: screenWidth } = useWindowDimensions();
 
   const metrics = useMemo(() => {
-    const w = Math.min(242, Math.max(176, screenWidth * 0.56)) * itemSize;
+    const preferredW =
+      screenWidth >= 900
+        ? Math.min(340, screenWidth * 0.34)
+        : screenWidth >= 560
+          ? Math.min(285, screenWidth * 0.42)
+          : Math.min(242, Math.max(166, screenWidth * 0.56));
+    const titleH = showTitles ? (screenWidth >= 760 ? 48 : 42) : 7;
+    const maxWFromHeight = Math.max(
+      146,
+      (containerHeight - titleH - 34) * Math.max(0.68, itemAspect)
+    );
+    const w = Math.min(preferredW, maxWFromHeight) * itemSize;
     const h = Math.round(w / Math.max(0.68, itemAspect));
-    const pad = 7;
+    const pad = w >= 260 ? 9 : 7;
     const frameW = w + pad * 2;
-    const footerH = showTitles ? 42 : pad;
+    const footerH = showTitles ? (w >= 260 ? 48 : 42) : pad;
     const frameH = h + pad + footerH;
     const spacing = frameW * (1 + gap);
     const outerRadius = Math.max(26, borderRadius * Math.min(w, h) + 16);
     const innerRadius = Math.max(19, outerRadius - pad);
     return { w, h, pad, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
-  }, [screenWidth, itemSize, itemAspect, gap, borderRadius, showTitles]);
+  }, [screenWidth, containerHeight, itemSize, itemAspect, gap, borderRadius, showTitles]);
 
   const scrollRef = useRef(0);
   const targetRef = useRef(0);
@@ -766,6 +779,10 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   const [, setTick] = useState(0);
 
   const count = items.length;
+
+  useEffect(() => {
+    preloadCouponFeedback();
+  }, []);
 
   useEffect(() => {
     scrollRef.current = 0;
@@ -836,6 +853,7 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
         const currentSlot = Math.round(targetRef.current / Math.max(1, metrics.spacing));
         if (currentSlot !== activeSlotRef.current) {
           activeSlotRef.current = currentSlot;
+          playCouponScrollFeedback();
           onActiveChange?.(cgWrap(currentSlot, count));
         }
       }
@@ -1195,8 +1213,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const navMetrics = getFloatingNavMetrics(winWidth, winHeight, insets.bottom);
   const isTablet = Math.min(winWidth, winHeight) >= 560;
-  const rScale = isTablet ? Math.min(1.26, Math.max(1.16, Math.min(winWidth, winHeight) / 620)) : 1;
+  const isCompactPhone = winHeight < 760;
+  const rScale = isTablet
+    ? Math.min(1.52, Math.max(1.12, Math.min(winWidth, winHeight) / 620))
+    : isCompactPhone
+      ? 0.88
+      : 1;
+  const floatScale = isTablet ? Math.min(1.65, rScale * 1.15) : isCompactPhone ? 0.84 : 1;
   const gridCols = isTablet ? 5 : 3;
   const searchGridCols = isTablet ? 5 : 4;
   const batchSize = isTablet ? 10 : 6;
@@ -1813,7 +1838,7 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
       setLoading(immediateLocal.length === 0);
       setFailedLogos({});
       const catParam = getCategoryParam(categoryName);
-      const res = await apiRequest(`/hubble/brands?limit=100${catParam}`);
+      const res = await apiRequest(`/hubble/brands?limit=400${catParam}`);
       if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
         const mapped = res.data.map(mapApiBrandToItem);
         setBrands(mapped);
@@ -2163,12 +2188,9 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             })
             .toLowerCase();
 
-        const randomCard = Array.from({ length: 4 }, () => Math.floor(1000 + Math.random() * 9000)).join('');
-        const randomPin = String(Math.floor(100000 + Math.random() * 900000));
-
         const successData = {
-          cardNumber: v.cardNumber || randomCard,
-          cardPin: v.cardPin || (v.pin ? String(v.pin) : randomPin),
+          cardNumber: v.cardNumber || '',
+          cardPin: v.cardPin || (v.pin ? String(v.pin) : ''),
           validTill: 'Never Expires',
           amount: denomination,
           timestamp: formattedDate,
@@ -2427,57 +2449,167 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     // When searching, match across allCatalogBrands if available, else current brands
     const sourcePool = allCatalogBrands.length > 0 ? allCatalogBrands : brands;
 
-    // Tokenize query into keywords
+    // Tokenize query into keywords + normalized stems (e.g. "girls" -> "girl", "dresses" -> "dress")
     const stopWords = new Set(['and', '&', 'or', 'the', 'in', 'on', 'at', 'to', 'for', 'a', 'an', 'of']);
-    const tokens = rawQ
+    const rawTokens = rawQ
       .split(/[\s,&/]+/)
       .map((t) => t.trim())
       .filter((t) => t.length > 1 && !stopWords.has(t));
 
+    const stemToken = (t: string): string[] => {
+      const variants = [t];
+      if (t.length > 4 && t.endsWith('es')) variants.push(t.slice(0, -2));
+      if (t.length > 3 && t.endsWith('s')) variants.push(t.slice(0, -1));
+      if (t.length > 4 && t.endsWith('ing')) variants.push(t.slice(0, -3));
+      return variants;
+    };
+
+    const tokens: string[] = [];
+    for (const rt of rawTokens) {
+      for (const v of stemToken(rt)) {
+        if (!tokens.includes(v)) tokens.push(v);
+      }
+    }
+
     const SYNONYMS: Record<string, string[]> = {
-      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy', 'eatsure', 'dominos'],
+      // Women / Girls / Ladies
+      girl: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'w for woman', 'tattva', 'spa', 'cosmetic', 'skincare', 'makeup', 'perfume', 'hidesign', 'apparel', 'clothing', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'bluestone', 'giva', 'chumbak', 'forever', 'zara', 'marks', 'women', 'ladies'],
+      girls: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'cosmetic', 'skincare', 'makeup', 'perfume', 'hidesign', 'apparel', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'bluestone', 'giva', 'chumbak', 'women', 'ladies'],
+      woman: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'skincare', 'makeup', 'hidesign', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'giva', 'apparel'],
+      women: ['fashion', 'beauty', 'jewellery', 'jewelry', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'tattva', 'spa', 'skincare', 'makeup', 'hidesign', 'tanishq', 'kalyan', 'joyalukkas', 'caratlane', 'giva', 'apparel'],
+      womens: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
+      lady: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa', 'hidesign'],
+      ladies: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa', 'hidesign'],
+      female: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'ajio', 'westside', 'tattva', 'spa'],
+      her: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'caratlane', 'tanishq', 'hidesign'],
+      girlfriend: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'caratlane', 'starbucks', 'pvr'],
+      gf: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'giva', 'starbucks', 'pvr'],
+      wife: ['fashion', 'beauty', 'jewellery', 'nykaa', 'myntra', 'tattva', 'spa', 'tanishq', 'kalyan', 'taj'],
+      mom: ['fashion', 'beauty', 'jewellery', 'tanishq', 'kalyan', 'ikea', 'home', 'tattva', 'spa', 'bigbasket'],
+      mother: ['fashion', 'beauty', 'jewellery', 'tanishq', 'kalyan', 'ikea', 'home', 'tattva', 'spa'],
+      sister: ['fashion', 'beauty', 'nykaa', 'myntra', 'ajio', 'chumbak', 'giva', 'starbucks'],
+      // Men / Boys / Him
+      boy: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond', 'fastrack', 'titan', 'helios', 'decathlon', 'puma', 'nike', 'adidas', 'playstation', 'xbox', 'steam', 'croma', 'electronics'],
+      boys: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'fastrack', 'titan', 'puma', 'nike', 'adidas', 'playstation', 'xbox', 'steam', 'croma'],
+      men: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'westside', 'pantaloons', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond', 'fastrack', 'titan', 'helios', 'puma', 'adidas'],
+      mens: ['fashion', 'watches', 'myntra', 'ajio', 'lifestyle', 'peter england', 'allen solly', 'van heusen', 'louis philippe', 'raymond'],
+      man: ['fashion', 'watches', 'gaming', 'myntra', 'ajio', 'lifestyle', 'titan', 'raymond', 'croma'],
+      him: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'fastrack', 'croma', 'playstation'],
+      boyfriend: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'fastrack', 'playstation', 'croma'],
+      bf: ['fashion', 'watches', 'gaming', 'myntra', 'titan', 'playstation'],
+      husband: ['fashion', 'watches', 'myntra', 'titan', 'raymond', 'allen solly', 'croma'],
+      dad: ['watches', 'titan', 'raymond', 'croma', 'amazon', 'bigbasket', 'apollo'],
+      father: ['watches', 'titan', 'raymond', 'croma', 'amazon', 'apollo'],
+      // Kids & Toys
+      kid: ['firstcry', 'hamleys', 'lego', 'amazon', 'flipkart', 'lifestyle', 'pantaloons', 'westside', 'max', 'gaming', 'baskin'],
+      kids: ['firstcry', 'hamleys', 'lego', 'amazon', 'flipkart', 'lifestyle', 'pantaloons', 'westside', 'max', 'gaming', 'baskin'],
+      child: ['firstcry', 'hamleys', 'amazon', 'flipkart', 'pantaloons', 'lifestyle'],
+      children: ['firstcry', 'hamleys', 'amazon', 'flipkart', 'pantaloons', 'lifestyle'],
+      baby: ['firstcry', 'amazon', 'flipkart', 'bigbasket', 'blinkit'],
+      toy: ['hamleys', 'firstcry', 'amazon', 'flipkart', 'gaming'],
+      // Gifts & Occasions
+      gift: ['amazon', 'flipkart', 'myntra', 'nykaa', 'titan', 'kalyan', 'tanishq', 'taj', 'pvr', 'starbucks', 'archies', 'fnp', 'ferns', 'igp', 'jewellery', 'fashion'],
+      gifts: ['amazon', 'flipkart', 'myntra', 'nykaa', 'titan', 'kalyan', 'tanishq', 'taj', 'pvr', 'starbucks', 'fnp', 'igp'],
+      birthday: ['zomato', 'swiggy', 'baskin', 'starbucks', 'pvr', 'myntra', 'nykaa', 'amazon', 'fnp', 'taj'],
+      anniversary: ['taj', 'marriott', 'itc', 'tanishq', 'kalyan', 'tattva', 'myntra', 'nykaa'],
+      wedding: ['tanishq', 'kalyan', 'joyalukkas', 'taj', 'manyavar', 'raymond', 'myntra'],
+      // Food, Dining & Beverages
+      dining: ['food', 'zomato', 'restaurant', 'cafe', 'swiggy', 'eatsure', 'dominos', 'marriott', 'taj', 'barbeque'],
       food: ['dining', 'zomato', 'swiggy', 'dominos', 'eatsure', 'pizza', 'burger', 'kfc', 'mcdonalds', 'restaurant', 'cafe'],
       burger: ['food', 'dining', 'mcdonalds', 'burger king', 'kfc', 'zomato', 'swiggy'],
-      grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries'],
-      groceries: ['grocery', 'zepto', 'mart', 'smart'],
-      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio', 'pantaloons', 'lifestyle', 'westside', 'nykaa', 'footwear', 'shoes'],
-      clothes: ['fashion', 'apparel', 'clothing', 'myntra', 'ajio', 'westside'],
-      bag: ['travel', 'luggage', 'bags', 'fashion', 'amazon', 'flipkart', 'myntra'],
-      luggage: ['travel', 'makemytrip', 'amazon', 'flipkart'],
-      suitcase: ['travel', 'makemytrip', 'amazon', 'flipkart'],
-      jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
-      jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas'],
-      gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya'],
-      watch: ['watches', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
-      watches: ['watch', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
-      movies: ['cinema', 'pvr', 'entertainment', 'theatre', 'movie'],
-      movie: ['cinema', 'pvr', 'entertainment', 'theatre', 'movies'],
-      cinema: ['movies', 'pvr', 'entertainment'],
-      travel: ['flights', 'flight', 'hotel', 'makemytrip', 'uber', 'stays'],
-      airplane: ['travel', 'flight', 'flights', 'makemytrip', 'easemytrip'],
-      flight: ['travel', 'makemytrip', 'flights'],
-      flights: ['travel', 'makemytrip', 'flight'],
-      hotel: ['hotels', 'taj', 'travel', 'stays'],
-      hotels: ['hotel', 'taj', 'travel', 'stays'],
-      stays: ['hotels', 'hotel', 'travel'],
-      tech: ['electronics', 'reliance digital', 'gadgets'],
-      electronics: ['tech', 'reliance digital', 'croma', 'gadgets'],
+      pizza: ['dominos', 'pizza hut', 'zomato', 'swiggy', 'food', 'dining'],
+      biryani: ['zomato', 'swiggy', 'eatsure', 'behrouz', 'food', 'dining'],
+      cake: ['zomato', 'swiggy', 'baskin', 'fnp', 'starbucks', 'dining'],
+      dessert: ['baskin', 'zomato', 'swiggy', 'starbucks', 'dining'],
+      icecream: ['baskin', 'zomato', 'swiggy', 'blinkit', 'instamart', 'zepto'],
+      snack: ['zepto', 'blinkit', 'instamart', 'zomato', 'swiggy', 'chaayos'],
       coffee: ['starbucks', 'cafe', 'cafes', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai'],
       cafe: ['coffee', 'starbucks', 'beverages', 'chaayos', 'costa', 'barista', 'third wave', 'blue tokai', 'tea'],
-      gaming: ['playstation', 'steam', 'games'],
+      tea: ['chaayos', 'starbucks', 'cafe', 'zepto', 'blinkit'],
+      chai: ['chaayos', 'cafe', 'zomato', 'swiggy'],
+      // Groceries
+      grocery: ['zepto', 'mart', 'smart', 'supermarket', 'blinkit', 'groceries', 'bigbasket', 'instamart', 'dmart', 'reliance'],
+      groceries: ['grocery', 'zepto', 'mart', 'smart', 'bigbasket', 'blinkit', 'instamart'],
+      supermarket: ['reliance', 'smart', 'mart', 'bigbasket', 'dmart', 'zepto', 'blinkit'],
+      // Fashion, Footwear & Beauty
+      fashion: ['apparel', 'clothes', 'clothing', 'myntra', 'ajio', 'pantaloons', 'lifestyle', 'westside', 'nykaa', 'footwear', 'shoes', 'biba', 'zara'],
+      clothes: ['fashion', 'apparel', 'clothing', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
+      dress: ['fashion', 'apparel', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'aurelia', 'nykaa'],
+      dresses: ['fashion', 'apparel', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle', 'biba', 'nykaa'],
+      outfit: ['fashion', 'myntra', 'ajio', 'westside', 'pantaloons', 'lifestyle'],
+      shopping: ['amazon', 'flipkart', 'myntra', 'ajio', 'tata cliq', 'nykaa', 'reliance', 'lifestyle', 'westside'],
+      mall: ['amazon', 'flipkart', 'myntra', 'lifestyle', 'westside', 'pantaloons', 'shoppers stop', 'tata cliq'],
+      shoe: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'woodland', 'crocs', 'myntra', 'ajio', 'footwear'],
+      shoes: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'woodland', 'crocs', 'myntra', 'ajio', 'footwear'],
+      sneaker: ['puma', 'nike', 'adidas', 'skechers', 'myntra', 'ajio', 'footwear'],
+      footwear: ['bata', 'metro', 'mochi', 'puma', 'nike', 'adidas', 'skechers', 'myntra', 'ajio', 'fashion'],
+      bag: ['travel', 'luggage', 'bags', 'fashion', 'amazon', 'flipkart', 'myntra', 'hidesign', 'wildcraft', 'american tourister'],
+      handbag: ['hidesign', 'myntra', 'ajio', 'nykaa', 'lifestyle', 'westside', 'fashion'],
+      luggage: ['travel', 'makemytrip', 'amazon', 'flipkart', 'safari', 'vip', 'american tourister'],
+      suitcase: ['travel', 'makemytrip', 'amazon', 'flipkart', 'safari', 'vip', 'american tourister'],
+      jewellery: ['jewelry', 'gold', 'diamond', 'kalyan', 'joyalukkas', 'tanishq', 'caratlane', 'bluestone', 'giva'],
+      jewelry: ['jewellery', 'gold', 'diamond', 'kalyan', 'joyalukkas', 'tanishq', 'caratlane', 'bluestone', 'giva'],
+      gold: ['jewellery', 'jewelry', 'kalyan', 'joyalukkas', 'indriya', 'tanishq', 'caratlane'],
+      watch: ['watches', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
+      watches: ['watch', 'titan', 'fastrack', 'helios', 'casio', 'timex', 'citizen', 'fossil', 'sonata', 'tissot'],
+      beauty: ['spa', 'wellness', 'tattva', 'healthifyme', 'nykaa', 'sephora', 'sugar', 'mamaearth', 'plum', 'tira'],
+      makeup: ['nykaa', 'sephora', 'sugar', 'tira', 'beauty', 'myntra', 'cosmetic'],
+      skincare: ['nykaa', 'mamaearth', 'plum', 'biotique', 'beauty', 'tattva', 'sephora'],
+      cosmetic: ['nykaa', 'sephora', 'sugar', 'tira', 'beauty', 'myntra'],
+      perfume: ['nykaa', 'sephora', 'lifestyle', 'shoppers stop', 'myntra', 'beauty'],
+      spa: ['beauty', 'wellness', 'tattva', 'taj'],
+      wellness: ['tattva', 'spa', 'apollo', 'pharmeasy', 'healthifyme', '1mg'],
+      // Entertainment & OTT
+      movies: ['cinema', 'pvr', 'inox', 'bookmyshow', 'entertainment', 'theatre', 'movie'],
+      movie: ['cinema', 'pvr', 'inox', 'bookmyshow', 'entertainment', 'theatre', 'movies'],
+      cinema: ['movies', 'pvr', 'inox', 'bookmyshow', 'entertainment'],
+      ott: ['sony', 'sonyliv', 'zee5', 'hotstar', 'jio', 'fancode', 'entertainment'],
+      stream: ['sony', 'sonyliv', 'zee5', 'hotstar', 'fancode', 'entertainment'],
+      cricket: ['fancode', 'hotstar', 'sonyliv', 'zee5', 'entertainment', 'sports'],
+      sports: ['decathlon', 'puma', 'nike', 'adidas', 'fancode', 'cult'],
+      // Travel & Stays
+      travel: ['flights', 'flight', 'hotel', 'makemytrip', 'uber', 'ola', 'stays', 'yatra', 'cleartrip', 'easemytrip'],
+      airplane: ['travel', 'flight', 'flights', 'makemytrip', 'easemytrip', 'cleartrip', 'yatra'],
+      flight: ['travel', 'makemytrip', 'flights', 'cleartrip', 'easemytrip', 'yatra'],
+      flights: ['travel', 'makemytrip', 'flight', 'cleartrip', 'easemytrip', 'yatra'],
+      cab: ['uber', 'ola', 'rapido', 'travel'],
+      taxi: ['uber', 'ola', 'rapido', 'travel'],
+      ride: ['uber', 'ola', 'rapido', 'travel'],
+      hotel: ['hotels', 'taj', 'marriott', 'itc', 'travel', 'stays', 'makemytrip'],
+      hotels: ['hotel', 'taj', 'marriott', 'itc', 'travel', 'stays', 'makemytrip'],
+      stays: ['hotels', 'hotel', 'taj', 'marriott', 'travel'],
+      // Tech & Electronics
+      tech: ['electronics', 'reliance digital', 'croma', 'vijay sales', 'gadgets', 'amazon', 'flipkart'],
+      electronics: ['tech', 'reliance digital', 'croma', 'vijay sales', 'gadgets', 'amazon', 'flipkart', 'tata cliq'],
+      phone: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
+      mobile: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
+      laptop: ['croma', 'reliance digital', 'vijay sales', 'amazon', 'flipkart', 'electronics'],
+      gadget: ['croma', 'reliance digital', 'amazon', 'flipkart', 'electronics'],
+      // Gaming & Home
+      gaming: ['playstation', 'xbox', 'steam', 'games', 'unipin'],
       console: ['gaming', 'playstation', 'xbox', 'steam'],
       controller: ['gaming', 'playstation', 'xbox', 'steam'],
-      home: ['ikea', 'furnishing', 'decor', 'chumbak'],
-      decor: ['home', 'ikea', 'furnishing', 'chumbak'],
-      beauty: ['spa', 'wellness', 'tattva', 'healthifyme', 'nykaa'],
-      spa: ['beauty', 'wellness', 'tattva'],
+      home: ['ikea', 'furnishing', 'decor', 'chumbak', 'home centre', 'pepperfry', 'urban ladder'],
+      decor: ['home', 'ikea', 'furnishing', 'chumbak', 'home centre'],
+      furniture: ['ikea', 'home centre', 'pepperfry', 'urban ladder', 'home'],
     };
 
     const expandedTokens = new Set<string>(tokens);
+    // Also support prefix match on synonym keys (e.g. "gir" -> "girl", "fash" -> "fashion")
     for (const t of tokens) {
       if (SYNONYMS[t]) {
         for (const s of SYNONYMS[t]) {
           expandedTokens.add(s);
+        }
+      }
+      if (t.length >= 3) {
+        for (const key of Object.keys(SYNONYMS)) {
+          if (key.startsWith(t)) {
+            expandedTokens.add(key);
+            for (const s of SYNONYMS[key]) {
+              expandedTokens.add(s);
+            }
+          }
         }
       }
     }
@@ -3138,10 +3270,20 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   };
 
   const isAnyPopupOpen = confirmModalVisible || infoModalType !== 'none' || showHelpSupport;
-  const { height: windowHeight } = useWindowDimensions();
-  const isCompactPhone = !isTablet && windowHeight < 760;
-  const heroStageHeight = isTablet ? 256 : isCompactPhone ? 192 : 214;
-  const carouselContainerHeight = isTablet ? 390 : isCompactPhone ? 292 : 324;
+  const topHeroPad = isCompactPhone
+    ? Math.max(insets.top + 6, Platform.OS === 'web' ? 14 : 22)
+    : Math.max(insets.top + 8, isTablet ? 36 : 44);
+  const bottomDockPad = navMetrics.reservedBottomSpace + (isCompactPhone ? 8 : 14);
+  const usableVerticalSpace = Math.max(
+    360,
+    winHeight - topHeroPad - bottomDockPad
+  );
+  const nonStageChrome = isTablet ? 198 : isCompactPhone ? 154 : 172;
+  const stagePool = Math.max(240, usableVerticalSpace - nonStageChrome);
+  const heroStageHeight = isTablet
+    ? Math.min(390, Math.round(stagePool * 0.38))
+    : Math.min(220, Math.round(stagePool * 0.37));
+  const carouselContainerHeight = Math.max(210, stagePool - heroStageHeight);
 
   const isLiveSearching = searchTerm.trim().length > 0;
 
@@ -3308,21 +3450,21 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
     <View style={styles.container}>
       {/* Content Container: Seamless Full-Bleed Sky-Blue Page */}
       <View style={styles.contentContainer}>
-        {/* Main Feed */}
+        {/* Main Feed (Locked full-screen height so vertical swipe never shifts the viewport) */}
         <ScrollView
           ref={gridScrollRef}
-          style={styles.mainFeedWrap}
+          style={[styles.mainFeedWrap, { overflow: 'hidden' }]}
           contentContainerStyle={{
-            paddingTop: Math.max(insets.top + 8, 44),
-            paddingBottom: isTablet ? 120 : 108,
-            flexGrow: 1,
+            height: winHeight,
+            paddingTop: topHeroPad,
+            paddingBottom: bottomDockPad,
+            justifyContent: 'space-between',
           }}
+          scrollEnabled={false}
+          bounces={false}
+          overScrollMode="never"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          onScroll={onScrollHandler}
-          scrollEventThrottle={16}
-          onScrollEndDrag={onScrollEndHandler}
-          onMomentumScrollEnd={onScrollEndHandler}
         >
           {/* 1. Blurry Glassmorphism Pill Search Bar */}
           <View
@@ -3334,15 +3476,35 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <View
               style={[
                 styles.whiteSearchOnlyPill,
-                isTablet && { width: Math.round(224 * rScale), height: Math.round(54 * rScale), paddingLeft: 6, paddingRight: 16 },
+                isTablet && {
+                  width: Math.round(230 * rScale),
+                  height: Math.round(52 * Math.min(1.28, rScale)),
+                  paddingLeft: 6,
+                  paddingRight: 18,
+                },
+                isCompactPhone && { width: 176, height: 42 },
               ]}
             >
-              <View style={styles.whiteSearchIconCircle}>
-                <CikkaIcon name="Search" size={16} color="#2B8AE8" />
+              <View
+                style={[
+                  styles.whiteSearchIconCircle,
+                  isTablet && {
+                    width: Math.round(40 * Math.min(1.22, rScale)),
+                    height: Math.round(40 * Math.min(1.22, rScale)),
+                    borderRadius: Math.round(20 * Math.min(1.22, rScale)),
+                  },
+                  isCompactPhone && { width: 32, height: 32, borderRadius: 16 },
+                ]}
+              >
+                <CikkaIcon name="Search" size={isTablet ? Math.round(16 * Math.min(1.2, rScale)) : isCompactPhone ? 14 : 16} color="#2B8AE8" />
               </View>
               <TextInput
                 ref={searchInputRef}
-                style={[styles.whiteSearchOnlyInput, isTablet && { fontSize: Math.round(16 * rScale) }]}
+                style={[
+                  styles.whiteSearchOnlyInput,
+                  isTablet && { fontSize: Math.round(16 * Math.min(1.2, rScale)) },
+                  isCompactPhone && { fontSize: 13.5 },
+                ]}
                 value={searchTerm}
                 placeholder="Search"
                 placeholderTextColor="rgba(255, 255, 255, 0.92)"
@@ -3383,7 +3545,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetBurger,
-                isTablet && { width: 158, height: 146, left: -4, top: -24 },
+                {
+                  width: Math.round(118 * floatScale),
+                  height: Math.round(110 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  top: Math.round(-12 * floatScale),
+                },
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYPrimary }, { rotate: floatRotateBurger }] },
               ]}
             >
@@ -3400,7 +3567,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetAirplane,
-                isTablet && { width: 244, height: 158, right: -30, top: -22 },
+                {
+                  width: Math.round(196 * floatScale),
+                  height: Math.round(128 * floatScale),
+                  right: isTablet ? Math.round(-10) : -32,
+                  top: Math.round(-16 * floatScale),
+                },
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYSecondary }, { rotate: floatRotatePlane }] },
               ]}
             >
@@ -3417,7 +3589,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetTravelBag,
-                isTablet && { width: 128, height: 178, left: -4, bottom: -48 },
+                {
+                  width: Math.round(98 * floatScale),
+                  height: Math.round(132 * floatScale),
+                  left: isTablet ? Math.round(winWidth * 0.03) : -12,
+                  bottom: Math.round(-44 * floatScale),
+                },
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
               ]}
             >
@@ -3434,7 +3611,12 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
             <Animated.View
               style={[
                 styles.floatAssetController,
-                isTablet && { width: 168, height: 146, right: -8, bottom: -42 },
+                {
+                  width: Math.round(128 * floatScale),
+                  height: Math.round(112 * floatScale),
+                  right: isTablet ? Math.round(winWidth * 0.02) : -16,
+                  bottom: Math.round(-38 * floatScale),
+                },
                 { transform: [{ translateX: floatXSecondary }, { translateY: floatYPrimary }, { rotate: floatRotateController }] },
               ]}
             >
@@ -3449,21 +3631,24 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
 
             {/* Center Points Hero matching Reference Screenshot */}
             <View style={styles.heroCenterStats} pointerEvents="none">
-              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: 15 }]}>
+              <Text style={[styles.heroPointsCaption, isTablet && { fontSize: Math.round(14 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 12 }]}>
                 Available CI Points
               </Text>
               <Text
                 style={[
                   styles.heroPointsBigValue,
-                  isCompactPhone && { fontSize: 58, lineHeight: 62 },
-                  isTablet && { fontSize: 78, lineHeight: 84 },
+                  isCompactPhone && { fontSize: 52, lineHeight: 56 },
+                  isTablet && {
+                    fontSize: Math.round(72 * Math.min(1.32, rScale)),
+                    lineHeight: Math.round(78 * Math.min(1.32, rScale)),
+                  },
                 ]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
               >
                 {availablePointsFormatted}
               </Text>
-              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: 14 }]}>
+              <Text style={[styles.heroPointsSubValue, isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) }, isCompactPhone && { fontSize: 11.5 }]}>
                 {availableCiPoints > 0
                   ? `≈ ₹${approxRupeesFormatted} instant value`
                   : '140+ partner vouchers'}
@@ -3495,9 +3680,14 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 activeOpacity={0.8}
                 onPress={() => handleSelectCategoryShortcut('All Categories')}
               >
-                <CikkaIcon name="ChevronLeft" size={14} color="#FFFFFF" />
-                <Text style={styles.categoryBreadcrumbText}>
-                  All Coupons  •  {activeCategory} ({realCouponSource.length})
+                <CikkaIcon name="ChevronLeft" size={isTablet ? 16 : 14} color="#FFFFFF" />
+                <Text
+                  style={[
+                    styles.categoryBreadcrumbText,
+                    isTablet && { fontSize: Math.round(13.5 * Math.min(1.25, rScale)) },
+                  ]}
+                >
+                  All Coupons  •  {allCatalogBrands.length > 0 ? allCatalogBrands.length : realCouponSource.length} Brands
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -3586,17 +3776,42 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               {/* Primary Pill CTA Button matching Image 2 */}
               {activeCarouselItem && (
                 <TouchableOpacity
-                  style={styles.primaryCtaPillBtn}
+                  style={[
+                    styles.primaryCtaPillBtn,
+                    isTablet && {
+                      paddingLeft: Math.round(20 * Math.min(1.25, rScale)),
+                      paddingRight: Math.round(14 * Math.min(1.25, rScale)),
+                      paddingVertical: Math.round(10 * Math.min(1.25, rScale)),
+                      gap: 10,
+                    },
+                  ]}
                   activeOpacity={0.88}
                   onPress={handlePrimaryCtaPress}
                 >
-                  <Text style={styles.primaryCtaPillText} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.primaryCtaPillText,
+                      isTablet && {
+                        fontSize: Math.round(14 * Math.min(1.25, rScale)),
+                        maxWidth: 280,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
                     {activeCarouselItem.cardMode === 'category'
                       ? `Explore ${activeCarouselItem.text || 'category'}`
                       : `Redeem ${activeCarouselItem.text || 'voucher'}`}
                   </Text>
-                  <View style={styles.primaryCtaArrowBox}>
-                    <CikkaIcon name="ArrowRight" size={11} color="#0A4BFF" />
+                  <View
+                    style={[
+                      styles.primaryCtaArrowBox,
+                      isTablet && {
+                        width: Math.round(21 * Math.min(1.2, rScale)),
+                        height: Math.round(21 * Math.min(1.2, rScale)),
+                      },
+                    ]}
+                  >
+                    <CikkaIcon name="ArrowRight" size={isTablet ? 13 : 11} color="#0A4BFF" />
                   </View>
                 </TouchableOpacity>
               )}
@@ -4242,6 +4457,13 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <ScrollView
                 contentContainerStyle={[
                   styles.detailScrollContent,
+                  isTablet && {
+                    maxWidth: 430,
+                    width: '100%',
+                    alignSelf: 'center',
+                    flexGrow: 1,
+                    justifyContent: 'center',
+                  },
                   { paddingBottom: Math.max(insets.bottom + 36, 44) },
                 ]}
                 showsVerticalScrollIndicator={false}
@@ -4695,18 +4917,18 @@ const styles = StyleSheet.create({
     zIndex: 25,
   },
   whiteSearchOnlyPill: {
-    width: 196,
-    height: 50,
+    width: 224,
+    height: 48,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.48)',
+    borderColor: 'rgba(255, 255, 255, 0.52)',
     overflow: 'hidden',
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 5,
-    paddingRight: 14,
+    paddingRight: 12,
     gap: 10,
     shadowColor: '#0A4B9C',
     shadowOffset: { width: 0, height: 4 },
@@ -4715,9 +4937,9 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   whiteSearchIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -5758,20 +5980,28 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   emptyContainer: {
-    paddingVertical: 50,
+    paddingVertical: 44,
+    paddingHorizontal: 24,
     alignItems: 'center',
   },
   emptyText: {
-    color: '#94A3B8',
+    color: '#FFFFFF',
     fontSize: 14,
+    fontWeight: '600',
     marginTop: 12,
+    textAlign: 'center',
   },
   resetBtn: {
     marginTop: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#7C3AED',
-    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#0A4BFF',
+    borderRadius: 999,
+    shadowColor: '#072E9E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    elevation: 4,
   },
   resetBtnText: {
     color: '#fff',

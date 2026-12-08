@@ -1,6 +1,6 @@
 import { CartItem, useCart } from '@/context/CartContext';
 import { useWallet } from '@/context/WalletContext';
-import { getCIPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
+import { getCIPointsForPrice, getRedemptionPointsForPrice, isSpecialSellerBrand, isSpecialSellerProduct } from '@/data/mallCatalog';
 import { useMallQuote } from '@/hooks/useMallQuote';
 import {
   buildQuoteItems,
@@ -28,7 +28,7 @@ import {
   View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Line, Path, Polyline } from 'react-native-svg';
+import Svg, { Line, Path, Polyline, Rect } from 'react-native-svg';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -56,6 +56,56 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
   const realCashbackBalance = Math.max(0, wallet?.cashRupees ?? 0);
   const maxUsableCashback = Math.min(200, Math.floor(realCashbackBalance));
   const hasCashback = realCashbackBalance > 0;
+
+  const userCiPoints = Math.max(0, Math.floor(wallet?.ciPoints ?? 0));
+  const primaryCartItem = cartItems.length > 0 ? cartItems[0] : null;
+  const totalRedemptionPts = React.useMemo(() => {
+    return (cartItems || []).reduce((sum, ci) => {
+      const unitPrice = Number(ci.product?.price || 0);
+      const special = isSpecialSellerProduct(ci.product) || isSpecialSellerBrand(ci.product?.brand);
+      return sum + getRedemptionPointsForPrice(unitPrice, special) * (ci.qty || 1);
+    }, 0);
+  }, [cartItems]);
+  const allCartItemsRedeemable =
+    cartItems.length > 0 &&
+    cartItems.every((ci) => isDbProductId(ci.product?.id) && Number(ci.product?.price || 0) > 0) &&
+    totalRedemptionPts > 0;
+  const canRedeemCartWithPoints = allCartItemsRedeemable && userCiPoints >= totalRedemptionPts;
+  const ciPointsShortfall = Math.max(0, totalRedemptionPts - userCiPoints);
+
+  const handleRedeemWithCiPoints = () => {
+    if (!canRedeemCartWithPoints || !primaryCartItem?.product) return;
+    const rewardItems = cartItems.map((ci) => {
+      const prod = ci.product;
+      const qty = Math.max(1, ci.qty || 1);
+      const special = isSpecialSellerProduct(prod) || isSpecialSellerBrand(prod.brand);
+      const unitPts = getRedemptionPointsForPrice(Number(prod.price || 0), special);
+      return {
+        id: prod.id,
+        title: prod.title,
+        brand: prod.brand,
+        cat: prod.category || 'Cikka Mall',
+        price: Number(prod.price || 0),
+        value: Number(prod.price || 0) * qty,
+        qty,
+        pts: `${(unitPts * qty).toLocaleString('en-IN')} pts`,
+        ptsNum: unitPts * qty,
+        unitPts,
+        image: prod.image || '',
+        images: (prod as any).images || (prod.image ? [prod.image] : []),
+        variants: (prod as any).variants,
+        selectedSize: ci.size,
+        selectedColor: ci.color,
+        isSpecialSeller: special,
+      };
+    });
+    onNavigate?.('reward-checkout', {
+      item: JSON.stringify(rewardItems[0]),
+      items: JSON.stringify(rewardItems),
+      totalPts: totalRedemptionPts,
+      fromMall: 'true',
+    });
+  };
 
   // Auto-disable if balance is 0
   React.useEffect(() => {
@@ -340,6 +390,54 @@ export default function CartScreen({ onNavigate, onBack, data }: CartScreenProps
                 thumbColor="#ffffff"
               />
             </View>
+
+            {/* Redeem with CI Points Card (Same theme as Cashback box) */}
+            {totalRedemptionPts > 0 ? (
+              <TouchableOpacity
+                style={styles.ciPointsToggleCard}
+                activeOpacity={canRedeemCartWithPoints ? 0.8 : 1}
+                disabled={!canRedeemCartWithPoints}
+                onPress={handleRedeemWithCiPoints}
+              >
+                <View style={styles.toggleLeft}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                    <Text style={styles.toggleTitle}>Redeem with CI Points</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '500', color: '#7c3aed' }}>
+                      {totalRedemptionPts.toLocaleString('en-IN')} CI PTS
+                    </Text>
+                  </View>
+                  <Text style={styles.toggleSub}>
+                    {canRedeemCartWithPoints
+                      ? `You have ${userCiPoints.toLocaleString('en-IN')} CI Points • Tap to redeem & continue`
+                      : `You have ${userCiPoints.toLocaleString('en-IN')} CI Points • Need ${ciPointsShortfall.toLocaleString('en-IN')} more`}
+                  </Text>
+                </View>
+                {canRedeemCartWithPoints ? (
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 15,
+                      backgroundColor: '#94a3b8',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginLeft: 8,
+                    }}
+                  >
+                    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                      <Polyline points="9 18 15 12 9 6" />
+                    </Svg>
+                  </View>
+                ) : (
+                  <View style={{ marginLeft: 8, padding: 6 }}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <Rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                      <Path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </Svg>
+                  </View>
+                )}
+              </TouchableOpacity>
+            ) : null}
 
             {/* Bill Breakdown Summary Card (server quote) */}
             <View style={styles.breakdownCard}>
