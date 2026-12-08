@@ -625,7 +625,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   useEffect(() => {
     if (data?.openDrawer === 'statements') {
-      openStatementsPage(data?.from === 'home');
+      openStatementsPage(data?.from === 'home' || data?.from === 'pay');
     } else if (data?.openDrawer === 'support') {
       openSupportPage();
     } else if (data?.openDrawer === 'addresses') {
@@ -845,7 +845,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
   const statementsSlideAnim = useState(
-    () => new Animated.Value(data?.openDrawer === 'statements' && data?.from === 'home' ? 0 : SCREEN_WIDTH)
+    () => new Animated.Value(data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') ? 0 : SCREEN_WIDTH)
   )[0];
   const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(
     () => data?.openDrawer === 'statements'
@@ -1085,9 +1085,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const closeStatementsPage = () => {
-    if (data?.from === 'home') {
+    if (data?.from === 'home' || data?.from === 'pay') {
       setIsStatementsPageOpen(false);
-      onNavigate?.('home');
+      onNavigate?.(data.from);
       return;
     }
     Animated.timing(statementsSlideAnim, {
@@ -1097,8 +1097,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       useNativeDriver: true,
     }).start(() => {
       setIsStatementsPageOpen(false);
-      if (data?.from === 'home') {
-        onNavigate?.('home');
+      if (data?.from === 'home' || data?.from === 'pay') {
+        onNavigate?.(data.from);
       }
     });
   };
@@ -3913,7 +3913,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && data?.from === 'home')) && (
+        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay'))) && (
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -3923,7 +3923,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 transform: [
                   {
                     translateX:
-                      data?.openDrawer === 'statements' && data?.from === 'home' && !isStatementsPageOpen
+                      data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') && !isStatementsPageOpen
                         ? 0
                         : statementsSlideAnim,
                   },

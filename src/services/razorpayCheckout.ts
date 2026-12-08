@@ -61,7 +61,7 @@ export const buildCheckoutOptions = (order: RazorpayOrderInfo, display: Checkout
     key: order.key_id,
     amount: Number(order.amount),
     currency: order.currency || 'INR',
-    name: display.name || 'Cikka',
+    name: display.name !== undefined ? display.name : ' ',
     description: display.description || 'Order Payment',
     order_id: order.order_id,
     prefill: {
@@ -70,12 +70,20 @@ export const buildCheckoutOptions = (order: RazorpayOrderInfo, display: Checkout
       email: display.userEmail || '',
       ...(display.preferCard ? { method: 'card' } : {}),
     },
-    theme: { color: '#7C3AED' },
+    hidden: {
+      contact: true,
+      email: true,
+    },
+    readonly: {
+      contact: true,
+      email: true,
+    },
+    theme: { color: '#7C3AED', hide_topbar: true },
   };
   if (order.customer_id) {
     options.customer_id = order.customer_id;
     options.save = 1;
-    options.remember_customer = true;
+    options.remember_customer = false;
   }
   if (order.token_id) {
     options.token = order.token_id;

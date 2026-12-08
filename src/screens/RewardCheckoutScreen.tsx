@@ -1015,6 +1015,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
           order_id: transactionSession.order_id,
           payment_id: transactionSession.payment_id,
           otp: enteredOtp,
+          product_id: rewardProductId,
           product_name: item.title,
           product_value: productValue,
           points_burned: ptsRequired,
@@ -2244,6 +2245,7 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
         userPhone={activeAddress?.phone || welcomePhone || ''}
         verifyEndpoint="/rewards/confirm-redemption"
         verifyPayloadExtra={{
+          product_id: rewardProductId,
           customer_name: `${inputFirstName} ${inputLastName}`.trim() || activeAddress?.name || panName || 'Customer',
           customer_email: inputEmail.trim() || userEmail,
           customer_phone: inputPhone.trim() || activeAddress?.phone || welcomePhone || '',
