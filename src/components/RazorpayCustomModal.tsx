@@ -15,6 +15,7 @@ import {
   PAYMENT_CONFIRMING_MESSAGE,
   verifyPaymentWithRetry,
 } from '../services/razorpayCheckout';
+import { getActiveBaseUrl } from '../api/client';
 import {
   buildCustomCreatePaymentData,
   buildRazorpayCustomBridgeHtml,
@@ -60,6 +61,8 @@ export const RazorpayCustomBridge = React.forwardRef<
 >(({ keyId, verifyEndpoint = '/payment/verify-payment', onMethodsReady, onSuccess, onFailure, onCancel }, ref) => {
   const NativeWebViewComponent = getNativeWebView();
   const webViewRef = useRef<any>(null);
+  const bridgeReadyRef = useRef(false);
+  const pendingCreateDataRef = useRef<Record<string, any> | null>(null);
   const webRzpRef = useRef<any>(null);
   const verifyExtraRef = useRef<Record<string, any>>({});
   const orderIdRef = useRef<string>('');
@@ -155,7 +158,11 @@ export const RazorpayCustomBridge = React.forwardRef<
     submitPayment(payload: CustomCheckoutPaymentPayload, verifyExtra: Record<string, any> = {}) {
       verifyExtraRef.current = verifyExtra;
       orderIdRef.current = payload.order.order_id;
-      const createData = buildCustomCreatePaymentData(payload);
+      const effectivePayload: CustomCheckoutPaymentPayload =
+        Platform.OS !== 'web' && !payload.callbackUrl
+          ? { ...payload, callbackUrl: `${getActiveBaseUrl()}/payment/custom-callback` }
+          : payload;
+      const createData = buildCustomCreatePaymentData(effectivePayload);
 
       if (Platform.OS === 'web') {
         const rzp = webRzpRef.current;
@@ -171,14 +178,13 @@ export const RazorpayCustomBridge = React.forwardRef<
         return;
       }
 
-      if (!webViewRef.current) {
-        onFailure('Secure payment bridge is unavailable.');
-        return;
-      }
-
       setChallengeVisible(true);
       setVerifying(false);
       setStatusText('Connecting to bank...');
+      if (!webViewRef.current || !bridgeReadyRef.current) {
+        pendingCreateDataRef.current = createData;
+        return;
+      }
       const js = `window.__cikkaSubmitCustomPayment && window.__cikkaSubmitCustomPayment(${JSON.stringify(createData)}); true;`;
       webViewRef.current.injectJavaScript(js);
     },
@@ -196,7 +202,7 @@ export const RazorpayCustomBridge = React.forwardRef<
       onMethodsReady?.(data.methods || {});
     } else if (data.event === 'PAYMENT_SUCCESS') {
       await finishPayment(data as CheckoutSuccessResponse);
-    } else if (data.event === 'PAYMENT_ERROR') {
+    } else if (data.event === 'PAYMENT_ERROR' || data.event === 'BRIDGE_ERROR') {
       setChallengeVisible(false);
       setVerifying(false);
       onFailure(data.error || 'Payment failed', data.raw);
@@ -248,7 +254,30 @@ export const RazorpayCustomBridge = React.forwardRef<
             originWhitelist={['*']}
             source={{ html: bridgeHtml, baseUrl: 'https://checkout.razorpay.com' }}
             onMessage={(e: any) => handleBridgeMessage(e.nativeEvent.data)}
+            onLoadEnd={() => {
+              bridgeReadyRef.current = true;
+              if (pendingCreateDataRef.current && webViewRef.current) {
+                const pending = pendingCreateDataRef.current;
+                pendingCreateDataRef.current = null;
+                const js = `window.__cikkaSubmitCustomPayment && window.__cikkaSubmitCustomPayment(${JSON.stringify(pending)}); true;`;
+                webViewRef.current.injectJavaScript(js);
+              }
+            }}
+            onError={(e: any) => {
+              setChallengeVisible(false);
+              setVerifying(false);
+              onFailure(e?.nativeEvent?.description || 'Failed to load bank verification page.');
+            }}
+            onHttpError={(e: any) => {
+              if (e?.nativeEvent?.statusCode >= 400) {
+                setChallengeVisible(false);
+                setVerifying(false);
+                onFailure(`Bank verification error (HTTP ${e.nativeEvent.statusCode}).`);
+              }
+            }}
             javaScriptEnabled
+            javaScriptCanOpenWindowsAutomatically
+            setSupportMultipleWindows={false}
             domStorageEnabled
             thirdPartyCookiesEnabled
             sharedCookiesEnabled
@@ -274,9 +303,9 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
     elevation: 9999,
-    backgroundColor: '#09090b',
+    backgroundColor: '#FFFFFF',
   },
-  modalContainer: { flex: 1, backgroundColor: '#09090b' },
+  modalContainer: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -284,13 +313,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: '#E2E8F0',
   },
-  headerTitle: { color: '#f8fafc', fontSize: 15, fontWeight: '700' },
+  headerTitle: { color: '#0F172A', fontSize: 15, fontWeight: '700' },
   closeBtn: { padding: 6 },
-  webview: { flex: 1, backgroundColor: '#09090b' },
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  loadingText: { color: '#cbd5e1', fontSize: 14, fontWeight: '500' },
+  webview: { flex: 1, backgroundColor: '#FFFFFF' },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: '#FFFFFF' },
+  loadingText: { color: '#475569', fontSize: 14, fontWeight: '500' },
   webOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.72)',

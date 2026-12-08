@@ -82,3 +82,37 @@ export function resolveExternalUrlCandidates(url: string): string[] {
   if (fallback) candidates.push(fallback);
   return candidates;
 }
+
+/**
+ * Schemes the bill-pay flow may hand to the OS. Anything else (file:, content:, the
+ * app's own deep-link scheme, javascript:, plain http:) is refused, so a script in the
+ * WebView can't launch arbitrary intents or re-enter the app with crafted deep links.
+ */
+const EXTERNAL_SCHEME_ALLOWLIST = new Set([
+  'https',
+  'upi',
+  'phonepe',
+  'gpay',
+  'tez',
+  'paytmmp',
+  'paytm',
+  'bhim',
+  'credpay',
+  'tel',
+  'mailto',
+  'market',
+]);
+
+export function isAllowedExternalUrl(url: string): boolean {
+  if (!url) return false;
+  return EXTERNAL_SCHEME_ALLOWLIST.has(getScheme(url));
+}
+
+/** true when a WebView message came from a Setu page (or the initial blank document). */
+export function isTrustedSetuMessageOrigin(pageUrl: string | undefined | null): boolean {
+  if (!pageUrl) return false;
+  const scheme = getScheme(pageUrl);
+  if (scheme === 'about') return true;
+  if (scheme !== 'https') return false;
+  return isSetuHost(getHost(pageUrl));
+}

@@ -303,7 +303,7 @@ export default function AuthPanScreen({ onNavigate, onBack, data }: AuthPanScree
                   isTablet && { fontSize: isWideTablet ? 18.5 : 16.5 },
                 ]}
               >
-                Encrypted with 256-bit SSL & verified directly with RBI-authorized bureaus
+                Encrypted &amp; verified directly with RBI-authorized bureaus
               </Text>
             </View>
           </View>

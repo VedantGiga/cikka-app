@@ -8,9 +8,15 @@
  * - Luxury primary CTA button with text: "Continue" (replaces previous "Enter Cikka Club").
  * - Pure obsidian black background (#09090b).
  */
-export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): string {
+export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34, isFailed = false): string {
   const safeTop = Math.max(topInset, 24);
   const safeBottom = Math.max(bottomInset, 16);
+  const badgeText = isFailed ? 'Verification Failed' : 'NSDL &amp; Bureau Authenticated';
+  const headerTitle = isFailed ? 'Could not verify profile' : 'Profile verified';
+  const step3Text = isFailed ? 'Invalid credentials or bureau mismatch' : 'User verified';
+  const ctaText = isFailed ? 'Try Again' : 'Continue';
+  const badgeDotColor = isFailed ? '#ef4444' : '#ffffff';
+  const actionType = isFailed ? 'RETRY' : 'CONTINUE';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -422,10 +428,10 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
     <!-- Top Header Area -->
     <div class="header-area">
       <div class="nsdl-badge" id="s4-header-badge">
-        <span class="badge-dot" id="s4-badge-dot"></span>
-        <span id="s4-badge-text">NSDL &amp; Bureau Authenticated</span>
+        <span class="badge-dot" id="s4-badge-dot" style="background: ${badgeDotColor}; box-shadow: 0 0 8px ${badgeDotColor};"></span>
+        <span id="s4-badge-text">${badgeText}</span>
       </div>
-      <h1 class="title" id="s4-header-title">Profile verified</h1>
+      <h1 class="title" id="s4-header-title">${headerTitle}</h1>
     </div>
 
     <!-- Centerpiece: Floating Glass Cikka Insignia -->
@@ -485,21 +491,26 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
         <div class="telemetry-row" id="telemetry-row-3">
           <div class="telemetry-icon-box">
             <div class="telemetry-spinner"></div>
-            <div class="check-icon">
-              <svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
-              </svg>
+            <div class="check-icon" ${isFailed ? 'style="background: #ef4444;"' : ''}>
+              ${isFailed
+                ? `<svg viewBox="0 0 12 12" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round">
+                    <line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line>
+                    <line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line>
+                  </svg>`
+                : `<svg viewBox="0 0 12 10" fill="none" stroke="#09090b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="1.5 5 4.5 8 10.5 1.5"></polyline>
+                  </svg>`}
             </div>
           </div>
-          <span>User verified</span>
+          <span ${isFailed ? 'style="color: #fca5a5;"' : ''}>${step3Text}</span>
         </div>
       </div>
     </div>
 
-    <!-- Bottom Area: Continue CTA Button -->
+    <!-- Bottom Area: Continue / Try Again CTA Button -->
     <div class="bottom-area">
       <button class="continue-btn" id="continue-btn" onclick="handleContinue()">
-        <span>Continue</span>
+        <span>${ctaText}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <line x1="5" y1="12" x2="19" y2="12"></line>
           <polyline points="12 5 19 12 12 19"></polyline>
@@ -572,7 +583,7 @@ export function getAuthProfileVerifiedHtml(topInset = 44, bottomInset = 34): str
         btn.style.opacity = '0.7';
       }
 
-      const payload = JSON.stringify({ type: 'CONTINUE' });
+      const payload = JSON.stringify({ type: '${actionType}' });
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
         window.ReactNativeWebView.postMessage(payload);
       } else if (window.parent) {

@@ -3125,14 +3125,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
 
 
       {/* ── 13. SORT & FILTER DROPDOWN POPOVER (Matching User Reference Image) ── */}
-      <Modal
-        visible={isSortDropdownVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsSortDropdownVisible(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
-          <View style={styles.modalOverlay}>
+      {isSortDropdownVisible && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 999 }]} pointerEvents="box-none">
+          <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
+            <View style={styles.modalOverlay}>
             <View
               style={[
                 styles.sortDropdownCard,
@@ -3177,7 +3173,8 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             </View>
           </View>
         </TouchableWithoutFeedback>
-      </Modal>
+        </View>
+      )}
 
       {/* ── 14. HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal

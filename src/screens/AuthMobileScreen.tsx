@@ -504,7 +504,7 @@ export default function AuthMobileScreen({ onNavigate, onBack, loading = false, 
                 {consentChecked && <CikkaIcon name="Check" size={11} color="#FFFFFF" />}
               </View>
               <Text style={styles.consentText}>
-                Please allow Cikka to access your credit details from RBI-approved institutions.
+                Allow Cikka to verify my PAN and securely fetch my credit card details from RBI-authorized bureaus.
               </Text>
             </TouchableOpacity>
 

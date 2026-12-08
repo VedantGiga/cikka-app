@@ -245,82 +245,72 @@ export const CARD_CONVEYOR_HTML = `<!DOCTYPE html>
   <div class="conveyor-viewport">
     <div class="conveyor-track" id="onb-conveyor-track">
 
-      <!-- Card 0: Obsidian Black -->
+      <!-- Card 0: Obsidian Black (5th card) -->
       <div class="large-stream-card skin-obsidian" id="onb-stream-card-0">
         <div class="card-content">
           <div class="card-row-top">
-            <span class="brand-title">CIKKA</span>
-            <span class="amount-mono" style="color: rgba(255,255,255,0.85);">₹1,24,000</span>
+            <span class="brand-title" style="font-size: 14px;">OTT Subscription Renewed</span>
+            <span class="amount-mono" style="color: rgba(255,255,255,0.88);">₹0 Paid</span>
           </div>
-          <div class="card-row-bottom">
-            <div class="card-digits" style="color: #8892B0;">•••• 2400</div>
-            <span class="card-tier">Titanium</span>
+          <div class="card-row-bottom" style="gap: 8px;">
+            <div class="card-digits" style="color: #8892B0; font-size: 10.5px; white-space: nowrap;">₹1,299 covered via CI Points</div>
+            <span class="card-tier" style="font-size: 9px; white-space: nowrap; flex-shrink: 0;">CI Points</span>
           </div>
         </div>
       </div>
 
-      <!-- Card 1: Crisp White -->
+      <!-- Card 1: Crisp White (Main Foreground Card) -->
       <div class="large-stream-card skin-white" id="onb-stream-card-1">
         <div class="card-content">
-          <div class="card-row-top">
-            <h3 style="font-size: 18px; font-weight: 700; color: #0055FF; letter-spacing: -0.025em; font-family: 'Inter', sans-serif;">Digital Services</h3>
-            <span class="amount-mono" style="color: rgba(0, 85, 255, 0.85);">₹34,200</span>
+          <div class="card-row-top" style="gap: 8px; align-items: center;">
+            <h3 style="font-size: 14px; font-weight: 700; color: #0055FF; letter-spacing: -0.02em; font-family: 'Inter', sans-serif; white-space: nowrap;">HDFC Regalia •••• 4829</h3>
+            <span class="amount-mono" style="color: rgba(0, 85, 255, 0.9); font-size: 13px; white-space: nowrap; flex-shrink: 0;">₹24,500</span>
           </div>
           <div class="card-row-bottom">
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <span class="stream-tag-pill">Web products</span>
-              <span class="stream-tag-pill">Domains</span>
+              <span class="stream-tag-pill">Pay Now &amp; Earn 2,450 CI</span>
             </div>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0055FF" stroke-width="2.2" stroke-linecap="round">
-              <path d="M8.5 16.5a5 5 0 0 1 0-7"/>
-              <path d="M12 19a8.5 8.5 0 0 0 0-12"/>
-              <path d="M15.5 21.5a12 12 0 0 0 0-17"/>
-            </svg>
+            <span class="amount-mono" style="color: rgba(0, 85, 255, 0.85); font-size: 11px; font-weight: 600; white-space: nowrap;">in 3 Days</span>
           </div>
         </div>
       </div>
 
-      <!-- Card 2: Deep Navy -->
+      <!-- Card 2: Deep Navy (2nd card) -->
       <div class="large-stream-card skin-navy" id="onb-stream-card-2">
         <div class="card-content">
           <div class="card-row-top">
-            <span class="brand-title">CIKKA</span>
-            <span class="amount-mono" style="color: #38bdf8;">₹85,600</span>
+            <span class="brand-title" style="font-size: 14.5px;">Electricity Bill Paid</span>
+            <span class="amount-mono" style="color: #38bdf8;">₹3,200</span>
           </div>
           <div class="card-row-bottom">
-            <div class="card-digits" style="color: #7E94B0;">•••• 2590</div>
-            <span class="card-tier">Platinum</span>
+            <div class="card-digits" style="color: #7E94B0; font-size: 10.5px;">+1,100 CI Points Earned</div>
+            <span class="card-tier">Bill Pay</span>
           </div>
         </div>
       </div>
 
-      <!-- Card 3: Sapphire Blue VISA -->
+      <!-- Card 3: Sapphire Blue (3rd card) -->
       <div class="large-stream-card skin-sapphire" id="onb-stream-card-3">
         <div class="card-content">
           <div class="card-row-top">
-            <span style="font-size: 20px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em; font-family: 'Inter', sans-serif;">VISA</span>
-            <span class="amount-mono" style="color: rgba(255,255,255,0.90);">₹2,40,000</span>
+            <span style="font-size: 15px; font-weight: 800; color: #ffffff; letter-spacing: -0.01em; font-family: 'Inter', sans-serif;">Sneakers Purchased</span>
+            <span class="amount-mono" style="color: rgba(255,255,255,0.92);">₹7,000</span>
           </div>
           <div class="card-row-bottom">
-            <div class="card-digits" style="color: rgba(255,255,255,0.70);">•••• 4821</div>
-            <div style="font-size: 24px; font-weight: 900; font-style: italic; color: #ffffff; letter-spacing: 0.05em; font-family: 'Inter', sans-serif;">VISA</div>
+            <div class="card-digits" style="color: rgba(255,255,255,0.78); font-size: 10.5px;">+12,000 CI Points Earned</div>
           </div>
         </div>
       </div>
 
-      <!-- Card 4: Purple Mastercard -->
+      <!-- Card 4: Purple (4th card) -->
       <div class="large-stream-card skin-purple" id="onb-stream-card-4">
         <div class="card-content">
           <div class="card-row-top">
-            <span style="font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; font-family: 'Inter', sans-serif;">CIKKA PAY</span>
-            <span class="amount-mono" style="color: #e9d5ff;">₹92,500</span>
+            <span style="font-size: 14.5px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; font-family: 'Inter', sans-serif;">Flight Voucher Redeemed</span>
+            <span class="amount-mono" style="color: #e9d5ff;">₹800 OFF</span>
           </div>
           <div class="card-row-bottom">
-            <div class="card-digits" style="color: #CCD6F6;">•••• 8820</div>
-            <div style="display: flex; align-items: center;">
-              <div style="width: 20px; height: 20px; border-radius: 50%; background-color: #EB001B; opacity: 0.9;"></div>
-              <div style="width: 20px; height: 20px; border-radius: 50%; background-color: #F79E1B; opacity: 0.9; margin-left: -8px;"></div>
-            </div>
+            <div class="card-digits" style="color: #CCD6F6; font-size: 10.5px;">MakeMyTrip / Indigo</div>
           </div>
         </div>
       </div>
