@@ -516,11 +516,6 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return (cardMatch.id && c.id === cardMatch.id) || (cleanTargetLast4 && cLast4 === cleanTargetLast4);
       });
       if (targetCard) {
-        const label = targetCard.bankName || targetCard.name || 'Card';
-        void sendLocalCardNotification(
-          'Card Due Updated',
-          `₹${addAmt.toLocaleString('en-IN')} added to your ${label} (•••• ${targetCard.last4}) due.`
-        );
         void scheduleCardDueReminders(targetCard);
       }
     }
