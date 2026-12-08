@@ -22,7 +22,14 @@
         "NSCameraUsageDescription": "Cikka needs camera access to scan UPI QR codes and take profile photos.",
         "NSPhotoLibraryUsageDescription": "Cikka needs access to your photo library to select and upload your profile picture.",
         "NSFaceIDUsageDescription": "Unlock Cikka securely with Face ID.",
-        "LSApplicationQueriesSchemes": ["tez", "phonepe", "paytmmp", "upi", "gpay", "bhim"]
+        "LSApplicationQueriesSchemes": [
+          "tez",
+          "phonepe",
+          "paytmmp",
+          "upi",
+          "gpay",
+          "bhim"
+        ]
       }
     },
     "android": {
@@ -37,14 +44,41 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/invite" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/mall" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/cikkamall" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewards" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/rewardstore" },
-            { "scheme": "https", "host": "cikka.club", "pathPrefix": "/gift-cards" }
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/mall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/cikkamall"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewards"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/rewardstore"
+            },
+            {
+              "scheme": "https",
+              "host": "cikka.club",
+              "pathPrefix": "/gift-cards"
+            }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "permissions": [
@@ -96,7 +130,10 @@
             "usesCleartextTraffic": true,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "buildArchs": ["arm64-v8a", "armeabi-v7a"],
+            "buildArchs": [
+              "arm64-v8a",
+              "armeabi-v7a"
+            ],
             "extraProguardRules": "# React Native Core & JSI\n-keep class com.facebook.react.** { *; }\n-keep class com.facebook.jni.** { *; }\n-keepclassmembers class * {\n    @com.facebook.react.uimanager.annotations.ReactProp <methods>;\n    @com.facebook.react.uimanager.annotations.ReactPropGroup <methods>;\n}\n\n# Reanimated, Worklets & Gesture Handler\n-keep class com.swmansion.reanimated.** { *; }\n-keep class com.swmansion.worklets.** { *; }\n-keep class com.swmansion.gesturehandler.** { *; }\n\n# React Native SVG & WebView\n-keep class com.horcrux.svg.** { *; }\n-keep class com.reactnativecommunity.webview.** { *; }\n\n# Razorpay Android SDK\n-keep class com.razorpay.** { *; }\n-dontwarn com.razorpay.**\n-keepattributes *Annotation*\n-dontwarn okhttp3.**\n-dontwarn okio.**\n\n# AsyncStorage & SecureStore\n-keep class com.reactnativecommunity.asyncstorage.** { *; }",
             "packagingOptions": {
               "pickFirst": [
@@ -132,7 +169,8 @@
           "color": "#7c3aed",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -20,6 +20,12 @@ export default function ProfileVerifiedRoute() {
     });
   };
 
-  return <AuthProfileVerifiedScreen onContinue={handleContinue} data={params} />;
+  return (
+    <AuthProfileVerifiedScreen
+      onContinue={handleContinue}
+      onRetry={() => router.back()}
+      data={params}
+    />
+  );
 }
 
