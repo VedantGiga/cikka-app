@@ -107,10 +107,11 @@ const MallCategoryProductCard = React.memo(({
         <View style={styles.cardImageWrap}>
           <Image
             source={{ uri: item.image || '' }}
+            recyclingKey={String(item.id)}
             style={styles.cardImage}
             contentFit="cover"
             cachePolicy="memory-disk"
-            transition={150}
+            transition={0}
           />
           {/* In Special Colourful Zone: Prominent discount tag (20% OFF, 25% OFF, 30% OFF, 40% OFF) */}
           {isSpecial && (

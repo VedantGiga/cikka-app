@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
   SecurityService,
@@ -246,26 +246,45 @@ export function SecurityProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refreshDeviceCapabilities]);
 
+  const securityContextValue = useMemo(
+    () => ({
+      isLoadingSecurity,
+      isLocked,
+      lockType,
+      hasSecurityConfigured,
+      hasDeviceLock,
+      hasBiometrics,
+      biometricType,
+      isBackgrounded,
+      isPrompting,
+      setDeviceLockChoice,
+      unlockApp,
+      lockApp,
+      refreshSecurityStatus,
+      refreshDeviceCapabilities,
+      openDeviceSecuritySettings,
+    }),
+    [
+      isLoadingSecurity,
+      isLocked,
+      lockType,
+      hasSecurityConfigured,
+      hasDeviceLock,
+      hasBiometrics,
+      biometricType,
+      isBackgrounded,
+      isPrompting,
+      setDeviceLockChoice,
+      unlockApp,
+      lockApp,
+      refreshSecurityStatus,
+      refreshDeviceCapabilities,
+      openDeviceSecuritySettings,
+    ]
+  );
+
   return (
-    <SecurityContext.Provider
-      value={{
-        isLoadingSecurity,
-        isLocked,
-        lockType,
-        hasSecurityConfigured,
-        hasDeviceLock,
-        hasBiometrics,
-        biometricType,
-        isBackgrounded,
-        isPrompting,
-        setDeviceLockChoice,
-        unlockApp,
-        lockApp,
-        refreshSecurityStatus,
-        refreshDeviceCapabilities,
-        openDeviceSecuritySettings,
-      }}
-    >
+    <SecurityContext.Provider value={securityContextValue}>
       {children}
     </SecurityContext.Provider>
   );
