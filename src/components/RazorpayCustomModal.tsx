@@ -518,7 +518,7 @@ export const RazorpayCustomBridge = React.forwardRef<
 
   if (!keyId || Platform.OS === 'web' || !NativeWebViewComponent) {
     return (
-      <Modal visible={challengeVisible} transparent animationType="fade" onRequestClose={() => {}}>
+      <Modal visible={challengeVisible} transparent animationType="none" onRequestClose={() => {}}>
         <View style={styles.webOverlay}>
           <View style={styles.webCard}>
             <ActivityIndicator size="large" color="#7C3AED" />

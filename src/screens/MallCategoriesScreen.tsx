@@ -307,7 +307,7 @@ export default function MallCategoriesScreen({
                     source={cat.imageSource || { uri: cat.bottomImage }}
                     style={styles.circleImage}
                     contentFit={cat.imageSource ? 'contain' : 'cover'}
-                    transition={150}
+                    transition={0}
                     cachePolicy="memory-disk"
                   />
                 </View>

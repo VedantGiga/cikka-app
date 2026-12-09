@@ -671,7 +671,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
           <Modal
             visible={showTopicPicker}
             transparent
-            animationType="fade"
+            animationType="none"
             statusBarTranslucent={true}
             onRequestClose={() => setShowTopicPicker(false)}
           >
@@ -728,7 +728,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         <Modal
           visible={ticketSuccessModal}
           transparent
-          animationType="fade"
+          animationType="none"
           statusBarTranslucent={true}
           onRequestClose={() => setTicketSuccessModal(false)}
         >
@@ -779,7 +779,7 @@ function HelpSupportScreen({ onBack, onClose, initialView, data }: HelpSupportSc
         <Modal
           visible={customAlertModal.visible}
           transparent
-          animationType="fade"
+          animationType="none"
           statusBarTranslucent={true}
           onRequestClose={() => setCustomAlertModal((prev) => ({ ...prev, visible: false }))}
         >

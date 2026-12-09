@@ -3266,7 +3266,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <Modal
         visible={addressSheetVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
         onRequestClose={closeAddressSheet}
@@ -3538,7 +3538,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <Modal
         visible={cardSheetVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
         onRequestClose={() => { if (!addCardSaving) closeCardSheet(); }}
@@ -3746,7 +3746,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <Modal
         visible={cardVerifyModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
         onRequestClose={() => closeCardVerifyModal()}
@@ -3952,7 +3952,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <Modal
         visible={otpModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         statusBarTranslucent={true}
         navigationBarTranslucent={true}
         onRequestClose={closeOtpModal}

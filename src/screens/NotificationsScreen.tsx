@@ -486,7 +486,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
                 decelerationRate="fast"
                 disableIntervalMomentum={true}
                 showsHorizontalScrollIndicator={false}
-                scrollEventThrottle={16}
+                scrollEventThrottle={32}
                 onScroll={handleCcScroll}
                 onScrollBeginDrag={handleCcScrollBeginDrag}
                 onScrollEndDrag={handleCcScrollEndDrag}

@@ -333,15 +333,6 @@ function TabsLayoutInner() {
       return;
     }
 
-    setMountedTabs((prev) => (prev[normalizedTab] ? prev : { ...prev, [normalizedTab]: true }));
-
-    if (normalizedTab !== 'rewards') {
-      setRewardsInitialAction((prev) => (prev === null ? prev : null));
-    }
-    if (normalizedTab !== 'pay') {
-      setPayInitialAction((prev) => (prev === null ? prev : null));
-    }
-
     if (activeTabRef.current !== 'profile') {
       previousTabRef.current = activeTabRef.current;
     }

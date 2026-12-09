@@ -408,7 +408,7 @@ export default function InTransitCardStack({
               style={styles.productPhoto}
               contentFit="cover"
               cachePolicy="memory-disk"
-              transition={150}
+              transition={0}
             />
           </Animated.View>
         );

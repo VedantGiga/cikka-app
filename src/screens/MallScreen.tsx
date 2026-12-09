@@ -1071,7 +1071,7 @@ const FestHeroDealSlider = React.memo(({
           snapToInterval={HERO_CARD_WIDTH}
           decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
-          scrollEventThrottle={16}
+          scrollEventThrottle={32}
           onTouchStart={() => { isInteractingRef.current = true; }}
           onTouchEnd={() => { isInteractingRef.current = false; }}
           onMomentumScrollEnd={(e) => {
@@ -1089,7 +1089,7 @@ const FestHeroDealSlider = React.memo(({
                 source={{ uri: p.image }}
                 style={styles.festHeroImg}
                 contentFit="contain"
-                transition={150}
+                transition={0}
               />
             </View>
           ))}
@@ -1285,7 +1285,7 @@ const CuratedCategoryGroupSection = React.memo(({
                       source={{ uri: tile.image }}
                       style={styles.festTileImg}
                       contentFit="contain"
-                      transition={150}
+                      transition={0}
                     />
                   </View>
                   <View style={[styles.festTileStrip, { backgroundColor: theme.cardStripBg }]}>
