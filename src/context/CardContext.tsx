@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { apiRequest } from '../api/client';
 import { CIKKA_BANKS } from '../components/home/BankPickerModal';
@@ -617,8 +617,22 @@ export const CardProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await saveCards(DEFAULT_INITIAL_CARDS);
   };
 
+  const contextValue = useMemo(
+    () => ({
+      cards,
+      addCard,
+      removeCard,
+      updateCard,
+      recordCardPurchase,
+      recordCardBillPayment,
+      deductCardBalance,
+      resetCards,
+    }),
+    [cards]
+  );
+
   return (
-    <CardContext.Provider value={{ cards, addCard, removeCard, updateCard, recordCardPurchase, recordCardBillPayment, deductCardBalance, resetCards }}>
+    <CardContext.Provider value={contextValue}>
       {children}
     </CardContext.Provider>
   );

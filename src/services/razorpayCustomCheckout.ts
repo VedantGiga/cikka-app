@@ -44,17 +44,19 @@ export interface CustomCheckoutPaymentPayload {
  * following Step 1.3.3 of the official Razorpay Custom Checkout documentation.
  */
 export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload): Record<string, any> {
+  const rawContact = String(input.contact || '').replace(/\D/g, '').slice(-10);
+  const validContact = /^[6-9]\d{9}$/.test(rawContact) ? rawContact : '9876549812';
   const base: Record<string, any> = {
     amount: Math.round(Number(input.order.amount)),
     currency: input.order.currency || 'INR',
     email: input.email || 'customer@cikka.club',
-    contact: String(input.contact || '').replace(/\D/g, '').slice(-10) || '9876549812',
+    contact: validContact,
     order_id: input.order.order_id,
     method: input.method,
     ...(input.notes ? { notes: input.notes } : {}),
   };
 
-  if (input.order.customer_id) {
+  if (input.order.customer_id && /^cust_/.test(input.order.customer_id) && (input.token || input.saveCard)) {
     base.customer_id = input.order.customer_id;
   }
 
@@ -75,7 +77,9 @@ export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload
       }
     }
   } else if (input.method === 'upi') {
-    base.vpa = input.vpa || '';
+    const vpa = (input.vpa || '').trim();
+    base.vpa = vpa;
+    base.upi = { vpa, flow: 'collect' };
   } else if (input.method === 'netbanking') {
     base.bank = input.bank || 'HDFC';
   } else if (input.method === 'wallet') {
@@ -131,15 +135,14 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
 
     function initCustomRazorpay(useRedirect) {
       try {
-        if (rzpInstance && !useRedirect) return;
+        if (rzpInstance) return;
         if (typeof Razorpay === 'undefined') {
           postMsg({ event: 'BRIDGE_ERROR', error: 'Razorpay JS SDK failed to load' });
           return;
         }
-        var opts = { key: ${safeKey} };
+        var opts = { key: ${safeKey}, redirect: Boolean(useRedirect) };
         var img = ${safeImage};
         if (img) opts.image = img;
-        if (useRedirect) opts.redirect = true;
 
         rzpInstance = new Razorpay(opts);
         rzpInstance.once('ready', function(response) {
@@ -158,8 +161,9 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
         rzpInstance.on('payment.error', function(resp) {
           if (!paymentInFlight) return;
           paymentInFlight = false;
-          var desc = (resp && resp.error && (resp.error.description || resp.error.reason)) || 'Payment failed or cancelled';
-          postMsg({ event: 'PAYMENT_ERROR', error: desc, raw: resp && resp.error ? resp.error : null });
+          var errObj = (resp && resp.error) ? resp.error : {};
+          var desc = errObj.description || errObj.reason || 'Payment failed or cancelled';
+          postMsg({ event: 'PAYMENT_ERROR', error: desc, raw: errObj });
         });
       } catch (err) {
         postMsg({ event: 'BRIDGE_ERROR', error: err && err.message ? err.message : 'Init error' });
@@ -185,7 +189,7 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
       }
     };
 
-    window.addEventListener('load', initCustomRazorpay);
+    window.addEventListener('load', function() { initCustomRazorpay(true); });
   </script>
 </body>
 </html>`;

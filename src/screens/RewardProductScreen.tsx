@@ -305,7 +305,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
           style={styles.heroImage}
           contentFit="cover"
           cachePolicy="memory-disk"
-          transition={150}
+          transition={0}
         />
       </View>
     ),
@@ -349,7 +349,7 @@ export default function RewardProductScreen({ onNavigate, onBack, data }: Reward
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             onScroll={onScrollImages}
-            scrollEventThrottle={16}
+            scrollEventThrottle={32}
             keyExtractor={(_, index) => `hero_img_${index}`}
             renderItem={renderHeroItem}
           />

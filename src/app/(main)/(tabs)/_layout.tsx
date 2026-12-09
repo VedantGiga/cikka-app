@@ -111,31 +111,23 @@ function TabsLayoutInner() {
     };
   });
 
-  // Pre-warm remaining tab layers so tab switching is instant — one tab at a time,
-  // only after running animations/interactions settle, so the first screen never
-  // stutters while four large screens mount at once. (A tab pressed before its turn
-  // still mounts immediately via handleTabPress.)
+  // Pre-warm remaining tab layers right after initial paint so every tab switch is instant
   React.useEffect(() => {
-    const order: MainTabName[] = ['pay', 'home', 'mall', 'rewards', 'profile'];
+    const order: MainTabName[] = ['pay', 'mall', 'rewards', 'home', 'profile'];
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let task: { cancel: () => void } | null = null;
 
     const mountNext = (i: number) => {
       if (cancelled || i >= order.length) return;
-      task = InteractionManager.runAfterInteractions(() => {
-        if (cancelled) return;
-        const tab = order[i];
-        setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-        timer = setTimeout(() => mountNext(i + 1), 450);
-      });
+      const tab = order[i];
+      setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+      timer = setTimeout(() => mountNext(i + 1), 80);
     };
-    timer = setTimeout(() => mountNext(0), 950);
+    timer = setTimeout(() => mountNext(0), 120);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      task?.cancel();
     };
   }, []);
 
@@ -310,7 +302,9 @@ function TabsLayoutInner() {
   }, [isTabsFocused, currentUrlTab, resetNavScroll, applyTabData]);
 
   const handleTabPress = React.useCallback((tabName: string) => {
-    Keyboard.dismiss();
+    if (typeof (Keyboard as any).isVisible === 'function' ? (Keyboard as any).isVisible() : false) {
+      Keyboard.dismiss();
+    }
     const normalizedTab = normalizeMainTab(tabName);
     if (!normalizedTab) return;
 
@@ -477,11 +471,14 @@ function TabsLayoutInner() {
 
   React.useEffect(() => {
     if (!isTabsFocused || Platform.OS === 'web') return;
-    if (activeTab === 'rewards') {
-      setAndroidNavBarLight();
-    } else {
-      setAndroidNavBarDark();
-    }
+    const task = InteractionManager.runAfterInteractions(() => {
+      if (activeTab === 'rewards') {
+        setAndroidNavBarLight();
+      } else {
+        setAndroidNavBarDark();
+      }
+    });
+    return () => task.cancel();
   }, [isTabsFocused, activeTab]);
 
   return (

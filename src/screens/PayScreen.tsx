@@ -545,7 +545,7 @@ export default function PayScreen({
         showsVerticalScrollIndicator={false}
         bounces={!isExpanded}
         overScrollMode={isExpanded ? 'never' : 'auto'}
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onScroll={(e) => {
           scrollOffsetYRef.current = e.nativeEvent.contentOffset.y;
         }}
