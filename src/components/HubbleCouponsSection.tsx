@@ -3419,10 +3419,10 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               style={[
                 styles.floatAssetTravelBag,
                 {
-                  width: Math.round(98 * floatScale),
-                  height: Math.round(132 * floatScale),
+                  width: Math.round(122 * floatScale),
+                  height: Math.round(142 * floatScale),
                   left: isTablet ? Math.round(winWidth * 0.03) : -12,
-                  bottom: Math.round(-44 * floatScale),
+                  bottom: Math.round(-46 * floatScale),
                 },
                 { transform: [{ translateX: floatXPrimary }, { translateY: floatYSecondary }, { rotate: floatRotateBag }] },
               ]}
@@ -5269,10 +5269,10 @@ const styles = StyleSheet.create({
   },
   floatAssetTravelBag: {
     position: 'absolute',
-    bottom: -44,
+    bottom: -46,
     left: -12,
-    width: 98,
-    height: 132,
+    width: 122,
+    height: 142,
     zIndex: 4,
   },
   floatAssetController: {
