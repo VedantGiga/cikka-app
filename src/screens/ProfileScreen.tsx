@@ -1640,7 +1640,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   style={styles.avatarImage}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  transition={150}
+                  transition={0}
                 />
               ) : (
                 <View style={styles.avatarInner}>
@@ -2711,7 +2711,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                   style={styles.exactOrderProductImg}
                                   contentFit="cover"
                                   cachePolicy="memory-disk"
-                                  transition={120}
+                                  transition={0}
                                 />
                               ) : (
                                 <View style={[styles.exactOrderProductImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }]}>
@@ -3103,7 +3103,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   style={styles.dialogTopProductImg}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  transition={120}
+                  transition={0}
                 />
                 <View style={{ flex: 1, justifyContent: 'center' }}>
                   <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
@@ -3207,7 +3207,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   style={styles.dialogTopProductImg}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  transition={120}
+                  transition={0}
                 />
                 <View style={{ flex: 1, justifyContent: 'center' }}>
                   <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
@@ -3328,7 +3328,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   style={styles.dialogTopProductImg}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  transition={120}
+                  transition={0}
                 />
                 <View style={{ flex: 1, justifyContent: 'center' }}>
                   <Text style={styles.dialogTopBrandTag}>{selectedOrder.brand.toUpperCase()}</Text>
@@ -4100,7 +4100,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                         activeOpacity={0.7}
                         onPress={() => {
                           setReceiptPopupEntry(null);
-                          setActiveDrawer('support');
+                          onNavigate?.('help-support');
                         }}
                       >
                         <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Having an issue?</Text>

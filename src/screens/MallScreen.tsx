@@ -61,7 +61,9 @@ import {
 } from 'react-native';
 import Reanimated, {
   Easing as ReanimatedEasing,
+  Extrapolation,
   cancelAnimation,
+  interpolate,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -477,9 +479,10 @@ const MemoizedMallProductCard = React.memo(({
         >
           <Image
             source={{ uri: product.image }}
+            recyclingKey={String(product.id)}
             style={styles.cardImage}
             contentFit="cover"
-            transition={150}
+            transition={0}
             cachePolicy="memory-disk"
           />
         </View>
@@ -580,9 +583,10 @@ const MemoizedCuratedEssentialCard = React.memo(({
         >
           <Image
             source={{ uri: item.image }}
+            recyclingKey={String(item.id)}
             style={styles.cardImage}
             contentFit="cover"
-            transition={150}
+            transition={0}
             cachePolicy="memory-disk"
           />
           <View style={styles.discountBadge}>
@@ -662,9 +666,10 @@ const MemoizedTrendyPickCard = React.memo(({
         <View style={[styles.trendyPickImgWrap, isTablet && { height: Math.round(140 * mScale) }]}>
           <Image
             source={{ uri: item.image }}
+            recyclingKey={String(item.id)}
             style={styles.trendyPickImg}
             contentFit="cover"
-            transition={150}
+            transition={0}
             cachePolicy="memory-disk"
           />
         </View>
@@ -1925,6 +1930,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
   const curatedContainerYRef = useRef(0);
   const festOffsetsRef = useRef<Record<string, { relativeY: number; height: number }>>({});
   const lastScrollYRef = useRef(0);
+  const lastFestCheckYRef = useRef(-100);
   const viewportHeightRef = useRef(Dimensions.get('window').height || 800);
 
   const checkFestsInView = useCallback((scrollY: number, viewportHeight: number) => {
@@ -1966,31 +1972,37 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
     checkFestsInView(lastScrollYRef.current, viewportHeightRef.current);
   }, [checkFestsInView]);
 
-  const mallHeaderScrollY = useState(() => new Animated.Value(0))[0];
+  const mallHeaderScrollYSV = useSharedValue(0);
+  const mallHeaderBgAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(mallHeaderScrollYSV.value, [120, 320], [1, 0], Extrapolation.CLAMP),
+  }));
 
   const handleMainScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollHandler(event);
     const scrollY = event.nativeEvent.contentOffset.y;
-    mallHeaderScrollY.setValue(Math.max(0, scrollY));
-    const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
-    checkFestsInView(scrollY, vH);
-  }, [onScrollHandler, checkFestsInView, mallHeaderScrollY]);
+    mallHeaderScrollYSV.value = Math.max(0, scrollY);
+    if (Math.abs(scrollY - lastFestCheckYRef.current) >= 40) {
+      lastFestCheckYRef.current = scrollY;
+      const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
+      checkFestsInView(scrollY, vH);
+    }
+  }, [onScrollHandler, checkFestsInView, mallHeaderScrollYSV]);
 
   const handleScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
     const scrollY = event.nativeEvent.contentOffset.y;
-    mallHeaderScrollY.setValue(Math.max(0, scrollY));
+    mallHeaderScrollYSV.value = Math.max(0, scrollY);
     const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
     checkFestsInView(scrollY, vH);
-  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollY]);
+  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollYSV]);
 
   const handleMomentumScrollEnd = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onScrollEndHandler();
     const scrollY = event.nativeEvent.contentOffset.y;
-    mallHeaderScrollY.setValue(Math.max(0, scrollY));
+    mallHeaderScrollYSV.value = Math.max(0, scrollY);
     const vH = event.nativeEvent.layoutMeasurement?.height || viewportHeightRef.current;
     checkFestsInView(scrollY, vH);
-  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollY]);
+  }, [onScrollEndHandler, checkFestsInView, mallHeaderScrollYSV]);
 
   // Hold / Long Press Preview Modal State (Powered by Reanimated on UI thread)
   const [previewProduct, setPreviewProduct] = useState<MallProduct | null>(null);
@@ -2483,17 +2495,11 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
           ]}
         >
           {search.trim().length === 0 && sortBy === 'popularity' && (
-            <Animated.View
+            <Reanimated.View
               pointerEvents="none"
               style={[
                 StyleSheet.absoluteFillObject,
-                {
-                  opacity: mallHeaderScrollY.interpolate({
-                    inputRange: [120, 320],
-                    outputRange: [1, 0],
-                    extrapolate: 'clamp',
-                  }),
-                },
+                mallHeaderBgAnimatedStyle,
               ]}
             >
               <LinearGradient
@@ -2502,7 +2508,7 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                 end={{ x: 0.5, y: 1 }}
                 style={StyleSheet.absoluteFillObject}
               />
-            </Animated.View>
+            </Reanimated.View>
           )}
           <Reanimated.View style={headerAnimatedStyle}>
             {/* Header Bar */}
@@ -2737,11 +2743,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
             isTablet && { paddingHorizontal: 28, paddingTop: 16, paddingBottom: 150, gap: 28 },
           ]}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
           bounces={false}
           overScrollMode="never"
           onScroll={handleMainScroll}
-          scrollEventThrottle={16}
+          scrollEventThrottle={32}
           onScrollEndDrag={handleScrollEndDrag}
           onMomentumScrollEnd={handleMomentumScrollEnd}
           keyboardShouldPersistTaps="handled"
@@ -2873,9 +2878,10 @@ export default function MallScreen({ onNavigate, onSelectTab, isActive = true, d
                             >
                               <Image
                                 source={{ uri: imageUri }}
+                                recyclingKey={String(cat.id || cat.name)}
                                 style={[styles.categoryCircleImg, { borderRadius: thumbRadius }]}
                                 contentFit="cover"
-                                transition={150}
+                                transition={0}
                                 cachePolicy="memory-disk"
                               />
                             </View>

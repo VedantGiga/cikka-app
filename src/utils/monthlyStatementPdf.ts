@@ -1,5 +1,6 @@
 import { Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+// @ts-ignore - expo-file-system/legacy runtime export in Expo SDK 54
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 
@@ -224,7 +225,7 @@ export async function downloadMonthlyStatementPdf(params: {
 
     if (!dirUri) {
       const initialUri = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot('Download');
-      const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(initialUri);
+      const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(initialUri ?? undefined);
       if (permissions.granted) {
         dirUri = permissions.directoryUri;
         await AsyncStorage.setItem(STORAGE_KEY, dirUri);

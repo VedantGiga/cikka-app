@@ -833,7 +833,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               scrollYRef.current = y;
               scrollYSV.value = y;
             }}
-            scrollEventThrottle={16}
+            scrollEventThrottle={32}
           >
 
             {/* 1. 🖼️ Visual Hero Carousel & Top Bar (Expandable via Pull-Down + Zoom) */}
@@ -852,7 +852,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
                 disableIntervalMomentum={true}
                 onScroll={handleHeroScroll}
                 onMomentumScrollEnd={handleHeroScrollEnd}
-                scrollEventThrottle={16}
+                scrollEventThrottle={32}
                 style={{ width: screenWidth, height: '100%' }}
                 contentContainerStyle={{ width: screenWidth * Math.max(productImages.length, 1), height: '100%' }}
               >

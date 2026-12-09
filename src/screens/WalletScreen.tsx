@@ -531,6 +531,35 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
   const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const sheetTranslateY = useState(() => new Animated.Value(600))[0];
+  const keyboardOffset = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!withdrawVisible) {
+      keyboardOffset.setValue(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const kbHeight = e?.endCoordinates?.height || 0;
+      Animated.timing(keyboardOffset, {
+        toValue: kbHeight > 0 ? -kbHeight : 0,
+        duration: Platform.OS === 'ios' ? (e?.duration || 240) : 210,
+        useNativeDriver: true,
+      }).start();
+    });
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      Animated.timing(keyboardOffset, {
+        toValue: 0,
+        duration: Platform.OS === 'ios' ? (e?.duration || 220) : 190,
+        useNativeDriver: true,
+      }).start();
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [withdrawVisible, keyboardOffset]);
 
   // Withdrawn State for Confirmation Step
   const [confirmedAmount, setConfirmedAmount] = useState('');
@@ -1030,21 +1059,22 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
       <Modal
         visible={cautionModalVisible}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => closeCautionSheet()}
       >
-        <View style={styles.cautionModalOverlay}>
-          <CikkaBlurBackdrop onPress={() => closeCautionSheet()} />
+        <CikkaBlurBackdrop onPress={() => closeCautionSheet()} />
 
-          <Animated.View
-            style={[
-              styles.cautionSheet,
-              {
-                paddingBottom: Math.max(insets.bottom + 20, Platform.OS === 'android' ? 36 : 28),
-                transform: [{ translateY: cautionTranslateY }],
-              },
-            ]}
-          >
+        <Animated.View
+          style={[
+            styles.cautionSheet,
+            {
+              paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 36 : 32),
+              transform: [{ translateY: cautionTranslateY }],
+            },
+          ]}
+        >
             {/* Top Handle Bar */}
             <View style={styles.sheetHandle} />
 
@@ -1183,13 +1213,14 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
               </TouchableOpacity>
             </View>
           </Animated.View>
-        </View>
       </Modal>
 
       {/* ─── 2. EXACT WITHDRAW MODAL (MATCHING SCREENS.HTML & REFS 4, 5) ─── */}
       <Modal
         visible={withdrawVisible}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={closeWithdrawSheet}
       >
@@ -1199,8 +1230,9 @@ export default function WalletScreen({ onNavigate, onBack, data }: WalletScreenP
           style={[
             styles.darkWithdrawSheet,
             {
-              paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'android' ? 36 : 32),
-              transform: [{ translateY: sheetTranslateY }],
+              marginBottom: -400,
+              paddingBottom: 400 + Math.max(insets.bottom + 24, Platform.OS === 'android' ? 36 : 32),
+              transform: [{ translateY: Animated.add(sheetTranslateY, keyboardOffset) }],
             },
           ]}
         >
@@ -1668,6 +1700,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   cautionSheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     backgroundColor: '#ffffff',
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,

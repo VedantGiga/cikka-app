@@ -3,6 +3,15 @@ import { BlurView } from 'expo-blur';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import {
   ActivityIndicator,
   Animated,
@@ -729,19 +738,249 @@ const CG_WORLD_HEIGHT = 16.57;
 const GLASS_GRADIENT_COLORS: [string, string, string] =
   Platform.OS === 'web'
     ? [
-        'rgba(255, 255, 255, 0.42)',
-        'rgba(218, 240, 255, 0.24)',
-        'rgba(130, 198, 255, 0.28)',
-      ]
+      'rgba(255, 255, 255, 0.42)',
+      'rgba(218, 240, 255, 0.24)',
+      'rgba(130, 198, 255, 0.28)',
+    ]
     : [
-        'rgba(182, 222, 255, 0.98)',
-        'rgba(128, 196, 252, 0.98)',
-        'rgba(92, 178, 250, 0.99)',
-      ];
+      'rgba(182, 222, 255, 0.98)',
+      'rgba(128, 196, 252, 0.98)',
+      'rgba(92, 178, 250, 0.99)',
+    ];
 const GLASS_GRADIENT_LOCATIONS: [number, number, number] = [0, 0.55, 1];
 const GLASS_START = { x: 0.5, y: 0 };
 const GLASS_END = { x: 0.5, y: 1 };
 const cgWrap = (value: number, length: number) => ((value % length) + length) % length;
+
+interface CircularGalleryCardProps {
+  slot: number;
+  index: number;
+  item: CircularGalleryItem;
+  scrollSV: SharedValue<number>;
+  spacing: number;
+  screenWidth: number;
+  containerHeight: number;
+  bend: number;
+  frameW: number;
+  frameH: number;
+  h: number;
+  pad: number;
+  footerH: number;
+  outerRadius: number;
+  innerRadius: number;
+  showTitles: boolean;
+  textColor: string;
+  onPress: (item: CircularGalleryItem, index: number) => void;
+}
+
+const CircularGalleryCard = React.memo<CircularGalleryCardProps>(({
+  slot,
+  index,
+  item,
+  scrollSV,
+  spacing,
+  screenWidth,
+  containerHeight,
+  bend,
+  frameW,
+  frameH,
+  h,
+  pad,
+  footerH,
+  outerRadius,
+  innerRadius,
+  showTitles,
+  textColor,
+  onPress,
+}) => {
+  const arcDepth = useMemo(
+    () => (Math.abs(bend) * Math.max(containerHeight, 360)) / CG_WORLD_HEIGHT,
+    [bend, containerHeight]
+  );
+  const arcHalf = useMemo(
+    () => Math.max(screenWidth, containerHeight * 1.95) / 2,
+    [screenWidth, containerHeight]
+  );
+  const arcRadius = useMemo(
+    () => (arcDepth > 0 ? (arcHalf * arcHalf + arcDepth * arcDepth) / (2 * arcDepth) : 1),
+    [arcHalf, arcDepth]
+  );
+
+  const animatedSlotStyle = useAnimatedStyle(() => {
+    const x = slot * spacing - scrollSV.value;
+    let arcY = 0;
+    let arcAngle = 0;
+    if (bend !== 0 && arcDepth > 0) {
+      const reach = Math.min(Math.abs(x), arcHalf, arcRadius * 0.999);
+      const arc = arcRadius - Math.sqrt(Math.max(0, arcRadius * arcRadius - reach * reach));
+      const signX = x > 0 ? 1 : x < 0 ? -1 : 0;
+      const angle = signX * Math.asin(reach / arcRadius);
+      arcY = bend > 0 ? -arc : arc;
+      arcAngle = bend > 0 ? -angle : angle;
+    }
+    const angleDeg = (-arcAngle * 180) / Math.PI;
+    const distNorm = Math.min(1.25, Math.abs(x) / Math.max(1, spacing));
+    const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
+    const signX = x > 0 ? 1 : x < 0 ? -1 : 0;
+    const yawDeg = -signX * Math.min(14, distNorm * 10);
+    const slotZIndex = Math.round(60 - distNorm * 35);
+
+    return {
+      zIndex: slotZIndex,
+      transform: [
+        { perspective: 950 },
+        { translateX: x },
+        { translateY: -arcY },
+        { rotate: `${angleDeg}deg` },
+        { rotateY: `${yawDeg}deg` },
+        { scale: cardScale },
+      ],
+    };
+  }, [slot, spacing, bend, arcDepth, arcHalf, arcRadius]);
+
+  const initials = (item.text || 'CI')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 2)
+    .toUpperCase();
+  const isCategoryCard = item.cardMode === 'category';
+
+  return (
+    <Reanimated.View
+      style={[
+        cgStyles.cardSlot,
+        {
+          width: frameW,
+          left: screenWidth / 2 - frameW / 2,
+          top: Math.max(4, containerHeight / 2 - frameH / 2 - 14),
+        },
+        animatedSlotStyle,
+      ]}
+    >
+      <TouchableOpacity
+        activeOpacity={0.92}
+        onPress={() => onPress(item, index)}
+        style={[
+          cgStyles.glassFrameShadow,
+          {
+            width: frameW,
+            height: frameH,
+            borderRadius: outerRadius,
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={GLASS_GRADIENT_COLORS}
+          locations={GLASS_GRADIENT_LOCATIONS}
+          start={GLASS_START}
+          end={GLASS_END}
+          style={[
+            cgStyles.glassFrame,
+            {
+              paddingTop: pad,
+              paddingHorizontal: pad,
+              borderRadius: outerRadius,
+            },
+          ]}
+        >
+          {isCategoryCard ? (
+            <View
+              style={[
+                cgStyles.cardBox,
+                {
+                  height: h,
+                  borderRadius: innerRadius,
+                  backgroundColor: item.bgColor || '#4A0404',
+                },
+              ]}
+            >
+              {item.image ? (
+                <ExpoImage
+                  source={{ uri: item.image }}
+                  recyclingKey={String(item.id || index)}
+                  style={StyleSheet.absoluteFillObject}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={0}
+                />
+              ) : (
+                <View style={cgStyles.fallbackBox}>
+                  <Text style={cgStyles.fallbackText}>{initials}</Text>
+                </View>
+              )}
+              <LinearGradient
+                colors={[
+                  item.bgColor || '#4A0404',
+                  `${item.bgColor || '#4A0404'}E6`,
+                  'transparent',
+                ]}
+                locations={[0, 0.28, 0.58]}
+                style={cgStyles.categoryTopScrim}
+                pointerEvents="none"
+              />
+              <View style={cgStyles.categoryCardHeaderOverlay} pointerEvents="none">
+                <Text style={cgStyles.categoryCardTitle} numberOfLines={1}>
+                  {item.text || ''}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View
+              style={[
+                cgStyles.cardBox,
+                {
+                  height: h,
+                  borderRadius: innerRadius,
+                  backgroundColor:
+                    Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.14)' : '#8E9BAA',
+                },
+              ]}
+            >
+              {item.image ? (
+                <>
+                  <ExpoImage
+                    source={{ uri: item.image }}
+                    recyclingKey={`${item.id || index}-bg`}
+                    style={[
+                      StyleSheet.absoluteFillObject,
+                      { transform: [{ scale: 1.35 }] },
+                    ]}
+                    contentFit="cover"
+                    blurRadius={Platform.OS === 'android' ? 14 : 35}
+                    cachePolicy="memory-disk"
+                    transition={0}
+                  />
+                  <ExpoImage
+                    source={{ uri: item.image }}
+                    recyclingKey={`${item.id || index}-fg`}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
+                    transition={0}
+                  />
+                </>
+              ) : (
+                <View style={cgStyles.fallbackBox}>
+                  <Text style={cgStyles.fallbackText}>{initials}</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {showTitles && (
+            <View style={[cgStyles.glassFooter, { height: footerH }]}>
+              <Text
+                style={[cgStyles.titleText, { color: textColor }]}
+                numberOfLines={1}
+              >
+                {isCategoryCard ? (item.subtitle || item.text || '') : (item.text || '')}
+              </Text>
+            </View>
+          )}
+        </LinearGradient>
+      </TouchableOpacity>
+    </Reanimated.View>
+  );
+});
 
 const CircularGallery: React.FC<CircularGalleryProps> = ({
   items = [],
@@ -749,7 +988,6 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   textColor = '#ffffff',
   borderRadius = 0.05,
   scrollSpeed = 2,
-  scrollEase = 0.08,
   itemSize = 1,
   itemAspect = 0.95,
   gap = -0.07,
@@ -759,7 +997,6 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
   resetKey,
   jumpRequest,
   externalScrollDelta = 0,
-  isActive = true,
   onItemClick,
   onActiveChange,
 }) => {
@@ -789,15 +1026,13 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
     return { w, h, pad, frameW, frameH, footerH, spacing, outerRadius, innerRadius };
   }, [screenWidth, containerHeight, itemSize, itemAspect, gap, borderRadius, showTitles]);
 
-  const scrollRef = useRef(0);
-  const targetRef = useRef(0);
+  const scrollSV = useSharedValue(0);
+  const currentScrollRef = useRef(0);
   const activeSlotRef = useRef(0);
-  const lastInputRef = useRef(0);
+  const [centerSlot, setCenterSlot] = useState(0);
   const prevDxRef = useRef(0);
+  const prevDyRef = useRef(0);
   const prevExternalRef = useRef(externalScrollDelta);
-  const rafRef = useRef<number>(0);
-  const wakeAnimRef = useRef<() => void>(() => {});
-  const [, setTick] = useState(0);
 
   const count = items.length;
 
@@ -805,180 +1040,145 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
     preloadCouponFeedback();
   }, []);
 
+  const syncSlot = useCallback(
+    (nextSlot: number) => {
+      if (nextSlot !== activeSlotRef.current) {
+        activeSlotRef.current = nextSlot;
+        setCenterSlot(nextSlot);
+        if (count > 0) {
+          playCouponScrollFeedback();
+          const wrappedIdx = cgWrap(nextSlot, count);
+          React.startTransition(() => {
+            onActiveChange?.(wrappedIdx);
+          });
+        }
+      }
+    },
+    [count, onActiveChange]
+  );
+
   useEffect(() => {
-    scrollRef.current = 0;
-    targetRef.current = 0;
+    currentScrollRef.current = 0;
     activeSlotRef.current = 0;
+    setCenterSlot(0);
+    scrollSV.value = 0;
     onActiveChange?.(0);
-    setTick((t) => (t + 1) % 100000);
-  }, [resetKey, onActiveChange]);
+  }, [resetKey, onActiveChange, scrollSV]);
 
   useEffect(() => {
     if (!jumpRequest || count === 0) return;
-    const currentSlot = Math.round(targetRef.current / Math.max(1, metrics.spacing));
+    const spacing = Math.max(1, metrics.spacing);
+    const currentSlot = Math.round(currentScrollRef.current / spacing);
     const currentIdx = cgWrap(currentSlot, count);
     let delta = jumpRequest.index - currentIdx;
     if (jumpRequest.spin) {
       if (delta <= 0) delta += count;
       if (delta < 3 && count >= 4) delta += count;
-      const targetSlot = currentSlot + delta;
-      if (Math.abs(targetSlot * metrics.spacing - scrollRef.current) > metrics.spacing * 8) {
-        scrollRef.current = (targetSlot - 6) * metrics.spacing;
-      }
-      targetRef.current = targetSlot * metrics.spacing;
     } else {
       if (delta > count / 2) delta -= count;
       if (delta < -count / 2) delta += count;
-      targetRef.current = (currentSlot + delta) * metrics.spacing;
     }
-    lastInputRef.current = Date.now();
-    wakeAnimRef.current();
-  }, [jumpRequest, count, metrics.spacing]);
+    const targetSlot = currentSlot + delta;
+    const targetPx = targetSlot * spacing;
+    currentScrollRef.current = targetPx;
+    scrollSV.value = withTiming(targetPx, {
+      duration: jumpRequest.spin ? 420 : 280,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
+    });
+    syncSlot(targetSlot);
+  }, [jumpRequest, count, metrics.spacing, scrollSV, syncSlot]);
 
   useEffect(() => {
     const diff = externalScrollDelta - prevExternalRef.current;
     prevExternalRef.current = externalScrollDelta;
     if (diff !== 0) {
-      targetRef.current += diff * (scrollSpeed / 2);
-      lastInputRef.current = Date.now();
-      wakeAnimRef.current();
+      const nextPx = currentScrollRef.current + diff * (scrollSpeed / 2);
+      currentScrollRef.current = nextPx;
+      scrollSV.value = nextPx;
+      syncSlot(Math.round(nextPx / Math.max(1, metrics.spacing)));
     }
-  }, [externalScrollDelta, scrollSpeed]);
+  }, [externalScrollDelta, scrollSpeed, metrics.spacing, scrollSV, syncSlot]);
 
-  useEffect(() => {
-    if (!isActive) {
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = 0;
+  const spacingRef = useRef(metrics.spacing);
+  spacingRef.current = metrics.spacing;
+  const syncSlotRef = useRef(syncSlot);
+  syncSlotRef.current = syncSlot;
+
+  // Keep mounted slots centered on the LIVE animated scrollSV position at every millisecond
+  // of a fast fling so cards never unmount ahead of the animation (zero blank frames).
+  useAnimatedReaction(
+    () => Math.round(scrollSV.value / Math.max(1, metrics.spacing)),
+    (nextSlot, prevSlot) => {
+      if (nextSlot !== prevSlot) {
+        runOnJS(syncSlot)(nextSlot);
       }
-      return;
-    }
-
-    let cancelled = false;
-    let lastTime = Date.now();
-
-    const step = () => {
-      rafRef.current = 0;
-      if (cancelled) return;
-
-      const now = Date.now();
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      const follow = 1 - Math.pow(1 - scrollEase, dt * 60);
-      const diff = targetRef.current - scrollRef.current;
-      if (Math.abs(diff) > 0.1) {
-        scrollRef.current += diff * follow;
-        setTick((t) => (t + 1) % 100000);
-      } else if (scrollRef.current !== targetRef.current) {
-        scrollRef.current = targetRef.current;
-        setTick((t) => (t + 1) % 100000);
-      }
-
-      if (snap && now - lastInputRef.current > 140) {
-        const nearest = Math.round(targetRef.current / Math.max(1, metrics.spacing));
-        const snappedTarget = nearest * metrics.spacing;
-        if (Math.abs(targetRef.current - snappedTarget) > 0.5) {
-          targetRef.current = snappedTarget;
-        }
-      }
-
-      if (count > 0) {
-        const currentSlot = Math.round(targetRef.current / Math.max(1, metrics.spacing));
-        if (currentSlot !== activeSlotRef.current) {
-          activeSlotRef.current = currentSlot;
-          playCouponScrollFeedback();
-          onActiveChange?.(cgWrap(currentSlot, count));
-        }
-      }
-
-      const isMoving =
-        Math.abs(targetRef.current - scrollRef.current) > 0.1 ||
-        scrollRef.current !== targetRef.current;
-      const needsSnapCheck =
-        snap &&
-        count > 0 &&
-        (now - lastInputRef.current <= 140 ||
-          Math.abs(
-            targetRef.current -
-              Math.round(targetRef.current / Math.max(1, metrics.spacing)) * metrics.spacing
-          ) > 0.5);
-
-      if (isMoving || needsSnapCheck) {
-        rafRef.current = requestAnimationFrame(step);
-      }
-    };
-
-    const wake = () => {
-      if (cancelled || rafRef.current) return;
-      lastTime = Date.now();
-      rafRef.current = requestAnimationFrame(step);
-    };
-
-    wakeAnimRef.current = wake;
-    if (Math.abs(targetRef.current - scrollRef.current) > 0.1) {
-      wake();
-    }
-
-    return () => {
-      cancelled = true;
-      wakeAnimRef.current = () => {};
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = 0;
-      }
-    };
-  }, [isActive, scrollEase, snap, metrics.spacing, count, onActiveChange]);
+    },
+    [metrics.spacing, syncSlot]
+  );
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) =>
-          Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+          Math.abs(g.dx) > 5 || Math.abs(g.dy) > 5,
         onPanResponderGrant: () => {
           prevDxRef.current = 0;
-          wakeAnimRef.current();
+          prevDyRef.current = 0;
+          currentScrollRef.current = scrollSV.value;
         },
         onPanResponderMove: (_, g) => {
           const dxDelta = g.dx - prevDxRef.current;
+          const dyDelta = g.dy - prevDyRef.current;
           prevDxRef.current = g.dx;
-          targetRef.current -= dxDelta * 1.15;
-          lastInputRef.current = Date.now();
-          wakeAnimRef.current();
+          prevDyRef.current = g.dy;
+          // Down-to-up (dyDelta < 0) scrolls right-to-left (scroll increases);
+          // Up-to-down (dyDelta > 0) scrolls left-to-right (scroll decreases);
+          // Horizontal swipes also work identically.
+          const axisDelta = Math.abs(dyDelta) > Math.abs(dxDelta) ? dyDelta : dxDelta;
+          const nextPx = currentScrollRef.current - axisDelta * 1.25;
+          currentScrollRef.current = nextPx;
+          scrollSV.value = nextPx;
         },
         onPanResponderRelease: (_, g) => {
           prevDxRef.current = 0;
-          targetRef.current -= g.vx * 110 * (scrollSpeed / 2);
-          lastInputRef.current = Date.now();
-          wakeAnimRef.current();
+          prevDyRef.current = 0;
+          const v = Math.abs(g.vy) > Math.abs(g.vx) ? g.vy : g.vx;
+          const speed = Math.abs(v);
+          const spacing = Math.max(1, spacingRef.current);
+          // Cap max fling travel to 5 cards per flick so cards always stay within pre-mounted buffer
+          const maxFlingPx = spacing * 5;
+          const flingFactor = speed > 1.0 ? 260 + (speed - 1.0) * 200 : 170;
+          const rawDelta = -v * flingFactor * (scrollSpeed / 2);
+          const clampedDelta = Math.max(-maxFlingPx, Math.min(maxFlingPx, rawDelta));
+          const projected = currentScrollRef.current + clampedDelta;
+          const targetSlot = snap ? Math.round(projected / spacing) : projected / spacing;
+          const finalPx = snap ? targetSlot * spacing : projected;
+          const travelPx = Math.abs(finalPx - currentScrollRef.current);
+          const duration = Math.min(620, Math.max(220, Math.round(200 + travelPx * 0.3)));
+          currentScrollRef.current = finalPx;
+          scrollSV.value = withTiming(finalPx, {
+            duration,
+            easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+          });
         },
       }),
-    [scrollSpeed]
+    [scrollSpeed, snap, scrollSV]
   );
 
-  const arcOf = (x: number) => {
-    if (!bend) return { y: 0, angle: 0 };
-    const depth = (Math.abs(bend) * Math.max(containerHeight, 360)) / CG_WORLD_HEIGHT;
-    const half = Math.max(screenWidth, containerHeight * 1.95) / 2;
-    const radius = (half * half + depth * depth) / (2 * depth);
-    const reach = Math.min(Math.abs(x), half, radius * 0.999);
-    const arc = radius - Math.sqrt(radius * radius - reach * reach);
-    const angle = Math.sign(x) * Math.asin(reach / radius);
-    return bend > 0 ? { y: -arc, angle: -angle } : { y: arc, angle };
-  };
+  const handleCardPress = useCallback(
+    (item: CircularGalleryItem, index: number) => {
+      onItemClick?.(item, index);
+    },
+    [onItemClick]
+  );
 
   if (count === 0) return null;
 
-  const scroll = scrollRef.current;
-  const firstSlot = Math.floor(
-    (scroll - screenWidth / 2 - metrics.spacing * 2) / metrics.spacing
-  );
-  const lastSlot = Math.ceil(
-    (scroll + screenWidth / 2 + metrics.spacing * 2) / metrics.spacing
-  );
-
+  const bufferSlots = Math.max(4, Math.ceil((screenWidth / 2 + metrics.spacing * 2) / Math.max(1, metrics.spacing)));
   const slots: number[] = [];
-  for (let s = firstSlot; s <= lastSlot; s++) slots.push(s);
+  for (let s = centerSlot - bufferSlots; s <= centerSlot + bufferSlots; s++) {
+    slots.push(s);
+  }
 
   return (
     <View
@@ -987,11 +1187,13 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
       {...(Platform.OS === 'web'
         ? ({
           onWheel: (e: any) => {
-            const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            const rawDelta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
             if (rawDelta) {
-              targetRef.current += rawDelta * 0.9;
-              lastInputRef.current = Date.now();
-              wakeAnimRef.current();
+              const spacing = Math.max(1, metrics.spacing);
+              const nextPx = currentScrollRef.current + rawDelta * 0.9;
+              currentScrollRef.current = nextPx;
+              scrollSV.value = nextPx;
+              syncSlot(Math.round(nextPx / spacing));
             }
           },
         } as any)
@@ -1000,157 +1202,28 @@ const CircularGallery: React.FC<CircularGalleryProps> = ({
       {slots.map((slot) => {
         const index = cgWrap(slot, count);
         const item = items[index];
-        const x = slot * metrics.spacing - scroll;
-        const arc = arcOf(x);
-        const angleDeg = `${(-arc.angle * 180) / Math.PI}deg`;
-        const distNorm = Math.min(1.25, Math.abs(x) / Math.max(1, metrics.spacing));
-        const cardScale = 1 - Math.min(0.11, distNorm * 0.085);
-        const yawDeg = `${-Math.sign(x) * Math.min(14, distNorm * 10)}deg`;
-        const slotZIndex = Math.round(60 - distNorm * 35);
-        const initials = (item.text || 'CI')
-          .replace(/[^a-zA-Z0-9]/g, '')
-          .slice(0, 2)
-          .toUpperCase();
-        const isCategoryCard = item.cardMode === 'category';
-
         return (
-          <View
+          <CircularGalleryCard
             key={slot}
-            style={[
-              cgStyles.cardSlot,
-              {
-                width: metrics.frameW,
-                left: screenWidth / 2 - metrics.frameW / 2,
-                top: Math.max(4, containerHeight / 2 - metrics.frameH / 2 - 14),
-                zIndex: slotZIndex,
-                transform: [
-                  { perspective: 950 },
-                  { translateX: x },
-                  { translateY: -arc.y },
-                  { rotate: angleDeg },
-                  { rotateY: yawDeg },
-                  { scale: cardScale },
-                ],
-              },
-            ]}
-          >
-            <TouchableOpacity
-              activeOpacity={0.92}
-              onPress={() => onItemClick?.(item, index)}
-              style={[
-                cgStyles.glassFrameShadow,
-                {
-                  width: metrics.frameW,
-                  height: metrics.frameH,
-                  borderRadius: metrics.outerRadius,
-                },
-              ]}
-            >
-              <LinearGradient
-                colors={GLASS_GRADIENT_COLORS}
-                locations={GLASS_GRADIENT_LOCATIONS}
-                start={GLASS_START}
-                end={GLASS_END}
-                style={[
-                  cgStyles.glassFrame,
-                  {
-                    paddingTop: metrics.pad,
-                    paddingHorizontal: metrics.pad,
-                    borderRadius: metrics.outerRadius,
-                  },
-                ]}
-              >
-                {isCategoryCard ? (
-                  <View
-                    style={[
-                      cgStyles.cardBox,
-                      {
-                        height: metrics.h,
-                        borderRadius: metrics.innerRadius,
-                        backgroundColor: item.bgColor || '#4A0404',
-                      },
-                    ]}
-                  >
-                    {item.image ? (
-                      <ExpoImage
-                        source={{ uri: item.image }}
-                        style={StyleSheet.absoluteFillObject}
-                        contentFit="cover"
-                        cachePolicy="memory-disk"
-                      />
-                    ) : (
-                      <View style={cgStyles.fallbackBox}>
-                        <Text style={cgStyles.fallbackText}>{initials}</Text>
-                      </View>
-                    )}
-                    <LinearGradient
-                      colors={[
-                        item.bgColor || '#4A0404',
-                        `${item.bgColor || '#4A0404'}E6`,
-                        'transparent',
-                      ]}
-                      locations={[0, 0.28, 0.58]}
-                      style={cgStyles.categoryTopScrim}
-                      pointerEvents="none"
-                    />
-                    <View style={cgStyles.categoryCardHeaderOverlay} pointerEvents="none">
-                      <Text style={cgStyles.categoryCardTitle} numberOfLines={1}>
-                        {item.text || ''}
-                      </Text>
-                    </View>
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      cgStyles.cardBox,
-                      {
-                        height: metrics.h,
-                        borderRadius: metrics.innerRadius,
-                        backgroundColor:
-                          Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.14)' : '#8E9BAA',
-                      },
-                    ]}
-                  >
-                    {item.image ? (
-                      <>
-                        <ExpoImage
-                          source={{ uri: item.image }}
-                          style={[
-                            StyleSheet.absoluteFillObject,
-                            { transform: [{ scale: 1.35 }] },
-                          ]}
-                          contentFit="cover"
-                          blurRadius={55}
-                          cachePolicy="memory-disk"
-                        />
-                        <ExpoImage
-                          source={{ uri: item.image }}
-                          style={StyleSheet.absoluteFillObject}
-                          contentFit="contain"
-                          cachePolicy="memory-disk"
-                        />
-                      </>
-                    ) : (
-                      <View style={cgStyles.fallbackBox}>
-                        <Text style={cgStyles.fallbackText}>{initials}</Text>
-                      </View>
-                    )}
-                  </View>
-                )}
-
-                {showTitles && (
-                  <View style={[cgStyles.glassFooter, { height: metrics.footerH }]}>
-                    <Text
-                      style={[cgStyles.titleText, { color: textColor }]}
-                      numberOfLines={1}
-                    >
-                      {isCategoryCard ? (item.subtitle || item.text || '') : (item.text || '')}
-                    </Text>
-                  </View>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+            slot={slot}
+            index={index}
+            item={item}
+            scrollSV={scrollSV}
+            spacing={metrics.spacing}
+            screenWidth={screenWidth}
+            containerHeight={containerHeight}
+            bend={bend}
+            frameW={metrics.frameW}
+            frameH={metrics.frameH}
+            h={metrics.h}
+            pad={metrics.pad}
+            footerH={metrics.footerH}
+            outerRadius={metrics.outerRadius}
+            innerRadius={metrics.innerRadius}
+            showTitles={showTitles}
+            textColor={textColor}
+            onPress={handleCardPress}
+          />
         );
       })}
     </View>

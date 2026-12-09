@@ -287,8 +287,7 @@ const GeniePillItem = React.memo<GeniePillItemProps>(({
 
 interface NavTabButtonProps {
   index: number;
-  pillTranslateX: SharedValue<number>;
-  tabWidthSV: SharedValue<number>;
+  pillIndexSV: SharedValue<number>;
   tabScale: SharedValue<number>;
   panHandlers: any;
   iconSize?: number;
@@ -296,8 +295,7 @@ interface NavTabButtonProps {
 
 const NavTabButton = React.memo<NavTabButtonProps>(({
   index,
-  pillTranslateX,
-  tabWidthSV,
+  pillIndexSV,
   tabScale,
   panHandlers,
   iconSize = 24,
@@ -307,10 +305,9 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   }));
 
   const activeIconStyle = useAnimatedStyle(() => {
-    const w = tabWidthSV.value > 0 ? tabWidthSV.value : 68;
     const opacity = interpolate(
-      pillTranslateX.value,
-      [(index - 0.48) * w, (index - 0.24) * w, (index + 0.24) * w, (index + 0.48) * w],
+      pillIndexSV.value,
+      [index - 0.45, index - 0.2, index + 0.2, index + 0.45],
       [0, 1, 1, 0],
       Extrapolation.CLAMP
     );
@@ -318,10 +315,9 @@ const NavTabButton = React.memo<NavTabButtonProps>(({
   });
 
   const inactiveIconStyle = useAnimatedStyle(() => {
-    const w = tabWidthSV.value > 0 ? tabWidthSV.value : 68;
     const activeOpacity = interpolate(
-      pillTranslateX.value,
-      [(index - 0.48) * w, (index - 0.24) * w, (index + 0.24) * w, (index + 0.48) * w],
+      pillIndexSV.value,
+      [index - 0.45, index - 0.2, index + 0.2, index + 0.45],
       [0, 1, 1, 0],
       Extrapolation.CLAMP
     );
@@ -394,10 +390,9 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   const navVisibleProgressSV = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
-    navVisibleProgressSV.value = withSpring(visible ? 1 : 0, {
-      damping: 26,
-      stiffness: 240,
-      mass: 0.85,
+    navVisibleProgressSV.value = withTiming(visible ? 1 : 0, {
+      duration: 210,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
   }, [visible, navVisibleProgressSV]);
 
@@ -466,40 +461,42 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
   // Circle diameter: dockHeight (68px phone, 82px tablet). Gap: dockGap.
   const dockWidth = totalNavWidth - dockHeight - dockGap;
   const initialTrackWidth = Math.max(dockWidth - 12, 100);
-  const [measuredTrackWidth, setMeasuredTrackWidth] = useState<number>(initialTrackWidth);
+  const measuredTrackWidthRef = useRef<number>(initialTrackWidth);
 
-  useEffect(() => {
-    setMeasuredTrackWidth(Math.max(dockWidth - 12, 100));
-  }, [dockWidth]);
-
-  const tabWidth = measuredTrackWidth / 4;
+  const tabWidth = initialTrackWidth / 4;
   const tabWidthRef = useRef(tabWidth);
   tabWidthRef.current = tabWidth;
 
   const targetTabRef = useRef<number>(activeTab);
   const tabWidthSV = useSharedValue(tabWidth);
-  const pillTranslateX = useSharedValue(activeTab * tabWidth);
+  const pillIndexSV = useSharedValue(activeTab);
+
+  useEffect(() => {
+    const fallbackTrackW = Math.max(dockWidth - 12, 100);
+    measuredTrackWidthRef.current = fallbackTrackW;
+    const nextTabW = fallbackTrackW / 4;
+    tabWidthRef.current = nextTabW;
+    tabWidthSV.value = nextTabW;
+  }, [dockWidth, tabWidthSV]);
 
   const activePillStyle = useAnimatedStyle(() => ({
     width: tabWidthSV.value,
-    transform: [{ translateX: pillTranslateX.value }],
+    transform: [{ translateX: pillIndexSV.value * tabWidthSV.value }],
   }));
 
   useEffect(() => {
     tabWidthSV.value = tabWidth;
-    pillTranslateX.value = targetTabRef.current * tabWidth;
-  }, [tabWidth, tabWidthSV, pillTranslateX]);
+  }, [tabWidth, tabWidthSV]);
 
-  // Smooth UI-thread spring pill slide; avoids restarting an in-flight spring to the same tab
+  // Smooth UI-thread pill slide in normalized tab units; immune to layout width updates
   const moveToTab = useCallback((targetIdx: number, force = false) => {
     if (!force && targetTabRef.current === targetIdx) return;
     targetTabRef.current = targetIdx;
-    pillTranslateX.value = withSpring(targetIdx * tabWidthRef.current, {
-      damping: 25,
-      stiffness: 270,
-      mass: 0.82,
+    pillIndexSV.value = withTiming(targetIdx, {
+      duration: 220,
+      easing: ReanimatedEasing.bezier(0.22, 1, 0.36, 1),
     });
-  }, [pillTranslateX]);
+  }, [pillIndexSV]);
 
   const moveToTabRef = useRef(moveToTab);
   moveToTabRef.current = moveToTab;
@@ -768,8 +765,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
             tabHoldTimerRef.current = null;
           }
           const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
-          const clampedX = Math.max(0, Math.min(3 * curTabW, tabIdx * curTabW + gestureState.dx));
-          pillTranslateX.value = clampedX;
+          const clampedIdx = Math.max(0, Math.min(3, tabIdx + gestureState.dx / curTabW));
+          pillIndexSV.value = clampedIdx;
           return;
         }
 
@@ -867,10 +864,10 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
 
         if (isHorizontalDrag) {
           const curTabW = tabWidthRef.current > 0 ? tabWidthRef.current : 68;
-          const clampedX = Math.max(0, Math.min(3 * curTabW, tabIdx * curTabW + gestureState.dx));
-          const targetIdx = Math.max(0, Math.min(3, Math.round(clampedX / curTabW)));
+          const clampedIdx = Math.max(0, Math.min(3, tabIdx + gestureState.dx / curTabW));
+          const targetIdx = Math.max(0, Math.min(3, Math.round(clampedIdx)));
           moveToTabRef.current(targetIdx, true);
-          requestAnimationFrame(() => callbacksRef.current.onTabPress(targetIdx));
+          callbacksRef.current.onTabPress(targetIdx);
           return;
         }
 
@@ -878,10 +875,8 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
           Math.abs(gestureState.dx) < Math.max(tabWidthRef.current * 0.9, 60) &&
           Math.abs(gestureState.dy) < 48;
         if (isTap) {
-          // Start the pill on the UI thread first, then switch the screen on the next
-          // frame so the JS render can't delay the slide; both now animate together.
           moveToTabRef.current(tabIdx);
-          requestAnimationFrame(() => callbacksRef.current.onTabPress(tabIdx));
+          callbacksRef.current.onTabPress(tabIdx);
         } else {
           moveToTabRef.current(targetTabRef.current, true);
         }
@@ -1067,8 +1062,11 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
               style={styles.tabsTrack}
               onLayout={(e) => {
                 const w = e.nativeEvent.layout.width;
-                if (w > 0 && Math.abs(w - measuredTrackWidth) > 1) {
-                  setMeasuredTrackWidth(w);
+                if (w > 0 && Math.abs(w - measuredTrackWidthRef.current) > 1.5) {
+                  measuredTrackWidthRef.current = w;
+                  const nextTabW = w / 4;
+                  tabWidthRef.current = nextTabW;
+                  tabWidthSV.value = nextTabW;
                 }
               }}
             >
@@ -1083,32 +1081,28 @@ export const FloatingBottomNav = React.memo<FloatingBottomNavProps>(({
 
               <NavTabButton
                 index={0}
-                pillTranslateX={pillTranslateX}
-                tabWidthSV={tabWidthSV}
+                pillIndexSV={pillIndexSV}
                 tabScale={tabScale0}
                 panHandlers={tabPanResponders[0].panHandlers}
                 iconSize={navIconSize}
               />
               <NavTabButton
                 index={1}
-                pillTranslateX={pillTranslateX}
-                tabWidthSV={tabWidthSV}
+                pillIndexSV={pillIndexSV}
                 tabScale={tabScale1}
                 panHandlers={tabPanResponders[1].panHandlers}
                 iconSize={navIconSize}
               />
               <NavTabButton
                 index={2}
-                pillTranslateX={pillTranslateX}
-                tabWidthSV={tabWidthSV}
+                pillIndexSV={pillIndexSV}
                 tabScale={tabScale2}
                 panHandlers={tabPanResponders[2].panHandlers}
                 iconSize={navIconSize}
               />
               <NavTabButton
                 index={3}
-                pillTranslateX={pillTranslateX}
-                tabWidthSV={tabWidthSV}
+                pillIndexSV={pillIndexSV}
                 tabScale={tabScale3}
                 panHandlers={tabPanResponders[3].panHandlers}
                 iconSize={navIconSize}

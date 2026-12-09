@@ -1396,7 +1396,7 @@ export default function HomeScreen({
                       ]}
                       contentFit="cover"
                       cachePolicy="memory-disk"
-                      transition={150}
+                      transition={0}
                     />
                   ) : (
                     <View
@@ -1935,7 +1935,7 @@ export default function HomeScreen({
           bounces={true}
           overScrollMode="never"
           onScroll={onScrollHandler}
-          scrollEventThrottle={16}
+          scrollEventThrottle={32}
           onScrollEndDrag={onScrollEndHandler}
           onMomentumScrollEnd={onScrollEndHandler}
           keyboardShouldPersistTaps="handled"
