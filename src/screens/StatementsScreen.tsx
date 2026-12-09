@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   ActivityIndicator,
   Modal,
@@ -453,7 +454,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
             onPress={() => setSelectedEntry(null)}
           />
           {selectedEntry ? (
-            <View style={styles.receiptSheet}>
+            <BottomSlideSheet style={styles.receiptSheet}>
               <ViewShot ref={receiptShotRef} options={{ format: 'png', quality: 1.0 }}>
                 <View style={styles.receiptPass}>
                   <View style={styles.receiptPassTop}>
@@ -504,7 +505,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
                   <Text style={styles.sheetSecondaryText}>Email</Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </BottomSlideSheet>
           ) : null}
         </View>
       </Modal>
@@ -523,7 +524,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
             activeOpacity={1}
             onPress={() => setEmailModalVisible(false)}
           />
-          <View style={styles.emailSheet}>
+          <BottomSlideSheet visible={emailModalVisible} style={styles.emailSheet}>
             <Text style={styles.emailSheetTitle}>Email Statement</Text>
             <Text style={styles.emailSheetSub}>Receive your verified ledger summary via email.</Text>
 
@@ -553,7 +554,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
                 <Text style={styles.sheetPrimaryText}>Send Statement</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </BottomSlideSheet>
         </View>
       </Modal>
     </View>

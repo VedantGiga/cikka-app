@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   StyleSheet,
   Text,
@@ -653,7 +654,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
           style={styles.photoLightboxOverlay}
           onPress={() => setSelectedPhoto(null)}
         >
-          <View style={styles.photoLightboxCard}>
+          <BottomSlideSheet visible={Boolean(selectedPhoto)} style={styles.photoLightboxCard}>
             <TouchableOpacity
               style={styles.photoLightboxCloseBtn}
               onPress={() => setSelectedPhoto(null)}
@@ -672,7 +673,7 @@ export default function RatingsReviewsScreen({ onNavigate, onBack, data }: Ratin
               />
             )}
             <Text style={styles.photoLightboxCaption}>Verified Customer Unboxing Photo</Text>
-          </View>
+          </BottomSlideSheet>
         </Pressable>
       </Modal>
     </View>

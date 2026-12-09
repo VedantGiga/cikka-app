@@ -58,7 +58,8 @@ export function MallShareModal({
   const [sharingPass, setSharingPass] = useState(false);
   const shareCardCanvasRef = useRef<any>(null);
 
-  const scaleAnim = useState(() => new Animated.Value(0.92))[0];
+  const slideAnim = useState(() => new Animated.Value(280))[0];
+  const scaleAnim = useState(() => new Animated.Value(0.96))[0];
   const opacityAnim = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
@@ -66,7 +67,8 @@ export function MallShareModal({
       setActiveTab('link');
       setCopied(false);
       setSharingPass(false);
-      scaleAnim.setValue(0.92);
+      slideAnim.setValue(280);
+      scaleAnim.setValue(0.96);
       opacityAnim.setValue(0);
 
       if (productImage) {
@@ -74,11 +76,18 @@ export function MallShareModal({
       }
 
       Animated.parallel([
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          damping: 22,
+          mass: 0.85,
+          stiffness: 240,
+          useNativeDriver: true,
+        }),
         Animated.spring(scaleAnim, {
           toValue: 1,
-          damping: 18,
+          damping: 20,
           mass: 0.8,
-          stiffness: 140,
+          stiffness: 180,
           useNativeDriver: true,
         }),
         Animated.timing(opacityAnim, {
@@ -92,8 +101,14 @@ export function MallShareModal({
 
   const handleClose = () => {
     Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 280,
+        duration: 160,
+        easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+        useNativeDriver: true,
+      }),
       Animated.timing(scaleAnim, {
-        toValue: 0.94,
+        toValue: 0.96,
         duration: 160,
         easing: Easing.bezier(0.25, 0.1, 0.25, 1),
         useNativeDriver: true,
@@ -275,7 +290,7 @@ export function MallShareModal({
         styles.shareCard,
         {
           opacity: opacityAnim,
-          transform: [{ scale: scaleAnim }],
+          transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
         },
       ]}
       pointerEvents="box-none"

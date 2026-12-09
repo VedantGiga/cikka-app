@@ -1,4 +1,5 @@
 import { CikkaIcon } from '@/components/CikkaComponents';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import {
   formatRelativeTimeFromIso,
@@ -672,7 +673,8 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
             <View style={styles.prefBackdrop} />
           </TouchableOpacity>
 
-          <View
+          <BottomSlideSheet
+            visible={showPreferences}
             style={[
               styles.prefSheet,
               { paddingBottom: Math.max(insets.bottom + 18, Platform.OS === 'android' ? 36 : 28) },
@@ -726,7 +728,7 @@ export default function NotificationsScreen({ onNavigate, onBack }: Notification
             >
               <Text style={styles.prefDoneText}>Done</Text>
             </TouchableOpacity>
-          </View>
+          </BottomSlideSheet>
         </View>
       </Modal>
     </View>

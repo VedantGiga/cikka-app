@@ -35,6 +35,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   ActivityIndicator,
   Animated,
@@ -1088,7 +1089,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start();
   };
 
-  const closeStatementsPage = () => {
+  const closeStatementsPage = useCallback(() => {
     if (data?.from === 'home' || data?.from === 'pay') {
       setIsStatementsPageOpen(false);
       onNavigate?.(data.from);
@@ -1105,7 +1106,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         onNavigate?.(data.from);
       }
     });
-  };
+  }, [data?.from, onNavigate, statementsSlideAnim]);
 
   // Dedicated slide animation for full-screen Payment History Page (matching Statements)
   const historySlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
@@ -1148,7 +1149,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start();
   };
 
-  const closeSupportPage = () => {
+  const closeSupportPage = useCallback(() => {
     Animated.timing(supportSlideAnim, {
       toValue: SCREEN_WIDTH,
       duration: 260,
@@ -1157,16 +1158,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     }).start(() => {
       setIsSupportPageOpen(false);
     });
-  };
-
-  useEffect(() => {
-    if (!isSupportPageOpen) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeSupportPage();
-      return true;
-    });
-    return () => sub.remove();
-  }, [isSupportPageOpen]);
+  }, [supportSlideAnim]);
 
   // Dedicated slide animation for full-screen Saved Delivery Addresses Page
   const addressesSlideAnim = useState(() => new Animated.Value(SCREEN_WIDTH))[0];
@@ -1226,30 +1218,99 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     });
   }, [addAddressSlideAnim]);
 
+  const backStateRef = useRef({
+    receiptPopupEntry,
+    addAddressFormData,
+    isAddressesPageOpen,
+    isHistoryPageOpen,
+    isSupportPageOpen,
+    isStatementsPageOpen,
+    selectedStatementMonthKey,
+    activeDrawer,
+    closeAddAddressPage,
+    closeAddressesPage,
+    closeHistoryPage,
+    closeSupportPage,
+    closeStatementsPage,
+  });
+  backStateRef.current = {
+    receiptPopupEntry,
+    addAddressFormData,
+    isAddressesPageOpen,
+    isHistoryPageOpen,
+    isSupportPageOpen,
+    isStatementsPageOpen,
+    selectedStatementMonthKey,
+    activeDrawer,
+    closeAddAddressPage,
+    closeAddressesPage,
+    closeHistoryPage,
+    closeSupportPage,
+    closeStatementsPage,
+  };
+
+  // Unified Android swipe-back / hardware-back handler for Profile sub-pages and drawers:
+  // closes the deepest active view back toward the Profile menu before letting tabs switch away.
   useFocusEffect(
     useCallback(() => {
-      if (!isAddressesPageOpen || !isActive || addAddressFormData !== null) return;
+      if (!isActive || Platform.OS === 'web') return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        closeAddressesPage();
-        return true;
+        const s = backStateRef.current;
+        if (s.receiptPopupEntry) {
+          setReceiptPopupEntry(null);
+          return true;
+        }
+        if (s.addAddressFormData !== null) {
+          s.closeAddAddressPage();
+          return true;
+        }
+        if (s.isAddressesPageOpen) {
+          s.closeAddressesPage();
+          return true;
+        }
+        if (s.isHistoryPageOpen) {
+          s.closeHistoryPage();
+          return true;
+        }
+        if (s.isSupportPageOpen) {
+          s.closeSupportPage();
+          return true;
+        }
+        if (s.isStatementsPageOpen) {
+          if (s.selectedStatementMonthKey !== null) {
+            setSelectedStatementMonthKey(null);
+          } else {
+            s.closeStatementsPage();
+          }
+          return true;
+        }
+        if (s.activeDrawer !== 'none') {
+          setActiveDrawer('none');
+          return true;
+        }
+        return false;
       });
       return () => sub.remove();
-    }, [isAddressesPageOpen, isActive, addAddressFormData, closeAddressesPage])
+    }, [isActive])
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!isHistoryPageOpen || !isActive) return;
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        closeHistoryPage();
-        return true;
-      });
-      return () => sub.remove();
-    }, [isHistoryPageOpen, isActive, closeHistoryPage])
-  );
-
+  // Reset Profile to the root menu whenever navigating away from Profile
   useEffect(() => {
     slideAnim.setValue(0);
+    if (!isActive) {
+      setReceiptPopupEntry(null);
+      setSelectedStatementMonthKey(null);
+      setIsStatementsPageOpen(false);
+      statementsSlideAnim.setValue(SCREEN_WIDTH);
+      setIsHistoryPageOpen(false);
+      historySlideAnim.setValue(SCREEN_WIDTH);
+      setIsSupportPageOpen(false);
+      supportSlideAnim.setValue(SCREEN_WIDTH);
+      setIsAddressesPageOpen(false);
+      addressesSlideAnim.setValue(SCREEN_WIDTH);
+      setAddAddressFormData(null);
+      setActiveDrawer('none');
+    }
   }, [isActive]);
 
   const handleDismiss = () => {
@@ -4019,7 +4080,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                   const imgUri = !isPay ? (orderItem?.image || orderItem?.productImage || orderItem?.items?.[0]?.image) : null;
 
                   return (
-                    <View style={{ backgroundColor: '#ffffff', borderRadius: 28, marginHorizontal: 14, marginBottom: 18, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, alignItems: 'center' }}>
+                    <BottomSlideSheet style={{ backgroundColor: '#ffffff', borderRadius: 28, marginHorizontal: 14, marginBottom: 18, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, alignItems: 'center' }}>
                       <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 18 }} />
                       {isPay ? (
                         <Image
@@ -4104,7 +4165,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                       >
                         <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Having an issue?</Text>
                       </TouchableOpacity>
-                    </View>
+                    </BottomSlideSheet>
                   );
                 })()}
               </View>

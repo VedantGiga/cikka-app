@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { CikkaIcon } from '../components/CikkaComponents';
-import { BrandItem, INITIAL_FEATURED_BRANDS } from '../components/HubbleCouponsSection';
+import { BrandItem } from '../components/HubbleCouponsSection';
 import { setGlobalLastActiveTab } from '../utils/activeTabState';
 import { getCachedHubbleBrands, setCachedHubbleBrands } from '../utils/hubbleCatalogCache';
 import { smartSearchCoupons } from '../utils/smartCouponSearch';
@@ -138,10 +138,12 @@ const filterBrandsByCategory = (pool: BrandItem[], categoryName: string): BrandI
 const CouponGridCard = React.memo(
   ({
     brand,
+    cardWidth,
     imageHeight,
     onPress,
   }: {
     brand: BrandItem;
+    cardWidth: number;
     imageHeight: number;
     onPress: (brand: BrandItem) => void;
   }) => {
@@ -153,7 +155,7 @@ const CouponGridCard = React.memo(
 
     return (
       <TouchableOpacity
-        style={styles.couponCardOuter}
+        style={[styles.couponCardOuter, { width: cardWidth }]}
         activeOpacity={0.9}
         onPress={() => onPress(brand)}
       >
@@ -203,17 +205,15 @@ export default function AllCouponCategoriesScreen() {
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
 
-  const [catalogBrands, setCatalogBrands] = useState<BrandItem[]>(() => {
-    const cached = getCachedHubbleBrands();
-    return cached.length > 0 ? cached : INITIAL_FEATURED_BRANDS;
-  });
+  const [catalogBrands, setCatalogBrands] = useState<BrandItem[]>(() => getCachedHubbleBrands());
+  const [loading, setLoading] = useState<boolean>(() => getCachedHubbleBrands().length === 0);
   const [selectedCategory, setSelectedCategory] = useState<string>('New Brands');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const listRef = useRef<FlatList<BrandItem> | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    apiRequest('/hubble/brands?limit=400')
+    apiRequest('/hubble/brands?limit=1000')
       .then((res) => {
         if (mounted && res?.data && Array.isArray(res.data) && res.data.length > 0) {
           const mapped = res.data.map(mapApiBrand);
@@ -221,7 +221,10 @@ export default function AllCouponCategoriesScreen() {
           setCachedHubbleBrands(mapped);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
     return () => {
       mounted = false;
     };
@@ -266,20 +269,19 @@ export default function AllCouponCategoriesScreen() {
     };
   }, [catalogBrands, selectedCategory, isSearching, trimmedSearch]);
 
-  const cardImageHeight = Math.max(
-    120,
-    Math.round(((screenWidth - 16 * 2 - 12) / 2) * 0.88)
-  );
+  const cardWidth = Math.max(130, Math.floor((screenWidth - 32 - 12) / 2));
+  const cardImageHeight = Math.max(120, Math.round(cardWidth * 0.88));
 
   const renderCouponItem = useCallback(
     ({ item }: { item: BrandItem }) => (
       <CouponGridCard
         brand={item}
+        cardWidth={cardWidth}
         imageHeight={cardImageHeight}
         onPress={handleSelectBrand}
       />
     ),
-    [cardImageHeight, handleSelectBrand]
+    [cardWidth, cardImageHeight, handleSelectBrand]
   );
 
   const keyExtractor = useCallback((item: BrandItem) => item.id, []);
@@ -389,22 +391,28 @@ export default function AllCouponCategoriesScreen() {
           ) : null
         }
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <CikkaIcon name="Search" size={32} color="#FFFFFF" />
-            <Text style={styles.emptyText}>
-              No coupons found{isSearching ? ` for "${searchQuery.trim()}"` : ''}
-            </Text>
-            <TouchableOpacity
-              style={styles.clearBtn}
-              activeOpacity={0.85}
-              onPress={() => {
-                setSearchQuery('');
-                setSelectedCategory('New Brands');
-              }}
-            >
-              <Text style={styles.clearBtnText}>Reset Filters</Text>
-            </TouchableOpacity>
-          </View>
+          loading ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>Loading coupons…</Text>
+            </View>
+          ) : (
+            <View style={styles.emptyBox}>
+              <CikkaIcon name="Search" size={32} color="#FFFFFF" />
+              <Text style={styles.emptyText}>
+                No coupons found{isSearching ? ` for "${searchQuery.trim()}"` : ''}
+              </Text>
+              <TouchableOpacity
+                style={styles.clearBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setSearchQuery('');
+                  setSelectedCategory('New Brands');
+                }}
+              >
+                <Text style={styles.clearBtnText}>Reset Filters</Text>
+              </TouchableOpacity>
+            </View>
+          )
         }
       />
     </View>
@@ -497,7 +505,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   couponCardOuter: {
-    width: '48.4%',
     borderRadius: 20,
   },
   couponCardFrame: {

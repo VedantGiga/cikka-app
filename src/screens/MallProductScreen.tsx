@@ -15,6 +15,7 @@ import { fetchProductById, getInMemoryCatalog } from '@/services/mallService';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BottomSlideSheet } from '@/components/common/BottomSlideSheet';
 import {
   BackHandler,
   Dimensions,
@@ -1526,7 +1527,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
           style={styles.photoLightboxOverlay}
           onPress={() => setSelectedReviewPhoto(null)}
         >
-          <View style={styles.photoLightboxCard}>
+          <BottomSlideSheet visible={Boolean(selectedReviewPhoto)} style={styles.photoLightboxCard}>
             <TouchableOpacity
               style={styles.photoLightboxCloseBtn}
               onPress={() => setSelectedReviewPhoto(null)}
@@ -1545,7 +1546,7 @@ export default function MallProductScreen({ onNavigate, onBack, data }: MallProd
               />
             )}
             <Text style={styles.photoLightboxCaption}>Verified Customer Unboxing Photo</Text>
-          </View>
+          </BottomSlideSheet>
         </Pressable>
       </Modal>
     </GestureHandlerRootView>
