@@ -207,6 +207,10 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
     setOriginLayout(null);
   }, []);
 
+  const handleCouponOrderSuccess = useCallback(() => {
+    refreshWallet().catch(() => { });
+  }, [refreshWallet]);
+
   const { onScrollHandler, onScrollEndHandler } = useNavScrollHandlers();
   const { products: mallProducts, refreshing, refresh } = useMallProducts();
 
@@ -606,9 +610,7 @@ export default function RewardsScreen({ onNavigate, data, isActive = true }: Rew
               isActive={isActive && tab === 'coupons'}
               initialBrandId={data?.brandId ? String(data.brandId) : undefined}
               onSearchOpenChange={setIsCouponsSearchOpen}
-              onOrderSuccess={() => {
-                refreshWallet().catch(() => { });
-              }}
+              onOrderSuccess={handleCouponOrderSuccess}
             />
         </View>
 

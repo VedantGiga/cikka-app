@@ -13,6 +13,7 @@ import { Stack, usePathname, useRootNavigationState, useRouter, useSegments } fr
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { enableFreeze, enableScreens } from 'react-native-screens';
 import { isRewardStoreScreen, setAndroidNavBarDark, setAndroidNavBarLight } from '../utils/navigationBar';
 import { getGlobalLastActiveTab, subscribeGlobalActiveTab } from '../utils/activeTabState';
 import '../utils/applyGlobalFont';
@@ -33,6 +34,10 @@ import AppLockScreen from '../screens/AppLockScreen';
 import { trackUserActivity } from '../utils/activityTracker';
 
 SplashScreen.preventAutoHideAsync().catch(() => { });
+if (Platform.OS !== 'web') {
+  enableScreens(true);
+  enableFreeze(true);
+}
 
 // Inject global Inter font & responsive resets for web rendering matching design system
 if (typeof document !== 'undefined') {

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
 import { useAuth } from './AuthContext';
@@ -524,20 +524,23 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [token, activeUserId, wallet.ciPoints, wallet.cashPaise, wallet.cashRupees, fetchWallet]
   );
 
+  const value = useMemo<WalletContextType>(
+    () => ({
+      wallet,
+      ledger,
+      isLoading,
+      isRefreshing,
+      refreshWallet: fetchWallet,
+      withdraw,
+      claimAppRatingReward,
+      creditPoints,
+      creditCashback,
+    }),
+    [wallet, ledger, isLoading, isRefreshing, fetchWallet, withdraw, claimAppRatingReward, creditPoints, creditCashback]
+  );
+
   return (
-    <WalletContext.Provider
-      value={{
-        wallet,
-        ledger,
-        isLoading,
-        isRefreshing,
-        refreshWallet: fetchWallet,
-        withdraw,
-        claimAppRatingReward,
-        creditPoints,
-        creditCashback,
-      }}
-    >
+    <WalletContext.Provider value={value}>
       {children}
     </WalletContext.Provider>
   );

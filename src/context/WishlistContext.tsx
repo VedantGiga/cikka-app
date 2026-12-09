@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { getUserScopedKey, STORAGE_BASE_KEYS } from '../utils/sessionStorage';
@@ -128,18 +128,21 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setWishlist(new Set<string>());
   }, []);
 
+  const value = useMemo<WishlistContextType>(
+    () => ({
+      wishlist,
+      wishlistCount: wishlist.size,
+      isFavorite,
+      toggleWishlist,
+      addToWishlist,
+      removeFromWishlist,
+      clearWishlist,
+    }),
+    [wishlist, isFavorite, toggleWishlist, addToWishlist, removeFromWishlist, clearWishlist]
+  );
+
   return (
-    <WishlistContext.Provider
-      value={{
-        wishlist,
-        wishlistCount: wishlist.size,
-        isFavorite,
-        toggleWishlist,
-        addToWishlist,
-        removeFromWishlist,
-        clearWishlist,
-      }}
-    >
+    <WishlistContext.Provider value={value}>
       {children}
     </WishlistContext.Provider>
   );

@@ -2,7 +2,7 @@ import { Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 
-const TICK_SOUND_ASSET = require('../../assets/sounds/coupon-tick.wav');
+const TICK_SOUND_ASSET = require('../../assets/sounds/coupon-tick.mp3');
 const MIN_FEEDBACK_INTERVAL_MS = 45;
 
 let tickPlayer: AudioPlayer | null = null;
@@ -27,7 +27,7 @@ function ensureAudioPlayer(): AudioPlayer | null {
   if (!tickPlayer) {
     try {
       const player = createAudioPlayer(TICK_SOUND_ASSET);
-      player.volume = 0.85;
+      player.volume = 1.0;
       tickPlayer = player;
     } catch {
       return null;
@@ -58,12 +58,12 @@ export function playCouponScrollFeedback(): void {
   try {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {
       try {
-        Vibration.vibrate(12);
+        Vibration.vibrate(14);
       } catch {}
     });
   } catch {
     try {
-      Vibration.vibrate(12);
+      Vibration.vibrate(14);
     } catch {}
   }
 

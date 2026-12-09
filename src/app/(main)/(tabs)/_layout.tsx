@@ -127,10 +127,10 @@ function TabsLayoutInner() {
         if (cancelled) return;
         const tab = order[i];
         setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-        timer = setTimeout(() => mountNext(i + 1), 180);
+        timer = setTimeout(() => mountNext(i + 1), 450);
       });
     };
-    timer = setTimeout(() => mountNext(0), 350);
+    timer = setTimeout(() => mountNext(0), 950);
 
     return () => {
       cancelled = true;
