@@ -623,6 +623,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
     | 'rateCikka'
     | 'editExchangeAddress'
     | 'rewardLockInfo'
+    | 'support'
   >(() => (data?.openDrawer && data.openDrawer !== 'statements' && data.openDrawer !== 'support' && data.openDrawer !== 'addresses' ? data.openDrawer : 'none'));
 
   useEffect(() => {
@@ -4228,8 +4229,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
                   <View style={styles.viewAllGrid}>
                     {selectedMonthStatement.entries
-                      .filter((e) => statementMonthFilter === 'all' || e.kind === statementMonthFilter)
-                      .map((entry) => {
+                      .filter((e: any) => statementMonthFilter === 'all' || e.kind === statementMonthFilter)
+                      .map((entry: any) => {
                         if (entry.kind === 'pay') {
                           const item = entry.payItem;
                           const amtFormatted = `₹${entry.amountNum.toLocaleString('en-IN', {

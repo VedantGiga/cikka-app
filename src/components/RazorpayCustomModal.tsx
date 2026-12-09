@@ -1,6 +1,8 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Dimensions,
   Modal,
   Platform,
   StyleSheet,
@@ -73,6 +75,21 @@ export const RazorpayCustomBridge = React.forwardRef<
   const [challengeVisible, setChallengeVisible] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [statusText, setStatusText] = useState('');
+  const [bridgeKey, setBridgeKey] = useState(0);
+  const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
+
+  useEffect(() => {
+    if (challengeVisible) {
+      slideAnim.setValue(Dimensions.get('window').height);
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        damping: 26,
+        mass: 0.85,
+        stiffness: 220,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [challengeVisible, slideAnim]);
 
   const bridgeHtml = useMemo(
     () => (keyId ? buildRazorpayCustomBridgeHtml(keyId) : ''),
@@ -158,11 +175,24 @@ export const RazorpayCustomBridge = React.forwardRef<
     submitPayment(payload: CustomCheckoutPaymentPayload, verifyExtra: Record<string, any> = {}) {
       verifyExtraRef.current = verifyExtra;
       orderIdRef.current = payload.order.order_id;
+      const baseApi = getActiveBaseUrl();
+      const publicCallback = /^https:\/\//i.test(baseApi)
+        ? `${baseApi}/payment/custom-callback`
+        : 'https://api.cikka.club/api/payment/custom-callback';
       const effectivePayload: CustomCheckoutPaymentPayload =
         Platform.OS !== 'web' && !payload.callbackUrl
-          ? { ...payload, callbackUrl: `${getActiveBaseUrl()}/payment/custom-callback` }
+          ? { ...payload, callbackUrl: publicCallback }
           : payload;
       const createData = buildCustomCreatePaymentData(effectivePayload);
+      console.log('[RazorpayCustomBridge Submit]', {
+        order_id: createData.order_id,
+        amount: createData.amount,
+        method: createData.method,
+        hasCard: Boolean(createData.card),
+        hasToken: Boolean(createData.token),
+        save: createData.save,
+        callback_url: createData.callback_url,
+      });
 
       if (Platform.OS === 'web') {
         const rzp = webRzpRef.current;
@@ -203,9 +233,13 @@ export const RazorpayCustomBridge = React.forwardRef<
     } else if (data.event === 'PAYMENT_SUCCESS') {
       await finishPayment(data as CheckoutSuccessResponse);
     } else if (data.event === 'PAYMENT_ERROR' || data.event === 'BRIDGE_ERROR') {
+      console.warn('[RazorpayCustomBridge Error]', data);
       setChallengeVisible(false);
       setVerifying(false);
-      onFailure(data.error || 'Payment failed', data.raw);
+      bridgeReadyRef.current = false;
+      setBridgeKey((k) => k + 1);
+      const detail = data?.raw?.description || data?.error || 'Payment failed';
+      onFailure(detail, data.raw);
     }
   };
 
@@ -227,18 +261,21 @@ export const RazorpayCustomBridge = React.forwardRef<
       pointerEvents={challengeVisible ? 'auto' : 'none'}
       style={challengeVisible ? styles.fullscreenOverlay : styles.hiddenBridge}
     >
-      <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Secure Bank Verification</Text>
+      <Animated.View style={[styles.modalContainer, { transform: [{ translateY: slideAnim }] }]}>
+        <View style={styles.sheetTopBar}>
+          <View style={styles.dragHandle} />
           {!verifying && (
             <TouchableOpacity
               onPress={() => {
                 setChallengeVisible(false);
+                setVerifying(false);
+                bridgeReadyRef.current = false;
+                setBridgeKey((k) => k + 1);
                 onCancel?.();
               }}
               style={styles.closeBtn}
             >
-              <CikkaIcon name="X" size={18} color="#94a3b8" />
+              <CikkaIcon name="X" size={16} color="#475569" />
             </TouchableOpacity>
           )}
         </View>
@@ -250,6 +287,7 @@ export const RazorpayCustomBridge = React.forwardRef<
           </View>
         ) : (
           <NativeWebViewComponent
+            key={bridgeKey}
             ref={webViewRef}
             originWhitelist={['*']}
             source={{ html: bridgeHtml, baseUrl: 'https://checkout.razorpay.com' }}
@@ -269,10 +307,11 @@ export const RazorpayCustomBridge = React.forwardRef<
               onFailure(e?.nativeEvent?.description || 'Failed to load bank verification page.');
             }}
             onHttpError={(e: any) => {
-              if (e?.nativeEvent?.statusCode >= 400) {
+              const code = e?.nativeEvent?.statusCode;
+              if (code && code >= 500) {
                 setChallengeVisible(false);
                 setVerifying(false);
-                onFailure(`Bank verification error (HTTP ${e.nativeEvent.statusCode}).`);
+                onFailure(`Bank verification error (HTTP ${code}).`);
               }
             }}
             javaScriptEnabled
@@ -285,7 +324,7 @@ export const RazorpayCustomBridge = React.forwardRef<
             style={styles.webview}
           />
         )}
-      </SafeAreaView>
+      </Animated.View>
     </View>
   );
 });
@@ -303,20 +342,48 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
     elevation: 9999,
+    backgroundColor: 'rgba(9, 9, 15, 0.56)',
+    justifyContent: 'flex-end',
+  },
+  modalContainer: {
+    width: '100%',
+    height: '76%',
+    maxHeight: 650,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
     backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 20,
   },
-  modalContainer: { flex: 1, backgroundColor: '#FFFFFF' },
-  header: {
-    flexDirection: 'row',
+  sheetTopBar: {
+    height: 36,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#F1F5F9',
   },
-  headerTitle: { color: '#0F172A', fontSize: 15, fontWeight: '700' },
-  closeBtn: { padding: 6 },
+  dragHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+  },
+  closeBtn: {
+    position: 'absolute',
+    right: 12,
+    top: 4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   webview: { flex: 1, backgroundColor: '#FFFFFF' },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: '#FFFFFF' },
   loadingText: { color: '#475569', fontSize: 14, fontWeight: '500' },

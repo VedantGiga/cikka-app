@@ -103,7 +103,7 @@ export const WalletCardRevealModal: React.FC<WalletCardRevealModalProps> = ({
         // Fallback via XMLHttpRequest for file:// or asset:/ URIs on Android
         try {
           const xhr = new XMLHttpRequest();
-          xhr.open('GET', uri, true);
+          xhr.open('GET', uri!, true);
           xhr.responseType = 'arraybuffer';
           xhr.onload = () => {
             if (!cancelled && xhr.response && xhr.response.byteLength > 0) {
