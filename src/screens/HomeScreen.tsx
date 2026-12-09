@@ -352,15 +352,22 @@ export default function HomeScreen({
   // Real-time clock tick so due countdowns refresh immediately on app resume or midnight rollover
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
-    const interval = setInterval(() => setNowTick(Date.now()), 60_000);
+    // Tick only while Home is visible: a hidden Home re-rendering its whole tree every
+    // minute competes with navigation on the other tabs. On return, refresh only if the
+    // minute actually rolled over (returning the same value lets React skip the render).
+    if (!isActive) return;
+    const refresh = () =>
+      setNowTick((prev) => (Date.now() - prev >= 60_000 ? Date.now() : prev));
+    refresh();
+    const interval = setInterval(refresh, 60_000);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setNowTick(Date.now());
+      if (state === 'active') refresh();
     });
     return () => {
       clearInterval(interval);
       sub.remove();
     };
-  }, []);
+  }, [isActive]);
 
   // Authoritative Dues Calculation across all linked cards (total sum & nearest due date)
   const duesInfo = useMemo(() => {

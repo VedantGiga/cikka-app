@@ -1310,6 +1310,8 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
   const floatAnimA = useState(() => new Animated.Value(0))[0];
   const floatAnimB = useState(() => new Animated.Value(0))[0];
 
+  // Only animate while the Rewards/coupons tab is actually on screen; a hidden tab's
+  // infinite loops would otherwise keep stealing UI-thread frames from navigation.
   useEffect(() => {
     if (!isActive) return;
 
@@ -4287,17 +4289,15 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
               <ScrollView
                 contentContainerStyle={[
                   styles.detailScrollContent,
-                  isTablet && {
-                    maxWidth: 430,
-                    width: '100%',
-                    alignSelf: 'center',
+                  isTablet && winHeight >= 900 && {
                     flexGrow: 1,
                     justifyContent: 'center',
                   },
-                  { paddingBottom: Math.max(insets.bottom + 36, 44) },
+                  { paddingTop: 12, paddingBottom: Math.max(insets.bottom + 110, 120) },
                 ]}
                 showsVerticalScrollIndicator={false}
                 style={[
+                  { flex: 1 },
                   confirmModalVisible && {
                     opacity: 0.18,
                     ...(Platform.OS === 'web' ? ({ filter: 'blur(8px)', WebkitFilter: 'blur(8px)' } as any) : {}),
@@ -4305,7 +4305,18 @@ export const HubbleCouponsSection: React.FC<HubbleCouponsSectionProps> = ({
                 ]}
               >
                 {/* 3D Flippable Crisp White Perforated Ticket Card */}
-                <View style={styles.ticketFlipStage}>
+                <View
+                  style={[
+                    styles.ticketFlipStage,
+                    {
+                      maxWidth: isTablet ? 460 : 420,
+                      width: '100%',
+                      alignSelf: 'center',
+                      ...(winHeight < 760 ? { transform: [{ scale: 0.88 }], marginVertical: -24 } : {}),
+                      ...(isCompactPhone ? { transform: [{ scale: 0.84 }], marginTop: -8, marginBottom: -28 } : {}),
+                    },
+                  ]}
+                >
                   <Animated.View
                     pointerEvents={ticketBackSide === 'none' ? 'auto' : 'none'}
                     style={[

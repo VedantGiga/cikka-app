@@ -16,7 +16,7 @@ import { useCards } from '@/context/CardContext';
 import { useWallet } from '@/context/WalletContext';
 import '@/utils/applyGlobalFont';
 import { notifyBillpayClosed } from '@/utils/billpayEvents';
-import { resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
+import { isAllowedExternalUrl, isTrustedSetuMessageOrigin, resolveExternalUrlCandidates, shouldOpenExternally } from '@/utils/billpayUrl';
 import { setAndroidNavBarDark } from '@/utils/navigationBar';
 import { saveSelectedBiller } from '@/utils/selectedBillersStore';
 import {
@@ -1838,6 +1838,11 @@ const openExternally = async (url: string) => {
   // Android intent:// URLs are rebuilt into their real scheme (e.g. upi://), then the
   // S.browser_fallback_url; the first one the OS accepts wins.
   for (const candidate of resolveExternalUrlCandidates(url)) {
+    // Only hand allowlisted schemes (UPI apps, https, tel, mailto, market) to the OS.
+    if (!isAllowedExternalUrl(candidate)) {
+      console.warn('[Billpay] Blocked external URL scheme', candidate.split(':')[0]);
+      continue;
+    }
     try {
       await Linking.openURL(candidate);
       return;
@@ -2617,6 +2622,11 @@ export function BillpayWebviewScreen({
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
+      // Trust boundary: only accept messages posted by Setu pages.
+      if (!isTrustedSetuMessageOrigin(event.nativeEvent.url)) {
+        console.warn('[Billpay] Ignored WebView message from untrusted origin');
+        return;
+      }
       const data = event.nativeEvent.data;
       if (isUnloadMessage(data)) {
         close();

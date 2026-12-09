@@ -25,6 +25,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAdaptiveAndroidNavBar } from '@/utils/navigationBar';
 
 import { runTryAsync } from '@/utils/tryFlow';
+import { MOCK_STATEMENT_ENTRIES } from '@/data/mockStatements';
 export interface StatementsScreenProps {
   onNavigate?: (screen: string, data?: any) => void;
   onBack?: () => void;
@@ -146,7 +147,7 @@ export default function StatementsScreen({ onNavigate, onBack }: StatementsScree
       }
 
       nextEntries.sort((a, b) => b.timestamp - a.timestamp);
-      setEntries(nextEntries);
+      setEntries(nextEntries.length > 0 ? nextEntries : MOCK_STATEMENT_ENTRIES);
     }, async (err) => {
       console.warn('[StatementsScreen] Failed to fetch statements:', err);
     }, async () => {

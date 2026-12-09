@@ -36,6 +36,7 @@ export interface CustomCheckoutPaymentPayload {
   vpa?: string;
   bank?: string;
   wallet?: string;
+  callbackUrl?: string;
 }
 
 /**
@@ -81,6 +82,10 @@ export function buildCustomCreatePaymentData(input: CustomCheckoutPaymentPayload
     base.wallet = input.wallet || 'payzapp';
   }
 
+  if (input.callbackUrl) {
+    base.callback_url = input.callbackUrl;
+  }
+
   return base;
 }
 
@@ -97,14 +102,14 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <script type="text/javascript" src="https://checkout.razorpay.com/v1/razorpay.js"></script>
+  <script type="text/javascript" src="https://checkout.razorpay.com/v1/razorpay.js" onerror="window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({event:'BRIDGE_ERROR',error:'Failed to load Razorpay SDK'}))"></script>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 0; background: #09090b; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
     .loader { text-align: center; padding: 24px; }
-    .spinner { width: 34px; height: 34px; border: 3px solid rgba(124,58,237,0.25); border-top-color: #7c3aed; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+    .spinner { width: 34px; height: 34px; border: 3px solid rgba(124,58,237,0.2); border-top-color: #7c3aed; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    p { font-size: 13px; color: #94a3b8; margin: 0; }
+    p { font-size: 13px; color: #475569; margin: 0; }
   </style>
 </head>
 <body>
@@ -124,9 +129,9 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
       } catch (e) {}
     }
 
-    function initCustomRazorpay() {
+    function initCustomRazorpay(useRedirect) {
       try {
-        if (rzpInstance) return;
+        if (rzpInstance && !useRedirect) return;
         if (typeof Razorpay === 'undefined') {
           postMsg({ event: 'BRIDGE_ERROR', error: 'Razorpay JS SDK failed to load' });
           return;
@@ -134,6 +139,7 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
         var opts = { key: ${safeKey} };
         var img = ${safeImage};
         if (img) opts.image = img;
+        if (useRedirect) opts.redirect = true;
 
         rzpInstance = new Razorpay(opts);
         rzpInstance.once('ready', function(response) {
@@ -162,7 +168,11 @@ export function buildRazorpayCustomBridgeHtml(keyId: string, logoUrl?: string): 
 
     window.__cikkaSubmitCustomPayment = function(data) {
       try {
-        if (!rzpInstance) initCustomRazorpay();
+        if (data && data.callback_url) {
+          initCustomRazorpay(true);
+        } else if (!rzpInstance) {
+          initCustomRazorpay(false);
+        }
         if (!rzpInstance) {
           postMsg({ event: 'PAYMENT_ERROR', error: 'Payment gateway not ready. Please retry.' });
           return;

@@ -1567,14 +1567,21 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     });
 
   /** create-order / pay-with-card body: the quote request + quote_id + exact server total. */
-  const buildCheckoutBody = (q: MallQuote) => ({
-    ...(quoteRequest || {}),
-    quote_id: q.quote_id,
-    amount_in_paise: q.total_paise,
-    currency: 'INR',
-    receipt: `mall_rcpt_${Date.now()}`,
-    ...buildMallSnapshot(),
-  });
+  const buildCheckoutBody = (q: MallQuote) => {
+    const resolvedPaise =
+      typeof q.total_paise === 'number' && Number.isFinite(q.total_paise) && q.total_paise > 0
+        ? Math.round(q.total_paise)
+        : Math.round((Number(q.total) || finalTotal || 0) * 100);
+    return {
+      ...(quoteRequest || {}),
+      quote_id: q.quote_id,
+      amount: resolvedPaise,
+      amount_in_paise: resolvedPaise,
+      currency: 'INR',
+      receipt: `mall_rcpt_${Date.now()}`,
+      ...buildMallSnapshot(),
+    };
+  };
 
   /** Full verification payload so /payment/verify-payment and /payment/verify-card-otp record exact items, rewards, and cashback usage. */
   const buildVerificationPayload = (overrideAmountPaise?: number) => ({
@@ -1838,6 +1845,55 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
     }
 
     await handleCustomCheckoutPay();
+  };
+
+  const handleOpenRazorpayCardCheckout = async () => {
+    setErrorMsg('');
+    setInfoMsg('');
+    if (!activeAddress || !activeAddress.fullAddr) {
+      setErrorMsg('Please add or select a delivery address to proceed.');
+      setShowNewAddressForm(true);
+      openAddressSheet();
+      return;
+    }
+    if (!quote || !quoteReady) {
+      setErrorMsg(quoteError || 'Updating the price… please wait a moment and try again.');
+      if (!quoteLoading) refreshQuote();
+      return;
+    }
+    setPaying(true);
+    try {
+      const orderRes = await apiRequest<{
+        success: boolean;
+        order_id: string;
+        key_id: string;
+        amount: number;
+        currency?: string;
+        customer_id?: string | null;
+        quote?: MallQuote;
+      }>('/payment/create-order', {
+        method: 'POST',
+        body: JSON.stringify(buildCheckoutBody(quote)),
+      });
+      if (orderRes?.quote) acceptQuote(orderRes.quote);
+      const effectiveTotal = orderRes?.quote?.total ?? quote.total;
+      if (orderRes?.key_id && !rzpKeyId) setRzpKeyId(orderRes.key_id);
+      setCheckoutTotal(effectiveTotal);
+      setCheckoutCardLabel('Card (Razorpay)');
+      setCheckoutOrder({
+        order_id: orderRes.order_id,
+        key_id: orderRes.key_id || rzpKeyId,
+        amount: orderRes.amount ?? Math.round(effectiveTotal * 100),
+        currency: orderRes.currency || 'INR',
+        customer_id: orderRes.customer_id || customerId || null,
+      });
+    } catch (err: any) {
+      if (!handlePricingError(err)) {
+        setErrorMsg(describePaymentError(err));
+      }
+    } finally {
+      setPaying(false);
+    }
   };
 
   const handleCustomCheckoutPay = async () => {
@@ -2393,7 +2449,8 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const payingRef = useRef(paying);
   payingRef.current = paying;
   const canSlideRef = useRef(false);
-  canSlideRef.current = !paying && safeCardIdx >= 0;
+  const hasSelectedPayment = paymentMode !== 'saved_card' || safeCardIdx >= 0;
+  canSlideRef.current = !paying && hasSelectedPayment;
 
   const panResponder = useMemo(
     () =>
@@ -2577,9 +2634,6 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
               [
                 { id: 'saved_card', label: 'Saved Cards', enabled: true },
                 { id: 'new_card', label: 'New Card', enabled: rzpMethods?.card !== false },
-                { id: 'upi', label: 'UPI', enabled: rzpMethods?.upi !== false },
-                { id: 'netbanking', label: 'Netbanking', enabled: rzpMethods?.netbanking !== false },
-                { id: 'wallet', label: 'Wallets', enabled: rzpMethods?.wallet !== false },
               ] as const
             )
               .filter((t) => t.enabled)
@@ -2647,13 +2701,17 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
               {cardsNotice ? <Text style={[styles.cardItemDue, { marginTop: 8 }]}>{cardsNotice}</Text> : null}
 
-              {/* Add Card directly from Checkout */}
-              <TouchableOpacity style={styles.addCardBtn} onPress={openCardSheet} activeOpacity={0.85}>
+              {/* Add New Card inside Checkout */}
+              <TouchableOpacity
+                style={styles.addCardBtn}
+                onPress={() => setPaymentMode('new_card')}
+                activeOpacity={0.85}
+              >
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
                   <Line x1="12" y1="5" x2="12" y2="19" />
                   <Line x1="5" y1="12" x2="19" y2="12" />
                 </Svg>
-                <Text style={styles.addCardText}>Add Card</Text>
+                <Text style={styles.addCardText}>Add New Card</Text>
               </TouchableOpacity>
             </>
           )}
@@ -2976,7 +3034,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
 
         {/* Sliding Track (Brex-Style "Slide to pay with card") */}
         <View
-          style={[styles.sliderTrack, safeCardIdx < 0 && styles.sliderTrackLocked]}
+          style={[styles.sliderTrack, !hasSelectedPayment && styles.sliderTrackLocked]}
           onLayout={(e) => {
             const w = e.nativeEvent.layout.width;
             if (w > 0) setSliderTrackWidth(w);
@@ -3011,7 +3069,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           <Animated.View
             style={[
               styles.sliderThumb,
-              safeCardIdx < 0 && { elevation: 0, shadowOpacity: 0 },
+              !hasSelectedPayment && { elevation: 0, shadowOpacity: 0 },
               {
                 transform: [{ translateX: slideX }],
               },
@@ -3853,12 +3911,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       <RazorpayModal
         visible={!!checkoutOrder}
         order={checkoutOrder}
-        productName="Cikka Mall"
+        productName=" "
         description={`Order Payment${deliveryOption === 'express' ? ' (Express Delivery)' : ''}`}
         userName={activeAddress?.name?.replace(/^.*·\s*/, '') || panName || ''}
         userEmail={userEmail}
         userPhone={activeAddress?.phone || welcomePhone || ''}
-        preferCard={!!checkoutOrder?.token_id}
+        preferCard={true}
         verifyEndpoint="/payment/verify-payment"
         verifyPayloadExtra={buildVerificationPayload()}
         onClose={() => {

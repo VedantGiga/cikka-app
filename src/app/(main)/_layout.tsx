@@ -67,8 +67,9 @@ export default function MainLayout() {
       <Stack.Screen 
         name="mall-category" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
-          animationDuration: isWeb ? 0 : 280,
+          animation: 'none',
+          animationDuration: 0,
+          contentStyle: { backgroundColor: '#FFFFFF', flex: 1 },
         }}
       />
       <Stack.Screen name="mall-product" />
@@ -159,21 +160,24 @@ export default function MainLayout() {
       <Stack.Screen 
         name="help-support" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          animation: 'none',
+          animationDuration: 0,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="support-concierge" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          animation: 'none',
+          animationDuration: 0,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />
       <Stack.Screen 
         name="help-center" 
         options={{
-          animation: isWeb ? 'none' : 'slide_from_right',
+          animation: 'none',
+          animationDuration: 0,
           contentStyle: { backgroundColor: '#F8F9FC', flex: 1 },
         }}
       />

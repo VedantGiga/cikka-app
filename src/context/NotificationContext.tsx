@@ -18,6 +18,15 @@ import { getUserScopedKey, STORAGE_BASE_KEYS } from '@/utils/sessionStorage';
  */
 export const INCLUDE_MOCK_NOTIFICATIONS = false;
 
+/** Cheap identity of what the UI shows, used to skip no-op list updates. */
+function notificationListSignature(list: NotificationItem[] | null | undefined): string {
+  if (!list || list.length === 0) return '';
+  let sig = '';
+  for (const n of list) sig += `${n.id}|${n.read ? 1 : 0}|${n.time}|${n.title}|${n.desc}
+`;
+  return sig;
+}
+
 export interface NotificationItem {
   id: string;
   category: 'bills' | 'rewards' | 'security' | 'orders';
@@ -546,8 +555,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           .map(normalizeServerNotification)
           .filter((item) => !isExcludedWalletNotification(item) && !isNotificationExpired(item));
         const merged = mergeRealAndMockNotifications(normalized, notificationsRef.current);
-        setNotifications(merged);
-        saveNotifications(merged, reqNotifsKey);
+        // The 30s poll usually returns the same list. Replacing it with a new array would
+        // change the context value and re-render every consumer (Home, Profile, Rewards…)
+        // even in hidden tabs — so only update when something visible actually changed.
+        if (notificationListSignature(merged) !== notificationListSignature(notificationsRef.current)) {
+          setNotifications(merged);
+          saveNotifications(merged, reqNotifsKey);
+        }
       }
     } catch (err) {
       if (!String(err).includes('token') && !String(err).includes('seller') && !String(err).includes('401')) {

@@ -761,23 +761,23 @@ export default function RewardCheckoutScreen({ onNavigate, onBack, data }: Rewar
     : (item as any)?.commissionRate || NORMAL_SELLER_COMMISSION_RATE;
   const rawPtsNum = isMultiItemCheckout
     ? Number(data?.totalPts) ||
-      checkoutItems.reduce(
-        (sum, ci) => sum + (Number(ci?.ptsNum || String(ci?.pts || '').replace(/[^0-9]/g, '')) || 0),
-        0
-      )
+    checkoutItems.reduce(
+      (sum, ci) => sum + (Number(ci?.ptsNum || String(ci?.pts || '').replace(/[^0-9]/g, '')) || 0),
+      0
+    )
     : Number(item.ptsNum || String(item.pts || '').replace(/[^0-9]/g, '')) || 0;
   const ptsRequired = serverPoints ?? rawPtsNum;
   const productValue =
     serverValue ??
     (isMultiItemCheckout
       ? checkoutItems.reduce(
-          (sum, ci) => sum + (Number(ci?.value) || Number(ci?.price || 0) * Math.max(1, Number(ci?.qty || 1))),
-          0
-        )
+        (sum, ci) => sum + (Number(ci?.value) || Number(ci?.price || 0) * Math.max(1, Number(ci?.qty || 1))),
+        0
+      )
       : Number(data?.mrpValue) ||
-        Number((item as any)?.mrpPrice) ||
-        Number((item as any)?.price) ||
-        (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
+      Number((item as any)?.mrpPrice) ||
+      Number((item as any)?.price) ||
+      (rawPtsNum ? calculatePointsPurchasingPower(rawPtsNum, commRate) : 0));
   const effectiveCiPoints =
     userCiPoints !== null
       ? Math.min(userCiPoints, wallet.ciPoints)

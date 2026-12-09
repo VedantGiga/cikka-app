@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Modal,
   Platform,
   StyleSheet,
@@ -97,6 +98,22 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
   const [verifying, setVerifying] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const s2 = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
   const [mode, setMode] = useState<CheckoutMode | null>(null);
   // Razorpay order for which Checkout has been opened (never open the same order twice)
   const openedOrderRef = useRef<string | null>(null);
@@ -220,12 +237,17 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
         <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
         <style>
-          body {
-            background-color: #0A0712;
+          html, body {
+            background-color: transparent;
             color: #FFFFFF;
             font-family: 'Inter', sans-serif;
             margin: 0;
-            padding: 20px;
+            padding: 0;
+            overflow: hidden !important;
+            height: 100%;
+            touch-action: none;
+          }
+          body {
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -233,22 +255,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
             min-height: 100vh;
             box-sizing: border-box;
           }
-          .spinner {
-            border: 3px solid rgba(255,255,255,0.1);
-            border-left-color: #7C3AED;
-            border-radius: 50%;
-            width: 44px;
-            height: 44px;
-            animation: spin 1s linear infinite;
-            margin-bottom: 16px;
-          }
           @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         </style>
       </head>
       <body>
-        <div id="loader-box">
-          <div class="spinner"></div>
-        </div>
 
         <script>
           function postMsg(data) {
@@ -322,10 +332,12 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
     <Modal
       visible={visible}
       animationType="slide"
-      transparent={false}
+      transparent={true}
+      statusBarTranslucent
       onRequestClose={verifying ? () => {} : onClose}
     >
-      <SafeAreaView style={styles.modalContainer} edges={['top', 'bottom']}>
+      <View style={[styles.sheetBackdrop, keyboardHeight > 0 && { paddingBottom: keyboardHeight }]}>
+        <SafeAreaView style={[styles.modalContainer, keyboardHeight > 0 && { maxHeight: '85%' }]} edges={['bottom']}>
         {/* Shown while confirming the payment with the backend */}
         {verifying && (
           <View style={styles.loadingContainer}>
@@ -352,6 +364,12 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
             source={{ html: realRazorpayHtml }}
             onMessage={(e: any) => handleMessage(e.nativeEvent?.data)}
             style={styles.webView}
+            containerStyle={{ backgroundColor: 'transparent' }}
+            scrollEnabled={false}
+            nestedScrollEnabled={false}
+            bounces={false}
+            overScrollMode="never"
+            showsVerticalScrollIndicator={false}
             javaScriptEnabled={true}
             domStorageEnabled={true}
             startInLoadingState={true}
@@ -362,7 +380,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = (props) => {
             )}
           />
         )}
-      </SafeAreaView>
+        </SafeAreaView>
+      </View>
     </Modal>
   );
 };
@@ -427,9 +446,19 @@ function launchWebRazorpay(opts: {
 }
 
 const styles = StyleSheet.create({
-  modalContainer: {
+  sheetBackdrop: {
     flex: 1,
-    backgroundColor: '#0A0712',
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  modalContainer: {
+    height: 440,
+    maxHeight: '72%',
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
@@ -472,7 +501,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0A0712',
+    backgroundColor: 'rgba(10, 7, 18, 0.65)',
     gap: 12,
   },
   loadingText: {
@@ -506,7 +535,9 @@ const styles = StyleSheet.create({
   },
   webView: {
     flex: 1,
-    backgroundColor: '#0A0712',
+    marginTop: -62,
+    backgroundColor: 'transparent',
+    opacity: 0.99,
   },
 });
 

@@ -766,14 +766,10 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
       />
 
       {/* ── SORT & FILTER DROPDOWN POPOVER (Matching MallScreen Search Bar Dropdown) ── */}
-      <Modal
-        visible={isSortDropdownVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsSortDropdownVisible(false)}
-      >
-        <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
-          <View style={styles.modalOverlay}>
+      {isSortDropdownVisible && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 999 }]} pointerEvents="box-none">
+          <TouchableWithoutFeedback onPress={() => setIsSortDropdownVisible(false)}>
+            <View style={styles.modalOverlay}>
             <View
               style={[
                 styles.sortDropdownCard,
@@ -818,7 +814,8 @@ export default function MallCategoryScreen({ onNavigate, onBack, data }: MallCat
             </View>
           </View>
         </TouchableWithoutFeedback>
-      </Modal>
+        </View>
+      )}
 
       {/* ── HOLD / LONG-PRESS POP-UP PREVIEW & DIRECT SHARE MODAL ── */}
       <ProductHoldPreviewModal

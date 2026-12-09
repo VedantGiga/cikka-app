@@ -441,7 +441,17 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
     effectiveData?.shippingAddress ||
     effectiveData?.address ||
     'Selected Delivery Address';
-  const estimatedDelivery = effectiveData?.estimatedDelivery || effectiveData?.eta || 'Sun, 6 Sep; 08:00pm';
+  const estimatedDelivery =
+    (shipmentDetails as any)?.estimated_delivery ||
+    (shipmentDetails as any)?.etd ||
+    effectiveData?.estimatedDelivery ||
+    effectiveData?.eta ||
+    effectiveData?.selectedCarrier?.etd ||
+    effectiveData?.selectedCarrier?.delivery_estimate ||
+    (() => {
+      const etaDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+      return `${etaDate.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+    })();
 
   useEffect(() => {
     if (currentStep === 'order-placed' && displayOrderId) {
@@ -983,7 +993,7 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
                 paddingVertical: 14,
                 alignSelf: 'center',
               }}
-              onPress={handleGoToRewards}
+              onPress={handleGoToMall}
               activeOpacity={0.85}
             >
               <Text style={{ fontSize: 15, fontWeight: '600', color: '#0F172A' }}>

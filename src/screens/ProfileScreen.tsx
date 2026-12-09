@@ -10,6 +10,8 @@ import { ReferralInviteModal } from '@/components/ReferralInviteModal';
 import { getBankOrBillerLogo } from '@/constants/billerLogos';
 import { useAddress } from '@/context/AddressContext';
 import { useAuth } from '@/context/AuthContext';
+import { MOCK_MONTHLY_STATEMENTS } from '@/data/mockStatements';
+import { downloadMonthlyStatementPdf } from '@/utils/monthlyStatementPdf';
 import { useCards } from '@/context/CardContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useWallet } from '@/context/WalletContext';
@@ -625,7 +627,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   useEffect(() => {
     if (data?.openDrawer === 'statements') {
-      openStatementsPage(data?.from === 'home');
+      openStatementsPage(data?.from === 'home' || data?.from === 'pay');
     } else if (data?.openDrawer === 'support') {
       openSupportPage();
     } else if (data?.openDrawer === 'addresses') {
@@ -845,7 +847,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
 
   // Dedicated slide animation for full-screen Statements & Payment Receipts Page
   const statementsSlideAnim = useState(
-    () => new Animated.Value(data?.openDrawer === 'statements' && data?.from === 'home' ? 0 : SCREEN_WIDTH)
+    () => new Animated.Value(data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') ? 0 : SCREEN_WIDTH)
   )[0];
   const [isStatementsPageOpen, setIsStatementsPageOpen] = useState(
     () => data?.openDrawer === 'statements'
@@ -861,6 +863,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<string | null>(null);
   const [downloadingMallOrderId, setDownloadingMallOrderId] = useState<string | null>(null);
   const [selectedStatementMonthKey, setSelectedStatementMonthKey] = useState<string | null>(null);
+  const [receiptPopupEntry, setReceiptPopupEntry] = useState<any | null>(null);
   const [statementMonthFilter, setStatementMonthFilter] = useState<'all' | 'pay' | 'mall'>('all');
 
   const handleDownloadMallReceipt = (order: UserOrderItem) => {
@@ -1041,12 +1044,13 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       });
     }
 
-    return Array.from(buckets.values())
+    const result = Array.from(buckets.values())
       .map((b) => ({
         ...b,
         entries: b.entries.sort((a, z) => z.timestamp - a.timestamp),
       }))
       .sort((a, z) => z.monthKey.localeCompare(a.monthKey));
+    return result.length > 0 ? result : MOCK_MONTHLY_STATEMENTS;
   }, [billpayReceipts, userOrders]);
 
   const selectedMonthStatement = useMemo(
@@ -1085,9 +1089,9 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
   };
 
   const closeStatementsPage = () => {
-    if (data?.from === 'home') {
+    if (data?.from === 'home' || data?.from === 'pay') {
       setIsStatementsPageOpen(false);
-      onNavigate?.('home');
+      onNavigate?.(data.from);
       return;
     }
     Animated.timing(statementsSlideAnim, {
@@ -1097,8 +1101,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
       useNativeDriver: true,
     }).start(() => {
       setIsStatementsPageOpen(false);
-      if (data?.from === 'home') {
-        onNavigate?.('home');
+      if (data?.from === 'home' || data?.from === 'pay') {
+        onNavigate?.(data.from);
       }
     });
   };
@@ -3913,7 +3917,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
         {/* ══════════════════════════════════════════════════════════════════════ */}
         {/* ── STATEMENTS & PAYMENT RECEIPTS FULL-SCREEN PAGE (EXACT MATCH TO REFERENCE SCREENSHOT) ── */}
         {/* ══════════════════════════════════════════════════════════════════════ */}
-        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && data?.from === 'home')) && (
+        {(isStatementsPageOpen || (data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay'))) && (
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -3923,7 +3927,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 transform: [
                   {
                     translateX:
-                      data?.openDrawer === 'statements' && data?.from === 'home' && !isStatementsPageOpen
+                      data?.openDrawer === 'statements' && (data?.from === 'home' || data?.from === 'pay') && !isStatementsPageOpen
                         ? 0
                         : statementsSlideAnim,
                   },
@@ -3994,6 +3998,117 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                 runVisualReceiptFallback(fallbackItem);
               }}
             />
+            <Modal
+              visible={Boolean(receiptPopupEntry)}
+              transparent
+              statusBarTranslucent
+              animationType="fade"
+              onRequestClose={() => setReceiptPopupEntry(null)}
+            >
+              <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' }}>
+                <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setReceiptPopupEntry(null)} />
+                {receiptPopupEntry && (() => {
+                  const isPay = receiptPopupEntry.kind === 'pay';
+                  const payItem = receiptPopupEntry.payItem;
+                  const orderItem = receiptPopupEntry.orderItem;
+                  const title = isPay ? (payItem?.billerName || payItem?.category || 'Bill Payment') : (orderItem?.title || 'Cikka Mall Order');
+                  const amtNum = Number(receiptPopupEntry.amountNum || 0);
+                  const amtStr = `₹${amtNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                  const txnId = isPay ? (payItem?.bbpsTxnId || payItem?.refId || payItem?.id || receiptPopupEntry.id) : (orderItem?.id || receiptPopupEntry.id);
+                  const categoryLabel = isPay ? 'Bill Payment' : 'Cikka Mall';
+                  const imgUri = !isPay ? (orderItem?.image || orderItem?.productImage || orderItem?.items?.[0]?.image) : null;
+
+                  return (
+                    <View style={{ backgroundColor: '#ffffff', borderRadius: 28, marginHorizontal: 14, marginBottom: 18, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, alignItems: 'center' }}>
+                      <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 18 }} />
+                      {isPay ? (
+                        <Image
+                          source={getBankOrBillerLogo(title, payItem?.category || undefined)}
+                          style={{ width: 52, height: 52, marginBottom: 10 }}
+                          contentFit="contain"
+                        />
+                      ) : imgUri ? (
+                        <Image
+                          source={{ uri: imgUri }}
+                          style={{ width: 56, height: 56, borderRadius: 12, marginBottom: 10, backgroundColor: '#F1F5F9' }}
+                          contentFit="cover"
+                        />
+                      ) : null}
+
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: '#0F172A', textAlign: 'center' }} numberOfLines={2}>
+                        {title}
+                      </Text>
+                      <Text style={{ fontSize: 28, fontWeight: '800', color: '#0F172A', marginTop: 4, marginBottom: 18, letterSpacing: -0.5 }}>
+                        {amtStr}
+                      </Text>
+
+                      <View style={{ width: '100%', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 4, marginBottom: 20 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                          <Text style={{ fontSize: 13, color: '#64748B' }}>{isPay ? 'Transaction ID' : 'Order ID'}</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{txnId}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                          <Text style={{ fontSize: 13, color: '#64748B' }}>Date &amp; Time</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{receiptPopupEntry.dateLabel}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                          <Text style={{ fontSize: 13, color: '#64748B' }}>Category</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F172A' }}>{categoryLabel}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12 }}>
+                          <Text style={{ fontSize: 13, color: '#64748B' }}>{isPay ? 'Bill amount' : 'Order amount'}</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>{amtStr}</Text>
+                        </View>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
+                        <TouchableOpacity
+                          style={{ flex: 1, height: 48, borderRadius: 14, backgroundColor: '#F1F5F9', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                          activeOpacity={0.8}
+                          onPress={() => {
+                            if (isPay && payItem) {
+                              setReceiptPopupEntry(null);
+                              handleDownloadStatementReceipt(payItem);
+                            } else {
+                              Share.share({
+                                message: `Cikka Receipt\n${title}\nAmount: ${amtStr}\nID: ${txnId}\nDate: ${receiptPopupEntry.dateLabel}`,
+                              });
+                            }
+                          }}
+                        >
+                          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#0F172A" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <Circle cx="18" cy="5" r="3" />
+                            <Circle cx="6" cy="12" r="3" />
+                            <Circle cx="18" cy="19" r="3" />
+                            <Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                            <Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                          </Svg>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A' }}>Share Receipt</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ flex: 1, height: 48, borderRadius: 14, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center' }}
+                          activeOpacity={0.85}
+                          onPress={() => setReceiptPopupEntry(null)}
+                        >
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>Done</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <TouchableOpacity
+                        style={{ marginTop: 14, paddingVertical: 4 }}
+                        activeOpacity={0.7}
+                        onPress={() => {
+                          setReceiptPopupEntry(null);
+                          setActiveDrawer('support');
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#64748B' }}>Having an issue?</Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })()}
+              </View>
+            </Modal>
             <ScrollView contentContainerStyle={styles.statementsScrollContent} showsVerticalScrollIndicator={false}>
               {!selectedMonthStatement ? (
                 <>
@@ -4039,7 +4154,7 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               <Text style={styles.receiptCardSub}>{subParts.join(' • ')}</Text>
                             </View>
                           </View>
-                          <View style={styles.receiptBtnRow}>
+                          <View style={[styles.receiptBtnRow, { gap: 10 }]}>
                             <TouchableOpacity
                               style={[styles.receiptDownloadBtn, { flex: 1 }]}
                               activeOpacity={0.8}
@@ -4049,6 +4164,34 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               }}
                             >
                               <Text style={styles.receiptDownloadBtnText}>View All</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.receiptDownloadBtn,
+                                {
+                                  flex: 1,
+                                  backgroundColor: '#0f172a',
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 6,
+                                },
+                              ]}
+                              activeOpacity={0.8}
+                              onPress={() => {
+                                downloadMonthlyStatementPdf({
+                                  month,
+                                  userName: user?.name,
+                                  userPhone: user?.phone,
+                                });
+                              }}
+                            >
+                              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                                <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <Polyline points="7 10 12 15 17 10" />
+                                <Line x1="12" y1="15" x2="12" y2="3" />
+                              </Svg>
+                              <Text style={[styles.receiptDownloadBtnText, { color: '#ffffff' }]}>Download</Text>
                             </TouchableOpacity>
                           </View>
                         </View>
@@ -4095,7 +4238,17 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                           })}`;
                           const billerLabel = item.billerName || item.category || 'Bill Payment';
                           return (
-                            <View key={entry.id} style={styles.viewAllCard}>
+                            <TouchableOpacity
+                              key={entry.id}
+                              activeOpacity={0.88}
+                              onPress={() => setReceiptPopupEntry(entry)}
+                              style={styles.viewAllCard}
+                            >
+                              <LinearGradient
+                                colors={['#F3F4F6', '#D1D5DB', '#374151']}
+                                locations={[0, 0.45, 1]}
+                                style={{ flex: 1 }}
+                              >
                               <View style={styles.viewAllFullPayBg}>
                                 <Image
                                   source={getBankOrBillerLogo(billerLabel, item.category || undefined)}
@@ -4113,44 +4266,47 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                                 <Text style={styles.viewAllDateText} numberOfLines={1}>
                                   {entry.dateLabel}
                                 </Text>
-                                <TouchableOpacity
-                                  style={styles.viewAllActionBtn}
-                                  activeOpacity={0.82}
-                                  disabled={downloadingReceiptId === item.id}
-                                  onPress={() => handleDownloadStatementReceipt(item)}
-                                >
-                                  {downloadingReceiptId === item.id ? (
-                                    <ActivityIndicator size="small" color="#0f172a" />
-                                  ) : (
-                                    <Text style={styles.viewAllActionBtnText}>
-                                      Download Receipt
-                                    </Text>
-                                  )}
-                                </TouchableOpacity>
                               </View>
-                            </View>
+                              </LinearGradient>
+                            </TouchableOpacity>
                           );
                         }
 
                         const order = entry.orderItem;
                         const amtDisplay = order.cashPaid || order.price || `₹${entry.amountNum.toLocaleString('en-IN')}`;
+                        const productImg = order.image || order.productImage || order.items?.[0]?.image;
                         return (
-                          <View key={entry.id} style={styles.viewAllCard}>
-                            <View style={styles.viewAllTopImageWrap}>
-                              {order.image ? (
-                                <Image
-                                  source={{ uri: order.image }}
-                                  style={StyleSheet.absoluteFillObject}
-                                  contentFit="cover"
-                                />
-                              ) : (
+                          <TouchableOpacity
+                            key={entry.id}
+                            activeOpacity={0.88}
+                            onPress={() => setReceiptPopupEntry(entry)}
+                            style={[styles.viewAllCard, { minHeight: 196, justifyContent: 'flex-end' }]}
+                          >
+                            {productImg ? (
+                              <Image
+                                source={{ uri: productImg }}
+                                style={StyleSheet.absoluteFillObject}
+                                contentFit="cover"
+                              />
+                            ) : null}
+                            <LinearGradient
+                              colors={
+                                productImg
+                                  ? ['transparent', 'rgba(17,24,39,0.45)', 'rgba(17,24,39,0.92)']
+                                  : ['#F3F4F6', '#D1D5DB', '#374151']
+                              }
+                              locations={[0, 0.45, 1]}
+                              style={[StyleSheet.absoluteFillObject]}
+                            />
+                            {!productImg && (
+                              <View style={[styles.viewAllTopImageWrap, { flex: 1 }]}>
                                 <Svg width={44} height={44} viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                                   <Path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
                                   <Line x1="3" y1="6" x2="21" y2="6" />
                                   <Path d="M16 10a4 4 0 0 1-8 0" />
                                 </Svg>
-                              )}
-                            </View>
+                              </View>
+                            )}
                             <View style={styles.viewAllScrim}>
                               <Text style={styles.viewAllAmountText} numberOfLines={1}>
                                 {amtDisplay}
@@ -4161,34 +4317,8 @@ function ProfileScreen({ onNavigate, onBack, isActive = true, data }: ProfileScr
                               <Text style={styles.viewAllDateText} numberOfLines={1}>
                                 {entry.dateLabel}
                               </Text>
-                              <TouchableOpacity
-                                style={styles.viewAllActionBtn}
-                                activeOpacity={0.82}
-                                onPress={() => {
-                                  closeStatementsPage();
-                                  setOrderFilterTab('all');
-                                  setHighlightedOrderId(order.id);
-                                  setSelectedOrder(order);
-                                  setTimeout(() => {
-                                    setActiveDrawer('orders');
-                                    setTimeout(() => {
-                                      const y = orderCardYRef.current[order.id];
-                                      if (typeof y === 'number') {
-                                        ordersScrollRef.current?.scrollTo({
-                                          y: Math.max(0, y - 12),
-                                          animated: true,
-                                        });
-                                      }
-                                    }, 260);
-                                  }, 180);
-                                }}
-                              >
-                                <Text style={styles.viewAllActionBtnText}>
-                                  View Details
-                                </Text>
-                              </TouchableOpacity>
                             </View>
-                          </View>
+                          </TouchableOpacity>
                         );
                       })}
                   </View>
@@ -5446,16 +5576,19 @@ const styles = StyleSheet.create({
   },
   viewAllCard: {
     width: '48.2%',
-    backgroundColor: '#f8fafc',
-    borderRadius: 22,
+    backgroundColor: '#374151',
+    borderRadius: 20,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 4,
   },
   viewAllTopImageWrap: {
     width: '100%',
     height: 118,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -5463,7 +5596,7 @@ const styles = StyleSheet.create({
   viewAllFullPayBg: {
     width: '100%',
     height: 118,
-    backgroundColor: '#ffffff',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -5473,31 +5606,31 @@ const styles = StyleSheet.create({
   },
   viewAllScrim: {
     padding: 12,
-    backgroundColor: '#f8fafc',
+    backgroundColor: 'transparent',
   },
   viewAllAmountText: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#ffffff',
     letterSpacing: -0.3,
   },
   viewAllNameText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#334155',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
     marginTop: 2,
   },
   viewAllDateText: {
     fontSize: 11,
     fontWeight: '500',
-    color: '#64748b',
+    color: 'rgba(255,255,255,0.82)',
     marginTop: 2,
   },
   viewAllActionBtn: {
     marginTop: 10,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: '#ffffff',
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',

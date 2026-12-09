@@ -22,6 +22,8 @@ export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset 
   const pulseAnim = useState(() => new Animated.Value(0.4))[0];
 
   useEffect(() => {
+    // Mall is pre-mounted in the background; don't pulse while its tab is hidden.
+    if (!isActive) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -41,7 +43,7 @@ export const MallSkeleton: React.FC<MallSkeletonProps> = React.memo(({ topInset 
     loop.start();
 
     return () => loop.stop();
-  }, [pulseAnim]);
+  }, [isActive, pulseAnim]);
 
   return (
     <View style={styles.container}>
