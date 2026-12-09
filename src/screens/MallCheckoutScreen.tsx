@@ -1754,12 +1754,29 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       ? `${itemsList.length} items`
       : (firstItem.variant || (firstItem.size ? `Size ${firstItem.size}` : 'Standard'));
 
-    const rewardBaseRupees = quote?.subtotal || paidTotal;
-    const fallbackCiPoints = Number(String(getCIPointsForPrice(rewardBaseRupees, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
+    const itemsSubtotal = itemsList.reduce(
+      (sum: number, it: any) => sum + (Number(it?.price ?? it?.unit_price ?? 0) * Math.max(1, Number(it?.qty ?? 1))),
+      0
+    );
+    const rewardBaseRupees = itemsSubtotal > 0 ? itemsSubtotal : (quote?.subtotal || paidTotal);
+    const perItemCiPoints = itemsList.reduce((sum: number, it: any) => {
+      const unitPrice = Number(it?.price ?? it?.unit_price ?? 0);
+      const qty = Math.max(1, Number(it?.qty ?? 1));
+      const itemSpecial = Boolean(
+        it?.isSpecialSeller || isSpecialSellerProduct(it) || isSpecialSellerBrand(it?.brand)
+      );
+      return sum + (Number(String(getCIPointsForPrice(unitPrice, qty, itemSpecial)).replace(/,/g, '')) || 0);
+    }, 0);
+    const fallbackCiPoints =
+      perItemCiPoints > 0
+        ? perItemCiPoints
+        : Number(String(getCIPointsForPrice(rewardBaseRupees, 1, isOrderSpecial)).replace(/,/g, '')) || 0;
     const earnedCiPoints =
-      res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
-        ? Number(res.ci_points_earned) || 0
-        : fallbackCiPoints;
+      perItemCiPoints > 0
+        ? perItemCiPoints
+        : (res?.ci_points_earned !== undefined && res?.ci_points_earned !== null
+          ? Number(res.ci_points_earned) || 0
+          : fallbackCiPoints);
     const earnedCashback =
       res?.cashback_earned !== undefined && res?.cashback_earned !== null
         ? Number(res.cashback_earned) || 0
@@ -1769,6 +1786,7 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
       step: 'order-placed',
       total: formatRupees(paidTotal),
       finalTotal: paidTotal,
+      subtotal: rewardBaseRupees,
       paymentId: res?.payment_id || fallback.payment_id,
       orderId: firstOrder?.order_number || res?.order_id || fallback.order_id,
       awb: firstOrder?.awb || res?.awb || null,
@@ -1930,26 +1948,26 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
           customBridgeRef.current.submitPayment(
             cached
               ? {
-                  order: orderInfo,
-                  method: 'card',
-                  saveCard: cached.saveCard,
-                  card: {
-                    number: cached.number,
-                    name: cached.name,
-                    expiry_month: cached.expiry_month,
-                    expiry_year: cached.expiry_year,
-                    cvv: cached.cvv,
-                  },
-                  email: userEmail,
-                  contact: activeAddress?.phone || welcomePhone || '',
-                }
-              : {
-                  order: orderInfo,
-                  method: 'card',
-                  token: card.razorpayTokenId,
-                  email: userEmail,
-                  contact: activeAddress?.phone || welcomePhone || '',
+                order: orderInfo,
+                method: 'card',
+                saveCard: cached.saveCard,
+                card: {
+                  number: cached.number,
+                  name: cached.name,
+                  expiry_month: cached.expiry_month,
+                  expiry_year: cached.expiry_year,
+                  cvv: cached.cvv,
                 },
+                email: userEmail,
+                contact: activeAddress?.phone || welcomePhone || '',
+              }
+              : {
+                order: orderInfo,
+                method: 'card',
+                token: card.razorpayTokenId,
+                email: userEmail,
+                contact: activeAddress?.phone || welcomePhone || '',
+              },
             buildVerificationPayload(orderInfo.amount)
           );
         } catch (err: any) {
@@ -2144,23 +2162,23 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
             method: 'upi' as const,
             email: userEmail,
             contact,
-              vpa: customUpiVpa.trim(),
+            vpa: customUpiVpa.trim(),
+          }
+          : paymentMode === 'netbanking'
+            ? {
+              order: orderInfo,
+              method: 'netbanking' as const,
+              email: userEmail,
+              contact,
+              bank: customBankCode,
             }
-            : paymentMode === 'netbanking'
-              ? {
-                order: orderInfo,
-                method: 'netbanking' as const,
-                email: userEmail,
-                contact,
-                bank: customBankCode,
-              }
-              : {
-                order: orderInfo,
-                method: 'wallet' as const,
-                email: userEmail,
-                contact,
-                wallet: customWalletCode,
-              };
+            : {
+              order: orderInfo,
+              method: 'wallet' as const,
+              email: userEmail,
+              contact,
+              wallet: customWalletCode,
+            };
 
       setPaying(false);
       customBridgeRef.current.submitPayment(

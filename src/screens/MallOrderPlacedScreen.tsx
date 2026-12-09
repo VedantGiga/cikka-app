@@ -228,7 +228,11 @@ export default function MallOrderPlacedScreen({ onNavigate, onBack, data }: Mall
   const userPhone = effectiveData?.phone || effectiveData?.userPhone || user?.phone || '';
   const last4Phone = userPhone.length >= 4 ? userPhone.slice(-4) : (user?.phone ? user.phone.slice(-4) : '9812');
   const paymentMethodName = effectiveData?.paymentMethod || 'HDFC Regalia Credit card';
-  const orderAmount = Number(effectiveData?.finalTotal || effectiveData?.amount || effectiveData?.totalAmount || 0);
+  const rawTotalAmount = Number(effectiveData?.finalTotal || effectiveData?.amount || effectiveData?.totalAmount || 0);
+  const explicitSubtotal = Number(effectiveData?.subtotal || effectiveData?.itemsTotal || effectiveData?.productTotal || 0);
+  const orderAmount = explicitSubtotal > 0
+    ? explicitSubtotal
+    : (rawTotalAmount > 11.79 ? Math.round((rawTotalAmount - 11.79) * 100) / 100 : rawTotalAmount);
   const rawCashback = effectiveData?.cashbackEarned ?? effectiveData?.cashback;
   const rawCiPoints = effectiveData?.ciPointsEarned ?? effectiveData?.ciPoints;
   const earnedCashback =
