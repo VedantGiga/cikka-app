@@ -684,17 +684,12 @@ export default function MallCheckoutScreen({ onNavigate, onBack, data }: MallChe
   const [oneTimeCard, setOneTimeCard] = useState<CardItem | null>(null);
 
   const cardsList: CardItem[] = React.useMemo(() => {
-    const isRealRzpToken = (tok?: string | null) =>
-      Boolean(tok && /^token_/.test(tok) && !/^token_(hq|hdfc|icici|axis)_/.test(tok));
-
     const mapped = (walletCards || []).map((wc) => {
       const cleanLast4 = (wc.last4 || '').replace(/\D/g, '').slice(-4);
-      const matchingBackend = backendCards.filter((bc) => {
+      const matchedBackend = backendCards.find((bc) => {
         const bcLast4 = (bc.last || '').replace(/\D/g, '').slice(-4);
         return bcLast4 && bcLast4 === cleanLast4;
       });
-      const matchedBackend =
-        matchingBackend.find((bc) => isRealRzpToken(bc.razorpayTokenId)) || matchingBackend[0];
       const expiryParts = (wc.expiry || '').split('/');
       return {
         id: matchedBackend?.id || wc.id,

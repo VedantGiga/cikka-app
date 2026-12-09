@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  Easing,
+  Image,
   Keyboard,
   Modal,
   Platform,
@@ -14,6 +16,25 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated, {
+  Easing as REasing,
+  interpolate,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, {
+  Circle as SvgCircle,
+  ClipPath as SvgClipPath,
+  Defs as SvgDefs,
+  G as SvgG,
+  LinearGradient as SvgLinearGradient,
+  Polygon as SvgPolygon,
+  Rect as SvgRect,
+  Stop as SvgStop,
+} from 'react-native-svg';
 import {
   CheckoutSuccessResponse,
   describePaymentError,
@@ -29,7 +50,108 @@ import {
   RazorpayMethodsResponse,
 } from '../services/razorpayCustomCheckout';
 import { CikkaIcon } from './CikkaComponents';
+import CikkaBlurBackdrop from './common/CikkaBlurBackdrop';
+import { BankItem, CIKKA_BANKS } from './home/BankPickerModal';
 import type { RazorpayCheckoutResult } from './RazorpayModal';
+
+const HIDE_RAZORPAY_BRANDING_JS = `(function(){
+  try {
+    var root = document.head || document.documentElement;
+    if (!root || document.getElementById('__cikka_hide_rzp_brand')) return;
+    var st = document.createElement('style');
+    st.id = '__cikka_hide_rzp_brand';
+    st.textContent = [
+      'img[alt*="razorpay" i], svg[aria-label*="razorpay" i] { display: none !important; }',
+      'button, input[type="submit"], [type="submit"], [role="button"] { border-radius: 14px !important; }',
+      'button[type="submit"], input[type="submit"], [class*="submit" i], [class*="btn-primary" i] { background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important; background-color: #7C3AED !important; border-color: #7C3AED !important; color: #FFFFFF !important; border-radius: 14px !important; }'
+    ].join('\\n');
+    root.appendChild(st);
+  } catch (e) {}
+  true;
+})();`;
+
+const LOADER_W = 84;
+const LOADER_H = 72;
+const AnimatedSvgRect = Reanimated.createAnimatedComponent(SvgRect);
+
+const CikkaLogoFillLoader: React.FC = () => {
+  const t = useSharedValue(0);
+
+  useEffect(() => {
+    t.value = withRepeat(
+      withTiming(1, { duration: 1050, easing: REasing.linear }),
+      -1,
+      false
+    );
+  }, [t]);
+
+  const clipRectProps = useAnimatedProps(() => {
+    const y = interpolate(t.value, [0, 0.54, 0.86, 1], [385, 106, 106, 385]);
+    return { y };
+  });
+
+  const logoPopStyle = useAnimatedStyle(() => {
+    const scale = interpolate(t.value, [0, 0.5, 0.62, 0.85, 1], [0.97, 1.0, 1.05, 1.0, 0.97]);
+    return { transform: [{ scale }] };
+  });
+
+  const impactStyle = useAnimatedStyle(() => {
+    const opacity = interpolate(t.value, [0, 0.48, 0.58, 1], [0, 0, 0.78, 0]);
+    const scale = interpolate(t.value, [0, 0.48, 1], [0.7, 0.7, 1.72]);
+    return { opacity, transform: [{ scale }] };
+  });
+
+  return (
+    <View style={{ width: 112, height: 112, alignItems: 'center', justifyContent: 'center' }}>
+      <Reanimated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: 'absolute',
+            width: 86,
+            height: 86,
+            borderRadius: 43,
+            borderWidth: 2.5,
+            borderColor: '#8B5CF6',
+            backgroundColor: 'rgba(139, 92, 246, 0.14)',
+          },
+          impactStyle,
+        ]}
+      />
+      <Reanimated.View style={[{ width: LOADER_W, height: LOADER_H }, logoPopStyle]}>
+        <Svg width={LOADER_W} height={LOADER_H} viewBox="89 106 324 279" fill="none">
+          <SvgDefs>
+            <SvgLinearGradient id="cikkaFaviconGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+              <SvgStop offset="0%" stopColor="#f3e8ff" />
+              <SvgStop offset="20%" stopColor="#d8b4fe" />
+              <SvgStop offset="50%" stopColor="#a855f7" />
+              <SvgStop offset="80%" stopColor="#7e22ce" />
+              <SvgStop offset="100%" stopColor="#581c87" />
+            </SvgLinearGradient>
+            <SvgLinearGradient id="cikkaDotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <SvgStop offset="0%" stopColor="#ffffff" />
+              <SvgStop offset="40%" stopColor="#c084fc" />
+              <SvgStop offset="100%" stopColor="#7e22ce" />
+            </SvgLinearGradient>
+            <SvgClipPath id="cikkaNativeClip">
+              <AnimatedSvgRect x={89} width={324} height={279} animatedProps={clipRectProps} />
+            </SvgClipPath>
+          </SvgDefs>
+          <SvgG>
+            <SvgPolygon points="285,106 413,106 289,241 223,241 223,173" fill="#EDE9FE" />
+            <SvgPolygon points="89,242 222,242 299,319 299,385 232,385" fill="#EDE9FE" />
+            <SvgCircle cx={166} cy={192} r={30} fill="#EDE9FE" />
+          </SvgG>
+          <SvgG clipPath="url(#cikkaNativeClip)">
+            <SvgPolygon points="285,106 413,106 289,241 223,241 223,173" fill="url(#cikkaFaviconGrad)" />
+            <SvgPolygon points="89,242 222,242 299,319 299,385 232,385" fill="url(#cikkaFaviconGrad)" />
+            <SvgCircle cx={166} cy={192} r={30} fill="url(#cikkaDotGrad)" />
+          </SvgG>
+        </Svg>
+      </Reanimated.View>
+    </View>
+  );
+};
 
 const getNativeWebView = () => {
   if (Platform.OS === 'web') return null;
@@ -96,6 +218,7 @@ export const RazorpayCustomBridge = React.forwardRef<
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [cardName, setCardName] = useState('');
+  const [selectedBank, setSelectedBank] = useState<BankItem>(CIKKA_BANKS[0]);
   const [saveCard, setSaveCard] = useState(false);
   const [cardFormError, setCardFormError] = useState('');
   const [cardSubmitting, setCardSubmitting] = useState(false);
@@ -104,6 +227,9 @@ export const RazorpayCustomBridge = React.forwardRef<
   const insets = useSafeAreaInsets();
   const [kbHeight, setKbHeight] = useState(0);
   const slideAnim = useRef(new Animated.Value(Dimensions.get('window').height)).current;
+  const cardExpiryRef = useRef<TextInput>(null);
+  const cardCvvRef = useRef<TextInput>(null);
+  const cardNameRef = useRef<TextInput>(null);
 
   useEffect(() => {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -131,7 +257,7 @@ export const RazorpayCustomBridge = React.forwardRef<
         useNativeDriver: true,
       }).start();
     }
-  }, [challengeVisible, slideAnim]);
+  }, [challengeVisible, cardFormMode, slideAnim]);
 
   const bridgeHtml = useMemo(
     () => (keyId ? buildRazorpayCustomBridgeHtml(keyId) : ''),
@@ -206,6 +332,12 @@ export const RazorpayCustomBridge = React.forwardRef<
         pendingSavedCardRef.current = null;
         cardFormOptsRef.current?.onCardSaved?.(saved, result);
       }
+      cardFormOptsRef.current = null;
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvv('');
+      setCardName('');
+      setSaveCard(false);
       onSuccess({
         payment_id: result.payment_id || resp.razorpay_payment_id,
         order_id: result.order_id || serverOrderId,
@@ -339,6 +471,7 @@ export const RazorpayCustomBridge = React.forwardRef<
 
   useImperativeHandle(ref, () => ({
     submitPayment(payload: CustomCheckoutPaymentPayload, verifyExtra: Record<string, any> = {}) {
+      cardFormOptsRef.current = null;
       pendingSavedCardRef.current = null;
       dispatchCustomPayment(payload, verifyExtra);
     },
@@ -349,6 +482,7 @@ export const RazorpayCustomBridge = React.forwardRef<
       setCardExpiry('');
       setCardCvv('');
       setCardName(options.defaultName || '');
+      setSelectedBank(CIKKA_BANKS[0]);
       setSaveCard(false);
       setCardFormError('');
       setCardSubmitting(false);
@@ -403,8 +537,10 @@ export const RazorpayCustomBridge = React.forwardRef<
       style={[
         challengeVisible ? styles.fullscreenOverlay : styles.hiddenBridge,
         challengeVisible && kbHeight > 0 ? { paddingBottom: kbHeight } : null,
+        challengeVisible && !cardFormMode ? { backgroundColor: 'rgba(9, 9, 15, 0.48)' } : null,
       ]}
     >
+      {challengeVisible && cardFormMode ? <CikkaBlurBackdrop /> : null}
       <Animated.View
         style={[
           styles.modalContainer,
@@ -413,139 +549,261 @@ export const RazorpayCustomBridge = React.forwardRef<
                 height: undefined,
                 maxHeight: kbHeight > 0 ? Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12) : '88%',
               }
-            : null,
+            : kbHeight > 0
+              ? {
+                  height: Math.min(480, Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12)),
+                }
+              : null,
           { transform: [{ translateY: slideAnim }] },
         ]}
       >
-        <View style={styles.sheetTopBar}>
-          <View style={styles.dragHandle} />
-          {!verifying && (
-            <TouchableOpacity
-              onPress={() => {
-                setChallengeVisible(false);
-                setVerifying(false);
-                setCardFormMode(false);
-                bridgeReadyRef.current = false;
-                setBridgeKey((k) => k + 1);
-                onCancel?.();
-              }}
-              style={styles.closeBtn}
-            >
-              <CikkaIcon name="X" size={16} color="#475569" />
-            </TouchableOpacity>
-          )}
-        </View>
+        {cardFormMode ? (
+          <View style={styles.cardVerifyHandleWrap}>
+            <View style={styles.dragHandle} />
+          </View>
+        ) : (
+          <View style={styles.sheetTopBar}>
+            <View style={styles.dragHandle} />
+            {!verifying && (
+              <TouchableOpacity
+                onPress={() => {
+                  pendingCreateDataRef.current = null;
+                  bridgeReadyRef.current = false;
+                  setBridgeKey((k) => k + 1);
+                  setVerifying(false);
+                  if (cardFormOptsRef.current && cardNumber.trim().length > 0) {
+                    setCardFormError('');
+                    setCardSubmitting(false);
+                    setCardFormMode(true);
+                    setChallengeVisible(true);
+                    return;
+                  }
+                  setChallengeVisible(false);
+                  setCardFormMode(false);
+                  onCancel?.();
+                }}
+                style={styles.closeBtn}
+              >
+                <CikkaIcon name="X" size={16} color="#475569" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {verifying ? (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color="#7C3AED" />
+            <CikkaLogoFillLoader />
             <Text style={styles.loadingText}>{statusText}</Text>
           </View>
         ) : cardFormMode ? (
           <ScrollView
             contentContainerStyle={[
               styles.cardFormScroll,
-              { paddingBottom: kbHeight > 0 ? 16 : Math.max(insets.bottom, 20) },
+              { paddingBottom: kbHeight > 0 ? 18 : Math.max(insets.bottom, 24) },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-              <Text style={styles.cardFormTitle}>Pay with Card</Text>
-              <Text style={styles.cardFormSubtitle}>
-                Enter your debit or credit card details
-              </Text>
-
-              <Text style={styles.fieldLabel}>CARD NUMBER</Text>
-              <TextInput
-                style={styles.fieldInput}
-                placeholder="4111 1111 1111 1111"
-                placeholderTextColor="#94A3B8"
-                keyboardType="number-pad"
-                maxLength={19}
-                value={cardNumber}
-                onChangeText={(txt) => {
-                  const digits = txt.replace(/\D/g, '').slice(0, 16);
-                  setCardNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
-                  if (cardFormError) setCardFormError('');
-                }}
-              />
-
-              <View style={styles.rowInputs}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>EXPIRY</Text>
-                  <TextInput
-                    style={styles.fieldInput}
-                    placeholder="MM/YY"
-                    placeholderTextColor="#94A3B8"
-                    keyboardType="number-pad"
-                    maxLength={5}
-                    value={cardExpiry}
-                    onChangeText={(txt) => {
-                      const digits = txt.replace(/\D/g, '').slice(0, 4);
-                      setCardExpiry(digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
-                      if (cardFormError) setCardFormError('');
-                    }}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>CVV</Text>
-                  <TextInput
-                    style={styles.fieldInput}
-                    placeholder="123"
-                    placeholderTextColor="#94A3B8"
-                    keyboardType="number-pad"
-                    secureTextEntry
-                    maxLength={4}
-                    value={cardCvv}
-                    onChangeText={(txt) => {
-                      setCardCvv(txt.replace(/\D/g, '').slice(0, 4));
-                      if (cardFormError) setCardFormError('');
-                    }}
-                  />
-                </View>
+              <View style={styles.sheetHeaderRow}>
+                <Text style={styles.sheetTitle}>Pay with Card</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (cardSubmitting) return;
+                    cardFormOptsRef.current = null;
+                    pendingSavedCardRef.current = null;
+                    setCardNumber('');
+                    setCardExpiry('');
+                    setCardCvv('');
+                    setCardName('');
+                    setSaveCard(false);
+                    setChallengeVisible(false);
+                    setVerifying(false);
+                    setCardFormMode(false);
+                    bridgeReadyRef.current = false;
+                    setBridgeKey((k) => k + 1);
+                    onCancel?.();
+                  }}
+                  activeOpacity={0.7}
+                  disabled={cardSubmitting}
+                >
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
               </View>
 
-              <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
-              <TextInput
-                style={styles.fieldInput}
-                placeholder="Name on card"
-                placeholderTextColor="#94A3B8"
-                autoCapitalize="characters"
-                value={cardName}
-                onChangeText={(txt) => {
-                  setCardName(txt.toUpperCase());
-                  if (cardFormError) setCardFormError('');
-                }}
-              />
+              <View style={styles.sheetForm}>
+                <Text style={styles.fieldLabel}>SELECT BANK</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.bankChipsScroll}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {CIKKA_BANKS.map((bank) => {
+                    const active = selectedBank.id === bank.id;
+                    return (
+                      <TouchableOpacity
+                        key={bank.id}
+                        style={[styles.bankChip, active && styles.bankChipActive]}
+                        onPress={() => {
+                          setSelectedBank(bank);
+                          if (cardFormError) setCardFormError('');
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        {bank.logoSource ? (
+                          <Image
+                            source={bank.logoSource}
+                            style={styles.bankChipLogo}
+                            resizeMode="contain"
+                          />
+                        ) : null}
+                        <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
+                          {bank.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
 
-              <TouchableOpacity
-                style={styles.saveRow}
-                onPress={() => setSaveCard((v) => !v)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.checkbox, saveCard && styles.checkboxActive]}>
-                  {saveCard ? <Text style={styles.checkMark}>✓</Text> : null}
+                <Text style={styles.fieldLabel}>16-DIGIT CARD NUMBER</Text>
+                <View style={styles.cardNumberRow}>
+                  <TextInput
+                    style={styles.cardNumberInput}
+                    placeholder="4532 8910 2345 4820"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                    maxLength={19}
+                    value={cardNumber}
+                    onChangeText={(txt) => {
+                      const digits = txt.replace(/\D/g, '').slice(0, 16);
+                      setCardNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                      if (cardFormError) setCardFormError('');
+                      if (digits.length === 16) {
+                        cardExpiryRef.current?.focus();
+                      }
+                    }}
+                    returnKeyType="next"
+                    onSubmitEditing={() => cardExpiryRef.current?.focus()}
+                  />
+                  {(() => {
+                    const d = cardNumber.replace(/\D/g, '');
+                    let net: string | null = null;
+                    if (/^4/.test(d)) {
+                      net = 'VISA';
+                    } else if (/^(5[1-5]|2(2[2-9]|[3-6]|7[01]|720))/.test(d)) {
+                      net = 'MASTERCARD';
+                    } else if (/^(60|65|81|82|508)/.test(d)) {
+                      net = 'RUPAY';
+                    } else if (/^3[47]/.test(d)) {
+                      net = 'AMEX';
+                    }
+                    return net ? (
+                      <View style={styles.networkPill}>
+                        <Text style={styles.networkPillText}>{net}</Text>
+                      </View>
+                    ) : null;
+                  })()}
                 </View>
-                <Text style={styles.saveLabel}>Save this card securely as per RBI guidelines</Text>
-              </TouchableOpacity>
 
-              {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
+                <View style={styles.rowInputs}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>EXPIRY</Text>
+                    <TextInput
+                      ref={cardExpiryRef}
+                      style={[styles.fieldInput, { marginTop: 6 }]}
+                      placeholder="MM/YY"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="number-pad"
+                      maxLength={5}
+                      value={cardExpiry}
+                      onChangeText={(txt) => {
+                        const digits = txt.replace(/\D/g, '').slice(0, 4);
+                        setCardExpiry(digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
+                        if (cardFormError) setCardFormError('');
+                        if (digits.length === 4) {
+                          cardCvvRef.current?.focus();
+                        }
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() => cardCvvRef.current?.focus()}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>CVV</Text>
+                    <TextInput
+                      ref={cardCvvRef}
+                      style={[styles.fieldInput, { marginTop: 6 }]}
+                      placeholder="•••"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={4}
+                      value={cardCvv}
+                      onChangeText={(txt) => {
+                        const digits = txt.replace(/\D/g, '').slice(0, 4);
+                        setCardCvv(digits);
+                        if (cardFormError) setCardFormError('');
+                        if (digits.length === 3) {
+                          cardNameRef.current?.focus();
+                        }
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() => cardNameRef.current?.focus()}
+                    />
+                  </View>
+                </View>
 
-              <TouchableOpacity
-                style={[styles.payBtn, cardSubmitting && { opacity: 0.7 }]}
-                onPress={handleCardFormSubmit}
-                disabled={cardSubmitting}
-                activeOpacity={0.88}
-              >
-                {cardSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.payBtnText}>
-                    Pay ₹{Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <View>
+                  <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
+                  <TextInput
+                    ref={cardNameRef}
+                    style={[styles.fieldInput, { marginTop: 6 }]}
+                    placeholder="CIKKA MEMBER"
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    spellCheck={false}
+                    value={cardName}
+                    onChangeText={(txt) => {
+                      setCardName(txt.toUpperCase());
+                      if (cardFormError) setCardFormError('');
+                    }}
+                    returnKeyType="done"
+                    onSubmitEditing={handleCardFormSubmit}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={styles.saveRow}
+                  onPress={() => setSaveCard((v) => !v)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.checkbox, saveCard && styles.checkboxActive]}>
+                    {saveCard ? <Text style={styles.checkMark}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.saveLabel}>
+                    Securely save this card for future purchases as per RBI guidelines
                   </Text>
-                )}
-              </TouchableOpacity>
+                </TouchableOpacity>
+
+                {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
+
+                <TouchableOpacity
+                  style={[styles.payBtn, cardSubmitting && { opacity: 0.7 }]}
+                  onPress={handleCardFormSubmit}
+                  disabled={cardSubmitting}
+                  activeOpacity={0.88}
+                >
+                  {cardSubmitting ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={styles.payBtnText}>
+                      Pay ₹{Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </ScrollView>
         ) : null}
 
@@ -555,9 +813,15 @@ export const RazorpayCustomBridge = React.forwardRef<
             ref={webViewRef}
             originWhitelist={['*']}
             source={{ html: bridgeHtml, baseUrl: 'https://checkout.razorpay.com' }}
+            injectedJavaScript={HIDE_RAZORPAY_BRANDING_JS}
+            injectedJavaScriptBeforeContentLoaded={HIDE_RAZORPAY_BRANDING_JS}
+            injectedJavaScriptForMainFrameOnly={false}
             onMessage={(e: any) => handleBridgeMessage(e.nativeEvent.data)}
             onLoadEnd={() => {
               bridgeReadyRef.current = true;
+              if (!cardFormMode && webViewRef.current) {
+                webViewRef.current.injectJavaScript(HIDE_RAZORPAY_BRANDING_JS);
+              }
               if (pendingCreateDataRef.current && webViewRef.current) {
                 const pending = pendingCreateDataRef.current;
                 pendingCreateDataRef.current = null;
@@ -608,15 +872,15 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
     elevation: 9999,
-    backgroundColor: 'rgba(9, 9, 15, 0.56)',
+    backgroundColor: 'transparent',
     justifyContent: 'flex-end',
   },
   modalContainer: {
     width: '100%',
-    height: '76%',
-    maxHeight: 650,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    height: '58%',
+    maxHeight: 480,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     shadowColor: '#000000',
@@ -626,12 +890,10 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   sheetTopBar: {
-    height: 36,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
   },
   dragHandle: {
     width: 38,
@@ -653,96 +915,185 @@ const styles = StyleSheet.create({
   webview: { flex: 1, backgroundColor: '#FFFFFF' },
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: '#FFFFFF' },
   loadingText: { color: '#475569', fontSize: 14, fontWeight: '500' },
+  cardVerifyHandleWrap: {
+    paddingTop: 14,
+    paddingBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
   cardFormScroll: {
-    paddingHorizontal: 18,
-    paddingTop: 6,
-    paddingBottom: 20,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 24,
   },
-  cardFormTitle: {
+  sheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sheetTitle: {
     fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.3,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#09090b',
   },
-  cardFormSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-    marginBottom: 12,
+  cancelText: {
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#64748b',
+  },
+  sheetForm: {
+    gap: 8,
+  },
+  bankChipsScroll: {
+    gap: 8,
+    paddingVertical: 2,
+    marginBottom: 6,
+  },
+  bankChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
+  },
+  bankChipActive: {
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(245, 243, 255, 0.9)',
+  },
+  bankChipLogo: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+  },
+  bankChipText: {
+    fontSize: 11.5,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#64748b',
+  },
+  bankChipTextActive: {
+    color: '#7c3aed',
+    fontFamily: 'Inter_700Bold',
   },
   fieldLabel: {
     fontSize: 10.5,
-    fontWeight: '700',
-    color: '#64748B',
+    fontFamily: 'Inter_700Bold',
+    color: '#64748b',
     letterSpacing: 0.6,
-    marginBottom: 4,
+  },
+  cardNumberRow: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardNumberInput: {
+    flex: 1,
+    height: 46,
+    fontSize: 15,
+    fontFamily: 'Inter_600SemiBold',
+    color: '#09090b',
+    letterSpacing: 1.2,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
+  },
+  networkPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+    backgroundColor: '#1e1b4b',
+  },
+  networkPillText: {
+    fontSize: 9.5,
+    fontFamily: 'Inter_800ExtraBold',
+    color: '#ffffff',
+    letterSpacing: 0.5,
   },
   fieldInput: {
+    height: 46,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 11,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14.5,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 10,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 14,
+    fontSize: 13.5,
+    fontFamily: 'Inter_500Medium',
+    color: '#09090b',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
   },
   rowInputs: {
     flexDirection: 'row',
     gap: 10,
+    width: '100%',
   },
   saveRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginTop: 2,
-    marginBottom: 12,
+    marginTop: 6,
+    marginBottom: 4,
+    paddingHorizontal: 2,
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
+    borderColor: '#cbd5e1',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#ffffff',
   },
   checkboxActive: {
-    backgroundColor: '#7C3AED',
-    borderColor: '#7C3AED',
+    backgroundColor: '#7c3aed',
+    borderColor: '#7c3aed',
   },
   checkMark: {
-    color: '#FFFFFF',
+    color: '#ffffff',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   saveLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
     color: '#334155',
-    fontWeight: '500',
     flex: 1,
+    lineHeight: 16,
   },
   errorText: {
-    color: '#DC2626',
-    fontSize: 12.5,
-    fontWeight: '600',
-    marginBottom: 12,
+    color: '#dc2626',
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    marginTop: 2,
   },
   payBtn: {
-    backgroundColor: '#0F0F14',
+    height: 50,
     borderRadius: 14,
-    paddingVertical: 15,
+    backgroundColor: '#09090b',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
+    marginTop: 6,
+    shadowColor: '#09090b',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 4,
   },
   payBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    color: '#ffffff',
+    fontSize: 14.5,
+    fontFamily: 'Inter_700Bold',
   },
   webOverlay: {
     flex: 1,
