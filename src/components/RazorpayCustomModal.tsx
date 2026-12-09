@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
-  Easing,
   Image,
   Keyboard,
   Modal,
@@ -13,18 +12,18 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, {
-  Easing as REasing,
   interpolate,
+  Easing as REasing,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle as SvgCircle,
   ClipPath as SvgClipPath,
@@ -35,6 +34,7 @@ import Svg, {
   Rect as SvgRect,
   Stop as SvgStop,
 } from 'react-native-svg';
+import { getActiveBaseUrl } from '../api/client';
 import {
   CheckoutSuccessResponse,
   describePaymentError,
@@ -42,7 +42,6 @@ import {
   RazorpayOrderInfo,
   verifyPaymentWithRetry,
 } from '../services/razorpayCheckout';
-import { getActiveBaseUrl } from '../api/client';
 import {
   buildCustomCreatePaymentData,
   buildRazorpayCustomBridgeHtml,
@@ -57,15 +56,21 @@ import type { RazorpayCheckoutResult } from './RazorpayModal';
 const HIDE_RAZORPAY_BRANDING_JS = `(function(){
   try {
     var root = document.head || document.documentElement;
-    if (!root || document.getElementById('__cikka_hide_rzp_brand')) return;
-    var st = document.createElement('style');
-    st.id = '__cikka_hide_rzp_brand';
-    st.textContent = [
-      'img[alt*="razorpay" i], svg[aria-label*="razorpay" i] { display: none !important; }',
-      'button, input[type="submit"], [type="submit"], [role="button"] { border-radius: 14px !important; }',
-      'button[type="submit"], input[type="submit"], [class*="submit" i], [class*="btn-primary" i] { background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important; background-color: #7C3AED !important; border-color: #7C3AED !important; color: #FFFFFF !important; border-radius: 14px !important; }'
-    ].join('\\n');
-    root.appendChild(st);
+    if (root && !document.getElementById('__cikka_hide_rzp_brand')) {
+      var st = document.createElement('style');
+      st.id = '__cikka_hide_rzp_brand';
+      st.textContent = [
+        'html, body { overflow: hidden !important; overscroll-behavior: none !important; touch-action: none !important; }',
+        'img[alt*="razorpay" i], svg[aria-label*="razorpay" i] { display: none !important; }',
+        'button, input[type="submit"], [type="submit"], [role="button"] { border-radius: 14px !important; }',
+        'button[type="submit"], input[type="submit"], [class*="submit" i], [class*="btn-primary" i] { background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%) !important; background-color: #7C3AED !important; border-color: #7C3AED !important; color: #FFFFFF !important; border-radius: 14px !important; }'
+      ].join('\\n');
+      root.appendChild(st);
+    }
+    if (!window.__cikkaLockScroll) {
+      window.__cikkaLockScroll = true;
+      document.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+    }
   } catch (e) {}
   true;
 })();`;
@@ -546,13 +551,13 @@ export const RazorpayCustomBridge = React.forwardRef<
           styles.modalContainer,
           cardFormMode
             ? {
-                height: undefined,
-                maxHeight: kbHeight > 0 ? Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12) : '88%',
-              }
+              height: undefined,
+              maxHeight: kbHeight > 0 ? Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12) : '88%',
+            }
             : kbHeight > 0
               ? {
-                  height: Math.min(480, Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12)),
-                }
+                height: Math.min(480, Math.max(260, screenHeight - kbHeight - Math.max(insets.top, 24) - 12)),
+              }
               : null,
           { transform: [{ translateY: slideAnim }] },
         ]}
@@ -605,206 +610,206 @@ export const RazorpayCustomBridge = React.forwardRef<
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-              <View style={styles.sheetHeaderRow}>
-                <Text style={styles.sheetTitle}>Pay with Card</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (cardSubmitting) return;
-                    cardFormOptsRef.current = null;
-                    pendingSavedCardRef.current = null;
-                    setCardNumber('');
-                    setCardExpiry('');
-                    setCardCvv('');
-                    setCardName('');
-                    setSaveCard(false);
-                    setChallengeVisible(false);
-                    setVerifying(false);
-                    setCardFormMode(false);
-                    bridgeReadyRef.current = false;
-                    setBridgeKey((k) => k + 1);
-                    onCancel?.();
+            <View style={styles.sheetHeaderRow}>
+              <Text style={styles.sheetTitle}>Pay with Card</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  if (cardSubmitting) return;
+                  cardFormOptsRef.current = null;
+                  pendingSavedCardRef.current = null;
+                  setCardNumber('');
+                  setCardExpiry('');
+                  setCardCvv('');
+                  setCardName('');
+                  setSaveCard(false);
+                  setChallengeVisible(false);
+                  setVerifying(false);
+                  setCardFormMode(false);
+                  bridgeReadyRef.current = false;
+                  setBridgeKey((k) => k + 1);
+                  onCancel?.();
+                }}
+                activeOpacity={0.7}
+                disabled={cardSubmitting}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sheetForm}>
+              <Text style={styles.fieldLabel}>SELECT BANK</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.bankChipsScroll}
+                keyboardShouldPersistTaps="handled"
+              >
+                {CIKKA_BANKS.map((bank) => {
+                  const active = selectedBank.id === bank.id;
+                  return (
+                    <TouchableOpacity
+                      key={bank.id}
+                      style={[styles.bankChip, active && styles.bankChipActive]}
+                      onPress={() => {
+                        setSelectedBank(bank);
+                        if (cardFormError) setCardFormError('');
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      {bank.logoSource ? (
+                        <Image
+                          source={bank.logoSource}
+                          style={styles.bankChipLogo}
+                          resizeMode="contain"
+                        />
+                      ) : null}
+                      <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
+                        {bank.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.fieldLabel}>16-DIGIT CARD NUMBER</Text>
+              <View style={styles.cardNumberRow}>
+                <TextInput
+                  style={styles.cardNumberInput}
+                  placeholder="4532 8910 2345 4820"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="number-pad"
+                  maxLength={19}
+                  value={cardNumber}
+                  onChangeText={(txt) => {
+                    const digits = txt.replace(/\D/g, '').slice(0, 16);
+                    setCardNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                    if (cardFormError) setCardFormError('');
+                    if (digits.length === 16) {
+                      cardExpiryRef.current?.focus();
+                    }
                   }}
-                  activeOpacity={0.7}
-                  disabled={cardSubmitting}
-                >
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </TouchableOpacity>
+                  returnKeyType="next"
+                  onSubmitEditing={() => cardExpiryRef.current?.focus()}
+                />
+                {(() => {
+                  const d = cardNumber.replace(/\D/g, '');
+                  let net: string | null = null;
+                  if (/^4/.test(d)) {
+                    net = 'VISA';
+                  } else if (/^(5[1-5]|2(2[2-9]|[3-6]|7[01]|720))/.test(d)) {
+                    net = 'MASTERCARD';
+                  } else if (/^(60|65|81|82|508)/.test(d)) {
+                    net = 'RUPAY';
+                  } else if (/^3[47]/.test(d)) {
+                    net = 'AMEX';
+                  }
+                  return net ? (
+                    <View style={styles.networkPill}>
+                      <Text style={styles.networkPillText}>{net}</Text>
+                    </View>
+                  ) : null;
+                })()}
               </View>
 
-              <View style={styles.sheetForm}>
-                <Text style={styles.fieldLabel}>SELECT BANK</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.bankChipsScroll}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {CIKKA_BANKS.map((bank) => {
-                    const active = selectedBank.id === bank.id;
-                    return (
-                      <TouchableOpacity
-                        key={bank.id}
-                        style={[styles.bankChip, active && styles.bankChipActive]}
-                        onPress={() => {
-                          setSelectedBank(bank);
-                          if (cardFormError) setCardFormError('');
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        {bank.logoSource ? (
-                          <Image
-                            source={bank.logoSource}
-                            style={styles.bankChipLogo}
-                            resizeMode="contain"
-                          />
-                        ) : null}
-                        <Text style={[styles.bankChipText, active && styles.bankChipTextActive]}>
-                          {bank.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                <Text style={styles.fieldLabel}>16-DIGIT CARD NUMBER</Text>
-                <View style={styles.cardNumberRow}>
+              <View style={styles.rowInputs}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>EXPIRY</Text>
                   <TextInput
-                    style={styles.cardNumberInput}
-                    placeholder="4532 8910 2345 4820"
+                    ref={cardExpiryRef}
+                    style={[styles.fieldInput, { marginTop: 6 }]}
+                    placeholder="MM/YY"
                     placeholderTextColor="#94a3b8"
                     keyboardType="number-pad"
-                    maxLength={19}
-                    value={cardNumber}
+                    maxLength={5}
+                    value={cardExpiry}
                     onChangeText={(txt) => {
-                      const digits = txt.replace(/\D/g, '').slice(0, 16);
-                      setCardNumber(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                      const digits = txt.replace(/\D/g, '').slice(0, 4);
+                      setCardExpiry(digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
                       if (cardFormError) setCardFormError('');
-                      if (digits.length === 16) {
-                        cardExpiryRef.current?.focus();
+                      if (digits.length === 4) {
+                        cardCvvRef.current?.focus();
                       }
                     }}
                     returnKeyType="next"
-                    onSubmitEditing={() => cardExpiryRef.current?.focus()}
+                    onSubmitEditing={() => cardCvvRef.current?.focus()}
                   />
-                  {(() => {
-                    const d = cardNumber.replace(/\D/g, '');
-                    let net: string | null = null;
-                    if (/^4/.test(d)) {
-                      net = 'VISA';
-                    } else if (/^(5[1-5]|2(2[2-9]|[3-6]|7[01]|720))/.test(d)) {
-                      net = 'MASTERCARD';
-                    } else if (/^(60|65|81|82|508)/.test(d)) {
-                      net = 'RUPAY';
-                    } else if (/^3[47]/.test(d)) {
-                      net = 'AMEX';
-                    }
-                    return net ? (
-                      <View style={styles.networkPill}>
-                        <Text style={styles.networkPillText}>{net}</Text>
-                      </View>
-                    ) : null;
-                  })()}
                 </View>
-
-                <View style={styles.rowInputs}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>EXPIRY</Text>
-                    <TextInput
-                      ref={cardExpiryRef}
-                      style={[styles.fieldInput, { marginTop: 6 }]}
-                      placeholder="MM/YY"
-                      placeholderTextColor="#94a3b8"
-                      keyboardType="number-pad"
-                      maxLength={5}
-                      value={cardExpiry}
-                      onChangeText={(txt) => {
-                        const digits = txt.replace(/\D/g, '').slice(0, 4);
-                        setCardExpiry(digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits);
-                        if (cardFormError) setCardFormError('');
-                        if (digits.length === 4) {
-                          cardCvvRef.current?.focus();
-                        }
-                      }}
-                      returnKeyType="next"
-                      onSubmitEditing={() => cardCvvRef.current?.focus()}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>CVV</Text>
-                    <TextInput
-                      ref={cardCvvRef}
-                      style={[styles.fieldInput, { marginTop: 6 }]}
-                      placeholder="•••"
-                      placeholderTextColor="#94a3b8"
-                      keyboardType="number-pad"
-                      secureTextEntry
-                      maxLength={4}
-                      value={cardCvv}
-                      onChangeText={(txt) => {
-                        const digits = txt.replace(/\D/g, '').slice(0, 4);
-                        setCardCvv(digits);
-                        if (cardFormError) setCardFormError('');
-                        if (digits.length === 3) {
-                          cardNameRef.current?.focus();
-                        }
-                      }}
-                      returnKeyType="next"
-                      onSubmitEditing={() => cardNameRef.current?.focus()}
-                    />
-                  </View>
-                </View>
-
-                <View>
-                  <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>CVV</Text>
                   <TextInput
-                    ref={cardNameRef}
+                    ref={cardCvvRef}
                     style={[styles.fieldInput, { marginTop: 6 }]}
-                    placeholder="CIKKA MEMBER"
+                    placeholder="•••"
                     placeholderTextColor="#94a3b8"
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    spellCheck={false}
-                    value={cardName}
+                    keyboardType="number-pad"
+                    secureTextEntry
+                    maxLength={4}
+                    value={cardCvv}
                     onChangeText={(txt) => {
-                      setCardName(txt.toUpperCase());
+                      const digits = txt.replace(/\D/g, '').slice(0, 4);
+                      setCardCvv(digits);
                       if (cardFormError) setCardFormError('');
+                      if (digits.length === 3) {
+                        cardNameRef.current?.focus();
+                      }
                     }}
-                    returnKeyType="done"
-                    onSubmitEditing={handleCardFormSubmit}
+                    returnKeyType="next"
+                    onSubmitEditing={() => cardNameRef.current?.focus()}
                   />
                 </View>
-
-                <TouchableOpacity
-                  style={styles.saveRow}
-                  onPress={() => setSaveCard((v) => !v)}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.checkbox, saveCard && styles.checkboxActive]}>
-                    {saveCard ? <Text style={styles.checkMark}>✓</Text> : null}
-                  </View>
-                  <Text style={styles.saveLabel}>
-                    Securely save this card for future purchases as per RBI guidelines
-                  </Text>
-                </TouchableOpacity>
-
-                {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
-
-                <TouchableOpacity
-                  style={[styles.payBtn, cardSubmitting && { opacity: 0.7 }]}
-                  onPress={handleCardFormSubmit}
-                  disabled={cardSubmitting}
-                  activeOpacity={0.88}
-                >
-                  {cardSubmitting ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <Text style={styles.payBtnText}>
-                      Pay ₹{Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </Text>
-                  )}
-                </TouchableOpacity>
               </View>
-            </ScrollView>
+
+              <View>
+                <Text style={styles.fieldLabel}>CARDHOLDER NAME</Text>
+                <TextInput
+                  ref={cardNameRef}
+                  style={[styles.fieldInput, { marginTop: 6 }]}
+                  placeholder="CIKKA MEMBER"
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  value={cardName}
+                  onChangeText={(txt) => {
+                    setCardName(txt.toUpperCase());
+                    if (cardFormError) setCardFormError('');
+                  }}
+                  returnKeyType="done"
+                  onSubmitEditing={handleCardFormSubmit}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={styles.saveRow}
+                onPress={() => setSaveCard((v) => !v)}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.checkbox, saveCard && styles.checkboxActive]}>
+                  {saveCard ? <Text style={styles.checkMark}>✓</Text> : null}
+                </View>
+                <Text style={styles.saveLabel}>
+                  Securely save this card for future purchases as per RBI guidelines
+                </Text>
+              </TouchableOpacity>
+
+              {cardFormError ? <Text style={styles.errorText}>{cardFormError}</Text> : null}
+
+              <TouchableOpacity
+                style={[styles.payBtn, cardSubmitting && { opacity: 0.7 }]}
+                onPress={handleCardFormSubmit}
+                disabled={cardSubmitting}
+                activeOpacity={0.88}
+              >
+                {cardSubmitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.payBtnText}>
+                    Pay ₹{Number(cardFormOptsRef.current?.amountRupees || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
         ) : null}
 
         {!verifying && (
@@ -851,6 +856,12 @@ export const RazorpayCustomBridge = React.forwardRef<
             thirdPartyCookiesEnabled
             sharedCookiesEnabled
             mixedContentMode="always"
+            scrollEnabled={false}
+            bounces={false}
+            overScrollMode="never"
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled={false}
             style={cardFormMode ? { width: 0, height: 0, opacity: 0 } : styles.webview}
           />
         )}
